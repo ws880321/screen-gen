@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "title": "城市运行体征",
+  "subtitle": "CITY OPERATIONS OVERVIEW",
+  "theme": "light",
+  "size": { "width": 1920, "height": 1080 },
+  "hud": {
+    "left": "城市运行中心",
+    "location": "上海市",
+    "right": "数据截至 11-02"
+  },
+  "footer": "数据来源：城市运行管理平台",
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.65,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-events",
+            "title": "今日事件",
+            "value": 3286,
+            "unit": "件",
+            "delta": 3.2,
+            "deltaGood": false,
+            "deltaLabel": "较昨日",
+            "spark": [220, 260, 240, 310, 360, 340, 420, 460, 440, 500, 520, 540]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-done",
+            "title": "按时办结率",
+            "value": 96.8,
+            "unit": "%",
+            "delta": 1.4,
+            "deltaLabel": "较上周",
+            "tone": "success",
+            "spark": [94.2, 94.8, 95.1, 94.9, 95.4, 95.6, 95.9, 96.1, 96.0, 96.4, 96.6, 96.8]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-response",
+            "title": "平均响应时长",
+            "value": 4.2,
+            "unit": "分钟",
+            "delta": -8.6,
+            "deltaGood": false,
+            "deltaLabel": "较上周",
+            "spark": [6.1, 5.8, 5.6, 5.4, 5.2, 5.0, 4.9, 4.6, 4.5, 4.4, 4.3, 4.2]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-grid",
+            "title": "在线网格员",
+            "value": 1842,
+            "unit": "人",
+            "delta": 0.8,
+            "deltaLabel": "较昨日",
+            "tone": "success",
+            "spark": [1620, 1658, 1690, 1712, 1740, 1768, 1790, 1802, 1816, 1828, 1836, 1842]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.7,
+        "gap": 14,
+        "children": [
+          {
+            "type": "map",
+            "id": "map-city",
+            "title": "事件区域分布",
+            "weight": 1.5,
+            "regions": [
+              { "name": "上海", "value": 86 },
+              { "name": "江苏", "value": 62 },
+              { "name": "浙江", "value": 58 },
+              { "name": "安徽", "value": 41 },
+              { "name": "山东", "value": 33 },
+              { "name": "广东", "value": 29 },
+              { "name": "北京", "value": 24 },
+              { "name": "四川", "value": 18 }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 1,
+            "gap": 14,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-trend-city",
+                "title": "24 小时事件趋势",
+                "kind": "line",
+                "weight": 1,
+                "categories": ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"],
+                "series": [
+                  { "name": "受理", "data": [120, 86, 420, 380, 460, 320] },
+                  { "name": "办结", "data": [98, 74, 392, 356, 428, 298] }
+                ]
+              },
+              {
+                "type": "chart",
+                "id": "chart-type-city",
+                "title": "事件类型占比",
+                "kind": "pie",
+                "weight": 1,
+                "items": [
+                  { "name": "市容环境", "value": 34 },
+                  { "name": "交通出行", "value": 28 },
+                  { "name": "社区治理", "value": 19 },
+                  { "name": "公共安全", "value": 12 },
+                  { "name": "其他", "value": 7 }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 0.85,
+            "gap": 14,
+            "children": [
+              {
+                "type": "progress",
+                "id": "progress-city",
+                "title": "重点指标",
+                "weight": 1.1,
+                "items": [
+                  { "name": "群众满意度", "value": 97, "unit": "%" },
+                  { "name": "网格覆盖率", "value": 94, "unit": "%" },
+                  { "name": "设备在线率", "value": 98, "unit": "%" },
+                  { "name": "工单回访率", "value": 91, "unit": "%" }
+                ]
+              },
+              {
+                "type": "status",
+                "id": "status-districts",
+                "title": "区域运行状态",
+                "weight": 1,
+                "columns": 3,
+                "items": [
+                  { "name": "浦东新区", "status": "online", "detail": "运行平稳" },
+                  { "name": "黄浦区", "status": "running", "detail": "事件处置中" },
+                  { "name": "徐汇区", "status": "online", "detail": "运行平稳" },
+                  { "name": "静安区", "status": "warning", "detail": "工单积压" },
+                  { "name": "长宁区", "status": "online", "detail": "运行平稳" },
+                  { "name": "普陀区", "status": "online", "detail": "运行平稳" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.05,
+        "gap": 14,
+        "children": [
+          {
+            "type": "table",
+            "id": "table-events",
+            "title": "重点事件处置",
+            "weight": 1.45,
+            "columns": [
+              { "key": "time", "label": "时间" },
+              { "key": "place", "label": "地点" },
+              { "key": "type", "label": "类型" },
+              { "key": "status", "label": "状态" },
+              { "key": "owner", "label": "负责人" }
+            ],
+            "rows": [
+              { "time": "09:24", "place": "世纪大道", "type": "交通拥堵", "status": "处置中", "owner": "王磊" },
+              { "time": "09:18", "place": "南京西路", "type": "市容环境", "status": "已办结", "owner": "陈静" },
+              { "time": "09:05", "place": "张江园区", "type": "设施故障", "status": "已派单", "owner": "李强" },
+              { "time": "08:52", "place": "徐家汇", "type": "交通信号", "status": "已办结", "owner": "赵敏" },
+              { "time": "08:40", "place": "五角场", "type": "占道经营", "status": "处置中", "owner": "周涛" },
+              { "time": "08:26", "place": "虹桥枢纽", "type": "人流密集", "status": "已办结", "owner": "吴倩" }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "chart-district",
+            "title": "各区事件量",
+            "kind": "bar",
+            "weight": 1,
+            "categories": ["浦东", "黄浦", "徐汇", "静安", "长宁", "普陀"],
+            "series": [{ "name": "事件量", "data": [682, 418, 396, 352, 310, 286] }]
+          },
+          {
+            "type": "rank",
+            "id": "rank-hot",
+            "title": "热点问题 TOP5",
+            "weight": 0.9,
+            "items": [
+              { "name": "交通拥堵", "value": 86 },
+              { "name": "垃圾清运", "value": 64 },
+              { "name": "共享单车", "value": 52 },
+              { "name": "噪音扰民", "value": 41 },
+              { "name": "路灯故障", "value": 33 }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

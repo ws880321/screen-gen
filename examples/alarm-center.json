@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "title": "智能运维告警中心",
+  "subtitle": "ALARM OPERATIONS CENTER",
+  "theme": "tech-blue",
+  "size": { "width": 1920, "height": 1080 },
+  "hud": {
+    "left": "实时监控",
+    "location": "华东 · 上海",
+    "right": "生产环境"
+  },
+  "footer": "数据更新：2026-11-02 09:30:00",
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 1.55,
+        "gap": 14,
+        "children": [
+          {
+            "type": "col",
+            "weight": 1,
+            "gap": 14,
+            "children": [
+              {
+                "type": "kpi",
+                "id": "kpi-alarm",
+                "title": "今日告警",
+                "value": 286,
+                "unit": "条",
+                "delta": 12.4,
+                "deltaGood": false,
+                "deltaLabel": "较昨日",
+                "tone": "danger",
+                "spark": [42, 51, 38, 64, 72, 58, 81, 69, 92, 88, 76, 64]
+              },
+              {
+                "type": "kpi",
+                "id": "kpi-mttr",
+                "title": "平均处置时长",
+                "value": 8.6,
+                "unit": "分钟",
+                "delta": -6.2,
+                "deltaGood": false,
+                "deltaLabel": "较昨日",
+                "spark": [12, 11, 12.5, 10.2, 9.8, 9.1, 8.9, 8.6, 9.2, 8.8, 8.6, 8.4]
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "chart-trend",
+            "title": "24 小时告警趋势",
+            "kind": "area",
+            "weight": 2.2,
+            "categories": ["00:00", "02:00", "04:00", "06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"],
+            "series": [
+              { "name": "严重", "data": [4, 3, 2, 5, 12, 18, 15, 22, 19, 26, 21, 14] },
+              { "name": "一般", "data": [12, 9, 8, 14, 22, 31, 28, 36, 30, 41, 33, 24] }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 1,
+            "gap": 14,
+            "children": [
+              {
+                "type": "kpi",
+                "id": "kpi-online",
+                "title": "在线设备",
+                "value": 1286,
+                "unit": "台",
+                "delta": 2.1,
+                "deltaLabel": "较昨日",
+                "tone": "success",
+                "spark": [1180, 1192, 1204, 1198, 1216, 1238, 1246, 1258, 1264, 1272, 1280, 1286]
+              },
+              {
+                "type": "kpi",
+                "id": "kpi-sla",
+                "title": "SLA 达标率",
+                "value": 99.2,
+                "unit": "%",
+                "delta": 0.6,
+                "deltaLabel": "较上周",
+                "tone": "success",
+                "spark": [98.1, 98.4, 98.2, 98.8, 99.0, 98.6, 99.1, 99.0, 99.3, 99.1, 99.2, 99.2]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.9,
+        "gap": 14,
+        "children": [
+          {
+            "type": "list",
+            "id": "alert-list",
+            "title": "实时告警",
+            "weight": 1.15,
+            "items": [
+              { "level": "critical", "time": "09:28:14", "text": "订单中心数据库连接数超过阈值 95%" },
+              { "level": "major", "time": "09:24:02", "text": "支付网关 P99 延迟升至 820ms" },
+              { "level": "minor", "time": "09:19:47", "text": "日志节点磁盘使用率达到 82%" },
+              { "level": "info", "time": "09:12:33", "text": "消息队列积压已回落至 120 条" },
+              { "level": "major", "time": "09:05:18", "text": "用户服务实例 3 心跳丢失" },
+              { "level": "minor", "time": "08:58:51", "text": "缓存命中率低于 80%" }
+            ]
+          },
+          {
+            "type": "map",
+            "id": "map-region",
+            "title": "区域告警分布",
+            "weight": 1.55,
+            "regions": [
+              { "name": "广东", "value": 86 },
+              { "name": "江苏", "value": 72 },
+              { "name": "浙江", "value": 64 },
+              { "name": "山东", "value": 51 },
+              { "name": "河南", "value": 43 },
+              { "name": "四川", "value": 38 },
+              { "name": "湖北", "value": 34 },
+              { "name": "湖南", "value": 29 },
+              { "name": "福建", "value": 26 },
+              { "name": "安徽", "value": 22 },
+              { "name": "河北", "value": 19 },
+              { "name": "陕西", "value": 16 }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 1,
+            "gap": 14,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-type",
+                "title": "告警类型占比",
+                "kind": "donut",
+                "items": [
+                  { "name": "数据库", "value": 38 },
+                  { "name": "网络", "value": 26 },
+                  { "name": "应用", "value": 21 },
+                  { "name": "主机", "value": 15 }
+                ]
+              },
+              {
+                "type": "progress",
+                "id": "progress-capacity",
+                "title": "核心资源水位",
+                "weight": 1.15,
+                "items": [
+                  { "name": "CPU 使用率", "value": 68, "unit": "%" },
+                  { "name": "内存使用率", "value": 74, "unit": "%" },
+                  { "name": "带宽占用", "value": 52, "unit": "%" },
+                  { "name": "存储使用率", "value": 61, "unit": "%" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "status",
+            "id": "status-systems",
+            "title": "系统运行状态",
+            "weight": 1.35,
+            "columns": 3,
+            "items": [
+              { "name": "订单中心", "status": "warning", "detail": "连接数偏高" },
+              { "name": "支付网关", "status": "warning", "detail": "P99 延迟升高" },
+              { "name": "用户服务", "status": "error", "detail": "1 个实例离线" },
+              { "name": "库存服务", "status": "online", "detail": "运行正常" },
+              { "name": "消息队列", "status": "online", "detail": "积压已回落" },
+              { "name": "报表服务", "status": "running", "detail": "批处理执行中" }
+            ]
+          },
+          {
+            "type": "rank",
+            "id": "rank-types",
+            "title": "告警类型排行",
+            "weight": 1,
+            "items": [
+              { "name": "连接池耗尽", "value": 86 },
+              { "name": "接口超时", "value": 72 },
+              { "name": "磁盘告警", "value": 58 },
+              { "name": "心跳丢失", "value": 44 },
+              { "name": "证书过期", "value": 27 }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "chart-zone",
+            "title": "区域处置效率",
+            "kind": "bar",
+            "weight": 1,
+            "categories": ["华东", "华南", "华北", "华中", "西南", "西北"],
+            "series": [{ "name": "平均处置时长（分钟）", "data": [7.2, 8.4, 9.1, 6.8, 10.2, 11.4] }]
+          },
+          {
+            "type": "timeline",
+            "id": "timeline-handle",
+            "title": "处置时间线",
+            "weight": 1,
+            "items": [
+              { "time": "09:28", "text": "告警已派单至值班工程师", "status": "done" },
+              { "time": "09:30", "text": "连接池扩容至 200", "status": "active" },
+              { "time": "09:32", "text": "观察 10 分钟指标回落", "status": "pending" },
+              { "time": "09:42", "text": "复核并关闭告警", "status": "pending" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

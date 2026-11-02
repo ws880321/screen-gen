@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "title": "智能制造生产监控",
+  "subtitle": "SMART MANUFACTURING MONITOR",
+  "theme": "emerald",
+  "size": { "width": 1920, "height": 1080 },
+  "hud": {
+    "left": "产线实时数据",
+    "location": "一号工厂 · A 区",
+    "right": "当前班次：白班"
+  },
+  "footer": "MES 数据同步 · 5 秒刷新",
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.7,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-output",
+            "title": "今日产量",
+            "value": 12480,
+            "unit": "件",
+            "delta": 6.8,
+            "deltaLabel": "较昨日",
+            "tone": "success",
+            "spark": [620, 680, 740, 710, 820, 880, 910, 960, 1020, 1080, 1140, 1210]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-yield",
+            "title": "良品率",
+            "value": 98.6,
+            "unit": "%",
+            "delta": 0.3,
+            "deltaLabel": "较昨日",
+            "tone": "success",
+            "spark": [97.9, 98.1, 98.0, 98.3, 98.2, 98.5, 98.4, 98.6, 98.5, 98.7, 98.6, 98.6]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-oee",
+            "title": "设备稼动率",
+            "value": 92.4,
+            "unit": "%",
+            "delta": -1.2,
+            "deltaLabel": "较昨日",
+            "tone": "warning",
+            "spark": [93.8, 93.2, 92.9, 93.4, 93.0, 92.6, 92.8, 92.4, 92.1, 92.6, 92.3, 92.4]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-energy",
+            "title": "单位能耗",
+            "value": 3.2,
+            "unit": "kWh/件",
+            "delta": -4.5,
+            "deltaGood": false,
+            "deltaLabel": "较昨日",
+            "spark": [3.9, 3.8, 3.7, 3.8, 3.6, 3.5, 3.6, 3.4, 3.4, 3.3, 3.2, 3.2]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.7,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "chart-shift",
+            "title": "各车间产量（白班 / 夜班）",
+            "kind": "stackedBar",
+            "weight": 1.45,
+            "categories": ["冲压", "焊装", "涂装", "总装", "检测"],
+            "series": [
+              { "name": "白班", "data": [1860, 2140, 1720, 2480, 1240] },
+              { "name": "夜班", "data": [1520, 1880, 1400, 2160, 1080] }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "chart-quality",
+            "title": "质量维度评估",
+            "kind": "radar",
+            "weight": 1,
+            "indicators": [
+              { "name": "尺寸精度", "max": 100 },
+              { "name": "表面质量", "max": 100 },
+              { "name": "装配一致性", "max": 100 },
+              { "name": "材料合格率", "max": 100 },
+              { "name": "工艺稳定性", "max": 100 }
+            ],
+            "series": [
+              { "name": "本月", "data": [94, 91, 96, 98, 93] },
+              { "name": "上月", "data": [89, 88, 92, 95, 90] }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 0.95,
+            "gap": 14,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-load",
+                "title": "产线负载",
+                "kind": "gauge",
+                "value": 78,
+                "max": 100,
+                "unit": "%"
+              },
+              {
+                "type": "chart",
+                "id": "chart-pass",
+                "title": "工序良率",
+                "kind": "funnel",
+                "items": [
+                  { "name": "投料", "value": 1200 },
+                  { "name": "冲压", "value": 1180 },
+                  { "name": "焊装", "value": 1152 },
+                  { "name": "涂装", "value": 1128 },
+                  { "name": "总装", "value": 1104 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.05,
+        "gap": 14,
+        "children": [
+          {
+            "type": "table",
+            "id": "table-lines",
+            "title": "产线运行明细",
+            "weight": 1.5,
+            "columns": [
+              { "key": "line", "label": "产线" },
+              { "key": "output", "label": "产量", "align": "right" },
+              { "key": "yield", "label": "良品率", "align": "right" },
+              { "key": "status", "label": "状态" },
+              { "key": "owner", "label": "负责人" }
+            ],
+            "rows": [
+              { "line": "冲压一号线", "output": 1860, "yield": "99.1%", "status": "运行中", "owner": "张工" },
+              { "line": "冲压二号线", "output": 1520, "yield": "98.7%", "status": "运行中", "owner": "李工" },
+              { "line": "焊装一号线", "output": 2140, "yield": "98.9%", "status": "运行中", "owner": "王工" },
+              { "line": "焊装二号线", "output": 1880, "yield": "98.2%", "status": "换型中", "owner": "赵工" },
+              { "line": "涂装线", "output": 1720, "yield": "97.8%", "status": "运行中", "owner": "陈工" },
+              { "line": "总装一号线", "output": 2480, "yield": "99.3%", "status": "运行中", "owner": "周工" },
+              { "line": "检测线", "output": 1240, "yield": "99.6%", "status": "维护中", "owner": "吴工" }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "chart-fault",
+            "title": "设备故障 TOP5",
+            "kind": "horizontalBar",
+            "weight": 1.1,
+            "categories": ["冲压机 A3", "焊枪 B7", "涂装炉 C1", "装配臂 D2", "检测台 E5"],
+            "series": [{ "name": "故障次数", "data": [12, 9, 7, 5, 3] }]
+          },
+          {
+            "type": "status",
+            "id": "status-machines",
+            "title": "关键设备状态",
+            "weight": 1,
+            "columns": 3,
+            "items": [
+              { "name": "冲压机 A3", "status": "warning", "detail": "振动偏高" },
+              { "name": "焊枪 B7", "status": "running", "detail": "节拍 42s" },
+              { "name": "涂装炉 C1", "status": "online", "detail": "温度正常" },
+              { "name": "装配臂 D2", "status": "running", "detail": "负载 76%" },
+              { "name": "检测台 E5", "status": "error", "detail": "相机离线" },
+              { "name": "AGV 小车", "status": "online", "detail": "电量 88%" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

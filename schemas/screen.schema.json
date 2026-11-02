@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screen-gen.local/screen.schema.json",
+  "title": "screen-gen screen.json",
+  "description": "1920×1080 数据大屏描述文件。字段说明见 references/spec.md。",
+  "type": "object",
+  "required": ["title", "layout"],
+  "properties": {
+    "version": { "type": "integer", "const": 1, "description": "规范版本，当前为 1" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "大屏标题" },
+    "subtitle": { "type": "string", "description": "副标题，通常是英文" },
+    "theme": { "$ref": "#/$defs/theme" },
+    "size": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number" },
+        "height": { "type": "number" }
+      },
+      "additionalProperties": false,
+      "description": "固定 1920×1080，其它值会被忽略"
+    },
+    "hud": {
+      "type": "object",
+      "properties": {
+        "left": { "type": "string", "description": "左上角状态文字" },
+        "location": { "type": "string", "description": "左上角位置文字" },
+        "right": { "type": "string", "description": "右上角文字" }
+      },
+      "additionalProperties": false
+    },
+    "footer": { "type": "string", "description": "左下角说明" },
+    "footerRight": { "type": "string", "description": "右下角说明" },
+    "layout": { "$ref": "#/$defs/layoutNode" }
+  },
+  "additionalProperties": false,
+
+  "$defs": {
+    "theme": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": ["tech-blue", "emerald", "crimson", "violet", "amber", "ocean", "graphite", "navy-gold", "light"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "preset": { "type": "string", "enum": ["tech-blue", "emerald", "crimson", "violet", "amber", "ocean", "graphite", "navy-gold", "light"] },
+            "id": { "type": "string" },
+            "label": { "type": "string" },
+            "bg": { "type": "string" },
+            "bg2": { "type": "string" },
+            "glow": { "type": "string" },
+            "grid": { "type": "string" },
+            "panel": { "type": "string" },
+            "panel2": { "type": "string" },
+            "border": { "type": "string" },
+            "accent": { "type": "string" },
+            "accent2": { "type": "string" },
+            "text": { "type": "string" },
+            "text2": { "type": "string" },
+            "muted": { "type": "string" },
+            "font": { "type": "string" },
+            "colors": { "type": "array", "items": { "type": "string" }, "minItems": 5 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+
+    "layoutNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/container" },
+        { "$ref": "#/$defs/widget" }
+      ]
+    },
+
+    "container": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "type": "string", "enum": ["row", "col"] },
+        "gap": { "type": "number", "minimum": 0, "maximum": 48, "description": "子项间距，默认 14" },
+        "weight": { "type": "number", "exclusiveMinimum": 0, "description": "父容器内的比例权重" },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/layoutNode" }
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "widget": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["kpi", "stat", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "text", "custom", "image"]
+        },
+        "id": { "type": "string", "description": "全屏唯一，--data 靠它定位" },
+        "title": { "type": "string", "maxLength": 30 },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "bare": { "type": "boolean", "description": "去掉面板外框" },
+
+        "value": { "type": ["number", "string"] },
+        "unit": { "type": "string" },
+        "delta": { "type": "number" },
+        "deltaUnit": { "type": "string" },
+        "deltaLabel": { "type": "string" },
+        "deltaGood": { "type": "boolean" },
+        "deltaTone": { "type": "string", "enum": ["good", "bad", "neutral"] },
+        "tone": { "type": "string", "enum": ["danger", "warning", "success"] },
+        "spark": { "type": "array", "items": { "type": "number" } },
+        "hint": { "type": "string" },
+        "color": { "type": "string" },
+
+        "kind": {
+          "type": "string",
+          "enum": ["line", "area", "bar", "horizontalBar", "stackedBar", "pie", "donut", "radar", "gauge", "scatter", "funnel"]
+        },
+        "chart": {
+          "type": "string",
+          "description": "kind 的旧别名，保留兼容"
+        },
+        "categories": { "type": "array", "items": { "type": ["string", "number"] } },
+        "series": { "type": "array", "items": { "$ref": "#/$defs/series" } },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+        "total": { "type": "number", "description": "分项合计的期望值，仅供 audit 核对" },
+        "indicators": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "max": { "type": "number" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "legend": { "type": "boolean" },
+        "smooth": { "type": "boolean" },
+        "max": { "type": "number" },
+        "min": { "type": "number" },
+        "xName": { "type": "string" },
+        "yName": { "type": "string" },
+
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "type": "string" },
+              "value": { "type": "number" },
+              "color": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "labels": { "type": "boolean" },
+        "zoom": { "type": "number" },
+
+        "columns": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "label"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "label": { "type": "string" },
+                  "width": { "type": "number" },
+                  "align": { "type": "string", "enum": ["left", "center", "right"] }
+                },
+                "additionalProperties": false
+              }
+            },
+            { "type": "number", "minimum": 1, "maximum": 6 }
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": { "type": ["string", "number", "null"] } }
+        },
+
+        "content": { "type": "string" },
+        "size": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
+        "align": { "type": "string", "enum": ["left", "center", "right"] },
+
+        "html": { "type": "string" },
+        "svg": { "type": "string" },
+        "src": { "type": "string" },
+        "fit": { "type": "string", "enum": ["cover", "contain"] }
+      },
+      "additionalProperties": true
+    },
+
+    "series": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "data": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "number" },
+              { "type": "null" },
+              { "type": "array", "items": { "type": "number" } }
+            ]
+          }
+        },
+        "color": { "type": "string" },
+        "size": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+
+    "item": {
+      "type": "object",
+      "description": "rank/progress 用 name+value；timeline 用 time+text；status/list 用 name+status/level",
+      "properties": {
+        "name": { "type": "string" },
+        "value": { "type": "number" },
+        "color": { "type": "string" },
+        "max": { "type": "number" },
+        "unit": { "type": "string" },
+        "time": { "type": "string" },
+        "text": { "type": "string" },
+        "status": { "type": "string" },
+        "level": { "type": "string", "enum": ["critical", "major", "minor", "info"] },
+        "detail": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
