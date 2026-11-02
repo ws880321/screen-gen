@@ -15,6 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const SCRIPTS = {
   render: 'scripts/render.mjs',
   check: 'scripts/check.mjs',
@@ -31,6 +32,7 @@ function usage() {
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
   screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn] [--json]
   screen-gen serve <dir> [--port 8080]
+  screen-gen --version
 
 示例:
   screen-gen init demo --example alarm-center
@@ -77,6 +79,10 @@ function main() {
   if (!cmd || cmd === '-h' || cmd === '--help') {
     usage()
     process.exit(cmd ? 0 : 2)
+  }
+  if (cmd === '-v' || cmd === '--version' || cmd === 'version') {
+    console.log(`screen-gen ${PKG.version}`)
+    return
   }
 
   if (cmd === 'init') {

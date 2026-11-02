@@ -39,6 +39,7 @@ open /tmp/screen/index.html
 | `audit <spec> --source <file> [--data <json>]` | 核对数字是否来自原始数据；0 = 全部可溯源 |
 | `render <spec> [--out <dir>] [--data <json>] [--vue] [--cdn] [--no-demo] [--require-data] [--audit-source <file>] [--json] [--force]` | 渲染 HTML / Vue |
 | `serve <dir> [--port 8080]` | 本地静态预览 |
+| `--version` / `version` | 输出版本号 |
 
 示例名：`alarm-center`、`production-monitor`、`city-operations`。
 
@@ -79,6 +80,8 @@ screen-gen/
 ```bash
 node scripts/test.mjs
 ```
+
+CI（`.gitlab-ci.yml`）在 Node 18 与 Node 20 上跑同一套自测，并逐个校验 `examples/*.json`。
 
 覆盖：3 个示例离线渲染、主题解析、布局边界、校验规则、数据覆盖、Vue 产物结构与 CDN 模式，以及字符串数值、未知字段、HTML 净化、CSP、运行时错误边界、单位换算与数据审计。
 

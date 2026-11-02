@@ -320,6 +320,13 @@ test('未知字段会报错而不是静默回退演示数据', () => {
   assert.ok(errors.some(e => e.includes('未知字段') && e.includes('catagories')))
 })
 
+test('--version 输出版本号', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), '--version'], { encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  assert.equal(run.stdout.trim(), `screen-gen ${pkg.version}`)
+})
+
 test('data 补丁里的未知字段只报一次错误', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-check-data-'))
   try {

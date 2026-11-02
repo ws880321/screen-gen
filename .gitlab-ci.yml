@@ -1,0 +1,18 @@
+stages:
+  - test
+
+test:
+  stage: test
+  image: node:${NODE_VERSION}
+  parallel:
+    matrix:
+      - NODE_VERSION: ["18", "20"]
+  script:
+    - node --version
+    - node scripts/test.mjs
+    - |
+      set -e
+      for f in examples/*.json; do
+        node scripts/check.mjs "$f" --json > /dev/null
+      done
+  interruptible: true
