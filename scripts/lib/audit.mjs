@@ -7,6 +7,7 @@
 
 import { flattenWidgets } from './layout.mjs'
 import { parseNumber } from './numbers.mjs'
+import { getWidgetDef } from './widgets/index.mjs'
 
 const NUMBER_RE = /(-?\d[\d,]*(?:\.\d+)?)\s*(千|万|亿|[kKwW])?\s*(%|‰)?/g
 const SCALES = { 千: 1e3, 万: 1e4, 亿: 1e8, k: 1e3, K: 1e3, w: 1e4, W: 1e4 }
@@ -65,55 +66,10 @@ function numeric(value) {
 
 function collectWidgetNumbers(doc, only) {
   const items = []
-  const push = (widget, path, value, kind = 'data') => {
-    const n = numeric(value)
-    if (n === null) return
-    const display = typeof value === 'string' ? value.trim() : undefined
-    items.push({ widget, path, value: n, kind, display })
-  }
-  const walkData = (widget, path, data, kind = 'data') => {
-    if (Array.isArray(data)) {
-      data.forEach((v, i) => {
-        if (Array.isArray(v)) v.forEach((x, j) => push(widget, `${path}[${i}][${j}]`, x, kind))
-        else push(widget, `${path}[${i}]`, v, kind)
-      })
-    }
-  }
-
   for (const node of flattenWidgets(doc.layout)) {
-    const id = node.id || node.type
     if (only && !only.has(node.id)) continue
-    switch (node.type) {
-      case 'kpi':
-      case 'stat':
-        push(id, 'value', node.value)
-        push(id, 'delta', node.delta, 'derived')
-        walkData(id, 'spark', node.spark, 'derived')
-        break
-      case 'chart': {
-        push(id, 'value', node.value)
-        for (const s of node.series || []) walkData(id, `series[${s.name || ''}]`, s.data)
-        for (const it of node.items || []) push(id, `items[${it.name || ''}]`, it.value)
-        break
-      }
-      case 'map':
-        for (const r of node.regions || []) push(id, `regions[${r.name || ''}]`, r.value)
-        break
-      case 'rank':
-      case 'progress':
-      case 'timeline':
-      case 'status':
-      case 'list':
-        for (const it of node.items || []) push(id, `items[${it.name || ''}]`, it.value)
-        break
-      case 'table':
-        for (const [ri, row] of (node.rows || []).entries()) {
-          for (const [k, v] of Object.entries(row)) push(id, `rows[${ri}].${k}`, v)
-        }
-        break
-      default:
-        break
-    }
+    const def = getWidgetDef(node.type)
+    if (def?.numbers) items.push(...def.numbers(node, node.id || node.type))
   }
   return items
 }

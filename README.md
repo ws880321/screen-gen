@@ -56,11 +56,17 @@ screen-gen/
 │   ├── serve.mjs             # 预览服务器
 │   ├── test.mjs              # 自测
 │   └── lib/
+│       ├── widgets/          # 组件注册表：每类一个定义文件
+│       │   ├── index.mjs     # 注册、分发（渲染/演示/校验/审计）
+│       │   ├── shared.mjs    # 面板外壳、转义、图表挂载点
+│       │   └── kpi.mjs ...   # kpi/stat/chart/map/.../image
 │       ├── layout.mjs        # 弹性布局求解
-│       ├── widgets.mjs       # 组件 HTML
 │       ├── chart.mjs         # ECharts option
 │       ├── themes.mjs        # 9 个主题
-│       ├── demo.mjs          # 演示数据
+│       ├── demo.mjs          # 演示数据调度
+│       ├── demo-shared.mjs   # 演示数据语料与随机工具
+│       ├── checks-shared.mjs # 校验断言
+│       ├── collect-shared.mjs # 审计数值取样
 │       ├── styles.mjs        # 大屏 CSS
 │       ├── map-names.mjs     # 省份名称归一
 │       ├── numbers.mjs       # 数值/单位解析
@@ -74,6 +80,16 @@ screen-gen/
     ├── echarts.min.js        # ECharts 5.6.0（Apache-2.0）
     └── china.json            # 中国省级 GeoJSON
 ```
+
+## 新增组件类型
+
+1. 新建 `scripts/lib/widgets/<type>.mjs`，默认导出一个定义对象：
+   `type / aliases? / minSize / needsTitle / dataWidget / render / hasData / demo? / validate? / numbers?`。
+2. 在 `scripts/lib/widgets/index.mjs` 的 `DEFS` 里 import 并加入数组。
+3. 在 `schemas/screen.schema.json` 的 `widget.properties.type.enum` 补上类型。
+4. 跑 `node scripts/test.mjs`；注册表与 schema 枚举不同步会直接失败。
+
+渲染、演示数据、校验、审计都从这份定义读取，不需要再改四个 switch。
 
 ## 自测
 

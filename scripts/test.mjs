@@ -14,6 +14,7 @@ import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { parseNumber } from './lib/numbers.mjs'
 import { THEME_IDS, resolveTheme } from './lib/themes.mjs'
 import { validateSpec } from './lib/validate.mjs'
+import { WIDGET_TYPES } from './lib/widgets/index.mjs'
 import { renderHtml, renderVue } from './render.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -310,6 +311,20 @@ test('KPI 字符串数值原样显示，不被演示数据覆盖', () => {
   assert.ok(!strict.html.includes('<b>--</b>'))
   const demo = renderHtml(spec)
   assert.ok(demo.html.includes('1.2万'), '演示数据覆盖了用户值')
+})
+
+test('schema 组件类型枚举与注册表一致', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'screen.schema.json'), 'utf8'))
+  assert.deepEqual(schema.$defs.widget.properties.type.enum, WIDGET_TYPES)
+})
+
+test('stat 与 kpi 共用同一套演示数据', () => {
+  const { html } = renderHtml({
+    title: '别名',
+    layout: { type: 'row', children: [{ type: 'stat', id: 's1', title: '统计' }] },
+  })
+  assert.ok(!html.includes('暂无数据'), 'stat 不应该缺演示数据')
+  assert.ok(/<b>\d+<\/b>/.test(html), 'stat 应该渲染出数字')
 })
 
 test('未知字段会报错而不是静默回退演示数据', () => {

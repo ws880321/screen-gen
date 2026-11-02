@@ -1,0 +1,50 @@
+import { numberItem } from '../collect-shared.mjs'
+import { int } from '../demo-shared.mjs'
+import { esc, panel } from './shared.mjs'
+
+function List(node, rect, ctx) {
+  const items = (node.items || []).slice(0, Math.max(1, Math.floor((rect.h - 50) / 44)))
+  const rows = items.map((item) => {
+    const level = item.level || 'info'
+    return `<div class="list-item ${esc(level)}">`
+      + `<span class="t">${esc(item.time || '')}</span>`
+      + `<span class="x">${esc(item.text || '')}</span>`
+      + '</div>'
+  }).join('')
+  return panel(node, rect, `<div class="list">${rows}</div>`, ctx, { className: 'w-list' })
+}
+
+export default {
+  type: 'list',
+  minSize: [280, 170],
+  needsTitle: true,
+  dataWidget: true,
+  render: List,
+  hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  demo(w, rand) {
+    if (!w.items?.length) {
+      const levels = ['critical', 'major', 'minor', 'info']
+      const texts = [
+        '数据库连接数超过阈值',
+        '接口 P99 延迟升高',
+        '磁盘使用率达到 82%',
+        '节点心跳恢复',
+        '任务队列积压 1200 条',
+        '证书将在 7 天后过期',
+      ]
+      w.items = texts.map((text, i) => ({
+        level: levels[i % levels.length],
+        time: `09:${String(int(rand, 0, 59)).padStart(2, '0')}:${String(int(rand, 0, 59)).padStart(2, '0')}`,
+        text,
+      }))
+    }
+  },
+  numbers(node, id) {
+    const out = []
+    for (const it of node.items || []) {
+      const item = numberItem(id, `items[${it.name || ''}]`, it.value)
+      if (item) out.push(item)
+    }
+    return out
+  },
+}
