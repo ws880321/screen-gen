@@ -191,15 +191,18 @@ export function auditDoc(doc, sourceText, options = {}) {
     if (allow.has(item.value)) continue
     const hit = source.some(n => Math.abs(n - item.value) <= tolerance)
     if (hit) continue
-    const near = nearest(source, item.value)
-    const record = { ...item, nearest: near.value, diff: near.diff }
     if (item.kind === 'data') {
       const hints = pairHints(source, item.value, tolerance)
-      if (hints.length) derived.push({ ...record, hint: hints[0] })
-      else missing.push(record)
+      // 有算式时不再附 nearest：那个数跟当前值无关，只会干扰判断。
+      if (hints.length) derived.push({ ...item, hint: hints[0] })
+      else {
+        const near = nearest(source, item.value)
+        missing.push({ ...item, nearest: near.value, diff: near.diff })
+      }
     }
     else {
-      derived.push(record)
+      const near = nearest(source, item.value)
+      derived.push({ ...item, nearest: near.value, diff: near.diff })
     }
   }
 

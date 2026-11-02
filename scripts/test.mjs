@@ -485,6 +485,7 @@ test('可由源数据相减得到的值标为派生', () => {
   assert.deepEqual(result.missing, [])
   assert.equal(result.derived.length, 1)
   assert.equal(result.derived[0].hint, '29697 - 21676')
+  assert.equal(result.derived[0].nearest, undefined, '有算式时不该再给无关的最近值')
 })
 
 test('声明 total 时核对分项合计', () => {
