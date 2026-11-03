@@ -14,28 +14,32 @@ function Chart(node, rect, ctx) {
 
 function Pie(node, rect, ctx) {
   const items = node.items || []
-  const showLegend = rect.w >= 340 && items.length > 0 && items.length <= 8
+  // 图例一律用 HTML 渲染（名称 + 数值）。面板窄或类别多时改为圆环下方两列，
+  // 不用 ECharts 外置标签：标签会溢出面板被裁掉，而且小扇区的文字容易互相压。
+  // 面板太矮时不堆叠，否则图例会把圆环挤到几乎没有高度（CSS 另有 min-height 兜底）。
+  const stacked = items.length > 0 && (rect.w < 340 || items.length > 8) && rect.h >= 200
   const option = buildChartOption({ ...node, legend: false }, ctx.theme)
   const series = option.series?.[0]
   if (series) {
-    if (showLegend) series.center = ['34%', '52%']
-    else {
-      series.label = { show: true, color: ctx.theme.text2, fontSize: 11, formatter: '{b}\n{d}%' }
-      series.labelLine = { show: true, length: 8, length2: 8, lineStyle: { color: ctx.theme.accent, opacity: 0.4 } }
-    }
+    // 图表容器已经排除了右侧图例，圆心必须取容器中心；
+    // 用 34% 偏移会让半径按较短边算出的圆环在左侧出界被裁。
+    series.center = ['50%', '52%']
+    series.label = { show: false }
+    series.labelLine = { show: false }
   }
   const el = `chart-${node.id}`
   ctx.charts.push({ el, option })
 
   const colors = ctx.theme.colors || []
-  const legend = showLegend
+  const legend = items.length
     ? `<ul class="pie-legend">${items.map((it, i) => {
       const color = it.color || colors[i % Math.max(1, colors.length)]
-      return `<li><i style="background:${color}"></i><span>${esc(it.name)}</span><b>${esc(it.value)}</b></li>`
+      // 图例宽度有限，长名称会省略号截断；title 让悬停仍能看到全名
+      return `<li><i style="background:${color}"></i><span title="${esc(it.name)}">${esc(it.name)}</span><b>${esc(it.value)}</b></li>`
     }).join('')}</ul>`
     : ''
   const label = attr(node.title || '图表')
-  const body = `<div class="pie-wrap"><div class="echart" id="${attr(el)}" role="img" aria-label="${label}"></div>${legend}</div>`
+  const body = `<div class="pie-wrap${stacked ? ' is-stacked' : ''}"><div class="echart" id="${attr(el)}" role="img" aria-label="${label}"></div>${legend}</div>`
   return panel(node, rect, body, ctx, { className: 'w-chart w-pie' })
 }
 
@@ -145,6 +149,19 @@ export default {
     if (kind === 'gauge' && node.value !== undefined && !isNumericLike(node.value)) {
       err(`${label}: gauge 的 value 必须是数字或可解析的数值字符串`)
     }
+  },
+  /** 饼图图例也占地方：放不下时提醒减少类别或加大面板（表格以外最容易踩的容量问题） */
+  capacity(node, rect) {
+    const kind = node.kind || node.chart || 'line'
+    if (kind !== 'pie' && kind !== 'donut') return null
+    const count = node.items?.length || 0
+    if (!count) return null
+    const bodyH = rect.h - 54
+    const stacked = (rect.w < 340 || count > 8) && rect.h >= 200
+    const visible = stacked
+      ? Math.max(0, Math.floor((bodyH - 56 + 2) / 20)) * 2
+      : Math.max(0, Math.floor((bodyH + 8) / 26))
+    return { visible, scrolls: false }
   },
   numbers(node, id) {
     const out = []

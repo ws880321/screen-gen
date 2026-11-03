@@ -74,6 +74,41 @@ function axisCommon(theme) {
   }
 }
 
+function textWidth(value) {
+  let width = 0
+  for (const ch of String(value ?? '')) width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 11 : 6.2
+  return width
+}
+
+/**
+ * 类目轴标签：ECharts 默认 interval:'auto' 在标签挤不下时会把一部分直接隐藏
+ * （4 个团队名只显示 2 个，看起来像数据缺失）。一律 interval:0，挤的时候转 30°，
+ * grid 的 containLabel 会把旋转占的高度算进去。
+ */
+function categoryAxisLabel(theme, categories) {
+  const labels = (categories || []).map(value => String(value ?? ''))
+  const longest = labels.reduce((max, text) => Math.max(max, textWidth(text)), 0)
+  const label = { ...baseText(theme) }
+  // 类别太多（时间点密集）时全量显示只会糊成一片，交给 ECharts 按间隔隐藏
+  if (labels.length > 12) return label
+  label.interval = 0
+  const crowded = (labels.length >= 3 && longest > 44) || (labels.length >= 8 && longest > 26)
+  if (crowded) {
+    label.rotate = 30
+    label.align = 'right'
+    label.verticalAlign = 'top'
+    label.margin = 8
+  }
+  return label
+}
+
+function categoryAxisLabelPlain(theme, categories) {
+  const labels = (categories || []).map(value => String(value ?? ''))
+  const label = { ...baseText(theme) }
+  if (labels.length <= 12) label.interval = 0
+  return label
+}
+
 function grid(withLegend) {
   return { left: 8, right: 14, top: withLegend ? 32 : 14, bottom: 6, containLabel: true }
 }
@@ -148,6 +183,7 @@ function lineOption(widget, theme, area) {
       boundaryGap: false,
       data: categories,
       ...axisCommon(theme),
+      axisLabel: categoryAxisLabel(theme, categories),
       splitLine: { show: false },
     },
     yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
@@ -174,7 +210,13 @@ function barOption(widget, theme, stacked) {
     tooltip: { ...tooltip(theme), trigger: 'axis' },
     legend: legendFor(theme, series, widget.legend !== false && series.length > 1),
     grid: grid(series.length > 1),
-    xAxis: { type: 'category', data: categories, ...axisCommon(theme), splitLine: { show: false } },
+    xAxis: {
+      type: 'category',
+      data: categories,
+      ...axisCommon(theme),
+      axisLabel: categoryAxisLabel(theme, categories),
+      splitLine: { show: false },
+    },
     yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
     series,
   }
@@ -203,6 +245,8 @@ function horizontalBarOption(widget, theme) {
       inverse: true,
       data: categories,
       ...axisCommon(theme),
+      // 横向条形图的类目在纵轴，逐行堆叠不会互相压住，但默认同样会隐藏多余标签
+      axisLabel: categoryAxisLabelPlain(theme, categories),
       splitLine: { show: false },
     },
     series,

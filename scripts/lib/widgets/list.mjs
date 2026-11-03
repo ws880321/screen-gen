@@ -21,6 +21,7 @@ export default {
   dataWidget: true,
   render: List,
   hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => ({ visible: Math.max(1, Math.floor((rect.h - 50) / 44)), scrolls: false }),
   demo(w, rand) {
     if (!w.items?.length) {
       const levels = ['critical', 'major', 'minor', 'info']

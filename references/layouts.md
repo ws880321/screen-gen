@@ -10,6 +10,7 @@
 4. [三栏监控墙](#4-三栏监控墙three-column)
 5. [纯图表矩阵](#5-纯图表矩阵chart-matrix)
 6. [产线 / 设备监控](#6-产线--设备监控production-line)
+7. [命名网格](#7-命名网格named-grid)
 
 ---
 
@@ -218,6 +219,50 @@
 }
 ```
 
+## 7. 命名网格（named-grid）
+
+适合主图要跨行/跨列、或希望直接按名字摆放区域的场景。用 `areas` 写布局，比嵌套 row/col 更直观。
+
+- 4 列 × 3 行
+- 顶部 4 KPI
+- 中部：列表 + 地图（跨两列）+ 右侧栏（跨两行）
+- 底部：排行 + 表格（跨两列）
+
+```json
+{
+  "type": "grid",
+  "gap": 14,
+  "columns": [1, 1, 1, 1],
+  "rows": "0.7fr 1.5fr 1fr",
+  "areas": [
+    ["k1", "k2", "k3", "k4"],
+    ["list", "map", "map", "side"],
+    ["rank", "table", "table", "side"]
+  ],
+  "children": [
+    { "type": "kpi", "id": "k1", "title": "指标一" },
+    { "type": "kpi", "id": "k2", "title": "指标二" },
+    { "type": "kpi", "id": "k3", "title": "指标三" },
+    { "type": "kpi", "id": "k4", "title": "指标四" },
+    { "type": "list", "id": "list", "title": "实时事件" },
+    { "type": "map", "id": "map", "title": "区域分布" },
+    { "type": "col", "id": "side", "children": [
+      { "type": "chart", "id": "chart-pie", "title": "类型占比", "kind": "donut" },
+      { "type": "progress", "id": "progress-1", "title": "资源水位" }
+    ] },
+    { "type": "rank", "id": "rank", "title": "排行" },
+    { "type": "table", "id": "table", "title": "明细" }
+  ]
+}
+```
+
+要点：
+
+- `areas` 里的每个名字必须对应 `children` 里的 `id`，每个子项都要被放置。
+- 同名单元格必须组成矩形；`.` 留给空位。
+- 轨道可以写权重（`1`、`1.5fr`）或固定像素（`240px`）。
+- 完整示例见 `examples/named-grid.json`。
+
 ---
 
 ## 选择建议
@@ -230,6 +275,7 @@
 | 多系统并排 | 4 三栏监控墙 |
 | 纯数据分析 | 5 纯图表矩阵 |
 | 制造、能源、设备 | 6 产线监控 |
+| 主图跨行/跨列、按名字摆放 | 7 命名网格 |
 
 ## 尺寸红线
 

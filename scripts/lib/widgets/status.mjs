@@ -32,6 +32,10 @@ export default {
   dataWidget: true,
   render: Status,
   hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => {
+    const cols = Math.max(1, Math.min(6, node.columns || (rect.w > 520 ? 3 : 2)))
+    return { visible: cols * Math.max(1, Math.floor((rect.h - 50) / 64)), scrolls: false }
+  },
   demo(w, rand) {
     if (!w.items?.length) {
       const states = ['online', 'running', 'warning', 'offline', 'online', 'warning']

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "title": "园区运营网格大屏",
+  "subtitle": "NAMED GRID CONTROL ROOM",
+  "theme": "navy-gold",
+  "hud": { "left": "实时监控", "location": "华东 · 苏州", "right": "园区运营" },
+  "layout": {
+    "type": "grid",
+    "gap": 14,
+    "columns": [1, 1, 1, 1],
+    "rows": "0.7fr 1.5fr 1fr",
+    "areas": [
+      ["kpi-1", "kpi-2", "kpi-3", "kpi-4"],
+      ["alerts", "map", "map", "side"],
+      ["rank", "table", "table", "side"]
+    ],
+    "children": [
+      { "type": "kpi", "id": "kpi-1", "title": "今日入园", "value": 2860, "unit": "人次", "delta": 12.4, "deltaLabel": "较昨日", "tone": "success" },
+      { "type": "kpi", "id": "kpi-2", "title": "在园人数", "value": 1286, "unit": "人", "delta": 2.1, "deltaLabel": "较昨日" },
+      { "type": "kpi", "id": "kpi-3", "title": "平均停留", "value": 96, "unit": "分钟", "delta": -6.2, "deltaGood": false, "deltaLabel": "较昨日" },
+      { "type": "kpi", "id": "kpi-4", "title": "设备在线率", "value": 99.2, "unit": "%", "delta": 0.6, "deltaLabel": "较上周", "tone": "success" },
+      {
+        "type": "list",
+        "id": "alerts",
+        "title": "实时事件",
+        "items": [
+          { "level": "critical", "time": "09:28:14", "text": "东门人流密度超过阈值" },
+          { "level": "major", "time": "09:27:02", "text": "地下车库 B2 区满位" },
+          { "level": "minor", "time": "09:25:41", "text": "3 号电梯例行保养" },
+          { "level": "info", "time": "09:24:10", "text": "园区班车准点到达" },
+          { "level": "major", "time": "09:22:55", "text": "A 栋空调机组告警" }
+        ]
+      },
+      {
+        "type": "map",
+        "id": "map",
+        "title": "区域人流分布",
+        "regions": [
+          { "name": "江苏", "value": 86 },
+          { "name": "上海", "value": 72 },
+          { "name": "浙江", "value": 64 },
+          { "name": "安徽", "value": 51 },
+          { "name": "山东", "value": 43 }
+        ]
+      },
+      {
+        "type": "col",
+        "id": "side",
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "chart-kind",
+            "title": "事件类型占比",
+            "kind": "donut",
+            "items": [
+              { "name": "人流", "value": 38 },
+              { "name": "设备", "value": 26 },
+              { "name": "停车", "value": 21 },
+              { "name": "其他", "value": 15 }
+            ]
+          },
+          {
+            "type": "progress",
+            "id": "load-level",
+            "title": "园区资源水位",
+            "items": [
+              { "name": "车位使用率", "value": 68, "unit": "%" },
+              { "name": "能耗负荷", "value": 74, "unit": "%" },
+              { "name": "网络带宽", "value": 52, "unit": "%" }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "rank",
+        "id": "rank",
+        "title": "楼栋人流排行",
+        "items": [
+          { "name": "A 栋", "value": 860 },
+          { "name": "B 栋", "value": 720 },
+          { "name": "C 栋", "value": 640 },
+          { "name": "D 栋", "value": 510 },
+          { "name": "E 栋", "value": 430 }
+        ]
+      },
+      {
+        "type": "table",
+        "id": "table",
+        "title": "楼栋运行明细",
+        "columns": [
+          { "key": "building", "label": "楼栋" },
+          { "key": "people", "label": "在楼人数", "align": "right" },
+          { "key": "energy", "label": "能耗(kWh)", "align": "right" },
+          { "key": "status", "label": "状态" }
+        ],
+        "rows": [
+          { "building": "A 栋", "people": 860, "energy": 1280, "status": "正常" },
+          { "building": "B 栋", "people": 720, "energy": 1160, "status": "正常" },
+          { "building": "C 栋", "people": 640, "energy": 980, "status": "关注" },
+          { "building": "D 栋", "people": 510, "energy": 760, "status": "正常" },
+          { "building": "E 栋", "people": 430, "energy": 620, "status": "维护中" }
+        ]
+      }
+    ]
+  }
+}

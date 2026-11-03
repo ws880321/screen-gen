@@ -30,6 +30,21 @@
     },
     "footer": { "type": "string", "description": "左下角说明" },
     "footerRight": { "type": "string", "description": "右下角说明" },
+    "datasets": { "type": "object", "additionalProperties": true, "description": "具名数据集，组件用 bind 按路径引用" },
+    "derive": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/deriveNode" },
+      "description": "从 records 或其他数据集计算派生数据集（分组汇总、比率、取列）"
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "description": "原始数据文件路径（相对 screen.json）" },
+        "allow": { "type": "array", "items": { "type": ["number", "string"] }, "description": "允许的派生值" },
+        "allowFile": { "type": "string", "description": "允许值清单文件（空白/逗号分隔）" }
+      },
+      "additionalProperties": false
+    },
     "layout": { "$ref": "#/$defs/layoutNode" }
   },
   "additionalProperties": false,
@@ -59,6 +74,9 @@
             "text": { "type": "string" },
             "text2": { "type": "string" },
             "muted": { "type": "string" },
+            "ok": { "type": "string", "description": "语义色：正常/上升好" },
+            "bad": { "type": "string", "description": "语义色：异常/下降坏" },
+            "warn": { "type": "string", "description": "语义色：警告" },
             "font": { "type": "string" },
             "colors": { "type": "array", "items": { "type": "string" }, "minItems": 5 }
           },
@@ -69,24 +87,53 @@
 
     "layoutNode": {
       "oneOf": [
-        { "$ref": "#/$defs/container" },
+        { "$ref": "#/$defs/rowCol" },
+        { "$ref": "#/$defs/gridContainer" },
         { "$ref": "#/$defs/widget" }
       ]
     },
 
-    "container": {
+    "children": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/layoutNode" }
+    },
+
+    "rowCol": {
       "type": "object",
       "required": ["type", "children"],
       "properties": {
         "type": { "type": "string", "enum": ["row", "col"] },
         "gap": { "type": "number", "minimum": 0, "maximum": 48, "description": "子项间距，默认 14" },
         "weight": { "type": "number", "exclusiveMinimum": 0, "description": "父容器内的比例权重" },
-        "children": {
+        "id": { "type": "string" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "additionalProperties": false
+    },
+
+    "gridContainer": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "type": "string", "enum": ["grid"] },
+        "gap": { "type": "number", "minimum": 0, "maximum": 48, "description": "子项间距，默认 14" },
+        "weight": { "type": "number", "exclusiveMinimum": 0, "description": "父容器内的比例权重" },
+        "id": { "type": "string", "description": "grid 中用于 areas 定位" },
+        "columns": { "$ref": "#/$defs/trackList" },
+        "rows": { "$ref": "#/$defs/trackList" },
+        "areas": {
           "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "items": { "$ref": "#/$defs/layoutNode" }
-        }
+          "items": {
+            "oneOf": [
+              { "type": "array", "items": { "type": "string" } },
+              { "type": "string" }
+            ]
+          },
+          "description": "命名区域矩阵；同名单元格合并，. 表示空格"
+        },
+        "children": { "$ref": "#/$defs/children" }
       },
       "additionalProperties": false
     },
@@ -103,6 +150,13 @@
         "title": { "type": "string", "maxLength": 30 },
         "weight": { "type": "number", "exclusiveMinimum": 0 },
         "bare": { "type": "boolean", "description": "去掉面板外框" },
+        "bind": {
+          "oneOf": [
+            { "type": "string", "description": "整块绑定：路径指向对象，字段合并进组件" },
+            { "type": "object", "additionalProperties": { "type": "string" }, "description": "逐字段绑定：组件字段 → 数据集路径" }
+          ],
+          "description": "引用 datasets 中的数据"
+        },
 
         "value": { "type": ["number", "string"] },
         "unit": { "type": "string" },
@@ -186,6 +240,44 @@
           "type": "array",
           "items": { "type": "object", "additionalProperties": { "type": ["string", "number", "null"] } }
         },
+        "scroll": {
+          "type": "string",
+          "enum": ["marquee", "paged", "none"],
+          "description": "表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条"
+        },
+        "pageSize": { "type": "integer", "minimum": 1, "description": "每页/当前可见行数" },
+        "groupBy": { "type": "string", "description": "按字段分组，插入组标题行" },
+        "sort": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["key"],
+              "properties": {
+                "key": { "type": "string" },
+                "dir": { "type": "string", "enum": ["asc", "desc"] }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "dir": { "type": "string", "enum": ["asc", "desc"] }
+                },
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "highlight": {
+          "oneOf": [
+            { "$ref": "#/$defs/highlightRule" },
+            { "type": "array", "items": { "$ref": "#/$defs/highlightRule" } }
+          ]
+        },
 
         "content": { "type": "string" },
         "size": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
@@ -197,6 +289,74 @@
         "fit": { "type": "string", "enum": ["cover", "contain"] }
       },
       "additionalProperties": true
+    },
+
+    "track": {
+      "oneOf": [
+        { "type": "number", "exclusiveMinimum": 0 },
+        { "type": "string", "pattern": "^(auto|[0-9]+(\\.[0-9]+)?(fr|px))$" }
+      ]
+    },
+
+    "highlightRule": {
+      "type": "object",
+      "required": ["field"],
+      "properties": {
+        "field": { "type": "string" },
+        "op": { "type": "string", "enum": ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists"] },
+        "value": { "type": ["number", "string"] },
+        "tone": { "type": "string", "enum": ["bad", "warn", "ok"] }
+      },
+      "additionalProperties": false
+    },
+
+    "deriveNode": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "description": "records / datasets.xxx / 其他 derive 名称" },
+        "filter": { "type": ["object", "array"] },
+        "groupBy": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+        "sum": { "type": "object", "additionalProperties": { "type": ["string", "array"] } },
+        "count": { "type": "object", "additionalProperties": { "type": ["string", "boolean"] } },
+        "avg": { "type": "object", "additionalProperties": { "type": "string" } },
+        "min": { "type": "object", "additionalProperties": { "type": "string" } },
+        "max": { "type": "object", "additionalProperties": { "type": "string" } },
+        "distinct": { "type": "object", "additionalProperties": { "type": "string" } },
+        "compute": { "type": "object", "additionalProperties": { "type": "string" } },
+        "select": { "type": "object", "additionalProperties": { "type": "string" } },
+        "pluck": { "type": "string" },
+        "sort": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["by"],
+              "properties": {
+                "by": { "type": "string" },
+                "dir": { "type": "string", "enum": ["asc", "desc"] }
+              },
+              "additionalProperties": false
+            },
+            { "type": "array" }
+          ]
+        },
+        "limit": { "type": "integer", "minimum": 1 },
+        "shape": { "type": "string", "enum": ["rows", "object", "series"] },
+        "category": { "type": "string", "description": "shape=series 时的分类字段" },
+        "series": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "shape=series 时的系列映射：{ 系列名: 字段名 }；省略则自动取数值列"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "trackList": {
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 16 },
+        { "type": "array", "items": { "$ref": "#/$defs/track" }, "minItems": 1, "maxItems": 16 },
+        { "type": "string", "pattern": "^(auto|[0-9]+(\\.[0-9]+)?(fr|px))(\\s+(auto|[0-9]+(\\.[0-9]+)?(fr|px)))*$" }
+      ]
     },
 
     "series": {

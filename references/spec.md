@@ -10,8 +10,9 @@
 2. [顶层字段](#顶层字段)
 3. [布局节点](#布局节点)
 4. [组件字段](#组件字段)
-5. [数据覆盖](#数据覆盖)
-6. [输出与命令](#输出与命令)
+5. [数据集与绑定](#数据集与绑定)
+6. [数据覆盖](#数据覆盖)
+7. [输出与命令](#输出与命令)
 
 ## 坐标系统
 
@@ -46,13 +47,16 @@
 | `hud.right` | 否 | 右上角文字，时间会自动显示在它右侧 |
 | `footer` | 否 | 左下角说明；未传数据时默认提示「演示数据」 |
 | `footerRight` | 否 | 右下角文字 |
+| `datasets` | 否 | 具名数据集，组件用 `bind` 引用，见 [数据集与绑定](#数据集与绑定) |
+| `derive` | 否 | 从 `records` / 数据集计算派生数据集（分组汇总、比率、取列），见 [派生数据集](#派生数据集-derive) |
+| `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
 | `layout` | 是 | 布局树根节点 |
 
 ## 布局节点
 
-两种节点：**容器**和**组件**。
+节点分容器和组件；容器有两种：**弹性容器**（row / col）和**命名网格**（grid）。
 
-### 容器
+### 弹性容器 row / col
 
 ```json
 {
@@ -78,6 +82,53 @@
 - 一个容器最多 6 个子项；超过会警告。
 - 常用结构：根 `col` → 三行 `row` → 行内 `col` 再分上下。
 
+### 命名网格 grid
+
+按名字摆放区域，适合「KPI 一排 + 主图跨两列 + 右侧栏跨两行」这类结构，不用手算嵌套权重。
+
+```json
+{
+  "type": "grid",
+  "gap": 14,
+  "columns": [1, 1, 1],
+  "rows": "0.7fr 1.5fr 1fr",
+  "areas": [
+    ["k1", "k2", "k3"],
+    ["map", "map", "side"],
+    ["list", "list", "side"]
+  ],
+  "children": [
+    { "type": "kpi", "id": "k1", "title": "A", "value": 1 },
+    { "type": "kpi", "id": "k2", "title": "B", "value": 2 },
+    { "type": "kpi", "id": "k3", "title": "C", "value": 3 },
+    { "type": "map", "id": "map", "title": "地图" },
+    { "type": "list", "id": "list", "title": "列表" },
+    { "type": "col", "id": "side", "children": [] }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `columns` | 列轨道：轨道数量（`3`）、权重数组（`[1, 2, 1]`）或字符串（`"1fr 2fr 240px"`） |
+| `rows` | 行轨道，写法同 `columns` |
+| `areas` | 命名区域矩阵；每行可以是数组或空格分隔的字符串；同名单元格合并为一个组件，`.` 表示空格 |
+| `children` | 子组件/容器数组；**放在 grid 里的子项必须写 `id`**，`areas` 靠 id 定位 |
+
+轨道单位：
+
+| 写法 | 含义 |
+|------|------|
+| `1` / `1.5fr` / `auto` | 按权重分配剩余空间 |
+| `240px` | 固定像素 |
+
+规则：
+
+- 每个名字占据的单元格必须组成矩形，否则报错。
+- `areas` 里的名字必须对应 `children` 里的 `id`；每个子项都必须出现在 `areas` 中。
+- grid 最多 16 个子项；嵌套层数同样计入 6 层上限。
+- 同一个 grid 内不能重复占用同一个 id。
+
 ### 组件
 
 ```json
@@ -95,6 +146,7 @@
 - `id` 全屏唯一；建议显式写，`--data` 靠它定位。缺省会自动生成但无法被数据覆盖。
 - `title` 面板标题，图表/表格/列表类建议必填，建议 ≤ 12 字。
 - `weight` 只在父容器内生效。
+- `bind` 引用 `datasets` 里的数据，见 [数据集与绑定](#数据集与绑定)。
 
 ## 组件字段
 
@@ -232,7 +284,13 @@
 
 - `width` 可写像素，缺省均分。
 - `align`: `left` / `center` / `right`。
-- 行数超出可视区时自动匀速滚动，鼠标悬停暂停。
+- `scroll`: `marquee`（默认，匀速滚动）/ `paged`（整页翻动）/ `none`（只显示前 N 条）。
+- `pageSize`: 每页行数，默认按组件高度算。
+- `groupBy`: 按字段插入组标题行，组名和条数会自动显示。
+- `sort`: `{ "key": "output", "dir": "desc" }`，也支持数组做多级排序。
+- `highlight`: `{ "field": "status", "op": "eq", "value": "故障", "tone": "bad" }`，`op` 支持 `eq/ne/gt/gte/lt/lte/contains/exists`，`tone` 为 `bad/warn/ok`；可传数组。
+
+行数超出可视区时默认滚动；`scroll: "none"` 只显示前 `pageSize` 条，校验会提示有多少条看不到。
 
 ### progress — 进度 / 水位
 
@@ -342,6 +400,130 @@
 
 `src` 支持相对路径或 data URI。相对路径相对于最终 HTML 文件。`fit`: `cover` / `contain`。
 
+## 数据集与绑定
+
+同一份数据要被多个组件使用时，写进顶层 `datasets`，组件用 `bind` 引用，不要重复抄写。
+
+```json
+{
+  "datasets": {
+    "overview": { "total": 286, "online": 1286 },
+    "trend": {
+      "categories": ["00:00", "04:00", "08:00"],
+      "series": [{ "name": "严重", "data": [3, 5, 9] }]
+    },
+    "kinds": { "items": [{ "name": "数据库", "value": 38 }] }
+  },
+  "layout": {
+    "type": "row",
+    "children": [
+      { "type": "kpi", "id": "kpi-total", "title": "今日告警", "bind": { "value": "overview.total" } },
+      { "type": "chart", "id": "chart-trend", "title": "趋势", "kind": "line",
+        "bind": { "categories": "trend.categories", "series": "trend.series" } },
+      { "type": "chart", "id": "chart-kind", "title": "类型", "kind": "donut", "bind": "kinds" }
+    ]
+  }
+}
+```
+
+### `bind` 两种写法
+
+| 写法 | 含义 |
+|------|------|
+| `"bind": "kinds"` | **整块绑定**：路径必须指向对象，对象的每个字段合并进组件（可一次绑定 `items` 等多个字段） |
+| `"bind": { "value": "overview.total" }` | **逐字段绑定**：组件字段 → 数据集路径 |
+
+### 路径规则
+
+- 从 `datasets` 根开始；`sales.series` 与 `datasets.sales.series` 等价。
+- 支持数组下标：`rows[0].value`。
+- 路径或字段解析失败直接报错（`E_BINDING`），**不会回退演示数据**。
+- 不能绑定结构字段 `type` / `id` / `bind` / `weight`；也不允许 `__proto__`、`prototype`、`constructor`。
+- 整块绑定里的未知字段同样会报错，避免拼写错误被静默忽略。
+
+### 生效顺序
+
+```
+组件内联字段  →  bind  →  --data.datasets  →  --data 组件补丁
+```
+
+`--data` 里的 `datasets` 按数据集名整体替换，然后重新解析所有 `bind`；组件补丁最后应用，优先级最高。
+
+```json
+{
+  "datasets": { "overview": { "total": 312, "online": 1286 } },
+  "kpi-note": { "delta": 8.2 }
+}
+```
+
+绑定后的组件算「有真实数据」：`--require-data` 不会把它们判为缺数据，页脚会写「数据来源：数据集」。
+
+## 派生数据集 derive
+
+`derive` 在 `bind` 之前执行，把原始记录（`records`）加工成组件能直接绑定的数据集。汇总、比率、取列都交给它算，**不要让模型手算后写死**。
+
+```json
+{
+  "derive": {
+    "teams": {
+      "source": "records",
+      "filter": { "问题": "各团队 9 月出勤" },
+      "groupBy": "团队",
+      "sum": { "出勤": "驻地出勤天数", "请假": "请假天数" },
+      "compute": { "出勤率": "round({出勤}/({出勤}+{请假})*100,1)" },
+      "sort": { "by": "出勤率", "dir": "desc" }
+    },
+    "teamNames": { "source": "teams", "pluck": "团队" },
+    "teamChart": {
+      "source": "teams",
+      "shape": "series",
+      "category": "团队",
+      "series": { "出勤": "出勤", "请假": "请假" }
+    },
+    "total": {
+      "source": "teams",
+      "sum": { "出勤": "出勤", "请假": "请假" },
+      "compute": { "出勤率": "round({出勤}/({出勤}+{请假})*100,1)" },
+      "shape": "object"
+    }
+  }
+}
+```
+
+组件照常 `bind`：`{ "value": "total.出勤率" }`、`"bind": "teamChart"`、`{ "items": "teams" }`。
+
+| 字段 | 说明 |
+|------|------|
+| `source` | 数据集名，默认 `records`；也可以引用前面 derive 的结果 |
+| `filter` | 简写 `{ 字段: 值 }` / `{ 字段: [值, 值] }`，或 `[{ field, op, value }]`；`op` 支持 `eq/ne/gt/gte/lt/lte/in/nin/contains/exists` |
+| `groupBy` | 分组字段，字符串或数组 |
+| `sum` | `{ 输出字段: 输入字段 }`；输入可以是字段数组（几列相加） |
+| `count` | `{ 输出字段: 字段名 }` 统计非空；值为 `true` 统计行数 |
+| `avg` / `min` / `max` | `{ 输出字段: 输入字段 }` |
+| `distinct` | `{ 输出字段: 输入字段 }` 去重计数 |
+| `compute` | `{ 输出字段: 表达式 }`，支持 `+ - * / %`、括号、`{字段}` 引用和 `round/abs/min/max`；不执行任意代码 |
+| `select` | `{ 输出字段: 来源字段 }` 改名/裁列 |
+| `pluck` | 取某一列成数组，常用于 `categories` |
+| `sort` | `{ "by": "字段", "dir": "asc|desc" }`，也支持数组；字段可以是源字段，也可以是 `select` 的输出字段 |
+| `limit` | 最多保留几行（始终在排序之后取，先截断后排序会得到错误的前 N） |
+| `shape` | `rows`（默认）/ `object`（单行）/ `series`（`{ categories, series }`，图表直接整块绑定） |
+| `category` | `shape: "series"` 的分类字段，省略时自动取第一个非数值列 |
+| `series` | `shape: "series"` 的系列映射 `{ 系列名: 字段名 }`，省略时自动取数值列 |
+
+规则：
+
+- 不写 `groupBy` 也没有聚合时逐行加工（`select` / `pluck` / `sort` / `limit` / `compute`），不会压成一行。
+- `compute` 引用的字段不存在、或整列算出来都是 null 时会给出警告——这两种情况会让 KPI 和图表静默变成 0 / 空。
+- 加工顺序固定为 `filter → groupBy/聚合 → select → compute → sort → limit → pluck → shape`。`compute` 里的字段名按 `select` 之后的结果解析（`"select": {"驻地": "总驻地出勤天数"}` 后写 `{驻地}`），未选中的源字段仍可读取；算出来的列会保留在输出里，供 `sort` / 下游 `derive` / `bind` 使用。
+- `filter` 的 `eq/ne/gt/gte/lt/lte/in` 按数值比较（支持 `"1,234"`、`"62.7%"`、`"1.2万"`）；两边都不是数字时才按字符串比。
+- 字段名先按字面键读取，取不到再按点号路径下钻；`sort` / `pluck` / `select` / `series` 行为一致。
+- 表达式里的空值会向上传播，`x/0` 结果为 `null`，不会产生 `NaN`。
+- `derive` 结果写进 `doc.datasets`，与手写数据集一样可以被 `--data.datasets` 覆盖（同名时以 `--data` 为准）。
+- `derive` 算出的数值在 `--audit-source` 审计中自动放行；手写数字仍会被逐个核对。
+- 名字冲突、未知 `source`、未知函数、语法错误都会以 `E_BINDING` 报出，并带上数据集名。
+
+原始记录从哪来？见 [data.md](data.md) 的 `screen-gen data`：CSV / TSV / JSON / JSONL / Markdown 表格 / 问答文本 / xlsx 都能统一成 `{ "records": [...] }`。
+
 ## 数据覆盖
 
 推荐把数据单独放 `data.json`，按组件 `id` 覆盖任意字段：
@@ -366,8 +548,14 @@
 ## 输出与命令
 
 ```bash
+# 原始数据 → records JSON（CSV / TSV / JSON / JSONL / Markdown / 问答文本 / xlsx）
+node scripts/data.mjs raw.csv --out data.json
+
 # 校验（0 = 通过，1 = 有错误）
 node scripts/check.mjs screen.json [--data data.json]
+
+# 交付前一次跑完：校验 + 审计 + 渲染（可选截图）
+node scripts/verify.mjs screen.json --data data.json --out dist [--screenshot]
 
 # 渲染 HTML（默认离线内联 ECharts + 中国地图）
 node scripts/render.mjs screen.json --out dist
@@ -378,9 +566,14 @@ node scripts/render.mjs screen.json --out dist --vue
 # 数据覆盖
 node scripts/render.mjs screen.json --out dist --data data.json
 
+# 多个大屏共用一套资源（HTML 只保留结构，约 40 KB）
+node scripts/render.mjs screen.json --out dist --name alarm.html --assets shared
+
 # 本地预览
 node scripts/serve.mjs dist --port 8080
 ```
+
+`--name` 只接受 `--out` 内的相对路径（可以带子目录，如 `screens/alarm.html`）；绝对路径或含 `..` 的写法直接退出码 2，避免写到输出目录之外。`--vue` 产物自包含，和 `--assets shared` 同时出现时自动回退为内联资源。
 
 输出目录包含：
 
@@ -390,5 +583,7 @@ node scripts/serve.mjs dist --port 8080
 | `screen.json` | 合并演示数据后的最终 spec |
 | `Screen.vue` | 仅 `--vue` 时产出 |
 | `china.json` | 仅 `--vue` 且包含地图时产出 |
+| `assets/echarts.min.js` | 仅 `--assets shared` 且包含图表时产出 |
+| `assets/china.js` | 仅 `--assets shared` 且包含地图时产出 |
 
 页面支持双击进入全屏。

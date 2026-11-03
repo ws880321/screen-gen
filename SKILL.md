@@ -29,17 +29,40 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
    ```bash
    node <skill>/bin/screen-gen.mjs render screen.json --out dist
    ```
-5. 直接交付。**默认不截图、不裁图、不读图片、不跑外部调色板校验**；只有用户明确要求“看下效果 / 视觉验收”时才截图。
+5. 直接交付。**默认不截图、不裁图、不读图片、不跑外部调色板校验**；只有用户明确要求“看下效果 / 视觉验收”时才截图。确需截图时一次生成**最多 2 张**（首版看布局 1 张、定稿 1 张）；每张约 30 秒，改动后优先靠 `check` 的容量提示和文本核对，不要每改一处就重截。
 
 > 需要排查布局时再单独跑 `check`；需要完整字段时再读 `references/spec.md`。常规生成不需要。
 
 **用户给了大量真实数据时，同样遵守上面的预算**：
 
-- 先把数据落成 `data.json`，`screen.json` 只写结构和标题；不要把整张表抄进 spec 再反复编辑。
+- 先把数据落成 `data.json`，`screen.json` 只写结构、标题和 `bind`；不要把整张表抄进 spec 再反复编辑。
+  ```bash
+  node <skill>/bin/screen-gen.mjs data user-data.csv --out data.json
+  ```
+  `data` 自动识别 JSON / JSONL / CSV / TSV / `;` / `|` / Markdown 表格 / 问答文本（`问题：`）/ xlsx，输出统一的 `records`。
+- 单元格里塞着 JSON（「问题 + 一坨明细」的问答表很常见）用 `--expand` 展开，不要写 Python 解析：
+  ```bash
+  node <skill>/bin/screen-gen.mjs data 问答数据.xlsx --expand 原始数据 --out data.json
+  ```
+  展开后每行明细成为一条记录，同一行的其它字段（如「用户问题」）会复制过来，再用 `derive.filter` 按问题分组。
+- 数据是直接粘贴在对话里的：一次 `Write` 把原文存成 `data/source.md`（保留 Markdown 表格与问答分段），再跑同一条 `data` 命令；这份文件同时作为 `--audit-source`。**粘贴的数据同样要过 `data`，不要直接往 spec 里抄数字。**
+- 汇总、占比、排序交给顶层 `derive`，不要让模型手算，也不要手工造数组：
+  ```json
+  { "derive": { "teams": { "source": "records", "groupBy": "团队",
+      "sum": { "出勤": "出勤天数" },
+      "compute": { "出勤率": "round({出勤}/({出勤}+{请假})*100,1)" } } } }
+  ```
+  组件用 `bind` 引用派生结果；derive 算出的数字审计会自动放行。
+- 同一份数据要给多个组件用时，写进顶层 `datasets`，组件用 `bind` 引用（`"bind": { "value": "overview.total" }` 或整块 `"bind": "trend"`），不要在每个组件里重复抄一遍。
+- 写完自检：spec 里如果出现成片的字面数字（≥6 个点的时间序列、≥5 个类别的分组结果、成列明细），说明还在手抄，停下来改成 `derive` + `bind`。只有用户直接给出的单点 KPI 可以直接写字面量。
 - 只做一个布局。**不要生成 A/B 两套方案**，除非用户明确要求对比。
 - 数据多不等于要多读文档：不要因此去读 `scripts/` 源码或 dataviz 等外部 skill。
 - 一次 `Write` + 一次 `render`。缺数据用 `--require-data` 让渲染器报错，不要逐条手工核对。
-- 用真实数据时，交付前追加一次 `audit --source <原始数据文件>`：它会抓出被改写或无法溯源的数字（约 0.1 秒）。
+- 交付前用 `verify` 一次跑完校验 + 审计 + 渲染（可选截图）：
+  ```bash
+  node <skill>/bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
+  ```
+  需要人工确认视觉时再加 `--screenshot`，只读那一张图；整次生成最多 2 张，不要反复截图。
 
 ---
 
@@ -50,6 +73,7 @@ cd <skill 目录>
 
 # 1. 从示例起步（可选）
 node bin/screen-gen.mjs init demo --example alarm-center
+node bin/screen-gen.mjs init demo --template operations   # 布局模板
 
 # 2. 改 demo/screen.json，然后校验
 node bin/screen-gen.mjs check demo/screen.json
@@ -73,15 +97,32 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 
 | 要素 | 默认 |
 |------|------|
-| 主题 / 行业 | 从文案判断；没有线索用 `tech-blue` |
+| 主题 | 按下面的行业表选；没有线索用 `tech-blue` |
 | 核心视觉 | 有地域 → 地图；否则最大的趋势图 |
 | 数据 | 用户没给 → 用演示数据，并在交付时说明 |
 
 只有这三点都无法判断时才问用户，且一次问完。
 
+#### 先定主题（按行业，不要一律科技蓝）
+
+| 内容 / 行业线索 | 主题 |
+|------|------|
+| 政务、统计、汇报、正式场合 | `navy-gold`（会议室投屏可用 `light`） |
+| 交通、物流、水务、城市运行 | `ocean` |
+| 生产、制造、能源、环保 | `emerald` |
+| 装备、工业、设备巡检 | `graphite` |
+| 应急、安全、告警指挥 | `tech-blue`，红色只做点缀（`crimson` 慎用） |
+| 金融、夜间监控 | `amber` |
+| 互联网、营销、品牌活动 | `violet` |
+| 通用、没有明显行业 | `tech-blue`（默认） |
+
+- 一个屏只用一个主题；混搭会散。
+- **不要连续沿用上一个屏的 preset**：同一次任务做多张屏、或目录里已有上一张屏时，除非行业完全相同，否则换一个主题。
+- 选主题不需要读 [references/themes.md](references/themes.md)；要自定义色值或对比度细节时再读。
+
 ### 2. 选布局
 
-打开 [references/layouts.md](references/layouts.md)，从 6 个配方里选一个：
+打开 [references/layouts.md](references/layouts.md)，从 7 个配方里选一个：
 
 - 告警/应急/运维 → 运维指挥中心
 - 经营/汇报 → 经营总览
@@ -89,6 +130,7 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 - 多系统并排 → 三栏监控墙
 - 纯数据分析 → 纯图表矩阵
 - 制造/能源/设备 → 产线监控
+- 主图要跨行/跨列、想按名字摆放 → 命名网格（`type: "grid"` + `areas`）
 
 ### 3. 写 screen.json
 
@@ -142,6 +184,8 @@ node bin/screen-gen.mjs check screen.json
 - `error` 必须修完。
 - `尺寸` 警告要当成真问题：内容会被截断。调整 `weight` 或删除组件。
 - `未知省份` 警告：地图名称只支持省级行政区，用简称（`广东`、`内蒙古`）。
+- `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。
+- `色觉障碍` 提示不阻断渲染，但图表必须有图例/数值，涨跌必须有 ▲/▼。
 
 ### 5. 渲染
 
@@ -149,13 +193,23 @@ node bin/screen-gen.mjs check screen.json
 node bin/screen-gen.mjs render screen.json --out dist
 ```
 
+交付前的一次性检查（结构 + 审计 + 渲染，可选截图）：
+
+```bash
+node bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
+node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额外截一张 1920×1080
+```
+
+退出码 `0` 表示可以交付；`1` 表示有错误或数字对不上。
+
 常用参数：
 
 | 参数 | 作用 |
 |------|------|
-| `--data data.json` | 按组件 id 覆盖数据 |
+| `--data data.json` | 按组件 id 覆盖数据（也支持 `datasets` / `records`） |
 | `--vue` | 额外产出 `Screen.vue` + `china.json` |
 | `--cdn` | ECharts 走 CDN，HTML 变小但需要联网 |
+| `--assets shared` | ECharts/地图放到 `<out>/assets` 共用；多个屏幕同目录渲染时用（`--vue` 自动回退内联） |
 | `--no-demo` | 不补演示数据，缺数据的组件显示「暂无数据」 |
 | `--require-data` | 只允许真实数据，缺数据直接报错（用户要求“不要编数据”时用） |
 | `--audit-source <file>` | 渲染前核对数字是否来自原始数据，对不上直接失败 |
@@ -175,17 +229,33 @@ node bin/screen-gen.mjs render screen.json --out dist
 
 ### 7. 有真实数据时
 
-用户给 Excel / JSON / 接口数据：
+用户给 Excel / JSON / CSV / Markdown 表格 / 问答文本 / 接口数据：
 
-1. 先把数据转成 [references/data.md](references/data.md) 里的形状。
-2. 用 `--data data.json` 传入，或直接写进 spec。
-3. 重新 `check` + `render`。
-4. **交付前跑一次数据审计**，确认没有为了凑数而改写用户的值：
+1. **先落成统一的 records**，不要按格式各写一套解析：
    ```bash
-   node <skill>/bin/screen-gen.mjs audit screen.json --source user-data.md
+   node <skill>/bin/screen-gen.mjs data user-data.csv --out data.json
    ```
-   退出码非 0 时，先修掉「不在源数据中」的值，不要直接交付。
-5. 页脚写上数据来源与时间。
+   自动识别 JSON / JSONL / CSV / TSV / `;` / `|` / Markdown 表格 / 问答文本；xlsx 需要系统 `unzip`。输出 `{ records, format, count, fields }`，可直接作为 `--data` 传入。
+   单元格里是 JSON 字符串时加 `--expand <字段>` 展开成多条记录（同一行其它字段会复制过去），例如 `data 问答数据.xlsx --expand 原始数据 --out data.json`；不要写 Python 解析。
+   数据粘贴在对话里时，先 `Write` 成 `data/source.md` 再跑这条命令；这份文件就是 `--audit-source`，粘贴的数据一样能溯源。一份文档有多张表时用 `--table N` 逐张导出，再合并成一个 `data.json`（各自的 `datasets` 分开命名），不要因为表多就退回手抄。
+2. **汇总、比率、排序写 `derive`**，不要手算也不要手工拼数组：
+   ```json
+   "derive": {
+     "byTeam": { "source": "records", "groupBy": "团队",
+       "sum": { "出勤": "出勤天数", "请假": "请假天数" },
+       "compute": { "出勤率": "round({出勤}/({出勤}+{请假})*100,1)" },
+       "sort": { "by": "出勤率", "dir": "desc" } },
+     "chart": { "source": "byTeam", "shape": "series", "category": "团队",
+       "series": { "出勤": "出勤", "请假": "请假" } }
+   }
+   ```
+   组件用 `bind` 引用；多个组件共用同一份数据时放进 `datasets`。完整字段见 [references/data.md](references/data.md)。
+3. **交付前跑一次 `verify`**，确认结构、数字和产物都对得上：
+   ```bash
+   node <skill>/bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
+   ```
+   退出码非 0 时，先修掉「不在源数据中」的值，不要直接交付。derive 算出的数字会自动放行，手写数字仍逐个核对。
+4. 页脚写上数据来源与时间。
 
 **用户只给几个模块、且要求“只按真实数据生成”时：**
 
@@ -220,18 +290,21 @@ node bin/screen-gen.mjs render screen.json --out dist
 | 文件 | 内容 |
 |------|------|
 | [references/spec.md](references/spec.md) | 完整字段规范 |
-| [references/layouts.md](references/layouts.md) | 6 个布局配方 |
+| [references/layouts.md](references/layouts.md) | 7 个布局配方 |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
 | [references/themes.md](references/themes.md) | 9 个主题与自定义 |
-| [references/data.md](references/data.md) | 数据形状与覆盖 |
+| [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
 | [schemas/screen.schema.json](schemas/screen.schema.json) | JSON Schema，编辑器补全用 |
+| `templates/` | 布局模板：`operations` / `comparison` / `detail` |
 
 示例：
 
 - `examples/alarm-center.json` — 运维告警（地图 + 列表 + 状态墙）
 - `examples/production-monitor.json` — 生产监控（堆叠柱 + 雷达 + 漏斗 + 表格）
 - `examples/city-operations.json` — 城市运行（浅色主题 + 地图 + 进度）
+- `examples/dataset-operations.json` — 数据集 + 绑定（整块 / 逐字段绑定）
+- `examples/named-grid.json` — 命名网格（主图跨列、侧栏跨行）
 
 ---
 
@@ -239,10 +312,14 @@ node bin/screen-gen.mjs render screen.json --out dist
 
 - ❌ 不手写 HTML / CSS / ECharts option；只写 JSON。
 - ❌ 不引入外部依赖、不执行 `npm install`。
+- ❌ 不手工抄表、不手算汇总或比率：真实数据一律先 `data` 转 records（粘贴在对话里的先落盘成文件），再用 `derive` 声明筛选/分组/汇总/排序，组件用 `bind` 引用（表达式不执行任意代码）。
+- ❌ 不写自定义解析脚本：单元格里是 JSON 时用 `data --expand <字段>`，格式不认识就先改 `data` 的 ingest，而不是在项目里放 `extract.py`。
+- ❌ spec 里不写成片的字面数字：≥6 个点的时间序列、≥5 个类别的分组结果、成列明细都必须来自 `datasets`。只有用户直接给出的单点 KPI 可以直接写字面量。
+- ❌ 有源文件时不要跳过审计：`verify` 带上 `--audit-source`（粘贴的数据用落盘的 `data/source.md`）。
 - ❌ 不在产物或 spec 里写 API Key / Token / 密码。
 - ❌ 不支持市级地图；只支持中国省级。
 - ❌ 不做编辑、导入、导出、截图等平台能力；只生产屏幕代码。
-- ❌ 默认不截图、不读图片、不跑外部调色板校验；视觉验收仅在用户明确要求时做。
+- ❌ 默认不截图、不读图片、不跑外部调色板校验；视觉验收仅在用户明确要求时做，整次生成最多 2 张截图。
 - ❌ 不读 `scripts/` 源码（除非用户要求修改渲染器）。
 - ❌ 不生成 A/B 多套方案，除非用户明确要求对比。
 - ✅ 默认离线：ECharts 与中国地图内联在 HTML 里。

@@ -5,10 +5,22 @@
  * 新增主题时保证 colors 至少 5 个，图表按顺序取色。
  */
 
+import { isLightColor, parseColor } from './a11y.mjs'
+
 const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
 
+// 语义色：涨跌、异常、警告。深色底用亮色，浅色底用压深的同色相。
+const DARK_SEMANTICS = { ok: '#34d399', bad: '#f87171', warn: '#fbbf24' }
+const LIGHT_SEMANTICS = { ok: '#047857', bad: '#dc2626', warn: '#b45309' }
+
 function theme(id, label, colors) {
-  return { id, label, font: FONT, ...colors }
+  return {
+    id,
+    label,
+    font: FONT,
+    ...DARK_SEMANTICS,
+    ...colors,
+  }
 }
 
 export const THEMES = {
@@ -24,7 +36,7 @@ export const THEMES = {
     accent2: '#22d3ee',
     text: '#e8f6ff',
     text2: '#9fb9d4',
-    muted: '#6b86a3',
+    muted: '#7a94b0',
     colors: ['#38bdf8', '#22d3ee', '#6366f1', '#a855f7', '#f59e0b', '#34d399'],
   }),
 
@@ -56,7 +68,7 @@ export const THEMES = {
     accent2: '#fb923c',
     text: '#fff1f2',
     text2: '#d8a3ad',
-    muted: '#a06b76',
+    muted: '#ad7681',
     colors: ['#f87171', '#fb923c', '#fbbf24', '#f472b6', '#a78bfa', '#38bdf8'],
   }),
 
@@ -72,7 +84,7 @@ export const THEMES = {
     accent2: '#818cf8',
     text: '#f5f0ff',
     text2: '#b9a8d8',
-    muted: '#8471a6',
+    muted: '#8f7bb3',
     colors: ['#a855f7', '#818cf8', '#22d3ee', '#f472b6', '#fbbf24', '#34d399'],
   }),
 
@@ -88,7 +100,7 @@ export const THEMES = {
     accent2: '#f59e0b',
     text: '#fff8e6',
     text2: '#d4b877',
-    muted: '#9c8448',
+    muted: '#a68d4e',
     colors: ['#fbbf24', '#f59e0b', '#f97316', '#84cc16', '#38bdf8', '#f472b6'],
   }),
 
@@ -104,7 +116,7 @@ export const THEMES = {
     accent2: '#0ea5e9',
     text: '#e6fbff',
     text2: '#8fc4d4',
-    muted: '#5b93a3',
+    muted: '#639aa9',
     colors: ['#22d3ee', '#0ea5e9', '#38bdf8', '#2dd4bf', '#a3e635', '#fbbf24'],
   }),
 
@@ -120,7 +132,7 @@ export const THEMES = {
     accent2: '#cbd5e1',
     text: '#f1f5f9',
     text2: '#a8b6c8',
-    muted: '#718096',
+    muted: '#7b8a9f',
     colors: ['#94a3b8', '#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'],
   }),
 
@@ -136,7 +148,7 @@ export const THEMES = {
     accent2: '#38bdf8',
     text: '#f4f7ff',
     text2: '#a8b8d8',
-    muted: '#6f82a8',
+    muted: '#788cb4',
     colors: ['#d4af37', '#38bdf8', '#22d3ee', '#f472b6', '#34d399', '#a78bfa'],
   }),
 
@@ -149,11 +161,16 @@ export const THEMES = {
     panel2: 'rgba(244, 248, 253, 0.70)',
     border: 'rgba(37, 99, 235, 0.22)',
     accent: '#2563eb',
-    accent2: '#0ea5e9',
+    accent2: '#0369a1',
     text: '#0f172a',
     text2: '#475569',
-    muted: '#94a3b8',
-    colors: ['#2563eb', '#0ea5e9', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6'],
+    muted: '#64748b',
+    // 浅底上的语义色需要更深，才能达到 4.5:1
+    ok: '#047857',
+    bad: '#dc2626',
+    warn: '#b45309',
+    // 图表系列色同样要压深，否则白底上的细线/小色块看不清
+    colors: ['#2563eb', '#0369a1', '#0f766e', '#b45309', '#dc2626', '#6d28d9'],
   }),
 }
 
@@ -168,7 +185,14 @@ export function resolveTheme(value) {
   }
   if (typeof value === 'object') {
     const base = THEMES[value.preset] || THEMES['tech-blue']
-    return { ...base, ...value, id: value.id || base.id, label: value.label || base.label }
+    const resolved = { ...base, ...value, id: value.id || base.id, label: value.label || base.label }
+    // 只改背景、没写语义色时，继承来的默认色可能和新底色不匹配
+    //（深底的亮绿/红/黄放到白底只有 1.5–2.6:1），按最终底色重新挑一组
+    const defaults = isLightColor(resolved.bg || resolved.bg2) ? LIGHT_SEMANTICS : DARK_SEMANTICS
+    for (const key of Object.keys(DARK_SEMANTICS)) {
+      if (!(key in value)) resolved[key] = defaults[key]
+    }
+    return resolved
   }
   throw new Error('theme 必须是主题 id 或对象')
 }
@@ -187,6 +211,11 @@ export function themeCssVars(t) {
     '--text': t.text,
     '--text-2': t.text2,
     '--muted': t.muted,
+    '--ok': t.ok || DARK_SEMANTICS.ok,
+    '--bad': t.bad || DARK_SEMANTICS.bad,
+    '--warn': t.warn || DARK_SEMANTICS.warn,
+    '--bad-soft': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.08),
+    '--bad-glow': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.7),
     '--font': t.font,
   }
   ;(t.colors || []).forEach((color, i) => {
@@ -195,23 +224,10 @@ export function themeCssVars(t) {
   return Object.entries(vars).map(([k, v]) => `${k}:${v};`).join('')
 }
 
-/** hex / rgb / rgba 统一转成带透明度的 rgba，供图表和边框使用 */
+/** hex / rgb / rgba / 具名色统一转成带透明度的 rgba，供图表和边框使用 */
 export function withAlpha(color, alpha) {
   if (!color) return `rgba(255,255,255,${alpha})`
-  const value = String(color).trim()
-  if (value.startsWith('#')) {
-    const hex = value.slice(1)
-    const full = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex
-    const n = Number.parseInt(full.slice(0, 6), 16)
-    const r = (n >> 16) & 255
-    const g = (n >> 8) & 255
-    const b = n & 255
-    return `rgba(${r},${g},${b},${alpha})`
-  }
-  const m = value.match(/rgba?\(([^)]+)\)/)
-  if (m) {
-    const [r, g, b] = m[1].split(',').map(v => v.trim())
-    return `rgba(${r},${g},${b},${alpha})`
-  }
-  return value
+  const parsed = parseColor(color)
+  if (!parsed) return color
+  return `rgba(${parsed.r},${parsed.g},${parsed.b},${alpha})`
 }

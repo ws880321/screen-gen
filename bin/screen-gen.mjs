@@ -3,9 +3,11 @@
  * screen-gen 统一入口。
  *
  *   screen-gen init <dir> [--example alarm-center]
+ *   screen-gen data <原始数据文件> [--out data.json]
  *   screen-gen check <screen.json> [--data data.json]
  *   screen-gen audit <screen.json|data.json> --source <原始数据文件>
- *   screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn] [--json]
+ *   screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
+ *   screen-gen verify <screen.json> [--data data.json] [--screenshot]
  *   screen-gen serve <dir> [--port 8080]
  */
 
@@ -17,9 +19,11 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const SCRIPTS = {
+  data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
   check: 'scripts/check.mjs',
   audit: 'scripts/audit.mjs',
+  verify: 'scripts/verify.mjs',
   serve: 'scripts/serve.mjs',
 }
 
@@ -27,39 +31,47 @@ function usage() {
   console.log(`screen-gen — 生成 1920×1080 数据大屏
 
 用法:
-  screen-gen init <dir> [--example alarm-center|production-monitor|city-operations]
+  screen-gen init <dir> [--example <name> | --template operations|comparison|detail]
+  screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
-  screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn] [--json]
+  screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
+  screen-gen verify <screen.json> [--data data.json] [--screenshot] [--json]
   screen-gen serve <dir> [--port 8080]
   screen-gen --version
 
 示例:
+  screen-gen data raw.csv --out data.json
+  screen-gen init demo --template operations
   screen-gen init demo --example alarm-center
-  screen-gen check demo/screen.json
+  screen-gen check demo/screen.json --data data.json
   screen-gen audit demo/screen.json --source data.md
+  screen-gen verify demo/screen.json --data data.json --screenshot
   screen-gen render demo/screen.json --out demo/dist
+  screen-gen render a.json --out dist --name a.html --assets shared
   screen-gen serve demo/dist
 `)
 }
 
-function listExamples() {
-  const dir = path.join(ROOT, 'examples')
+function listDir(name) {
+  const dir = path.join(ROOT, name)
+  if (!fs.existsSync(dir)) return []
   return fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.replace(/\.json$/, ''))
 }
 
 function init(argv) {
   const dir = argv[0]
   if (!dir || dir.startsWith('-')) {
-    console.error('用法：screen-gen init <dir> [--example <name>]')
+    console.error('用法：screen-gen init <dir> [--example <name> | --template <name>]')
     process.exit(2)
   }
-  let name = 'alarm-center'
-  const idx = argv.indexOf('--example')
-  if (idx >= 0) name = argv[idx + 1]
-  const available = listExamples()
+  const exampleIdx = argv.indexOf('--example')
+  const templateIdx = argv.indexOf('--template')
+  const kind = templateIdx >= 0 ? 'templates' : 'examples'
+  const name = templateIdx >= 0 ? argv[templateIdx + 1] : (exampleIdx >= 0 ? argv[exampleIdx + 1] : 'alarm-center')
+  const available = listDir(kind)
   if (!available.includes(name)) {
-    console.error(`示例不存在：${name}\n可用：${available.join(', ')}`)
+    console.error(`${kind === 'templates' ? '模板' : '示例'}不存在：${name}\n可用：${available.join(', ')}`)
     process.exit(2)
   }
   const outDir = path.resolve(dir)
@@ -69,8 +81,8 @@ function init(argv) {
     console.error(`已存在：${target}（请先删除或换目录）`)
     process.exit(1)
   }
-  fs.copyFileSync(path.join(ROOT, 'examples', `${name}.json`), target)
-  console.log(`✓ 已创建 ${target}`)
+  fs.copyFileSync(path.join(ROOT, kind, `${name}.json`), target)
+  console.log(`✓ 已创建 ${target}（${kind === 'templates' ? '模板' : '示例'}：${name}）`)
   console.log(`  下一步：screen-gen check ${path.relative(process.cwd(), target)}`)
 }
 

@@ -20,6 +20,7 @@ export default {
   dataWidget: true,
   render: Timeline,
   hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => ({ visible: Math.max(1, Math.floor((rect.h - 50) / 38)), scrolls: false }),
   demo(w) {
     if (!w.items?.length) {
       const states = ['done', 'done', 'active', 'pending', 'pending']

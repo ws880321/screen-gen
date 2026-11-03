@@ -9,6 +9,7 @@
  *   node scripts/render.mjs screen.json --out dist
  *   node scripts/render.mjs screen.json --out dist --data data.json
  *   node scripts/render.mjs screen.json --out dist --cdn        # 走 CDN，产物体积小但需要联网
+ *   node scripts/render.mjs screen.json --out dist --assets shared  # 资源放 assets/，多屏共用
  *   node scripts/render.mjs screen.json --out dist --vue        # 额外产出 Screen.vue
  *   node scripts/render.mjs screen.json --out dist --no-demo    # 缺数据时报错而不是补演示数据
  */
@@ -17,12 +18,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditDoc } from './lib/audit.mjs'
+import { loadAuditConfig } from './lib/audit-config.mjs'
+import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars } from './lib/themes.mjs'
-import { checkRects, isKnownWidgetField, validateSpec } from './lib/validate.mjs'
+import { checkRects, validateSpec } from './lib/validate.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -109,38 +112,6 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;')
 }
 
-/* ---------------- 数据 ---------------- */
-
-function applyData(doc, data) {
-  if (!data || typeof data !== 'object') {
-    return { doc, applied: 0, appliedIds: [], unknown: [], unknownFields: [] }
-  }
-  const map = data.widgets || data.data || data
-  const widgets = flattenWidgets(doc.layout)
-  const byId = new Map(widgets.map(w => [w.id, w]))
-  const unknown = []
-  const unknownFields = []
-  const appliedIds = []
-  let applied = 0
-  for (const [id, patch] of Object.entries(map)) {
-    if (id === 'widgets' || id === 'data') continue
-    const widget = byId.get(id)
-    if (!widget) {
-      unknown.push(id)
-      continue
-    }
-    if (patch && typeof patch === 'object') {
-      for (const field of Object.keys(patch)) {
-        if (!isKnownWidgetField(field)) unknownFields.push({ id, field })
-      }
-      Object.assign(widget, patch)
-      appliedIds.push(id)
-      applied += 1
-    }
-  }
-  return { doc, applied, appliedIds, unknown, unknownFields }
-}
-
 /* ---------------- 骨架 ---------------- */
 
 function renderHeader(spec) {
@@ -157,12 +128,18 @@ function renderHeader(spec) {
 }
 
 function renderFooter(spec, stats = {}) {
-  const { hasData = false, applied = 0, total = 0, demo = true, strict = false } = stats
+  const { hasData = false, applied = 0, total = 0, demo = true, strict = false, bound = 0 } = stats
+  const source = bound > 0 ? '数据文件 + 数据集' : '本地 JSON'
   let left = spec.footer
   if (!left) {
-    if (hasData && applied > 0 && applied >= total) left = strict ? '数据来源：真实数据' : '数据来源：本地 JSON'
-    else if (hasData && applied > 0) left = `数据来源：本地 JSON（${applied}/${total} 个组件），其余为演示数据`
+    if (hasData && applied > 0 && applied >= total) left = strict ? '数据来源：真实数据' : `数据来源：${source}`
+    else if (hasData && applied > 0) left = `数据来源：${source}（${applied}/${total} 个组件），其余为演示数据`
     else if (hasData) left = demo ? '未匹配到数据，当前为演示数据' : '未提供数据'
+    else if (bound > 0) {
+      left = bound >= total
+        ? '数据来源：数据集'
+        : `数据来源：数据集（${bound}/${total} 个组件），其余为演示数据`
+    }
     else if (demo) left = '演示数据 · 用 --data 替换为真实数据'
     else left = '未提供数据'
   }
@@ -187,6 +164,7 @@ export function renderHtml(spec, options = {}) {
     data = null,
     demo = true,
     assetMode = 'inline',
+    assetBase = 'assets',
     force = false,
     requireData = false,
     allowHtml = false,
@@ -194,23 +172,41 @@ export function renderHtml(spec, options = {}) {
     auditAllow = [],
   } = options
 
-  const doc = JSON.parse(JSON.stringify(spec))
-  const validation = validateSpec(doc)
+  // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
+  // 校验看到的是最终要渲染的字段，补丁修复的问题不会继续报错
+  const prepared = prepareDoc(spec, data)
+  if (data) {
+    const patched = applyWidgetPatches(prepared.doc, data)
+    for (const { id, field } of patched.unknownFields) {
+      prepared.errors.push(`data.${id}.${field}: 未知字段（会被忽略）`)
+    }
+    for (const { id, field } of patched.forbiddenFields || []) {
+      prepared.errors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
+    }
+  }
+  const validation = validateSpec(prepared.doc, { resolve: false })
+  if (prepared.errors.length) {
+    validation.errors.unshift(...prepared.errors)
+    validation.bindingErrors = prepared.errors
+  }
+  if (prepared.warnings.length) validation.warnings.unshift(...prepared.warnings)
   if (validation.errors.length && !force) {
     const err = new Error(`spec 校验失败：\n- ${validation.errors.join('\n- ')}`)
-    err.code = 'E_VALIDATE'
+    err.code = prepared.errors.length ? 'E_BINDING' : 'E_VALIDATE'
     err.validation = validation
     throw err
   }
 
+  const doc = prepared.doc
   assignIds(doc)
+  const boundIds = new Set(prepared.bound.map(w => w.id).filter(Boolean))
   // 记录哪些组件本来就有数据（用于审计时排除自动补的演示数据）
   const presetDataIds = new Set(flattenWidgets(doc.layout).filter(hasWidgetData).map(w => w.id))
   // 审计只看用户数据，不含自动补的演示字段（spark/delta 等）
-  const auditBase = auditSource ? applyData(JSON.parse(JSON.stringify(doc)), data).doc : null
+  const auditBase = auditSource ? applyWidgetPatches(JSON.parse(JSON.stringify(doc)), data).doc : null
   // requireData 与 demo 互斥：只允许真实数据，缺就报错
   const filled = demo && !requireData ? fillDemo(doc) : JSON.parse(JSON.stringify(doc))
-  const mergeResult = applyData(filled, data)
+  const mergeResult = applyWidgetPatches(filled, data)
 
   if (requireData) {
     const missing = findMissingData(mergeResult.doc)
@@ -228,7 +224,9 @@ export function renderHtml(spec, options = {}) {
   let audit = null
   if (auditSource) {
     const only = new Set([...presetDataIds, ...mergeResult.appliedIds])
-    audit = auditDoc(auditBase, auditSource, { allow: auditAllow, only })
+    // derive 算出来的值一定不在原始文本里；它们由 records 推导得出，自动放行
+    const allow = [...auditAllow, ...(prepared.derived?.numbers || [])]
+    audit = auditDoc(auditBase, auditSource, { allow, only })
     if (audit.missing.length || audit.sums.length) {
       const lines = []
       for (const item of audit.missing) lines.push(`- ${item.widget} ${item.path} = ${item.display ?? item.value} 不在原始数据中`)
@@ -246,30 +244,52 @@ export function renderHtml(spec, options = {}) {
   const widgetList = flattenWidgets(mergeResult.doc.layout)
   const totalWidgets = widgetList.length
   const hasMap = widgetList.some(w => w.type === 'map')
-  const inlineAssets = assetMode !== 'cdn'
+  const externalAssets = []
+  const patchedIds = new Set(mergeResult.appliedIds)
+  const sourcedIds = new Set([...boundIds, ...patchedIds])
   const footerStats = {
-    hasData: !!data || requireData,
-    applied: requireData ? totalWidgets : mergeResult.applied,
+    hasData: patchedIds.size > 0 || requireData,
+    applied: requireData ? totalWidgets : sourcedIds.size,
     total: totalWidgets,
     demo: requireData ? false : demo,
     strict: requireData,
+    bound: boundIds.size,
   }
 
   let echartsTag = ''
   if (charts.length) {
-    if (inlineAssets) {
+    if (assetMode === 'inline') {
       const code = readAsset('echarts.min.js').replace(/<\/script/gi, '<\\/script')
       echartsTag = `<script>${code}</script>`
+    }
+    else if (assetMode === 'shared') {
+      echartsTag = `<script src="${assetBase}/echarts.min.js"></script>`
+      externalAssets.push({ path: 'assets/echarts.min.js', source: 'echarts.min.js' })
     }
     else {
       echartsTag = `<script src="${ECHARTS_CDN}"></script>`
     }
   }
 
-  // 地图数据始终内联：CDN 模式只是让 ECharts 走网络，GeoJSON 仍需本地可用
-  const geoTag = hasMap
-    ? `<script>window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};</script>`
-    : ''
+  // 内联/CDN 模式地图数据仍内联；shared 模式走 assets/china.js，避免每个屏幕各存一份
+  let geoTag = ''
+  if (hasMap) {
+    if (assetMode === 'shared') {
+      geoTag = `<script src="${assetBase}/china.js"></script>`
+      externalAssets.push({
+        path: 'assets/china.js',
+        content: `window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};`,
+      })
+    }
+    else {
+      geoTag = `<script>window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};</script>`
+    }
+  }
+
+  // shared 模式要允许加载同目录脚本（file:// 下 'self' 可能不匹配，补 file:）
+  const scriptSrc = assetMode === 'cdn'
+    ? `'unsafe-inline' ${ECHARTS_CDN}`
+    : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
 
@@ -279,7 +299,7 @@ export function renderHtml(spec, options = {}) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="generator" content="screen-gen"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src 'unsafe-inline'${assetMode === 'cdn' ? ` ${ECHARTS_CDN}` : ''}; font-src data:; connect-src 'none'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
 :root{${themeCssVars(theme)}}
@@ -314,8 +334,12 @@ ${chartsTag}
     strict: requireData,
     unknownDataIds: mergeResult.unknown,
     unknownDataFields: mergeResult.unknownFields,
+    forbiddenDataFields: mergeResult.forbiddenFields,
+    bindings: { applied: prepared.applied.length, widgets: boundIds.size },
+    derives: prepared.derived,
     audit,
     hasMap,
+    externalAssets,
   }
 }
 
@@ -413,9 +437,11 @@ function usage() {
 
 选项:
   -o, --out <dir>     输出目录（默认 ./dist）
-  --name <file>       HTML 文件名（默认 index.html）
+  --name <file>       HTML 文件名，须在 --out 内的相对路径（默认 index.html）
   --data <file>       组件数据 JSON（按组件 id 覆盖）
   --cdn               ECharts 走 CDN（默认内联，可离线）
+  --assets <mode>     inline（默认）/ cdn / shared；shared 把 ECharts 与地图
+                      放到 <out>/assets，多个屏幕可共用同一份资源
   --no-demo           不补演示数据（缺数据的组件显示「暂无数据」）
   --require-data      只允许真实数据，缺数据的组件直接报错
   --audit-source <file>  渲染前核对数字是否来自原始数据，对不上直接失败
@@ -460,6 +486,15 @@ function parseArgs(argv) {
       case '--cdn':
         opts.assetMode = 'cdn'
         break
+      case '--assets': {
+        const mode = argv[++i]
+        if (!['inline', 'cdn', 'shared'].includes(mode)) {
+          console.error(`--assets 只支持 inline / cdn / shared，收到 "${mode ?? ''}"`)
+          process.exit(2)
+        }
+        opts.assetMode = mode
+        break
+      }
       case '--no-demo':
         opts.demo = false
         break
@@ -501,6 +536,13 @@ function parseArgs(argv) {
   return opts
 }
 
+/** --json 里去掉校验产物附带的完整 spec，避免响应体积随 datasets 膨胀 */
+function publicValidation(validation) {
+  if (!validation || typeof validation !== 'object') return validation
+  const { resolved, ...rest } = validation
+  return rest
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
@@ -535,27 +577,51 @@ function main() {
     }
   }
 
-  let auditSource = null
-  if (opts.auditSourceFile) {
-    const sourcePath = path.resolve(opts.auditSourceFile)
-    try {
-      auditSource = fs.readFileSync(sourcePath, 'utf8')
-    }
-    catch (e) {
-      console.error(`原始数据读取失败：${e.message}`)
-      process.exit(2)
-    }
+  // spec.audit 提供默认的溯源配置，CLI 参数优先
+  let auditSettings
+  try {
+    auditSettings = loadAuditConfig(spec, specPath, {
+      sourceFile: opts.auditSourceFile,
+      allow: opts.auditAllow,
+    })
   }
+  catch (e) {
+    console.error(e.message)
+    process.exit(2)
+  }
+  const auditSource = auditSettings.sourceText
+  const auditAllow = auditSettings.allow
+
+  // --vue 产物自包含，没有 HTML 外部脚本可引；用 shared 会写出引用不存在文件的 HTML
+  if (opts.vue && opts.assetMode === 'shared') {
+    if (!opts.json) console.error('提示：--vue 产物自包含，--assets shared 不适用，已改用内联资源')
+    opts.assetMode = 'inline'
+  }
+
+  // --name 只能落在 --out 内部：统一分隔符后解析一次，路径与资源引用共用同一个值
+  const outDir = path.resolve(opts.outDir)
+  const name = String(opts.name).replace(/\\/g, '/')
+  const htmlPath = path.resolve(outDir, name)
+  const nameRel = path.relative(outDir, htmlPath)
+  if (!nameRel || nameRel.startsWith('..') || path.isAbsolute(nameRel)) {
+    console.error(`--name 必须是 --out 内的相对路径，收到 "${opts.name}"`)
+    process.exit(2)
+  }
+  // shared 资源固定在 <out>/assets，引用路径要相对 HTML 所在目录
+  const nameDir = path.posix.dirname(nameRel.split(path.sep).join('/'))
+  // HTML 就在 assets/ 目录里时，相对路径是 "."（同级），不是 "assets"
+  const assetBase = nameDir === '.' ? 'assets' : path.posix.relative(nameDir, 'assets') || '.'
 
   const renderOptions = {
     data,
     demo: opts.demo,
     assetMode: opts.assetMode,
+    assetBase,
     force: opts.force,
     requireData: opts.requireData,
     allowHtml: opts.allowHtml,
     auditSource,
-    auditAllow: opts.auditAllow,
+    auditAllow,
   }
 
   let result
@@ -569,7 +635,7 @@ function main() {
         error: {
           code: e.code || 'E_RENDER',
           message: e.message,
-          validation: e.validation,
+          validation: publicValidation(e.validation),
           missingData: e.missingData,
           audit: e.audit,
         },
@@ -587,14 +653,25 @@ function main() {
     process.exit(1)
   }
 
-  const outDir = path.resolve(opts.outDir)
-  fs.mkdirSync(outDir, { recursive: true })
-
-  const htmlPath = path.join(outDir, opts.name)
+  fs.mkdirSync(path.dirname(htmlPath), { recursive: true })
   fs.writeFileSync(htmlPath, result.html, 'utf8')
   fs.writeFileSync(path.join(outDir, 'screen.json'), JSON.stringify(result.doc, null, 2), 'utf8')
 
   const outputs = [htmlPath]
+
+  // shared：ECharts 与地图写进 <out>/assets，多个屏幕用同一个 --out 即可复用
+  if (!opts.vue && result.externalAssets?.length) {
+    for (const asset of result.externalAssets) {
+      const target = path.join(outDir, asset.path)
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      const content = asset.content ?? readAsset(asset.source)
+      // 内容一致就不重写，避免共用目录时反复改 mtime
+      if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== content) {
+        fs.writeFileSync(target, content, 'utf8')
+      }
+      outputs.push(target)
+    }
+  }
 
   if (opts.vue) {
     const vuePath = path.join(outDir, 'Screen.vue')
@@ -617,12 +694,17 @@ function main() {
       theme: result.theme.id,
       widgets: flattenWidgets(result.doc.layout).length,
       charts: result.charts.length,
+      assetMode: opts.assetMode,
+      externalAssets: (result.externalAssets || []).map(a => path.relative(process.cwd(), path.join(outDir, a.path))),
       htmlBytes: size,
       applied: result.applied,
       totalWidgets: result.totalWidgets,
       unknownDataIds: result.unknownDataIds,
       unknownDataFields: result.unknownDataFields,
-      validation: result.validation,
+      forbiddenDataFields: result.forbiddenDataFields,
+      bindings: result.bindings,
+      derives: result.derives?.names || [],
+      validation: publicValidation(result.validation),
       rectIssues: result.rectIssues,
       audit: result.audit,
     }, null, 2))
@@ -634,6 +716,18 @@ function main() {
   console.log(`  主题：${result.theme.label}（${result.theme.id}）`)
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)
+  if (result.externalAssets?.length) {
+    const list = result.externalAssets
+      .map(a => {
+        const file = path.join(outDir, a.path)
+        const kb = fs.existsSync(file) ? `${(fs.statSync(file).size / 1024).toFixed(0)} KB` : '缺失'
+        return `${a.path}（${kb}）`
+      })
+      .join('  ')
+    console.log(`  共享资源：${list}`)
+  }
+  if (result.derives?.names?.length) console.log(`  派生数据集：${result.derives.names.join(', ')}`)
+  if (result.bindings?.widgets) console.log(`  数据集绑定：${result.bindings.widgets} 个组件 / ${result.bindings.applied} 个字段`)
   if (result.applied) console.log(`  数据覆盖：${result.applied} 个组件`)
   if (result.applied > 0 && result.applied < result.totalWidgets) {
     console.warn(`  ⚠ 其余 ${result.totalWidgets - result.applied} 个组件仍使用演示数据`)
@@ -641,6 +735,9 @@ function main() {
   if (result.unknownDataIds.length) console.warn(`  ⚠ data 中未匹配的组件 id：${result.unknownDataIds.join(', ')}`)
   if (result.unknownDataFields.length) {
     console.warn(`  ⚠ data 中包含未知字段（会被忽略）：${result.unknownDataFields.map(f => `${f.id}.${f.field}`).join(', ')}`)
+  }
+  if (result.forbiddenDataFields.length) {
+    console.warn(`  ⚠ data 中不能改写 bind（请直接覆盖 datasets）：${result.forbiddenDataFields.map(f => `${f.id}.${f.field}`).join(', ')}`)
   }
   if (result.audit) {
     console.log('  ✓ 数据审计通过：所有数值可溯源')

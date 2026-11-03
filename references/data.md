@@ -12,6 +12,125 @@
 
 不允许在产物里写 `fetch`、WebSocket 或 API Key。
 
+## 先把数据变成 records
+
+用户给的文件格式通常不是渲染器要的形状。统一用 `data` 命令转换，不要手工抄表：
+
+```bash
+node scripts/data.mjs raw.csv --out data.json
+node scripts/data.mjs source-records.txt --out data.json     # 问答文本
+node scripts/data.mjs report.md --table 1 --out data.json    # 选第 2 个表格
+node scripts/data.mjs book.xlsx --out data.json              # 需要系统 unzip
+node scripts/data.mjs qa.xlsx --expand 原始数据 --out data.json   # 单元格里是 JSON 时展开
+```
+
+| 格式 | 识别方式 | 说明 |
+|------|----------|------|
+| JSON | 顶层数组 / `{records|rows|data|items|list}` / 列式对象 | 列式对象会按行合并 |
+| JSONL | 每行一个对象 | 允许行尾逗号 |
+| CSV / TSV / `;` / `|` | 按首行自动判断分隔符 | 支持引号内逗号、换行、`""` 转义 |
+| Markdown 表格 | 表头 + `|---|` 分隔行 | 支持 `\|` 转义；多表用 `--table` 选 |
+| 问答文本 | `问题：` / `Q:` 行分段 | 每段里的 JSONL / 表格 / CSV 都收下，记录带 `问题` 字段 |
+| xlsx | 第一个工作表 | 调用系统 `unzip`，没有时先另存 CSV |
+
+输出：
+
+```json
+{ "records": [{ "团队": "甲", "出勤": 10 }], "format": "csv", "source": "raw.csv", "count": 1, "fields": ["团队", "出勤"] }
+```
+
+- 直接当 `--data` 传入即可：`render screen.json --data data.json`。
+- 数值保持原样：`"007"` 不会变成 `7`，`"1,234"`、`"1.2万"`、`"62.7%"` 由 `derive` / `audit` 统一解析。
+- 问答文本适合“一段问题 + 一段数据”的聊天记录：先用 `derive.filter` 按 `问题` 选出要分析的那一段。
+- 多表、多个问答段会打印警告，提醒用了第几个表 / 合并了多少条。
+
+### 单元格里是 JSON：`--expand`
+
+Excel/问答表常见的形状是「问题 + 一坨 JSON 字符串」，真正的明细埋在这一列里：
+
+```json
+{ "用户问题": "各团队9月出勤", "原始数据": "[{\"团队名称\":\"甲\",\"出勤\":19}, …]" }
+```
+
+加 `--expand 原始数据` 后，每个数组元素变成一条记录，同一行的其它字段（问题、月份等）会复制过去；同名字段以内层为准，空单元格跳过。展开结果再交给 `derive.groupBy` 分组：
+
+```bash
+node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
+# 输出：records 53 条，fields 变成 用户问题, 团队名称, 员工姓名, 驻地出勤天数, …
+```
+
+- 只接受对象或对象数组；非法 JSON、数组里混入标量都会带行号报错，不静默丢数据。
+- 展开后字段会变多，用 `derive.select` 只保留要展示的列。
+- 不要再为此写 `extract.py` 之类的自定义解析脚本。
+
+## 派生：汇总与比率交给 derive
+
+手工算合计、算比率最容易出错。`records` 落好之后，用顶层 `derive` 在 spec 里声明计算规则：
+
+```json
+{
+  "derive": {
+    "teams": {
+      "source": "records",
+      "filter": { "问题": "各团队 9 月出勤" },
+      "groupBy": "团队",
+      "sum": { "出勤": "驻地出勤天数", "请假": "请假天数" },
+      "compute": { "出勤率": "round({出勤}/({出勤}+{请假})*100,1)" },
+      "sort": { "by": "出勤率", "dir": "desc" }
+    },
+    "teamChart": { "source": "teams", "shape": "series", "category": "团队",
+      "series": { "出勤": "出勤", "请假": "请假" } },
+    "total": { "source": "teams", "sum": { "出勤": "出勤" }, "shape": "object" }
+  }
+}
+```
+
+- 组件用 `bind` 引用：`{ "value": "total.出勤" }`、`"bind": "teamChart"`、`{ "items": "teams" }`。
+- 完整字段（`filter` / `count` / `avg` / `distinct` / `select` / `pluck` / `limit` / `shape`）见 [spec.md](spec.md#派生数据集-derive)。
+- `sort.by` 可以写源字段，也可以写 `select` / `compute` 的输出字段：排行榜惯用的 `"select": { "name": "团队", "value": "出勤率" }` + `"sort": { "by": "value", "dir": "desc" }` 会先投影再排序；`limit` 永远在排序之后取前 N。
+- 顺序是 `filter → 聚合 → select → compute → sort`。`compute` 引用了不存在的字段、或整列结果都是 null 时会给出警告，不要忽略——那通常意味着字段名写错。`compute` 里写 `select` 之后的字段名（`总驻地出勤天数` 改名成 `驻地出勤` 后写 `{驻地出勤}`），没选中的源字段也能读，算出来的列不会被 select 丢掉。
+- 表达式只支持四则运算、括号、`{字段}` 和 `round/abs/min/max`，不执行任意代码。
+- **不再需要手工把派生值列进 `--audit-allow`**：derive 算出的值会被审计自动放行，手写数字仍逐个核对。
+
+## 数据集与绑定
+
+同一份数据被多个组件使用时，放进顶层 `datasets`，组件用 `bind` 引用：
+
+```json
+{
+  "datasets": {
+    "overview": { "total": 286, "online": 1286 },
+    "trend": {
+      "categories": ["00:00", "04:00", "08:00"],
+      "series": [{ "name": "严重", "data": [3, 5, 9] }]
+    }
+  },
+  "layout": {
+    "type": "row",
+    "children": [
+      { "type": "kpi", "id": "kpi-total", "title": "今日告警", "bind": { "value": "overview.total" } },
+      { "type": "chart", "id": "chart-trend", "title": "趋势", "kind": "line",
+        "bind": { "categories": "trend.categories", "series": "trend.series" } }
+    ]
+  }
+}
+```
+
+- `"bind": "trend"` 是整块绑定，目标必须是对象；`"bind": { "字段": "路径" }` 是逐字段绑定。
+- 路径从 `datasets` 根开始，支持 `rows[0].value`；写 `datasets.xxx` 也等价。
+- 绑定失败（数据集或路径不存在、字段拼写错误）直接报错，不会悄悄补演示数据。
+- 用 `--data` 换数据时，把新值放在 `datasets` 下即可，绑定会自动重算：
+
+```json
+{
+  "datasets": { "overview": { "total": 312, "online": 1301 } },
+  "kpi-total": { "delta": 8.2 }
+}
+```
+
+- 生效顺序：组件内联字段 → `bind` → `--data.datasets` → `--data` 组件补丁。
+- 绑定后的组件算真实数据：`--require-data` 正常通过，页脚写「数据来源：数据集」。
+
 ## 数据覆盖文件
 
 ```json

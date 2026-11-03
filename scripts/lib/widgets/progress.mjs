@@ -24,6 +24,10 @@ export default {
   dataWidget: true,
   render: Progress,
   hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => ({
+    visible: Math.max(1, Math.floor((rect.h - (node.title ? 54 : 18) + 8) / 34)),
+    scrolls: false,
+  }),
   demo(w, rand) {
     if (!w.items?.length) {
       w.items = [

@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "title": "区域运营数据集大屏",
+  "subtitle": "DATASET-DRIVEN OPERATIONS",
+  "theme": "ocean",
+  "hud": { "left": "实时监控", "location": "华东 · 上海", "right": "生产环境" },
+  "datasets": {
+    "overview": {
+      "total": 286,
+      "online": 1286,
+      "sla": 99.2,
+      "handle": 8.6
+    },
+    "trend": {
+      "categories": ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"],
+      "series": [
+        { "name": "严重", "data": [3, 5, 9, 12, 8, 6] },
+        { "name": "一般", "data": [10, 16, 24, 31, 22, 18] }
+      ]
+    },
+    "regions": [
+      { "name": "广东", "value": 86 },
+      { "name": "江苏", "value": 72 },
+      { "name": "浙江", "value": 64 },
+      { "name": "山东", "value": 51 },
+      { "name": "四川", "value": 43 },
+      { "name": "湖北", "value": 38 }
+    ],
+    "alerts": [
+      { "level": "critical", "time": "09:28:14", "text": "数据库连接数超过阈值" },
+      { "level": "major", "time": "09:27:02", "text": "支付网关响应时间升高" },
+      { "level": "minor", "time": "09:25:41", "text": "消息队列积压 1.2 万条" },
+      { "level": "info", "time": "09:24:10", "text": "订单中心完成扩容" },
+      { "level": "major", "time": "09:22:55", "text": "缓存命中率低于 80%" },
+      { "level": "minor", "time": "09:20:33", "text": "日志采集中断 2 分钟" }
+    ],
+    "kinds": {
+      "items": [
+        { "name": "数据库", "value": 38 },
+        { "name": "网络", "value": 26 },
+        { "name": "应用", "value": 21 },
+        { "name": "存储", "value": 15 }
+      ]
+    },
+    "loads": {
+      "items": [
+        { "name": "CPU 使用率", "value": 68, "unit": "%" },
+        { "name": "内存使用率", "value": 74, "unit": "%" },
+        { "name": "磁盘使用率", "value": 52, "unit": "%" }
+      ]
+    },
+    "systems": {
+      "items": [
+        { "name": "订单中心", "status": "online", "detail": "P99 180ms" },
+        { "name": "支付网关", "status": "warning", "detail": "响应时间偏高" },
+        { "name": "用户服务", "status": "running", "detail": "灰度发布中" },
+        { "name": "消息队列", "status": "warning", "detail": "积压 1.2 万条" },
+        { "name": "数据同步", "status": "error", "detail": "任务连续失败" },
+        { "name": "报表服务", "status": "offline", "detail": "计划维护" }
+      ]
+    },
+    "teams": {
+      "items": [
+        { "name": "华东", "value": 86 },
+        { "name": "华南", "value": 72 },
+        { "name": "华北", "value": 64 },
+        { "name": "华中", "value": 51 },
+        { "name": "西南", "value": 43 }
+      ]
+    },
+    "timeline": {
+      "items": [
+        { "time": "09:28", "text": "告警已派单", "status": "done" },
+        { "time": "09:30", "text": "连接池扩容", "status": "active" },
+        { "time": "09:32", "text": "观察核心指标", "status": "pending" }
+      ]
+    }
+  },
+  "layout": {
+    "type": "col",
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.7,
+        "children": [
+          { "type": "kpi", "id": "kpi-alarm", "title": "今日告警", "unit": "条", "delta": 12.4, "deltaGood": false, "deltaLabel": "较昨日", "tone": "danger", "bind": { "value": "overview.total" } },
+          { "type": "kpi", "id": "kpi-online", "title": "在线设备", "unit": "台", "delta": 2.1, "deltaLabel": "较昨日", "bind": { "value": "overview.online" } },
+          { "type": "kpi", "id": "kpi-handle", "title": "处置时长", "unit": "分钟", "delta": -6.2, "deltaGood": false, "deltaLabel": "较昨日", "bind": { "value": "overview.handle" } },
+          { "type": "kpi", "id": "kpi-sla", "title": "SLA 达标率", "unit": "%", "delta": 0.6, "deltaLabel": "较上周", "tone": "success", "bind": { "value": "overview.sla" } }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.5,
+        "children": [
+          { "type": "list", "id": "alert-list", "title": "实时告警", "weight": 1.1, "bind": { "items": "alerts" } },
+          { "type": "map", "id": "map-region", "title": "区域告警分布", "weight": 1.5, "bind": { "regions": "regions" } },
+          {
+            "type": "col",
+            "weight": 0.95,
+            "children": [
+              { "type": "chart", "id": "chart-kind", "title": "告警类型占比", "kind": "donut", "bind": "kinds" },
+              { "type": "progress", "id": "load-level", "title": "核心资源水位", "bind": "loads" }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "children": [
+          { "type": "status", "id": "status-sys", "title": "系统运行状态", "columns": 2, "weight": 1.3, "bind": "systems" },
+          { "type": "rank", "id": "rank-team", "title": "区域处置排行", "weight": 1, "bind": "teams" },
+          { "type": "chart", "id": "chart-trend", "title": "24 小时告警趋势", "kind": "area", "weight": 1.1, "bind": { "categories": "trend.categories", "series": "trend.series" } },
+          { "type": "timeline", "id": "timeline-op", "title": "处置时间线", "weight": 1, "bind": "timeline" }
+        ]
+      }
+    ]
+  }
+}

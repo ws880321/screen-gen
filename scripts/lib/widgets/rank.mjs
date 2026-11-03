@@ -10,7 +10,8 @@ function Rank(node, rect, ctx) {
     const pct = Math.max(2, Math.min(100, ((Number(item.value) || 0) / max) * 100))
     return `<div class="rank-row">`
       + `<span class="rank-no${i < 3 ? ' top' : ''}">${i + 1}</span>`
-      + `<span class="rank-name">${esc(item.name)}</span>`
+      // 名称列窄时会省略号截断，title 让悬停仍能看到全名
+      + `<span class="rank-name" title="${esc(item.name)}">${esc(item.name)}</span>`
       + `<span class="rank-bar"><i style="width:${pct.toFixed(1)}%;animation-delay:${i * 60}ms"></i></span>`
       + `<span class="rank-val">${esc(item.value)}</span>`
       + '</div>'
@@ -25,6 +26,7 @@ export default {
   dataWidget: true,
   render: Rank,
   hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => ({ visible: Math.max(1, Math.floor((rect.h - 50) / 34)), scrolls: false }),
   demo(w, rand) {
     if (!w.items?.length) {
       w.items = ZONES.map(name => ({ name, value: int(rand, 20, 100) }))

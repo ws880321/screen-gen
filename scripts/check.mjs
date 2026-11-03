@@ -9,8 +9,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
-import { validateSpec, checkRects, isKnownWidgetField } from './lib/validate.mjs'
+import { applyWidgetPatches, prepareDoc } from './lib/bindings.mjs'
+import { resolveLayout } from './lib/layout.mjs'
+import { checkRects, validateSpec } from './lib/validate.mjs'
 
 function parseArgs(argv) {
   const opts = { input: null, dataFile: null, json: false }
@@ -43,25 +44,12 @@ function main() {
     process.exit(2)
   }
 
-  // data 补丁里的字段名同样严格校验；未知字段直接算错误，且不合并进 spec，
-  // 避免 validateSpec 再把同一个字段报一遍。
-  const dataErrors = []
+  // 先合并 --data.datasets、解析 bind，再应用组件补丁：
+  // 补丁优先级最高，且未知字段不会被写进 spec 再被 validateSpec 重复报告。
+  let data = null
   if (opts.dataFile) {
     try {
-      const data = JSON.parse(fs.readFileSync(path.resolve(opts.dataFile), 'utf8'))
-      const map = data.widgets || data.data || data
-      const byId = new Map(flattenWidgets(spec.layout).map(w => [w.id, w]))
-      for (const [id, patch] of Object.entries(map)) {
-        if (id === 'widgets' || id === 'data') continue
-        if (!byId.has(id)) continue
-        if (!patch || typeof patch !== 'object') continue
-        const known = {}
-        for (const [field, value] of Object.entries(patch)) {
-          if (isKnownWidgetField(field)) known[field] = value
-          else dataErrors.push(`data.${id}.${field}: 未知字段（会被忽略；可用字段见 references/spec.md）`)
-        }
-        Object.assign(byId.get(id), known)
-      }
+      data = JSON.parse(fs.readFileSync(path.resolve(opts.dataFile), 'utf8'))
     }
     catch (e) {
       console.error(`data 读取失败：${e.message}`)
@@ -69,8 +57,23 @@ function main() {
     }
   }
 
-  const { errors, warnings, infos } = validateSpec(spec)
-  errors.push(...dataErrors)
+  const prepared = prepareDoc(spec, data)
+  const patched = data ? applyWidgetPatches(prepared.doc, data) : null
+  const dataErrors = []
+  if (patched) {
+    for (const { id, field } of patched.unknownFields) {
+      dataErrors.push(`data.${id}.${field}: 未知字段（会被忽略；可用字段见 references/spec.md）`)
+    }
+    for (const { id, field } of patched.forbiddenFields || []) {
+      dataErrors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
+    }
+  }
+
+  spec = prepared.doc
+  const validation = validateSpec(spec, { resolve: false })
+  const { infos } = validation
+  const warnings = [...prepared.warnings, ...validation.warnings]
+  const errors = [...prepared.errors, ...validation.errors, ...dataErrors]
   let rectIssues = []
   try {
     const resolved = resolveLayout(spec.layout)
@@ -90,13 +93,23 @@ function main() {
     errors.push(`布局求解失败：${e.message}`)
   }
 
-  const result = { ok: errors.length === 0, errors, warnings, infos, rectIssues }
+  const result = { ok: errors.length === 0, errors, warnings, infos, rectIssues, theme: validation.theme }
 
   if (opts.json) {
     console.log(JSON.stringify(result, null, 2))
   }
   else {
-    console.log(`\n标题：${spec.title || '（缺失）'}  主题：${spec.theme || 'tech-blue'}`)
+    // 自定义主题对象不能直接插值（会显示 [object Object]），统一用解析后的标签
+    const themeLabel = validation.theme ? `${validation.theme.label}（${validation.theme.id}）` : '未知'
+    console.log(`\n标题：${spec.title || '（缺失）'}  主题：${themeLabel}`)
+    if (validation.theme) {
+      const { contrast, palette } = validation.theme
+      const parts = []
+      if (contrast.text != null) parts.push(`主文字 ${contrast.text}:1`)
+      if (contrast.muted != null) parts.push(`弱化 ${contrast.muted}:1`)
+      if (palette.length) parts.push(`图表最低 ${Math.min(...palette)}:1`)
+      if (parts.length) console.log(`对比度：${parts.join(' · ')}`)
+    }
     if (errors.length) {
       console.log(`\n✗ 错误 ${errors.length}：`)
       errors.forEach(e => console.log(`  - ${e}`))

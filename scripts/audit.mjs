@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditDoc } from './lib/audit.mjs'
-import { flattenWidgets } from './lib/layout.mjs'
+import { applyWidgetPatches, prepareDoc } from './lib/bindings.mjs'
 
 function usage() {
   console.log(`screen-gen audit — 检查大屏数字是否来自用户原始数据
@@ -77,16 +77,6 @@ function readJson(file, label) {
   }
 }
 
-function applyData(doc, data) {
-  const map = data.widgets || data.data || data
-  const byId = new Map(flattenWidgets(doc.layout).map(w => [w.id, w]))
-  for (const [id, patch] of Object.entries(map)) {
-    if (id === 'widgets' || id === 'data') continue
-    const widget = byId.get(id)
-    if (widget && patch && typeof patch === 'object') Object.assign(widget, patch)
-  }
-}
-
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.target || !opts.source) {
@@ -105,14 +95,19 @@ function main() {
     process.exit(2)
   }
 
-  const doc = readJson(targetPath, '目标文件')
-  if (opts.data && doc.layout) {
-    applyData(doc, readJson(path.resolve(opts.data), 'data.json'))
+  let doc = readJson(targetPath, '目标文件')
+  let bindingErrors = []
+  if (doc.layout) {
+    const data = opts.data ? readJson(path.resolve(opts.data), 'data.json') : null
+    const prepared = prepareDoc(doc, data)
+    bindingErrors = prepared.errors
+    doc = prepared.doc
+    if (data) applyWidgetPatches(doc, data)
   }
 
   const sourceText = fs.readFileSync(sourcePath, 'utf8')
   const result = auditDoc(doc, sourceText, { tolerance: opts.tolerance, allow: opts.allow })
-  const report = { target: targetPath, source: sourcePath, ...result }
+  const report = { target: targetPath, source: sourcePath, ...result, bindingErrors }
 
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2))
@@ -120,6 +115,11 @@ function main() {
   else {
     console.log(`\n源数据：${path.relative(process.cwd(), sourcePath)}（${result.sourceCount} 个不同数字）`)
     console.log(`检查：${result.checked} 个数值`)
+
+    if (bindingErrors.length) {
+      console.log(`\n✗ 数据集绑定失败 ${bindingErrors.length} 处：`)
+      for (const line of bindingErrors) console.log(`  - ${line}`)
+    }
 
     if (result.missing.length) {
       console.log(`\n✗ ${result.missing.length} 个数值不在源数据中：`)
@@ -156,7 +156,7 @@ function main() {
     console.log('')
   }
 
-  process.exit(result.missing.length || result.sums.length ? 1 : 0)
+  process.exit(result.missing.length || result.sums.length || bindingErrors.length ? 1 : 0)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

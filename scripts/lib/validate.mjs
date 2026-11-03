@@ -3,27 +3,32 @@
  *
  * 只做静态检查，不依赖浏览器；check.mjs 用它输出错误/警告，
  * render.mjs 在遇到 error 时拒绝渲染（--force 可跳过）。
+ *
+ * bind 解析默认在这里完成：校验看到的是绑定后的真实字段，
+ * 而不是“有 bind 但字段为空”的假象。调用方已经解析过时传 { resolve: false }。
  */
 
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { CONTAINER_TYPES, MAX_DEPTH, flattenWidgets, isContainer } from './layout.mjs'
-import { THEME_IDS } from './themes.mjs'
+import { checkTheme } from './a11y.mjs'
+import { prepareDoc } from './bindings.mjs'
+import { CONTAINER_KEYS, SPEC_KEYS, WIDGET_KEYS } from './schema.mjs'
+import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, flattenWidgets, isContainer } from './layout.mjs'
+import { THEME_IDS, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
 
-// 字段白名单直接取自 JSON Schema，避免 schema / validate / 文档三份各写一遍
-const SCHEMA_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'schemas', 'screen.schema.json')
-const SCHEMA = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'))
-const WIDGET_KEYS = new Set(Object.keys(SCHEMA.$defs.widget.properties))
-const CONTAINER_KEYS = new Set(Object.keys(SCHEMA.$defs.container.properties))
-const SPEC_KEYS = new Set(Object.keys(SCHEMA.properties))
+export { isKnownWidgetField } from './schema.mjs'
 
-export function isKnownWidgetField(key) {
-  return WIDGET_KEYS.has(key)
+/** 实际用到的系列色数量（图表按系列数，饼图按分项数） */
+function usedColorCount(doc) {
+  let max = 0
+  for (const widget of flattenWidgets(doc?.layout)) {
+    if (!widget || widget.type !== 'chart') continue
+    max = Math.max(max, (widget.series || []).length, (widget.items || []).length)
+  }
+  return max || undefined
 }
 
-export function validateSpec(spec) {
+export function validateSpec(spec, options = {}) {
+  const resolve = options.resolve !== false
   const errors = []
   const warnings = []
   const infos = []
@@ -31,7 +36,7 @@ export function validateSpec(spec) {
   const warn = msg => warnings.push(msg)
 
   if (!spec || typeof spec !== 'object') {
-    return { errors: ['spec 不是对象'], warnings, infos }
+    return { errors: ['spec 不是对象'], warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
   }
 
   for (const key of Object.keys(spec)) {
@@ -41,6 +46,12 @@ export function validateSpec(spec) {
   if (!spec.title || typeof spec.title !== 'string') err('缺少 title（大屏标题）')
   else if (spec.title.length > 30) warn(`title 过长（${spec.title.length} 字），建议不超过 16 字`)
 
+  let themeInfo = null
+  let themeValid = !(typeof spec.theme === 'string' && spec.theme && !THEME_IDS.includes(spec.theme))
+  if (themeValid && spec.theme != null && typeof spec.theme !== 'string' && typeof spec.theme !== 'object') {
+    err('theme 必须是主题 id 或对象')
+    themeValid = false
+  }
   if (spec.theme && typeof spec.theme === 'string' && !THEME_IDS.includes(spec.theme)) {
     err(`未知主题 "${spec.theme}"，可选：${THEME_IDS.join(', ')}`)
   }
@@ -52,10 +63,31 @@ export function validateSpec(spec) {
     }
   }
 
+  if (spec.datasets !== undefined) {
+    if (!spec.datasets || typeof spec.datasets !== 'object' || Array.isArray(spec.datasets)) {
+      err('datasets 必须是对象：{ "数据集名": ... }')
+    }
+  }
+
   if (!spec.layout || typeof spec.layout !== 'object') {
     err('缺少 layout')
-    return { errors, warnings, infos }
+    return { errors, warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
   }
+
+  // 解析 bind 后再做组件级校验，避免绑定字段被当成“缺数据”
+  let doc = spec
+  let bindingErrors = []
+  let applied = []
+  if (resolve) {
+    const prepared = prepareDoc(spec)
+    doc = prepared.doc
+    bindingErrors = prepared.errors
+    applied = prepared.applied
+    errors.push(...bindingErrors)
+    warnings.push(...prepared.warnings)
+  }
+  // 绑定失败的组件不再重复报“将使用演示数据”，避免错误与提示互相打架
+  const bindingFailed = new Set(bindingErrors.map(line => line.slice(0, line.indexOf(':'))).filter(Boolean))
 
   // 遍历布局树
   const ids = new Map()
@@ -79,9 +111,21 @@ export function validateSpec(spec) {
         err(`${path}（${node.type}）缺少 children`)
         return
       }
-      if (node.children.length > 6) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
       if (node.gap !== undefined && (!Number.isFinite(node.gap) || node.gap < 0 || node.gap > 48)) {
         warn(`${path}.gap=${node.gap} 超出建议范围 0–48`)
+      }
+      if (node.id) {
+        if (ids.has(node.id)) err(`组件 id 重复：${node.id}`)
+        ids.set(node.id, node)
+      }
+      if (node.type === 'grid') {
+        for (const message of analyzeGrid(node).errors) err(`${path}: ${message}`)
+      }
+      else {
+        for (const key of ['areas', 'columns', 'rows']) {
+          if (node[key] !== undefined) err(`${path}: 只有 grid 容器支持 "${key}"`)
+        }
+        if (node.children.length > 6) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
       }
       node.children.forEach((child, i) => walk(child, `${path}.children[${i}]`, depth + 1))
       return
@@ -113,22 +157,74 @@ export function validateSpec(spec) {
       warn(`${path}: 缺少 id（渲染时会自动生成，但无法用 --data 覆盖）`)
     }
 
-    validateWidgetData(node, label, { err, warn, info: msg => infos.push(msg) })
+    if (!bindingFailed.has(String(label))) {
+      validateWidgetData(node, label, { err, warn, info: msg => infos.push(msg) })
+    }
   }
 
-  walk(spec.layout, 'layout', 1)
+  walk(doc.layout, 'layout', 1)
+
+  // 主题校验放在组件遍历之后：知道实际用了几个系列色，色盲/对比度提示才不会指向没上屏的颜色
+  if (themeValid) {
+    try {
+      const theme = resolveTheme(spec.theme)
+      const a11y = checkTheme(theme, { colorCount: usedColorCount(doc) })
+      errors.push(...a11y.errors)
+      warnings.push(...a11y.warnings)
+      infos.push(...a11y.infos)
+      themeInfo = { id: theme.id, label: theme.label, ...a11y.metrics }
+    }
+    catch (e) {
+      err(`主题解析失败：${e.message}`)
+    }
+  }
 
   if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，大屏建议 8–20 个`)
   else if (widgetCount > 26) warn(`组件数量 ${widgetCount} 个，可能过密（建议 ≤ 20）`)
   else if (widgetCount < 6 || widgetCount > 24) infos.push(`组件数量 ${widgetCount}，常见区间 8–20`)
 
-  const widgets = flattenWidgets(spec.layout)
+  const widgets = flattenWidgets(doc.layout)
   const types = new Set(widgets.map(w => w.type))
   if (!types.has('kpi') && !types.has('stat')) warn('没有 KPI 指标卡，大屏通常需要一个数字概览区')
   if (!types.has('chart') && !types.has('map')) warn('没有图表或地图，信息密度可能不足')
   if (widgets.length > 3 && types.size === 1) warn('所有组件类型相同，视觉层次会偏平')
 
-  return { errors, warnings, infos }
+  // 同一份数据被不同组件筛选成不同维度时提示一下：常见于“总览 + 排行 + 明细”混用不同口径
+  const dims = []
+  for (const widget of widgets) {
+    let values = null
+    let kind = ''
+    if (widget.type === 'chart' && Array.isArray(widget.categories)) {
+      values = widget.categories.map(value => String(value))
+      kind = '分类'
+    }
+    else if (['rank', 'progress', 'status', 'list'].includes(widget.type) && Array.isArray(widget.items)) {
+      values = widget.items.map(item => String(item?.name ?? '')).filter(Boolean)
+      kind = '条目'
+    }
+    if (values && values.length >= 3) {
+      const unique = new Set(values)
+      if (unique.size >= 3) {
+        dims.push({ id: widget.id || widget.title || widget.type, kind, values: unique, size: unique.size })
+      }
+    }
+  }
+  let dimensionInfos = 0
+  for (let i = 0; i < dims.length && dimensionInfos < 3; i += 1) {
+    for (let j = i + 1; j < dims.length && dimensionInfos < 3; j += 1) {
+      const a = dims[i]
+      const b = dims[j]
+      if (a.size === b.size) continue
+      const [small, large] = a.size < b.size ? [a, b] : [b, a]
+      if (![...small.values].every(value => large.values.has(value))) continue
+      infos.push(
+        `「${small.id}」的${small.kind}只覆盖「${large.id}」中的 ${small.size}/${large.size} 项，确认是否为有意筛选`,
+      )
+      dimensionInfos += 1
+    }
+  }
+
+  return { errors, warnings, infos, bindingErrors, applied, resolved: doc, theme: themeInfo }
 }
 
 /**
@@ -154,6 +250,19 @@ export function checkRects(resolved) {
         level: 'warn',
         message: `实际尺寸 ${Math.round(rect.w)}×${Math.round(rect.h)} 过小`,
       })
+    }
+    // 数据条数超过可视容量时提醒：table 走马灯/分页能看全，rank/list 等只显示前 N 条
+    const capacity = getWidgetDef(node.type)?.capacity?.(node, rect)
+    if (capacity && !capacity.scrolls) {
+      const count = Array.isArray(node.rows) ? node.rows.length : Array.isArray(node.items) ? node.items.length : 0
+      if (count > capacity.visible) {
+        issues.push({
+          id: node.id,
+          type: node.type,
+          level: 'warn',
+          message: `有 ${count} 条数据，当前尺寸最多显示 ${capacity.visible} 条，其余不会显示（放大组件或拆分）`,
+        })
+      }
     }
   }
   return issues
