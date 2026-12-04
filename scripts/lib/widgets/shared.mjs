@@ -30,17 +30,20 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const classes = ['w', bare && 'bare', !hasTitle && 'no-title', opts.className]
     .filter(Boolean)
     .join(' ')
-  const delay = (ctx.seq += 1) * 30
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${delay}ms" data-id="${attr(node.id)}">`
+  const index = ctx.seq += 1
+  // 编号只发给有标题的面板（KPI 卡没有标题栏），保证第一个编号仍是 01
+  const badgeIndex = hasTitle && !bare ? (ctx.badgeSeq = (ctx.badgeSeq || 0) + 1) : 0
+  const badge = badgeIndex ? `<em class="w-index">${String(badgeIndex).padStart(2, '0')}</em>` : ''
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}">`
     + `${bare ? '' : CORNERS}`
-    + `${hasTitle ? `<div class="w-title"><span>${esc(node.title)}</span></div>` : ''}`
+    + `${hasTitle ? `<div class="w-title">${badge}<span>${esc(node.title)}</span></div>` : ''}`
     + `<div class="w-body">${body}</div>`
     + '</section>'
 }
 
 /** 图表挂载点：把 option 推进 ctx.charts，由页面运行时统一 init。 */
-export function chartEl(node, rect, ctx, option) {
+export function chartEl(node, rect, ctx, option, meta) {
   const el = `chart-${node.id}`
-  ctx.charts.push({ el, option })
+  ctx.charts.push(meta ? { el, option, ...meta } : { el, option })
   return `<div class="echart" id="${attr(el)}" role="img" aria-label="${attr(node.title || node.id || '图表')}"></div>`
 }

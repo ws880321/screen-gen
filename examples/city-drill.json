@@ -1,0 +1,467 @@
+{
+  "version": 1,
+  "title": "全国算力调度总览",
+  "subtitle": "NATIONAL COMPUTE DISPATCH",
+  "theme": "gov-steady",
+  "hud": {
+    "left": "算力调度中心",
+    "location": "全国",
+    "right": "实时"
+  },
+  "footer": "演示数据：地图点省份进入市级，Esc / 返回按钮逐级回退",
+  "footerRight": "SCREEN-GEN · CITY DRILL",
+  "datasets": {
+    "records": [
+      {
+        "省份": "广东",
+        "城市": "广州",
+        "token": 108,
+        "users": 42
+      },
+      {
+        "省份": "广东",
+        "城市": "深圳",
+        "token": 126,
+        "users": 48
+      },
+      {
+        "省份": "广东",
+        "城市": "东莞",
+        "token": 58,
+        "users": 21
+      },
+      {
+        "省份": "广东",
+        "城市": "佛山",
+        "token": 44,
+        "users": 17
+      },
+      {
+        "省份": "江苏",
+        "城市": "南京",
+        "token": 74,
+        "users": 29
+      },
+      {
+        "省份": "江苏",
+        "城市": "苏州",
+        "token": 90,
+        "users": 35
+      },
+      {
+        "省份": "江苏",
+        "城市": "无锡",
+        "token": 41,
+        "users": 15
+      },
+      {
+        "省份": "浙江",
+        "城市": "杭州",
+        "token": 96,
+        "users": 37
+      },
+      {
+        "省份": "浙江",
+        "城市": "宁波",
+        "token": 53,
+        "users": 19
+      },
+      {
+        "省份": "浙江",
+        "城市": "温州",
+        "token": 37,
+        "users": 13
+      },
+      {
+        "省份": "山东",
+        "城市": "济南",
+        "token": 61,
+        "users": 24
+      },
+      {
+        "省份": "山东",
+        "城市": "青岛",
+        "token": 78,
+        "users": 31
+      },
+      {
+        "省份": "山东",
+        "城市": "烟台",
+        "token": 34,
+        "users": 12
+      },
+      {
+        "省份": "四川",
+        "城市": "成都",
+        "token": 82,
+        "users": 33
+      },
+      {
+        "省份": "四川",
+        "城市": "绵阳",
+        "token": 28,
+        "users": 10
+      },
+      {
+        "省份": "四川",
+        "城市": "德阳",
+        "token": 19,
+        "users": 7
+      }
+    ],
+    "trend-month": {
+      "categories": [
+        "1月",
+        "2月",
+        "3月",
+        "4月",
+        "5月",
+        "6月"
+      ],
+      "series": [
+        {
+          "name": "新增",
+          "type": "bar",
+          "data": [
+            820,
+            910,
+            880,
+            1040,
+            1120,
+            1260
+          ]
+        },
+        {
+          "name": "累计",
+          "type": "line",
+          "axis": 1,
+          "smooth": true,
+          "data": [
+            820,
+            1730,
+            2610,
+            3650,
+            4770,
+            6030
+          ]
+        }
+      ]
+    },
+    "trend-day": {
+      "categories": [
+        "00:00",
+        "04:00",
+        "08:00",
+        "12:00",
+        "16:00",
+        "20:00"
+      ],
+      "series": [
+        {
+          "name": "新增",
+          "type": "bar",
+          "data": [
+            120,
+            86,
+            420,
+            380,
+            460,
+            320
+          ]
+        },
+        {
+          "name": "累计",
+          "type": "line",
+          "axis": 1,
+          "smooth": true,
+          "data": [
+            120,
+            206,
+            626,
+            1006,
+            1466,
+            1786
+          ]
+        }
+      ]
+    },
+    "loads": {
+      "items": [
+        {
+          "name": "GPU 利用率",
+          "value": 76,
+          "unit": "%"
+        },
+        {
+          "name": "调度队列",
+          "value": 58,
+          "unit": "%"
+        },
+        {
+          "name": "网络带宽",
+          "value": 63,
+          "unit": "%"
+        }
+      ]
+    },
+    "timeline": {
+      "items": [
+        {
+          "time": "09:12",
+          "text": "任务批次下发",
+          "status": "done"
+        },
+        {
+          "time": "09:18",
+          "text": "资源预检通过",
+          "status": "done"
+        },
+        {
+          "time": "09:24",
+          "text": "跨省调度执行",
+          "status": "active"
+        },
+        {
+          "time": "09:31",
+          "text": "结果回传核对",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  "derive": {
+    "region": {
+      "source": "records",
+      "groupBy": [
+        "省份",
+        "城市"
+      ],
+      "sum": {
+        "token": "token",
+        "users": "users"
+      },
+      "shape": "tree",
+      "provinceField": "省份",
+      "cityField": "城市",
+      "allKey": "全部",
+      "shareBy": "token",
+      "round": 1,
+      "sort": {
+        "by": "token",
+        "dir": "desc"
+      }
+    },
+    "cityTable": {
+      "source": "records",
+      "groupBy": [
+        "省份",
+        "城市"
+      ],
+      "sum": {
+        "token": "token",
+        "users": "users"
+      },
+      "select": {
+        "province": "省份",
+        "city": "城市",
+        "token": "token",
+        "users": "users"
+      },
+      "sort": {
+        "by": "token",
+        "dir": "desc"
+      }
+    }
+  },
+  "state": {
+    "axes": {
+      "period": {
+        "control": "segment",
+        "label": "周期",
+        "default": "month",
+        "options": [
+          {
+            "value": "month",
+            "label": "月"
+          },
+          {
+            "value": "day",
+            "label": "日"
+          }
+        ]
+      },
+      "province": {
+        "control": "drill",
+        "label": "省分",
+        "default": "全国",
+        "allKey": "全国",
+        "fromGeo": true
+      },
+      "city": {
+        "control": "drill",
+        "label": "地市",
+        "default": "全部",
+        "allKey": "全部",
+        "parent": "province",
+        "fromGeo": true,
+        "provinces": [
+          "广东",
+          "江苏",
+          "浙江",
+          "山东",
+          "四川"
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.62,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-token",
+            "title": "调用量",
+            "unit": "万卡时",
+            "bind": {
+              "value": "region.{province}.{city}.token",
+              "spark": "trend-{period}.series[0].data"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-users",
+            "title": "活跃用户",
+            "unit": "万",
+            "delta": 4.8,
+            "deltaLabel": "较上月",
+            "bind": {
+              "value": "region.{province}.{city}.users"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-share",
+            "title": "全国占比",
+            "unit": "%",
+            "hint": "按所选省 / 市过滤",
+            "bind": {
+              "value": "region.{province}.{city}.sharePct"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-prov",
+            "title": "省内占比",
+            "unit": "%",
+            "hint": "所选地市占本省",
+            "tone": "success",
+            "bind": {
+              "value": "region.{province}.{city}.shareOfProvincePct"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1.62,
+        "children": [
+          {
+            "type": "map",
+            "id": "map-main",
+            "title": "区域算力分布",
+            "drill": "province",
+            "weight": 1.5,
+            "bind": {
+              "regions": "region.{province}.{city}.regions"
+            }
+          },
+          {
+            "type": "col",
+            "weight": 0.95,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-trend",
+                "title": "调用趋势",
+                "kind": "combo",
+                "weight": 1.05,
+                "axisName": [
+                  "调用（万卡时）",
+                  "累计（万卡时）"
+                ],
+                "bind": {
+                  "categories": "trend-{period}.categories",
+                  "series": "trend-{period}.series"
+                }
+              },
+              {
+                "type": "rank",
+                "id": "rank-main",
+                "title": "地市调用排行",
+                "drill": "province",
+                "weight": 1.1,
+                "bind": {
+                  "items": "region.{province}.{city}.rank"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 0.92,
+        "children": [
+          {
+            "type": "table",
+            "id": "table-city",
+            "title": "地市调用明细",
+            "weight": 1.35,
+            "columns": [
+              {
+                "key": "province",
+                "label": "省分"
+              },
+              {
+                "key": "city",
+                "label": "地市"
+              },
+              {
+                "key": "token",
+                "label": "调用（万卡时）",
+                "align": "right"
+              },
+              {
+                "key": "users",
+                "label": "用户（万）",
+                "align": "right"
+              }
+            ],
+            "bind": {
+              "rows": "cityTable"
+            }
+          },
+          {
+            "type": "timeline",
+            "id": "timeline-op",
+            "title": "调度时间线",
+            "weight": 1,
+            "bind": "timeline"
+          },
+          {
+            "type": "progress",
+            "id": "progress-load",
+            "title": "资源水位",
+            "weight": 0.85,
+            "bind": "loads"
+          }
+        ]
+      }
+    ]
+  }
+}

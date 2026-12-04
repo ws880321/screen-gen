@@ -2,7 +2,7 @@
   "version": 1,
   "title": "经营对比分析",
   "subtitle": "BUSINESS COMPARISON",
-  "theme": "navy-gold",
+  "theme": "gov-steady",
   "hud": {
     "left": "经营看板",
     "location": "全公司",
@@ -18,10 +18,39 @@
         "gap": 14,
         "weight": 0.8,
         "children": [
-          { "type": "kpi", "id": "kpi-revenue", "title": "营业收入", "value": 8.64, "unit": "亿", "delta": 15.2 },
-          { "type": "kpi", "id": "kpi-profit", "title": "净利润", "value": 1.28, "unit": "亿", "delta": 9.7 },
-          { "type": "kpi", "id": "kpi-margin", "title": "净利率", "value": 14.8, "unit": "%", "delta": 0.6 },
-          { "type": "kpi", "id": "kpi-cost", "title": "成本率", "value": 61.2, "unit": "%", "delta": -1.8, "deltaGood": true }
+          {
+            "type": "kpi",
+            "id": "kpi-revenue",
+            "title": "营业收入",
+            "value": 8.64,
+            "unit": "亿",
+            "delta": 15.2
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-profit",
+            "title": "净利润",
+            "value": 1.28,
+            "unit": "亿",
+            "delta": 9.7
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-margin",
+            "title": "净利率",
+            "value": 14.8,
+            "unit": "%",
+            "delta": 0.6
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-cost",
+            "title": "成本率",
+            "value": 61.2,
+            "unit": "%",
+            "delta": -1.8,
+            "deltaGood": true
+          }
         ]
       },
       {
@@ -29,8 +58,20 @@
         "gap": 14,
         "weight": 2.3,
         "children": [
-          { "type": "chart", "id": "trend", "title": "收入与利润趋势", "kind": "line", "weight": 1.5 },
-          { "type": "chart", "id": "compare", "title": "区域对比", "kind": "horizontalBar", "weight": 1 }
+          {
+            "type": "chart",
+            "id": "trend",
+            "title": "收入与利润趋势",
+            "kind": "line",
+            "weight": 1.5
+          },
+          {
+            "type": "chart",
+            "id": "compare",
+            "title": "区域对比",
+            "kind": "horizontalBar",
+            "weight": 1
+          }
         ]
       },
       {
@@ -38,9 +79,25 @@
         "gap": 14,
         "weight": 1.2,
         "children": [
-          { "type": "chart", "id": "share", "title": "业务占比", "kind": "donut", "weight": 1 },
-          { "type": "progress", "id": "targets", "title": "目标达成", "weight": 1.2 },
-          { "type": "timeline", "id": "milestones", "title": "关键节点", "weight": 1 }
+          {
+            "type": "chart",
+            "id": "share",
+            "title": "业务占比",
+            "kind": "donut",
+            "weight": 1
+          },
+          {
+            "type": "progress",
+            "id": "targets",
+            "title": "目标达成",
+            "weight": 1.2
+          },
+          {
+            "type": "timeline",
+            "id": "milestones",
+            "title": "关键节点",
+            "weight": 1
+          }
         ]
       }
     ]

@@ -1,13 +1,120 @@
 import { buildMapOption } from '../chart.mjs'
+import { findCityPoint } from '../city-points.mjs'
 import { numberItem } from '../collect-shared.mjs'
 import { PROVINCES, int } from '../demo-shared.mjs'
-import { PROVINCE_FULL_NAMES, normalizeProvince } from '../map-names.mjs'
+import { allProvinces } from '../geo-index.mjs'
+import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-names.mjs'
 import { isNumericLike } from '../numbers.mjs'
 import { chartEl, panel } from './shared.mjs'
 
+let regionNamesCache = null
+/** 合法区域名：全部省 + 内置地市（简称与全称）。避免市级状态下按省份校验误报 */
+function regionNames() {
+  if (regionNamesCache) return regionNamesCache
+  const names = new Set(PROVINCE_FULL_NAMES)
+  for (const province of PROVINCES) names.add(province)
+  for (const entry of allProvinces()) {
+    names.add(entry.name)
+    names.add(entry.full)
+    for (const city of entry.cities || []) {
+      names.add(city.name)
+      names.add(city.short)
+    }
+  }
+  regionNamesCache = names
+  return names
+}
+
 function MapWidget(node, rect, ctx) {
-  const option = buildMapOption(node, ctx.theme)
-  return panel(node, rect, chartEl(node, rect, ctx, option), ctx, { className: 'w-map' })
+  const rootAxis = node.drill ? ctx.axisByName?.get(node.drill) : null
+  const provinceValue = rootAxis && ctx.stateValues ? ctx.stateValues[rootAxis.name] : null
+  const childAxis = rootAxis && ctx.childDrillOf ? ctx.childDrillOf(rootAxis.name) : null
+  const nationKey = rootAxis ? (rootAxis.allKey ?? rootAxis.default) : null
+  const atNation = !rootAxis || provinceValue == null || String(provinceValue) === String(nationKey)
+  const cityValue = childAxis && ctx.stateValues ? ctx.stateValues[childAxis.name] : null
+  const cityKey = childAxis ? (childAxis.allKey ?? childAxis.default) : null
+  const citySelected = !!childAxis && cityValue != null && String(cityValue) !== String(cityKey)
+  const explicit = ctx.stateFocus || null
+
+  let mapName = 'china'
+  let nameOf = normalizeProvince
+  let focus = null
+  let focusName = null
+  let summary = null
+
+  if (rootAxis && !atNation) {
+    const candidate = ctx.mapNameFor ? ctx.mapNameFor(provinceValue) : null
+    const cityData = (node.regions || []).some(region => {
+      if (!region?.name) return false
+      if (childAxis) return true
+      return !!ctx.isCityOf?.(region.name, provinceValue)
+    })
+    // 有省界数据就切到省图：选中省份后地图应该单独渲染该省，即使只有
+    // 省级汇总（没有地市数值），在地市边界上显示省份汇总也比在全国图上
+    // 放大一块更像「下钻成功」。
+    if (candidate && (!ctx.hasProvinceGeo || ctx.hasProvinceGeo(provinceValue))) {
+      mapName = candidate
+    }
+    if (mapName !== 'china' && !cityData) {
+      const self = (node.regions || []).find(region => region?.name
+        && (String(region.name) === String(provinceValue)
+          || normalizeProvince(region.name) === normalizeProvince(provinceValue)))
+      summary = { name: normalizeProvince(provinceValue), value: self?.value }
+    }
+    if (mapName !== 'china') {
+      nameOf = raw => (ctx.fullCityName ? ctx.fullCityName(raw, provinceValue) : String(raw))
+      if (citySelected) {
+        focusName = ctx.fullCityName ? ctx.fullCityName(cityValue, provinceValue) : String(cityValue)
+        const features = ctx.provinceFeatures ? ctx.provinceFeatures(provinceValue) : []
+        const box = ctx.featuresBBox ? ctx.featuresBBox(features) : null
+        focus = ctx.focusFeature
+          ? ctx.focusFeature(features, focusName, explicit, {
+            nameOf: value => String(value),
+            baseSpan: box ? [box.spanLng, box.spanLat] : null,
+          })
+          : null
+      }
+    }
+    else {
+      // 没有地市边界时退回旧的省级放大，底图仍是全国
+      focus = ctx.focusFor ? ctx.focusFor(provinceValue, explicit) : explicit
+      focusName = normalizeProvince(provinceValue)
+    }
+  }
+
+  const option = buildMapOption(node, ctx.theme, {
+    mapName,
+    nameOf,
+    focus,
+    focusName,
+    summary,
+    aggregateOnly: !!summary,
+    focusValue: atNation ? null : provinceValue,
+    focusProvince: atNation ? null : provinceValue,
+  })
+  // 标题跟着下钻状态变：省图还写「全国…」会让人以为没切成功；
+  // 「全国省分」是运营商口径，换省后「省分」也一起去掉
+  let title = node.title
+  if (rootAxis && !atNation && node.title) {
+    const short = cityShortName(normalizeProvince(provinceValue))
+    const full = normalizeProvince(provinceValue)
+    title = title.indexOf('全国') >= 0 ? title.replace(/全国省?分?/, full) : `${title} · ${short}`
+  }
+  const view = title === node.title ? node : { ...node, title }
+  const meta = rootAxis
+    ? {
+      drill: {
+        axis: rootAxis.name,
+        default: rootAxis.default,
+        allKey: rootAxis.allKey,
+        child: childAxis ? childAxis.name : null,
+        childAllKey: childAxis ? childAxis.allKey : null,
+      },
+    }
+    : undefined
+  return panel(view, rect, chartEl(view, rect, ctx, option, meta), ctx, {
+    className: rootAxis ? 'w-map is-drillable' : 'w-map',
+  })
 }
 
 export default {
@@ -25,17 +132,42 @@ export default {
   validate(node, label, { warn, info }) {
     if (!Array.isArray(node.regions) || !node.regions.length) {
       info(`${label}: 未提供 regions，将使用内置演示数据`)
+    }
+    else {
+      const known = regionNames()
+      const unknown = node.regions
+        .map(r => r?.name)
+        .filter(name => name && !known.has(String(name)) && !known.has(normalizeProvince(name)))
+      if (unknown.length) {
+        warn(`${label}: 无法匹配的省份/城市 ${unknown.slice(0, 6).join('、')}${unknown.length > 6 ? ' 等' : ''}`)
+      }
+      node.regions.forEach((region, i) => {
+        if (region && region.value !== undefined && !isNumericLike(region.value)) {
+          warn(`${label}: regions[${i}].value 不是数字，地图上不会显示（当前 ${JSON.stringify(region.value)}）`)
+        }
+      })
+    }
+    if (node.points === undefined) return
+    if (!Array.isArray(node.points)) {
+      warn(`${label}: points 必须是数组，点位将被忽略`)
       return
     }
-    const unknown = node.regions
-      .map(r => r?.name)
-      .filter(name => name && !PROVINCE_FULL_NAMES.includes(normalizeProvince(name)))
-    if (unknown.length) {
-      warn(`${label}: 无法匹配的省份 ${unknown.slice(0, 6).join('、')}${unknown.length > 6 ? ' 等' : ''}（只支持省级行政区）`)
-    }
-    node.regions.forEach((region, i) => {
-      if (region && region.value !== undefined && !isNumericLike(region.value)) {
-        warn(`${label}: regions[${i}].value 不是数字，地图上不会显示（当前 ${JSON.stringify(region.value)}）`)
+    node.points.forEach((point, i) => {
+      if (!point || typeof point.name !== 'string' || !point.name.trim()) {
+        warn(`${label}: points[${i}] 缺少 name，点位将被忽略`)
+        return
+      }
+      if (Array.isArray(point.value)) {
+        const ok = point.value.length >= 3 && point.value.slice(0, 3).every(n => Number.isFinite(Number(n)))
+        if (!ok) warn(`${label}: points[${i}] 应是 [经度, 纬度, 权重]，当前写法不会被渲染`)
+        return
+      }
+      if (!isNumericLike(point.value)) {
+        warn(`${label}: points[${i}].value 不是数字，光斑大小无法计算（当前 ${JSON.stringify(point.value)}）`)
+      }
+      const city = findCityPoint(point.name, point.province)
+      if (!city) {
+        warn(`${label}: points[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重]`)
       }
     })
   },
@@ -43,6 +175,11 @@ export default {
     const out = []
     for (const r of node.regions || []) {
       const item = numberItem(id, `regions[${r.name || ''}]`, r.value)
+      if (item) out.push(item)
+    }
+    for (const [i, point] of (node.points || []).entries()) {
+      const raw = Array.isArray(point?.value) ? point.value[2] : point?.value
+      const item = numberItem(id, `points[${point?.name || i}]`, raw)
       if (item) out.push(item)
     }
     return out

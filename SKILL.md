@@ -17,7 +17,7 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 
 ## 快速模式（默认，目标 ≤ 60 秒）
 
-慢的从来不是渲染器（单次约 40ms），而是工具往返。默认按下面的最小路径执行，**不超过 6 次工具调用**：
+慢的从来不是渲染器（单次约 1–2 秒），而是工具往返和截图。默认按下面的最小路径执行，**不超过 6 次工具调用**：
 
 1. 只读本文件。需要字段细节时最多再读 1 个 reference；**不要读 `scripts/` 源码，不要递归 `ls`**。
 2. 复制最接近的示例当骨架，比从零写快：
@@ -29,7 +29,7 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
    ```bash
    node <skill>/bin/screen-gen.mjs render screen.json --out dist
    ```
-5. 直接交付。**默认不截图、不裁图、不读图片、不跑外部调色板校验**；只有用户明确要求“看下效果 / 视觉验收”时才截图。确需截图时一次生成**最多 2 张**（首版看布局 1 张、定稿 1 张）；每张约 30 秒，改动后优先靠 `check` 的容量提示和文本核对，不要每改一处就重截。
+5. 直接交付。**生成过程一律不截图、不裁图、不读图片、不跑外部调色板校验，也不要读取生成的 `index.html`**（产物有几 MB，读它没有信息量）。用户说“看效果”也先交付 HTML 并说明可以截图；**只有用户点名「截图 / 截个图看看 / 视觉验收」时才截**，且一次最多 2 张。截图本身约 2–5 秒，改动后优先靠 `check` 的容量提示和文本核对，不要每改一处就重截。
 
 > 需要排查布局时再单独跑 `check`；需要完整字段时再读 `references/spec.md`。常规生成不需要。
 
@@ -58,11 +58,11 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 - 只做一个布局。**不要生成 A/B 两套方案**，除非用户明确要求对比。
 - 数据多不等于要多读文档：不要因此去读 `scripts/` 源码或 dataviz 等外部 skill。
 - 一次 `Write` + 一次 `render`。缺数据用 `--require-data` 让渲染器报错，不要逐条手工核对。
-- 交付前用 `verify` 一次跑完校验 + 审计 + 渲染（可选截图）：
+- 有真实数据要审计时才用 `verify`（它会把校验 + 审计 + 渲染再跑一遍）：
   ```bash
   node <skill>/bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
   ```
-  需要人工确认视觉时再加 `--screenshot`，只读那一张图；整次生成最多 2 张，不要反复截图。
+  没有真实数据、或已经 `render` 过，就不要再跑 `verify`，直接交付。`--screenshot` 只有用户点名要图时才加。
 
 ---
 
@@ -85,7 +85,7 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 node bin/screen-gen.mjs serve demo/dist --port 8080
 ```
 
-产物 `demo/dist/index.html` 可以直接双击打开，不联网也能显示图表和中国地图。
+产物 `demo/dist/index.html` 是单个自包含文件，可以直接双击打开，不联网也能显示图表和中国地图（ECharts 与地图数据已内联，不需要额外的 JS/CSS 资源）。
 
 ---
 
@@ -97,7 +97,7 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 
 | 要素 | 默认 |
 |------|------|
-| 主题 | 按下面的行业表选；没有线索用 `tech-blue` |
+| 主题 | 按下面的行业表选；没有线索用 `deep-space` |
 | 核心视觉 | 有地域 → 地图；否则最大的趋势图 |
 | 数据 | 用户没给 → 用演示数据，并在交付时说明 |
 
@@ -107,14 +107,11 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 
 | 内容 / 行业线索 | 主题 |
 |------|------|
-| 政务、统计、汇报、正式场合 | `navy-gold`（会议室投屏可用 `light`） |
-| 交通、物流、水务、城市运行 | `ocean` |
-| 生产、制造、能源、环保 | `emerald` |
-| 装备、工业、设备巡检 | `graphite` |
-| 应急、安全、告警指挥 | `tech-blue`，红色只做点缀（`crimson` 慎用） |
-| 金融、夜间监控 | `amber` |
-| 互联网、营销、品牌活动 | `violet` |
-| 通用、没有明显行业 | `tech-blue`（默认） |
+| 政务、统计、汇报、正式场合 | `gov-steady`（会议室投屏可用 `light-business`） |
+| 生产、制造、能源、环保、双碳 | `carbon-green-energy` |
+| 装备、工业、设备巡检、夜间监控 | `industrial-energy` |
+| 应急、安全、告警指挥 | `deep-space`，红色只做点缀 |
+| 通用、没有明显行业 | `deep-space`（默认） |
 
 - 一个屏只用一个主题；混搭会散。
 - **不要连续沿用上一个屏的 preset**：同一次任务做多张屏、或目录里已有上一张屏时，除非行业完全相同，否则换一个主题。
@@ -143,7 +140,7 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
   "version": 1,
   "title": "智能运维告警中心",
   "subtitle": "ALARM OPERATIONS CENTER",
-  "theme": "tech-blue",
+  "theme": "deep-space",
   "hud": { "left": "实时监控", "location": "华东 · 上海", "right": "生产环境" },
   "layout": {
     "type": "col",
@@ -175,6 +172,12 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 
 没有写数据的组件会自动补演示数据，所以上面的骨架已经能出图。**但交付前尽量把关键数字换成用户给的真实数据，或在回复里明确说明是演示数据。**
 
+需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+
+地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。
+
+柱 + 折线这类多轴图用 `kind: "combo"`，每个系列写 `type: "bar" | "line" | "area"` 和 `axis: 0 | 1`，`stack` 同名即堆叠，`axisName: ["左轴", "右轴"]` 写轴标题。KPI 数字默认滚动，需要静止时写 `countUp: false`。
+
 ### 4. 校验
 
 ```bash
@@ -183,9 +186,19 @@ node bin/screen-gen.mjs check screen.json
 
 - `error` 必须修完。
 - `尺寸` 警告要当成真问题：内容会被截断。调整 `weight` 或删除组件。
-- `未知省份` 警告：地图名称只支持省级行政区，用简称（`广东`、`内蒙古`）。
+- `无法匹配的省份/城市` 警告：地图名称用内置边界里的简称（`广东`、`内蒙古`）；市级状态下的城市名写简称或全称均可。
 - `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。
 - `色觉障碍` 提示不阻断渲染，但图表必须有图例/数值，涨跌必须有 ▲/▼。
+
+**需求门禁（给了需求清单时必须开）**：
+
+```bash
+node bin/screen-gen.mjs check screen.json --requirements docs/quality/requirements-map.json
+```
+
+- 规则 R1：清单里每条 `must: true` 必须达到 `full`；`partial` / `none` 都算未覆盖，直接失败。
+- 检查类型与 screen-score 一致：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values，省略 values 时要求该轴已声明）、`manual`（永不判 full）。
+- 未通过时 `check` / `render` / `verify` 退出码均为 1；`render` / `verify` 默认不产出 HTML，确实要先看画面再加 `--force`。
 
 ### 5. 渲染
 
@@ -196,11 +209,13 @@ node bin/screen-gen.mjs render screen.json --out dist
 交付前的一次性检查（结构 + 审计 + 渲染，可选截图）：
 
 ```bash
-node bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
+node bin/screen-gen.mjs verify screen.json --data data.json --requirements requirements.json --audit-source user-data.csv --out dist
 node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额外截一张 1920×1080
 ```
 
-退出码 `0` 表示可以交付；`1` 表示有错误或数字对不上。
+退出码 `0` 表示可以交付；`1` 表示有错误、数字对不上或需求门禁未通过。
+
+默认产出**单个自包含 HTML**：ECharts、中国/省份地图数据与运行时全部内联，离线可用、`file://` 双击即可打开，不发任何网络请求。
 
 常用参数：
 
@@ -209,9 +224,10 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 | `--data data.json` | 按组件 id 覆盖数据（也支持 `datasets` / `records`） |
 | `--vue` | 额外产出 `Screen.vue` + `china.json` |
 | `--cdn` | ECharts 走 CDN，HTML 变小但需要联网 |
-| `--assets shared` | ECharts/地图放到 `<out>/assets` 共用；多个屏幕同目录渲染时用（`--vue` 自动回退内联） |
+| `--assets shared` | ECharts/地图放到 `<out>/assets` 共用（`--vue` 自动回退内联） |
 | `--no-demo` | 不补演示数据，缺数据的组件显示「暂无数据」 |
 | `--require-data` | 只允许真实数据，缺数据直接报错（用户要求“不要编数据”时用） |
+| `--requirements <file>` | 需求门禁：清单每条 must 必须完全覆盖（R1），否则拒绝渲染 |
 | `--audit-source <file>` | 渲染前核对数字是否来自原始数据，对不上直接失败 |
 | `--audit-allow <a,b>` | 审计时明确允许的派生值 |
 | `--allow-html` | 跳过 custom 组件的 HTML/SVG 净化（仅限可信内容） |
@@ -222,7 +238,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 
 告诉用户：
 
-- 产物路径（`dist/index.html`）
+- 产物路径（`dist/index.html` 单个文件即可交付）
 - 标题、主题、组件数量
 - 是否用了演示数据
 - 需要 URL 时运行 `serve`，或直接让用户双击打开
@@ -277,6 +293,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - 中部一个视觉中心（地图或主趋势图），面积 ≥ 其它面板的 1.5 倍。
 - 底部放明细：表格 / 状态墙 / 排行 / 时间轴。
 - 组件 8–20 个；同一类型 ≤ 5 个；相邻面板不重复图表类型。
+- 渲染器按 weight 分配行高，组件自带最小尺寸与可视容量；出现「最多显示 N 条」告警时放大面板或减内容，容量速查见 [references/quality.md](references/quality.md#9-容量速查19201080-实测)。
 - 中文标题 ≤ 12 字；数字带单位；时间格式全屏统一。
 - 一个主题贯穿全屏；异常红只给异常数据。
 - 浅色主题用于会议室/汇报，深色用于值班室/监控。
@@ -292,7 +309,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 | [references/spec.md](references/spec.md) | 完整字段规范 |
 | [references/layouts.md](references/layouts.md) | 7 个布局配方 |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
-| [references/themes.md](references/themes.md) | 9 个主题与自定义 |
+| [references/themes.md](references/themes.md) | 5 个主题预设与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
 | [schemas/screen.schema.json](schemas/screen.schema.json) | JSON Schema，编辑器补全用 |
@@ -305,6 +322,9 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - `examples/city-operations.json` — 城市运行（浅色主题 + 地图 + 进度）
 - `examples/dataset-operations.json` — 数据集 + 绑定（整块 / 逐字段绑定）
 - `examples/named-grid.json` — 命名网格（主图跨列、侧栏跨行）
+- `examples/state-operations.json` — 状态矩阵（系统切换 + 省分下钻 + hash 深链）
+- `examples/system-switch.json` — 同页整块换系统（`layout` 覆盖）+ 城市光斑点位
+- `examples/city-drill.json` — 省市级联下钻（树状派生 + 双 drill 轴）+ 组合图
 
 ---
 
@@ -316,12 +336,15 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - ❌ 不写自定义解析脚本：单元格里是 JSON 时用 `data --expand <字段>`，格式不认识就先改 `data` 的 ingest，而不是在项目里放 `extract.py`。
 - ❌ spec 里不写成片的字面数字：≥6 个点的时间序列、≥5 个类别的分组结果、成列明细都必须来自 `datasets`。只有用户直接给出的单点 KPI 可以直接写字面量。
 - ❌ 有源文件时不要跳过审计：`verify` 带上 `--audit-source`（粘贴的数据用落盘的 `data/source.md`）。
+- ❌ 有需求清单时不要跳过需求门禁：`check` / `render` / `verify` 带 `--requirements`；任一 must 需求未 `full` 即失败，不得只靠人工目测放行。
 - ❌ 不在产物或 spec 里写 API Key / Token / 密码。
-- ❌ 不支持市级地图；只支持中国省级。
+- ❌ 不手写地图下钻 / 底图切换逻辑：用 `state` 的 `drill` 轴 + `fromGeo`，由渲染器接管。
+- ✅ 地图内置 33 份省级地市边界，支持省 → 市二级下钻；台湾暂无地市边界，直辖市第二级是区。
 - ❌ 不做编辑、导入、导出、截图等平台能力；只生产屏幕代码。
-- ❌ 默认不截图、不读图片、不跑外部调色板校验；视觉验收仅在用户明确要求时做，整次生成最多 2 张截图。
+- ❌ 生成过程中不截图、不读图片、不读生成的 `index.html`、不跑外部调色板校验；只有用户点名「截图 / 视觉验收」才截，整次最多 2 张。
 - ❌ 不读 `scripts/` 源码（除非用户要求修改渲染器）。
 - ❌ 不生成 A/B 多套方案，除非用户明确要求对比。
 - ✅ 默认离线：ECharts 与中国地图内联在 HTML 里。
+- ✅ 状态切换 / 下钻 / 同页换整套布局写在 `state` 里，构建期展开，产物仍是单个离线 HTML。
 - ✅ 默认演示数据；真实数据必须来自用户或用户提供的接口。
 - ✅ 有疑问先看 `references/`，不要猜字段名。

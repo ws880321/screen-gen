@@ -168,6 +168,70 @@ export function parseMarkdownTables(text) {
 
 /* ---------------- JSON ---------------- */
 
+/** { tables: { name: { type, columns, rows } } } → [[name, table]]，便于逐表导出。 */
+function tableEntriesFromJson(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const tables = parsed.tables
+  if (!tables || typeof tables !== 'object' || Array.isArray(tables)) return null
+  const entries = Object.entries(tables).filter(([, table]) => table && Array.isArray(table.rows))
+  return entries.length ? entries : null
+}
+
+/** 维度表按 <X>ID → <X>名称 建立查找表，事实行可因此带上可读名称。 */
+function dimensionLookups(entries) {
+  const lookups = []
+  for (const [, table] of entries) {
+    const rows = table.rows ?? []
+    if (!rows.length) continue
+    const columns = Array.isArray(table.columns) && table.columns.length
+      ? table.columns
+      : Object.keys(rows[0] ?? {})
+    const keyColumn = columns.find(name => /ID$/i.test(String(name)))
+    const labelColumn = columns.find(name => /(名称|名字)$/.test(String(name)) || /^name$/i.test(String(name)))
+    if (!keyColumn || !labelColumn)
+      continue
+    const map = new Map()
+    for (const row of rows) {
+      const key = row?.[keyColumn]
+      const label = row?.[labelColumn]
+      if (key !== undefined && key !== null && label !== undefined && label !== null)
+        map.set(String(key), label)
+    }
+    if (map.size) lookups.push({ keyColumn, labelColumn, map })
+  }
+  return lookups
+}
+
+function enrichRows(rows, entries) {
+  const lookups = dimensionLookups(entries)
+  if (!lookups.length) return rows
+  return rows.map((row) => {
+    if (!row || typeof row !== 'object') return row
+    let out = row
+    for (const { keyColumn, labelColumn, map } of lookups) {
+      if (out[labelColumn] !== undefined && out[labelColumn] !== null) continue
+      const label = map.get(String(out[keyColumn]))
+      if (label === undefined) continue
+      if (out === row) out = { ...row }
+      out[labelColumn] = label
+    }
+    return out
+  })
+}
+
+/** 一份文件包含多张表时，事实表行合并为 records，全部表同时放进 datasets。 */
+function tablesToRecords(entries) {
+  const factRows = entries.filter(([, table]) => table.type === 'fact').flatMap(([, table]) => table.rows)
+  const rows = factRows.length ? factRows : entries.flatMap(([, table]) => table.rows)
+  return enrichRows(rows, entries)
+}
+
+function datasetsFromJson(parsed) {
+  const entries = tableEntriesFromJson(parsed)
+  if (!entries) return undefined
+  return Object.fromEntries(entries.map(([name, table]) => [name, table.rows]))
+}
+
 function recordsFromJson(parsed) {
   if (Array.isArray(parsed)) {
     return parsed.map((item) => {
@@ -177,6 +241,8 @@ function recordsFromJson(parsed) {
     })
   }
   if (parsed && typeof parsed === 'object') {
+    const tableEntries = tableEntriesFromJson(parsed)
+    if (tableEntries) return tablesToRecords(tableEntries)
     for (const key of ['records', 'rows', 'data', 'items', 'list', 'results']) {
       if (Array.isArray(parsed[key])) return recordsFromJson(parsed[key])
     }
@@ -227,7 +293,8 @@ export function parseBlock(text, options = {}) {
   if (content.startsWith('{') || content.startsWith('[')) {
     try {
       const parsed = JSON.parse(content)
-      return { records: recordsFromJson(parsed), format: 'json' }
+      const datasets = datasetsFromJson(parsed)
+      return { records: recordsFromJson(parsed), format: 'json', ...(datasets ? { datasets } : {}) }
     }
     catch {
       const records = parseJsonLines(content)
@@ -404,7 +471,11 @@ export function ingestText(text, options = {}) {
   if (format === 'json' || format === 'jsonl') {
     const parsed = format === 'json'
       ? (() => {
-          try { return { records: recordsFromJson(JSON.parse(input)), format: 'json' } }
+          try {
+            const value = JSON.parse(input)
+            const datasets = datasetsFromJson(value)
+            return { records: recordsFromJson(value), format: 'json', ...(datasets ? { datasets } : {}) }
+          }
           catch (e) { throw new Error(`JSON 解析失败：${e.message}`) }
         })()
       : (() => {
@@ -412,7 +483,7 @@ export function ingestText(text, options = {}) {
           if (!records) throw new Error('JSONL 解析失败：每行必须是完整 JSON 对象')
           return { records, format: 'jsonl' }
         })()
-    return { records: parsed.records, format: parsed.format, warnings }
+    return { records: parsed.records, format: parsed.format, warnings, ...(parsed.datasets ? { datasets: parsed.datasets } : {}) }
   }
   if (format === 'markdown' || format === 'md') {
     const tables = parseMarkdownTables(input)
@@ -439,7 +510,7 @@ export function ingestText(text, options = {}) {
   const parsed = parseBlock(input, options)
   if (!parsed) throw new Error('无法识别数据格式（支持 JSON / JSONL / CSV / TSV / Markdown 表格 / 问答文本 / xlsx）')
   if (parsed.tables > 1) warnings.push(`检测到 ${parsed.tables} 个表格，使用第 1 个（可用 --table 切换）`)
-  return { records: parsed.records, format: parsed.format, warnings }
+  return { records: parsed.records, format: parsed.format, warnings, ...(parsed.datasets ? { datasets: parsed.datasets } : {}) }
 }
 
 /** @returns {{records:object[], format:string, warnings:string[], file:string}} */

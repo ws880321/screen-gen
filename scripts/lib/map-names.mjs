@@ -45,6 +45,51 @@ const PROVINCES = [
 
 export const PROVINCE_FULL_NAMES = PROVINCES.map(([, full]) => full)
 
+/** 省级行政区划代码；地市边界按省分片存储时用 adcode 命名文件 */
+export const PROVINCE_ADCODES = {
+  北京: '110000', 天津: '120000', 河北: '130000', 山西: '140000', 内蒙古: '150000',
+  辽宁: '210000', 吉林: '220000', 黑龙江: '230000', 上海: '310000', 江苏: '320000',
+  浙江: '330000', 安徽: '340000', 福建: '350000', 江西: '360000', 山东: '370000',
+  河南: '410000', 湖北: '420000', 湖南: '430000', 广东: '440000', 广西: '450000',
+  海南: '460000', 重庆: '500000', 四川: '510000', 贵州: '520000', 云南: '530000',
+  西藏: '540000', 陕西: '610000', 甘肃: '620000', 青海: '630000', 宁夏: '640000',
+  新疆: '650000', 台湾: '710000', 香港: '810000', 澳门: '820000',
+}
+
+export const ADCODE_PROVINCES = Object.fromEntries(
+  Object.entries(PROVINCE_ADCODES).map(([short, adcode]) => [adcode, short]),
+)
+
+export function provinceAdcode(name) {
+  const full = normalizeProvince(name)
+  const entry = PROVINCES.find(([, fullName]) => fullName === full)
+  return entry ? PROVINCE_ADCODES[entry[0]] : null
+}
+
+export function provinceShortByAdcode(adcode) {
+  return ADCODE_PROVINCES[String(adcode)] || null
+}
+
+// 民族名按常见集合剥离：用「1–4 个汉字 + 族」的通配会把「西双版纳傣族」削成「西」，
+// 只认已知民族名更稳。
+const ETHNIC = [
+  '维吾尔', '柯尔克孜', '乌孜别克', '鄂温克', '鄂伦春', '达斡尔', '哈萨克', '塔吉克',
+  '俄罗斯', '朝鲜', '蒙古', '土家', '哈尼', '傈僳', '拉祜', '纳西', '景颇', '仫佬',
+  '布朗', '撒拉', '毛南', '仡佬', '锡伯', '阿昌', '普米', '德昂', '保安', '裕固',
+  '塔塔尔', '独龙', '赫哲', '门巴', '珞巴', '基诺', '布依', '高山', '东乡',
+  '回', '藏', '苗', '彝', '壮', '满', '侗', '瑶', '白', '傣', '黎', '佤', '畲',
+  '水', '土', '羌', '怒', '京',
+].sort((a, b) => b.length - a.length)
+const ETHNIC_RE = new RegExp(`(?:${ETHNIC.join('|')})族$`)
+const ADMIN_SUFFIX_RE = /(特别行政区|自治区|自治州|自治县|自治旗|林区|地区|新区|填海区|矿区|盟|市|县|区)$/
+
+/** 地市/区县简称：去行政后缀与民族自治部分（恩施土家族苗族自治州 → 恩施） */
+export function cityShortName(full) {
+  let short = String(full || '').trim().replace(ADMIN_SUFFIX_RE, '')
+  while (ETHNIC_RE.test(short)) short = short.replace(ETHNIC_RE, '')
+  return short || String(full || '').trim()
+}
+
 const ALIAS = new Map()
 for (const [short, full] of PROVINCES) {
   ALIAS.set(short, full)

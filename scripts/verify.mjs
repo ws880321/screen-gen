@@ -4,6 +4,7 @@
  *
  * 用法：
  *   node scripts/verify.mjs screen.json --data data.json --out dist
+ *   node scripts/verify.mjs screen.json --requirements requirements.json --out dist
  *   node scripts/verify.mjs screen.json --screenshot
  *   node scripts/verify.mjs screen.json --screenshot shot.png --no-demo
  *
@@ -15,10 +16,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadAuditConfig } from './lib/audit-config.mjs'
-import { applyWidgetPatches, prepareDoc } from './lib/bindings.mjs'
-import { resolveLayout } from './lib/layout.mjs'
-import { checkRects, validateSpec } from './lib/validate.mjs'
-import { renderHtml } from './render.mjs'
+import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
+import { prepareForCheck } from './lib/state-prepare.mjs'
+import { renderScreen } from './render.mjs'
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -33,6 +33,39 @@ const CHROME_CANDIDATES = [
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
 ].filter(Boolean)
 
+/**
+ * Playwright 自带的 headless shell 是原生架构，截图比走 Rosetta 的系统 Chrome 快一个数量级。
+ * 本机装了 Playwright 浏览器缓存时优先用它；没有就照旧用系统 Chrome。
+ */
+function playwrightShells() {
+  const home = process.env.HOME || process.env.USERPROFILE || ''
+  const roots = [
+    path.join(home, 'Library', 'Caches', 'ms-playwright'),
+    path.join(home, '.cache', 'ms-playwright'),
+  ]
+  const rels = [
+    'chrome-headless-shell-mac-arm64/chrome-headless-shell',
+    'chrome-headless-shell-mac-x64/chrome-headless-shell',
+    'chrome-headless-shell-linux64/chrome-headless-shell',
+    'chrome-headless-shell-win64/chrome-headless-shell.exe',
+  ]
+  const found = []
+  for (const base of roots) {
+    let entries
+    try { entries = fs.readdirSync(base) }
+    catch { continue }
+    // 目录名带构建号（chromium_headless_shell-1248），降序让新版本先试
+    entries = entries.filter(name => name.startsWith('chromium_headless_shell-')).sort().reverse()
+    for (const name of entries) {
+      for (const rel of rels) {
+        const full = path.join(base, name, rel)
+        if (fs.existsSync(full)) found.push(full)
+      }
+    }
+  }
+  return found
+}
+
 function usage() {
   console.log(`screen-gen verify — 交付前一次跑完检查
 
@@ -42,6 +75,7 @@ function usage() {
 选项:
   --data <file>          数据 JSON（datasets / records / 组件补丁）
   --out <dir>            输出目录（默认 ./dist）
+  --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝交付
   --audit-source <file>  原始数据文件（也可写在 spec.audit.source）
   --audit-allow <a,b>    审计白名单（也可写在 spec.audit.allow）
   --no-demo              不补演示数据
@@ -57,6 +91,7 @@ function parseArgs(argv) {
     input: null,
     dataFile: null,
     outDir: 'dist',
+    requirementsFile: null,
     auditSourceFile: null,
     auditAllow: [],
     demo: true,
@@ -75,6 +110,7 @@ function parseArgs(argv) {
     switch (arg) {
       case '--data': opts.dataFile = value('--data'); break
       case '--out': opts.outDir = value('--out'); break
+      case '--requirements': opts.requirementsFile = value('--requirements'); break
       case '--audit-source': opts.auditSourceFile = value('--audit-source'); break
       case '--audit-allow':
         opts.auditAllow = value('--audit-allow').split(',').map(Number).filter(Number.isFinite)
@@ -101,47 +137,68 @@ function parseArgs(argv) {
   return opts
 }
 
-function findChrome() {
+function findChromes() {
+  const list = []
+  const add = candidate => {
+    if (candidate && !list.includes(candidate)) list.push(candidate)
+  }
+  add(process.env.CHROME_PATH)
+  for (const shell of playwrightShells()) add(shell)
   for (const candidate of CHROME_CANDIDATES) {
-    if (candidate.includes(path.sep) && fs.existsSync(candidate)) return candidate
+    if (candidate.includes(path.sep) && fs.existsSync(candidate)) add(candidate)
   }
   for (const name of ['google-chrome', 'chromium', 'chromium-browser', 'msedge']) {
     try {
       const found = execFileSync('which', [name], { encoding: 'utf8' }).trim()
-      if (found) return found
+      if (found) add(found)
     }
     catch {
       // 没装就换下一个
     }
   }
-  return null
+  return list
 }
 
 function takeScreenshot(htmlPath, target) {
-  const chrome = findChrome()
-  if (!chrome) {
+  const chromes = findChromes()
+  if (!chromes.length) {
     return { ok: false, error: '没有找到 Chrome/Chromium，可用 CHROME_PATH 指定可执行文件' }
   }
   fs.mkdirSync(path.dirname(target), { recursive: true })
-  const url = pathToFileURL(htmlPath).href
-  try {
-    execFileSync(chrome, [
-      '--headless=new',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      '--no-sandbox',
-      '--force-device-scale-factor=1',
-      '--window-size=1920,1080',
-      '--virtual-time-budget=5000',
-      `--screenshot=${target}`,
-      url,
-    ], { timeout: 90_000, stdio: 'ignore' })
+  // ?still 关闭进场/滚动等装饰动效，避免无头浏览器在动画中途截图（虚化/空面板）
+  const url = pathToFileURL(htmlPath).href + '?still'
+  // 动画多的大屏在软件光栅化下可能要一分钟以上；compositor 相关开关能让截图稳定退出
+  const args = [
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    '--no-sandbox',
+    '--run-all-compositor-stages-before-draw',
+    '--disable-background-timer-throttling',
+    '--force-device-scale-factor=1',
+    '--window-size=1920,1080',
+    '--virtual-time-budget=6000',
+    `--screenshot=${target}`,
+    url,
+  ]
+  let lastError = null
+  // 系统 Chrome 在 Rosetta 下经常起不来（allocator 报错），逐个换可执行文件重试
+  for (const chrome of chromes) {
+    fs.rmSync(target, { force: true })
+    try {
+      execFileSync(chrome, args, { timeout: 90_000, stdio: 'ignore' })
+    }
+    catch (e) {
+      lastError = e
+      continue
+    }
+    if (!fs.existsSync(target)) {
+      lastError = new Error('截图命令结束但没有生成文件')
+      continue
+    }
+    return { ok: true, file: target, bytes: fs.statSync(target).size, chrome }
   }
-  catch (e) {
-    return { ok: false, error: `截图失败：${e.message}` }
-  }
-  if (!fs.existsSync(target)) return { ok: false, error: '截图命令结束但没有生成文件' }
-  return { ok: true, file: target, bytes: fs.statSync(target).size }
+  return { ok: false, error: `截图失败：${lastError ? lastError.message : '未知错误'}` }
 }
 
 function readJson(file, label) {
@@ -189,28 +246,22 @@ function main() {
     process.exit(2)
   }
 
-  // 1. 结构与数据：先打 --data 组件补丁再校验，否则补丁修复的问题仍会报错
-  const prepared = prepareDoc(spec, data)
-  if (data) {
-    const patched = applyWidgetPatches(prepared.doc, data)
-    for (const { id, field } of patched.unknownFields) {
-      prepared.errors.push(`data.${id}.${field}: 未知字段（会被忽略）`)
+  // 0. 需求门禁（R1）：每条 must 需求必须完全覆盖，不通过默认不渲染
+  let requirements = null
+  if (opts.requirementsFile) {
+    try {
+      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
     }
-    for (const { id, field } of patched.forbiddenFields || []) {
-      prepared.errors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
+    catch (e) {
+      console.error(e.message)
+      process.exit(2)
     }
   }
-  const validation = validateSpec(prepared.doc, { resolve: false })
-  const errors = [...prepared.errors, ...validation.errors]
-  const warnings = [...prepared.warnings, ...validation.warnings]
 
-  let rectIssues = []
-  try {
-    rectIssues = checkRects(resolveLayout(prepared.doc.layout))
-  }
-  catch (e) {
-    errors.push(`布局求解失败：${e.message}`)
-  }
+  // 1. 结构与数据：有状态时逐组合校验（含 --data 补丁），否则退回单文档
+  const checked = prepareForCheck(spec, data, { demo: opts.demo })
+  const { errors, warnings, rectIssues, derived } = checked
+  const requirementsPass = !requirements || requirements.pass
 
   const outDir = path.resolve(opts.outDir)
   const htmlPath = path.join(outDir, 'index.html')
@@ -220,9 +271,9 @@ function main() {
 
   let renderResult = null
   let audit = null
-  if (!errors.length || opts.force) {
+  if ((!errors.length && requirementsPass) || opts.force) {
     try {
-      const result = renderHtml(spec, {
+      const result = renderScreen(spec, {
         data,
         demo: opts.demo,
         auditSource: auditSettings.sourceText,
@@ -248,12 +299,13 @@ function main() {
     if (!screenshot.ok && !errors.length) warnings.push(screenshot.error)
   }
 
-  const ok = errors.length === 0
+  const ok = errors.length === 0 && requirementsPass
   const result = {
     ok,
     errors,
     warnings,
     rectIssues,
+    ...(requirements ? { requirements } : {}),
     audit: audit
       ? {
           sourceCount: audit.sourceCount,
@@ -263,7 +315,7 @@ function main() {
           sums: audit.sums.length,
         }
       : null,
-    derives: prepared.derived?.names || [],
+    derives: derived,
     outputs: renderResult
       ? {
           html: path.relative(process.cwd(), htmlPath),
@@ -278,12 +330,17 @@ function main() {
     console.log(JSON.stringify(result, null, 2))
   }
   else {
+    console.log('')
+    if (requirements) {
+      console.log(formatRequirementsGate(requirements))
+      if (!requirements.pass) console.log('（如确需先看画面，可加 --force 跳过门禁）')
+    }
     if (errors.length) {
-      console.log(`\n✗ 检查未通过（${errors.length} 个错误）`)
+      console.log(`✗ 检查未通过（${errors.length} 个错误）`)
       errors.forEach(e => console.log(`  - ${e}`))
     }
-    else {
-      console.log(`\n✓ 结构校验通过（${warnings.length} 个警告）`)
+    else if (requirementsPass) {
+      console.log(`✓ 结构校验通过（${warnings.length} 个警告）`)
     }
     if (audit) {
       if (audit.missing.length || audit.sums.length) {

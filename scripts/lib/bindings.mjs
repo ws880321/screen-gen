@@ -16,8 +16,11 @@
  */
 
 import { applyDerives } from './derive.mjs'
+import { isCityOf, shortProvinceName } from './geo-index.mjs'
 import { flattenWidgets } from './layout.mjs'
+import { normalizeProvince } from './map-names.mjs'
 import { BIND_FORBIDDEN_FIELDS, WIDGET_KEYS } from './schema.mjs'
+import { interpolateBindPath } from './state.mjs'
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
 
@@ -128,16 +131,55 @@ export function mergeDatasets(doc, datasets) {
 }
 
 /**
+ * 地图 regions 跟随下钻轴：树状数据里父轴的聚合段（如 nation）换成当前值（如 广东）。
+ * 只在替换后的路径能解析时生效；解析不到（例如数据只有省级、没有地市明细）就保持原路径。
+ */
+function followDrillPath(path, node, datasets, stateValues, axisByName) {
+  if (node?.type !== 'map' || !node.drill || !axisByName || !stateValues) return path
+  const axis = axisByName.get(node.drill)
+  if (!axis) return path
+  const selected = stateValues[axis.name]
+  const allKey = axis.allKey ?? axis.default
+  if (selected === undefined || selected === null || String(selected) === String(allKey)) return path
+  const parts = path.split('.')
+  const index = parts.findIndex(part => part === String(allKey))
+  if (index < 0) return path
+  const candidates = [String(selected), normalizeProvince(String(selected)), shortProvinceName(String(selected))]
+  const tried = new Set()
+  for (const value of candidates) {
+    if (!value || tried.has(value)) continue
+    tried.add(value)
+    const next = parts.slice()
+    next[index] = value
+    const expr = next.join('.')
+    const resolved = resolvePath(datasets, expr)
+    if (resolved.error || !Array.isArray(resolved.value)) continue
+    // 只有真的是该省的地市才跟随；数据里写「全省」这类聚合占位时保持全国数据，
+    // 地图会退回到全国底图 + 聚焦该省，而不是变成一张没有颜色的空图。
+    if (!resolved.value.some(region => isCityOf(region?.name, selected))) continue
+    return expr
+  }
+  return path
+}
+
+/**
  * 解析所有组件的 bind。返回新 doc（不修改输入）。
  * @returns {{doc: object, errors: string[], applied: Array<{id?:string, field:string, path:string}>, bound: object[]}}
  */
-export function resolveBindings(input) {
+export function resolveBindings(input, options = {}) {
   const doc = JSON.parse(JSON.stringify(input))
   const errors = []
   const applied = []
   const bound = []
   if (!doc || typeof doc !== 'object' || !doc.layout) {
     return { doc, errors, applied, bound }
+  }
+
+  const stateValues = options.stateValues || null
+  const axisByName = options.axisByName || null
+  const withState = expr => {
+    if (!stateValues || !axisByName) return { path: expr, errors: [] }
+    return interpolateBindPath(expr, stateValues, axisByName)
   }
 
   const datasets = doc.datasets
@@ -162,17 +204,23 @@ export function resolveBindings(input) {
     }
 
     if (typeof bind === 'string') {
-      const resolved = resolvePath(datasets, bind)
+      const interpolated = withState(bind)
+      if (interpolated.errors.length) {
+        errors.push(`${label}: bind ${interpolated.errors.join('；')}`)
+        continue
+      }
+      const bindPath = interpolated.path
+      const resolved = resolvePath(datasets, bindPath)
       if (resolved.error) {
         errors.push(`${label}: bind ${resolved.error}`)
         continue
       }
       if (!resolved.value || typeof resolved.value !== 'object' || Array.isArray(resolved.value)) {
-        errors.push(`${label}: bind "${bind}" 必须指向对象（整块绑定）`)
+        errors.push(`${label}: bind "${bindPath}" 必须指向对象（整块绑定）`)
         continue
       }
       for (const [field, value] of Object.entries(resolved.value)) {
-        assign(field, value, `${bind}.${field}`)
+        assign(field, value, `${bindPath}.${field}`)
       }
     }
     else if (bind && typeof bind === 'object' && !Array.isArray(bind)) {
@@ -189,12 +237,20 @@ export function resolveBindings(input) {
           errors.push(`${label}: bind.${field} 必须是路径字符串`)
           continue
         }
-        const resolved = resolvePath(datasets, path)
+        const interpolated = withState(path)
+        if (interpolated.errors.length) {
+          errors.push(`${label}: bind.${field} ${interpolated.errors.join('；')}`)
+          continue
+        }
+        const bindPath = field === 'regions'
+          ? followDrillPath(interpolated.path, node, datasets, stateValues, axisByName)
+          : interpolated.path
+        const resolved = resolvePath(datasets, bindPath)
         if (resolved.error) {
           errors.push(`${label}: bind.${field} ${resolved.error}`)
           continue
         }
-        assign(field, resolved.value, path)
+        assign(field, resolved.value, bindPath)
       }
     }
     else {
@@ -283,7 +339,7 @@ export function applyWidgetPatches(doc, data) {
  * 顺序：--data.datasets → --data.records → derive（读 records/datasets）→ bind。
  * derive 写在 bind 之前，派生数据集才能被组件直接引用。
  */
-export function prepareDoc(spec, data = null) {
+export function prepareDoc(spec, data = null, options = {}) {
   const doc = JSON.parse(JSON.stringify(spec))
   const errors = []
   const warnings = []
@@ -300,7 +356,10 @@ export function prepareDoc(spec, data = null) {
   // --data.datasets 是显式覆盖：同名派生数据集以数据文件为准
   const overrides = datasets ? new Set(Object.keys(datasets)) : new Set()
   const derived = applyDerives(doc, { errors, warnings, overrides })
-  const bound = resolveBindings(doc)
+  const bound = resolveBindings(doc, {
+    stateValues: options.stateValues,
+    axisByName: options.axisByName,
+  })
   return {
     doc: bound.doc,
     errors: [...errors, ...bound.errors],

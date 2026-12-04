@@ -95,7 +95,7 @@ function renderEntries(entries, columns, highlight) {
     const row = entry.row
     const tone = rowTone(row, highlight)
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}">${columns.map(c => `<span class="tbl-cell" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}">${columns.map(c => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
   }).join('')
 }
 

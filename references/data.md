@@ -91,6 +91,45 @@ node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
 - 顺序是 `filter → 聚合 → select → compute → sort`。`compute` 引用了不存在的字段、或整列结果都是 null 时会给出警告，不要忽略——那通常意味着字段名写错。`compute` 里写 `select` 之后的字段名（`总驻地出勤天数` 改名成 `驻地出勤` 后写 `{驻地出勤}`），没选中的源字段也能读，算出来的列不会被 select 丢掉。
 - 表达式只支持四则运算、括号、`{字段}` 和 `round/abs/min/max`，不执行任意代码。
 - **不再需要手工把派生值列进 `--audit-allow`**：derive 算出的值会被审计自动放行，手写数字仍逐个核对。
+- 需要「全国汇总 + 各省份额」时用 `"shape": "scope"`：以 `national`（`shape: "object"` 的结果）为基数，按 `shareBy` 字段的占比缩放 `scale` 字段，`carry` 字段原样带出，结果额外包含 `nation` 键。配合 `state` 的 `{轴名}` 插值，KPI 可以随省分切换（见 [spec.md](spec.md#交互状态) 和 `examples/state-operations.json`）。
+- 需要「全国 → 省 → 市」三层时用 `"shape": "tree"`，见下。
+
+### 树状派生（tree）
+
+省市级联下钻的数据只写一遍，每层都带份额：
+
+```json
+{
+  "derive": {
+    "region": {
+      "source": "records",
+      "groupBy": ["省份", "城市"],
+      "sum": { "token": "token", "users": "users" },
+      "shape": "tree",
+      "provinceField": "省份",
+      "cityField": "城市",
+      "allKey": "全部",
+      "shareBy": "token",
+      "sort": { "by": "token", "dir": "desc" }
+    }
+  }
+}
+```
+
+组件绑定（同一套路径随省 / 市切换）：
+
+```json
+{ "type": "map", "id": "map-main", "drill": "province", "bind": { "regions": "region.{province}.{city}.regions" } }
+{ "type": "kpi", "id": "kpi-token", "bind": { "value": "region.{province}.{city}.token" } }
+{ "type": "rank", "id": "rank-main", "drill": "province", "bind": { "items": "region.{province}.{city}.rank" } }
+```
+
+- 输出 `{ nation: { 全部: {...} }, 广东: { 全部: {...}, 广州: {...}, 广州市: {...} }, ... }`；省份 / 城市都同时给简称键与全称键。
+- 每层带 `sharePct`（占全国）与 `shareOfProvincePct`（占本省），KPI 可直接绑百分数。
+- `regions` / `rank` 的 `name` 是地图 / 排行的全称（`广州市`），`short` 是轴值（`广州`）。
+- 有地市边界但数据没覆盖的城市补零行，避免切到该市时绑定失败；`regions` 仍只含有数据的城市。
+- 只做省级下钻、没有 `city` 轴时，地图的 `regions` 可以绑聚合路径 `"region.{province}.全部.regions"`：选中省份后渲染器会自动换成该省的地市列表并切省图；数据只有「全省」聚合行时保持全国底图并聚焦该省。
+- 完整示例：[examples/city-drill.json](../examples/city-drill.json)。
 
 ## 数据集与绑定
 
@@ -237,6 +276,21 @@ node scripts/render.mjs screen.json --data data.json --audit-source user-data.md
 - 数值必须是 number，不能是 `"120"` 或 `"12%"`。
 - 百分比在图表里通常用 0–100 的数值，轴标签由 ECharts 处理。
 
+### 组合图（combo）
+
+```json
+{
+  "categories": ["1月", "2月", "3月"],
+  "series": [
+    { "name": "新增", "type": "bar", "data": [120, 132, 101] },
+    { "name": "累计", "type": "line", "axis": 1, "smooth": true, "data": [120, 252, 353] }
+  ],
+  "axisName": ["新增（个）", "累计（个）"]
+}
+```
+
+`type` 取 `bar` / `line` / `area`，`axis` 取 `0`（左轴）/ `1`（右轴），`stack` 同名堆叠。把整份 `{ categories, series }` 放进 `datasets`，系列上的 `type/axis/smooth` 会随 `bind` 一起生效。
+
 ### 饼 / 环 / 漏斗
 
 ```json
@@ -306,7 +360,7 @@ node scripts/render.mjs screen.json --data data.json --audit-source user-data.md
 }
 ```
 
-省份名称可以是简称或全称，渲染器会归一化。支持的名称：
+省级名称可以是简称或全称，渲染器会归一化。支持的省份：
 
 ```
 北京 天津 河北 山西 内蒙古 辽宁 吉林 黑龙江
@@ -315,7 +369,23 @@ node scripts/render.mjs screen.json --data data.json --audit-source user-data.md
 青海 宁夏 新疆 台湾 香港 澳门
 ```
 
-只支持省级行政区；市级地图当前不支持。
+进入省内视图后，`regions` 写地市名（简称或全称）即可，底图由 `state` 的 `province` / `city` 轴自动切换。城市光斑（`points`）可以直接写城市名和数值：
+
+```json
+{
+  "points": [
+    { "name": "深圳", "value": 86 },
+    { "name": "成都", "value": 64 },
+    { "name": "某园区", "value": [104.06, 30.66, 40] }
+  ]
+}
+```
+
+内置坐标表覆盖各省常用城市与直辖市/特别行政区本身；表里没有的名字写 `[经度, 纬度, 数值]`，否则会被丢弃并在 `check` 中提示。城市名有歧义时加 `"province": "广东"`。
+
+地市边界内置 33 份省级文件（`assets/provinces/`），无需联网；台湾暂无边界。省市级联的地图数据用上面的 `shape: "tree"` 派生，`regions` 绑定 `region.{province}.{city}.regions`。
+
+图表数据形状（包括组合图的 `series[].type/axis`）见 [widgets.md](widgets.md#图表)。
 
 ## 常见数据转换
 

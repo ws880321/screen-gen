@@ -9,6 +9,7 @@
     "version": { "type": "integer", "const": 1, "description": "规范版本，当前为 1" },
     "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "大屏标题" },
     "subtitle": { "type": "string", "description": "副标题，通常是英文" },
+    "titleStyle": { "type": "string", "enum": ["tick", "underline", "capsule"], "description": "面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊" },
     "theme": { "$ref": "#/$defs/theme" },
     "size": {
       "type": "object",
@@ -30,11 +31,37 @@
     },
     "footer": { "type": "string", "description": "左下角说明" },
     "footerRight": { "type": "string", "description": "右下角说明" },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "countUp": { "type": "boolean", "description": "KPI 数字滚动动画，默认开启；prefers-reduced-motion 下自动关闭" }
+      },
+      "additionalProperties": false,
+      "description": "动效开关"
+    },
     "datasets": { "type": "object", "additionalProperties": true, "description": "具名数据集，组件用 bind 按路径引用" },
     "derive": {
       "type": "object",
       "additionalProperties": { "$ref": "#/$defs/deriveNode" },
       "description": "从 records 或其他数据集计算派生数据集（分组汇总、比率、取列）"
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "axes": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/stateAxis" },
+          "description": "可交互的状态维度：系统切换、周期切换、地图下钻等"
+        },
+        "scenes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/stateScene" },
+          "description": "按条件覆盖标题/主题/组件字段"
+        }
+      },
+      "additionalProperties": false,
+      "description": "交互状态矩阵：构建期预计算所有轴组合，运行时切换"
     },
     "audit": {
       "type": "object",
@@ -50,16 +77,124 @@
   "additionalProperties": false,
 
   "$defs": {
+    "stateAxis": {
+      "type": "object",
+      "required": ["options"],
+      "properties": {
+        "label": { "type": "string", "maxLength": 12, "description": "控件分组标题" },
+        "control": { "type": "string", "enum": ["segment", "drill"], "description": "segment 顶栏分段按钮 / drill 地图与排行点击下钻" },
+        "default": { "type": ["string", "number"], "description": "默认值，省略时取第一个选项" },
+        "backLabel": { "type": "string", "description": "下钻轴的返回按钮文字，默认「返回全国」" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "$ref": "#/$defs/stateOption" }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "stateOption": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": { "type": ["string", "number"] },
+        "label": { "type": "string", "maxLength": 16 },
+        "theme": { "$ref": "#/$defs/theme" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "footer": { "type": "string" },
+        "footerRight": { "type": "string" },
+        "hud": { "$ref": "#/$defs/hud" },
+        "datasets": { "type": "object", "additionalProperties": true },
+        "widgets": {
+          "type": "object",
+          "additionalProperties": { "type": "object" },
+          "description": "按组件 id 覆盖字段"
+        },
+        "layout": { "$ref": "#/$defs/layoutNode", "description": "整块替换布局：同一页切换不同系统/场景" },
+        "focus": {
+          "type": "object",
+          "properties": {
+            "center": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+            "zoom": { "type": "number" }
+          },
+          "additionalProperties": false,
+          "description": "下钻时地图中心与缩放，省略则按省份轮廓自动计算"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "stateScene": {
+      "type": "object",
+      "required": ["when"],
+      "properties": {
+        "id": { "type": "string" },
+        "when": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number"] },
+          "description": "条件：{ 轴名: 选项值 }，所有条件同时满足时生效"
+        },
+        "theme": { "$ref": "#/$defs/theme" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "footer": { "type": "string" },
+        "footerRight": { "type": "string" },
+        "hud": { "$ref": "#/$defs/hud" },
+        "datasets": { "type": "object", "additionalProperties": true },
+        "widgets": {
+          "type": "object",
+          "additionalProperties": { "type": "object" }
+        },
+        "layout": { "$ref": "#/$defs/layoutNode", "description": "整块替换布局：同一页切换不同系统/场景" }
+      },
+      "additionalProperties": false
+    },
+
+    "hud": {
+      "type": "object",
+      "properties": {
+        "left": { "type": "string", "description": "左上角状态文字" },
+        "location": { "type": "string", "description": "左上角位置文字" },
+        "right": { "type": "string", "description": "右上角文字" },
+        "date": { "type": "boolean", "description": "左侧日期，默认开启；false 关闭" },
+        "weather": {
+          "oneOf": [
+            { "type": "boolean", "description": "false 关闭天气" },
+            {
+              "type": "object",
+              "properties": {
+                "city": { "type": "string" },
+                "text": { "type": "string" },
+                "temp": { "type": ["string", "number"] }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+
     "theme": {
       "oneOf": [
         {
           "type": "string",
-          "enum": ["tech-blue", "emerald", "crimson", "violet", "amber", "ocean", "graphite", "navy-gold", "light"]
+          "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "tech-blue", "ocean", "crimson", "violet", "navy-gold", "light", "amber", "graphite", "emerald"]
         },
         {
           "type": "object",
           "properties": {
-            "preset": { "type": "string", "enum": ["tech-blue", "emerald", "crimson", "violet", "amber", "ocean", "graphite", "navy-gold", "light"] },
+            "preset": { "type": "string", "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "tech-blue", "ocean", "crimson", "violet", "navy-gold", "light", "amber", "graphite", "emerald"] },
+            "mode": { "type": "string", "enum": ["dark", "light"] },
             "id": { "type": "string" },
             "label": { "type": "string" },
             "bg": { "type": "string" },
@@ -144,12 +279,40 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["kpi", "stat", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "text", "custom", "image"]
+          "enum": ["kpi", "stat", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "flow", "text", "custom", "image"]
         },
         "id": { "type": "string", "description": "全屏唯一，--data 靠它定位" },
         "title": { "type": "string", "maxLength": 30 },
         "weight": { "type": "number", "exclusiveMinimum": 0 },
         "bare": { "type": "boolean", "description": "去掉面板外框" },
+        "hidden": { "type": "boolean", "description": "在当前状态隐藏（状态覆盖里可切换）" },
+        "drill": { "type": "string", "description": "点击地图省份/排行项时写入的状态轴名" },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "type": "string" },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": { "type": "number" },
+                    "description": "[经度, 纬度, 权重]"
+                  },
+                  { "type": "number", "description": "权重；经纬度按内置城市坐标表解析" }
+                ]
+              },
+              "province": { "type": "string", "description": "城市名有歧义时指定省份（如「市辖区」）" },
+              "color": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "description": "地图上的光斑点位（effectScatter）；城市只需写 {{name, value}}，坐标用内置表"
+        },
         "bind": {
           "oneOf": [
             { "type": "string", "description": "整块绑定：路径指向对象，字段合并进组件" },
@@ -159,6 +322,7 @@
         },
 
         "value": { "type": ["number", "string"] },
+        "countUp": { "type": "boolean", "description": "KPI 数字滚动，默认开启" },
         "unit": { "type": "string" },
         "delta": { "type": "number" },
         "deltaUnit": { "type": "string" },
@@ -172,7 +336,7 @@
 
         "kind": {
           "type": "string",
-          "enum": ["line", "area", "bar", "horizontalBar", "stackedBar", "pie", "donut", "radar", "gauge", "scatter", "funnel"]
+          "enum": ["line", "area", "bar", "bar3d", "horizontalBar", "stackedBar", "pie", "donut", "radar", "gauge", "scatter", "funnel", "combo"]
         },
         "chart": {
           "type": "string",
@@ -180,6 +344,12 @@
         },
         "categories": { "type": "array", "items": { "type": ["string", "number"] } },
         "series": { "type": "array", "items": { "$ref": "#/$defs/series" } },
+        "axisName": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "type": "string" },
+          "description": "combo 图的轴标题：[左轴, 右轴]"
+        },
         "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
         "total": { "type": "number", "description": "分项合计的期望值，仅供 audit 核对" },
         "indicators": {
@@ -200,6 +370,19 @@
         "min": { "type": "number" },
         "xName": { "type": "string" },
         "yName": { "type": "string" },
+
+        "half": { "type": "boolean", "description": "gauge 画半圆（180°→0°），矮面板更透气" },
+        "labelTop": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["horizontal", "vertical"],
+          "description": "flow 流程方向，默认横向"
+        },
 
         "regions": {
           "type": "array",
@@ -340,13 +523,27 @@
           ]
         },
         "limit": { "type": "integer", "minimum": 1 },
-        "shape": { "type": "string", "enum": ["rows", "object", "series"] },
+        "shape": { "type": "string", "enum": ["rows", "object", "series", "map", "scope"] },
         "category": { "type": "string", "description": "shape=series 时的分类字段" },
         "series": {
           "type": "object",
           "additionalProperties": { "type": "string" },
           "description": "shape=series 时的系列映射：{ 系列名: 字段名 }；省略则自动取数值列"
-        }
+        },
+        "key": { "type": "string", "description": "shape=map/scope 时的键字段（如 省份）" },
+        "national": { "type": "string", "description": "shape=scope 时的全国汇总数据集名" },
+        "scale": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "shape=scope 时按份额缩放的字段；省略则缩放全国行里的全部数值字段"
+        },
+        "carry": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "shape=scope 时从省份行原样带出的字段"
+        },
+        "shareBy": { "type": "string", "description": "shape=scope 时计算份额的字段，默认取 scale 第一项" },
+        "round": { "type": "integer", "minimum": 0, "maximum": 6, "description": "shape=scope 缩放结果保留小数位，默认 2" }
       },
       "additionalProperties": false
     },
@@ -374,7 +571,25 @@
           }
         },
         "color": { "type": "string" },
-        "size": { "type": "number" }
+        "size": { "type": "number" },
+        "type": {
+          "type": "string",
+          "enum": ["bar", "line", "area"],
+          "description": "combo 图里该系列的形态，默认 bar"
+        },
+        "axis": {
+          "type": "integer",
+          "enum": [0, 1],
+          "description": "0 = 左轴（默认），1 = 右轴"
+        },
+        "stack": {
+          "type": "string",
+          "description": "堆叠组名；同名系列堆叠"
+        },
+        "smooth": {
+          "type": "boolean",
+          "description": "line/area 是否平滑"
+        }
       },
       "additionalProperties": false
     },

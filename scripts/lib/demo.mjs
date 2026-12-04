@@ -22,7 +22,7 @@ export function fillDemo(spec, { disabled = false } = {}) {
   if (disabled) return spec
   const clone = JSON.parse(JSON.stringify(spec))
   for (const w of flattenWidgets(clone.layout)) {
-    if (!w || typeof w !== 'object') continue
+    if (!w || typeof w !== 'object' || w.hidden) continue
     const rand = rng(`${w.id || ''}:${w.type || ''}:${w.title || ''}`)
     fillWidgetDemo(w, rand)
   }

@@ -103,6 +103,7 @@
 - 左列：2 个 KPI + 排行
 - 右列：环形图 + 进度
 - 地图必须给足高度（≥ 380）
+- 需要省 → 市下钻时，地图与排行共用 `"drill": "province"`，KPI/图表用 `{province}` / `{city}` 绑定树状派生；返回按钮与 Esc 逐级回退。参考 `examples/city-drill.json`。
 
 ```json
 {

@@ -93,6 +93,7 @@ function main() {
   const fields = listFields(result.records)
   const output = {
     records: result.records,
+    ...(result.datasets ? { datasets: result.datasets } : {}),
     format: result.format,
     source: path.relative(process.cwd(), file),
     count: result.records.length,

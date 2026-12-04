@@ -12,12 +12,15 @@ import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
-import { buildChartOption } from './lib/chart.mjs'
+import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { applyDerives } from './lib/derive.mjs'
+import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
 import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { parseNumber } from './lib/numbers.mjs'
-import { THEME_IDS, resolveTheme, themeCssVars } from './lib/themes.mjs'
+import { evaluateRequirements } from './lib/requirements.mjs'
+import { prepareForCheck } from './lib/state-prepare.mjs'
+import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
 import { renderHtml, renderVue } from './render.mjs'
@@ -74,12 +77,41 @@ for (const file of examples) {
 }
 
 console.log('\n主题与布局')
+test('重复渲染字节一致（确定性）', () => {
+  for (const file of examples) {
+    const spec = loadExample(file.replace(/\.json$/, ''))
+    assert.equal(renderHtml(spec).html, renderHtml(spec).html, `${file} 两次渲染结果不同`)
+  }
+})
+
 test('所有主题可解析', () => {
-  for (const id of ['tech-blue', 'emerald', 'crimson', 'violet', 'amber', 'ocean', 'graphite', 'navy-gold', 'light']) {
+  for (const id of THEME_IDS) {
     const theme = resolveTheme(id)
     assert.equal(theme.id, id)
     assert.ok(theme.colors.length >= 5)
+    assert.ok(theme.mode === 'dark' || theme.mode === 'light')
   }
+  for (const [alias, target] of Object.entries(THEME_ALIASES)) {
+    assert.equal(resolveTheme(alias).id, target, `${alias} 应解析到 ${target}`)
+  }
+})
+
+test('头部：日期与天气开关/覆盖', () => {
+  const base = { title: '头部测试', layout: { type: 'row', children: [{ type: 'kpi', value: 1 }] } }
+  const on = renderHtml(base).html
+  assert.ok(on.includes('id="hud-date"'), '默认应有日期')
+  assert.ok(on.includes('id="hud-weather"'), '默认应有天气')
+  const off = renderHtml({ ...base, hud: { date: false, weather: false } }).html
+  assert.ok(!off.includes('id="hud-date"'), 'hud.date=false 应关闭日期')
+  assert.ok(!off.includes('id="hud-weather"'), 'hud.weather=false 应关闭天气')
+  const custom = renderHtml({ ...base, hud: { weather: { city: '杭州', text: '晴', temp: '26℃' } } }).html
+  assert.ok(custom.includes('杭州') && custom.includes('晴') && custom.includes('26℃'), '天气覆盖值未生效')
+})
+
+test('titleStyle 合法值生效、非法值报错', () => {
+  const spec = { title: 'x', titleStyle: 'underline', layout: { type: 'row', children: [{ type: 'kpi', value: 1 }] } }
+  assert.ok(renderHtml(spec).html.includes('data-title-style="underline"'))
+  assert.ok(validateSpec({ ...spec, titleStyle: 'bogus' }).errors.some(e => e.includes('titleStyle')))
 })
 
 test('布局矩形不重叠且落在舞台内', () => {
@@ -166,7 +198,9 @@ test('JSON Schema 与实现保持一致', () => {
   const typeEnum = widget.type.enum
   const kindEnum = widget.kind.enum
   const themeEnum = schema.$defs.theme.oneOf[0].enum
-  assert.deepEqual([...themeEnum].sort(), [...THEME_IDS].sort(), '主题枚举不一致')
+  const presetEnum = schema.$defs.theme.oneOf[1].properties.preset.enum
+  assert.deepEqual([...themeEnum].sort(), [...THEME_ID_ALIASES].sort(), '主题枚举不一致')
+  assert.deepEqual([...presetEnum].sort(), [...THEME_ID_ALIASES].sort(), '主题 preset 枚举不一致')
 
   for (const file of examples) {
     const spec = loadExample(file.replace(/\.json$/, ''))
@@ -325,6 +359,198 @@ test('text / custom / image 组件可渲染', () => {
   assert.ok(result.html.includes('window.__CHINA_GEO__='))
 })
 
+console.log('\n组合图（combo）')
+function comboOption(series, extra = {}) {
+  const spec = {
+    title: '组合图',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'c1', title: '组合', kind: 'combo', categories: ['1月', '2月', '3月'], series, ...extra }] },
+  }
+  const { errors } = validateSpec(spec)
+  assert.deepEqual(errors, [])
+  return renderHtml(spec).charts[0].option
+}
+
+test('combo：柱 + 右轴折线生成双 Y 轴', () => {
+  const option = comboOption([
+    { name: '新增', type: 'bar', data: [10, 20, 30] },
+    { name: '累计', type: 'line', axis: 1, smooth: true, data: [10, 30, 60] },
+  ], { axisName: ['新增（个）', '累计（个）'] })
+  assert.equal(option.series[0].type, 'bar')
+  assert.equal(option.series[0].yAxisIndex, 0)
+  assert.equal(option.series[1].type, 'line')
+  assert.equal(option.series[1].yAxisIndex, 1)
+  assert.equal(option.series[1].smooth, true)
+  assert.equal(option.series[1].showSymbol, false)
+  assert.equal(option.yAxis.length, 2)
+  assert.equal(option.yAxis[0].name, '新增（个）')
+  assert.equal(option.yAxis[1].name, '累计（个）')
+  assert.equal(option.legend.show, true)
+})
+
+test('combo：堆叠柱 + 总量折线，序列化后仍保留两条 Y 轴', () => {
+  const option = comboOption([
+    { name: '甲', type: 'bar', stack: 'total', data: [4, 5, 6] },
+    { name: '乙', type: 'bar', stack: 'total', data: [2, 3, 4] },
+    { name: '总量', type: 'line', axis: 1, data: [6, 8, 10] },
+  ])
+  assert.equal(option.series[0].stack, 'total')
+  assert.equal(option.series[1].stack, 'total')
+  const roundTrip = JSON.parse(JSON.stringify(option))
+  assert.equal(roundTrip.yAxis.length, 2)
+  assert.equal(roundTrip.series[2].yAxisIndex, 1)
+  assert.ok(!JSON.stringify(roundTrip).includes('function'), '配置里不应出现函数')
+})
+
+test('combo：area 转面积折线，无右轴系列时只留一条 Y 轴', () => {
+  const option = comboOption([
+    { name: '调用', type: 'area', smooth: true, data: [1, 2, 3] },
+    { name: '基线', type: 'bar', data: [1, 1, 1] },
+  ])
+  assert.equal(option.series[0].type, 'line')
+  assert.ok(option.series[0].areaStyle, 'area 应带渐变面积')
+  assert.equal(option.yAxis.length, 1)
+})
+
+test('combo：series 类型与轴号校验', () => {
+  const spec = {
+    title: '组合图校验',
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'c1', title: '组合', kind: 'combo',
+      categories: ['1月'],
+      series: [
+        { name: '坏类型', type: 'pie', data: [1] },
+        { name: '坏轴', type: 'line', axis: 2, data: [1] },
+        { name: '坏堆叠', type: 'bar', stack: '', data: [1] },
+      ],
+      axisName: ['左', '右'],
+    }] },
+  }
+  const { errors, warnings } = validateSpec(spec)
+  assert.ok(errors.some(e => e.includes('series[0].type')), errors.join(';'))
+  assert.ok(errors.some(e => e.includes('series[1].axis')), errors.join(';'))
+  assert.ok(errors.some(e => e.includes('series[2].stack')), errors.join(';'))
+  assert.ok(warnings.some(w => w.includes('右轴')), warnings.join(';'))
+})
+
+test('combo：矮面板减少刻度并省略轴标题，避免数值标签竖排', () => {
+  const spec = {
+    title: '紧凑组合图',
+    layout: {
+      type: 'grid',
+      columns: [1],
+      rows: '153px 1fr',
+      areas: [['c1'], ['c2']],
+      children: [
+        {
+          type: 'chart', id: 'c1', title: '新增与累计', kind: 'combo',
+          categories: ['5月', '6月'],
+          axisName: ['新增（万户）', '累计（万户）'],
+          series: [
+            { name: '新增', type: 'bar', data: [1, 2] },
+            { name: '累计', type: 'line', axis: 1, data: [10, 20] },
+          ],
+        },
+        { type: 'kpi', id: 'c2', title: '占位', value: 1 },
+      ],
+    },
+  }
+  const option = renderHtml(spec).charts.find(chart => chart.el === 'chart-c1').option
+  assert.equal(option.yAxis[0].name, undefined, '矮面板不再用 ECharts 轴标题')
+  assert.ok(option.yAxis.every(axis => axis.splitNumber <= 3), '刻度应降到 2–3 档')
+  assert.equal(option.grid.top, 24)
+  assert.equal(option.legend.top, 1)
+  assert.equal(option.graphic.length, 2, '轴标题改到顶栏左右两角')
+  assert.equal(option.graphic[0].style.text, '新增（万户）')
+  assert.equal(option.graphic[1].style.text, '累计（万户）')
+  assert.equal(option.graphic[1].style.textAlign, 'right', '右角轴标题需右对齐，否则会被右边缘裁掉')
+})
+
+console.log('\nM5：3D 柱、流程、地图与仪表盘')
+
+test('bar3d：渐变柱体 + 顶盖，图例只列真实系列', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildChartOption({
+    kind: 'bar3d',
+    categories: ['甲', '乙'],
+    series: [{ name: '销量', data: [3, 5] }, { name: '目标', data: [4, 6] }],
+  }, theme)
+  const caps = option.series.filter(item => item.type === 'pictorialBar')
+  const bars = option.series.filter(item => item.type === 'bar')
+  assert.equal(bars.length, 2)
+  assert.equal(caps.length, 2)
+  assert.equal(bars[0].itemStyle.color.type, 'linear', '柱体应是渐变')
+  assert.ok(caps.every(item => item.symbolPosition === 'end' && item.z > 0))
+  assert.deepEqual(option.legend.data, ['销量', '目标'], '顶盖不能混进图例')
+  assert.doesNotThrow(() => JSON.stringify(option), 'option 必须可序列化')
+})
+
+test('gauge：half 画半圆，默认保留 210° 开口', () => {
+  const theme = resolveTheme('deep-space')
+  const half = buildChartOption({ kind: 'gauge', value: 60, half: true }, theme).series[0]
+  assert.equal(half.startAngle, 180)
+  assert.equal(half.endAngle, 0)
+  assert.equal(half.progress.roundCap, true)
+  assert.equal(half.detail.offsetCenter[1], '-14%')
+  const full = buildChartOption({ kind: 'gauge', value: 60 }, theme).series[0]
+  assert.equal(full.startAngle, 210)
+  assert.equal(full.endAngle, -30)
+})
+
+test('flow：横向/纵向渲染状态与数值，未知方向报错', () => {
+  const spec = {
+    title: '流程',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'flow', id: 'f1', title: '工单流转',
+        items: [
+          { name: '接入', status: 'done', value: 1200 },
+          { name: '处理', status: 'active', value: 680 },
+          { name: '归档', status: 'pending' },
+        ],
+      }],
+    },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('flow is-horizontal'))
+  assert.ok(html.includes('s-ok') && html.includes('s-active') && html.includes('s-pending'))
+  assert.ok(html.includes('1,200'), '数值应按千分位显示')
+  const vertical = renderHtml({
+    ...spec,
+    layout: { type: 'row', children: [{ ...spec.layout.children[0], direction: 'vertical' }] },
+  }).html
+  assert.ok(vertical.includes('flow is-vertical'))
+
+  const bad = validateSpec({
+    title: '流程',
+    layout: { type: 'row', children: [{ type: 'flow', id: 'f2', direction: 'diagonal', items: [{ name: 'x' }] }] },
+  })
+  assert.ok(bad.errors.some(e => e.includes('direction')), bad.errors.join(';'))
+  const unknown = validateSpec({
+    title: '流程',
+    layout: { type: 'row', children: [{ type: 'flow', id: 'f3', items: [{ name: 'x', status: 'bogus' }] }] },
+  })
+  assert.ok(unknown.warnings.some(w => w.includes('status')), unknown.warnings.join(';'))
+})
+
+test('map：labelTop 只标注权重最高的点', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    points: [
+      { name: '北京', value: 10 },
+      { name: '上海', value: 30 },
+      { name: '广州', value: 20 },
+      { name: '深圳', value: 5 },
+    ],
+    labelTop: 2,
+  }, theme)
+  const scatter = option.series.find(item => item.type === 'effectScatter')
+  const labeled = scatter.data.filter(point => point.label?.show).map(point => point.name)
+  assert.deepEqual(labeled.sort(), ['上海', '广州'])
+  assert.equal(scatter.rippleEffect.scale, 4)
+  assert.ok(option.visualMap.inRange.color.length >= 4, '色阶应更细腻')
+})
+
 console.log('\n数据安全与契约')
 test('KPI 字符串数值原样显示，不被演示数据覆盖', () => {
   const spec = {
@@ -349,7 +575,7 @@ test('stat 与 kpi 共用同一套演示数据', () => {
     layout: { type: 'row', children: [{ type: 'stat', id: 's1', title: '统计' }] },
   })
   assert.ok(!html.includes('暂无数据'), 'stat 不应该缺演示数据')
-  assert.ok(/<b>\d+<\/b>/.test(html), 'stat 应该渲染出数字')
+  assert.ok(/<b data-countup="\d+"/.test(html), 'stat 应该渲染出数字')
 })
 
 test('未知字段会报错而不是静默回退演示数据', () => {
@@ -736,7 +962,7 @@ test('datasets + bind 解析并渲染', () => {
   assert.equal(byId.get('chart-trend').categories.length, 6)
   assert.equal(byId.get('chart-kind').items.length, 4)
   assert.equal(byId.get('status-sys').items.length, 6)
-  assert.ok(result.html.includes('<b>286</b>'), '绑定值未渲染')
+  assert.ok(result.html.includes('<b data-countup="286"'), '绑定值未渲染')
   assert.ok(result.html.includes('数据来源：数据集'), '页脚未标注数据集')
   assert.equal(result.bindings.widgets, 12)
   assert.equal(result.validation.bindingErrors.length, 0)
@@ -878,6 +1104,528 @@ test('check --data 支持 datasets 且不误报组件 id', () => {
   }
 })
 
+console.log('\n地市边界（geo-index）')
+test('33 份省级地市边界可按简称 / 全称 / adcode 解析', () => {
+  const provinces = allProvinces()
+  assert.equal(provinces.length, 33)
+  const gd = provinceEntry('广东')
+  assert.ok(gd, '缺少广东地市边界')
+  assert.equal(gd.adcode, '440000')
+  assert.equal(mapNameFor('广东省'), 'prov-440000')
+  assert.ok(citiesOf('广东').some(city => city.short === '深圳'))
+  assert.equal(fullCityName('广州', '广东'), '广州市')
+  assert.equal(shortCityName('广州市', '广东'), '广州')
+  assert.ok(isCityOf('广州', '广东'))
+  assert.ok(!isCityOf('广州', '江苏'))
+  assert.equal(provinceEntry('不存在'), null)
+})
+
+test('直辖市第二级是区，index 标明 district', () => {
+  const bj = provinceEntry('北京')
+  assert.equal(bj.level, 'district')
+  assert.ok(bj.cities.some(city => city.name.endsWith('区')))
+  assert.equal(fullCityName('朝阳', '北京'), '朝阳区')
+})
+
+console.log('\n交互状态（state）')
+test('状态矩阵示例产出运行时状态数据', () => {
+  const result = renderHtml(loadExample('state-operations'))
+  const payload = result.stateData
+  assert.ok(payload, '缺少 stateData')
+  assert.ok(result.html.includes('window.__SCREEN_STATE__='), '未内联状态数据')
+  assert.ok(result.html.includes('bootScreen({ payload: window.__SCREEN_STATE__'), '未启动状态机')
+  assert.equal(payload.axes.length, 2)
+  assert.equal(payload.base, 'system=employee&province=nation')
+  assert.equal(Object.keys(payload.states).length, 2 * 7, '轴组合数量不对')
+  assert.equal(payload.widgetIds.length, 8)
+  assert.equal(payload.widgetPool.length, new Set(payload.widgetPool).size, '组件池未去重')
+  for (const state of Object.values(payload.states)) {
+    for (const [id, idx] of Object.entries(state.widgets || {})) {
+      assert.ok(payload.widgetIds.includes(id), `未知组件 ${id}`)
+      assert.ok(Number.isInteger(idx) && idx >= 0 && idx < payload.widgetPool.length, `组件池索引越界 ${idx}`)
+    }
+  }
+  for (const idx of Object.values(payload.baseWidgets)) {
+    assert.ok(Number.isInteger(idx) && idx < payload.widgetPool.length, `基准组件索引越界 ${idx}`)
+  }
+})
+
+test('bind 按状态插值，组件池包含各状态数值', () => {
+  const payload = renderHtml(loadExample('state-operations')).stateData
+  const pool = payload.widgetPool.join('|')
+  assert.ok(pool.includes('1240'), '缺少数字员工全国用户')
+  assert.ok(pool.includes('843'), '缺少 MaaS 全国用户')
+  assert.ok(pool.includes('MaaS · 广东峰值'), '状态场景没有覆盖组件')
+})
+
+test('segment / drill 轴与图表补丁结构', () => {
+  const payload = renderHtml(loadExample('state-operations')).stateData
+  const system = payload.axes.find(a => a.name === 'system')
+  const province = payload.axes.find(a => a.name === 'province')
+  assert.equal(system.control, 'segment')
+  assert.equal(province.control, 'drill')
+  assert.equal(province.backLabel, '返回全国')
+  assert.deepEqual(system.values, ['employee', 'maas'])
+  assert.equal(province.default, 'nation')
+  assert.deepEqual(system.labels, { employee: '数字员工', maas: 'MaaS 平台' })
+
+  const base = payload.states[payload.base]
+  assert.ok(!base.charts || Object.keys(base.charts).length === 0, '基准状态不需要图表补丁')
+
+  const drilled = payload.states['system=employee&province=%E5%B9%BF%E4%B8%9C']
+  assert.ok(drilled, '缺少下钻状态')
+  const ops = drilled.charts['chart-map-main']
+  assert.ok(Array.isArray(ops) && ops.length, '下钻状态缺少地图补丁')
+  for (const op of ops) assert.ok(Array.isArray(op.p) && op.p.length, '补丁缺少路径')
+  assert.equal(drilled.doc.hud.location, '广东', '下钻状态应更新 HUD 位置')
+
+  const maas = payload.states['system=maas&province=nation']
+  assert.ok(maas.charts['chart-chart-trend'], '系统切换应更新趋势图')
+  assert.equal(maas.doc.hud.left, 'MaaS 平台', '状态未覆盖 HUD')
+  assert.equal(maas.doc.hud.location, '全国')
+
+  const maasGd = payload.states['system=maas&province=%E5%B9%BF%E4%B8%9C']
+  assert.equal(maasGd.doc.hud.left, 'MaaS 平台', '两个轴的 HUD 覆盖应合并')
+  assert.equal(maasGd.doc.hud.location, '广东', '两个轴的 HUD 覆盖应合并')
+})
+
+test('地图下钻在组件重建后仍重新绑定 click', () => {
+  const html = renderHtml(loadExample('state-operations')).html
+  assert.ok(html.includes('drill.bound === inst'), '地图下钻未按实例重新绑定')
+})
+
+test('hidden 组件按状态显隐，并保留 data-id 占位', () => {
+  const result = renderHtml({
+    title: '隐藏面板',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '基线', value: 1, unit: '项' },
+        { type: 'chart', id: 'c1', title: '详情', kind: 'bar', hidden: true },
+      ],
+    },
+    state: {
+      axes: {
+        view: {
+          default: 'summary',
+          options: [
+            { value: 'summary', label: '概览' },
+            { value: 'detail', label: '详情', widgets: { c1: { hidden: false } } },
+          ],
+        },
+      },
+    },
+  })
+  const payload = result.stateData
+  const baseHtml = payload.widgetPool[payload.baseWidgets.c1]
+  assert.ok(baseHtml.includes('is-hidden') && baseHtml.includes('data-id="c1"'), '基准状态应保留占位')
+  const detailHtml = payload.widgetPool[payload.states['view=detail'].widgets.c1]
+  assert.ok(detailHtml.includes('echart'), '详情状态应渲染图表')
+  assert.ok(!detailHtml.includes('is-hidden'), '详情状态不应再隐藏')
+})
+
+test('轴选项整块换布局：同一页切换不同系统', () => {
+  const spec = {
+    title: '双系统同页',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'emp-kpi', title: '数字员工', value: 1240, unit: '人' },
+        { type: 'chart', id: 'emp-trend', title: '员工趋势', kind: 'line' },
+      ],
+    },
+    state: {
+      axes: {
+        system: {
+          control: 'segment',
+          default: 'employee',
+          options: [
+            { value: 'employee', label: '数字员工' },
+            {
+              value: 'maas',
+              label: 'MaaS 平台',
+              layout: {
+                type: 'col',
+                children: [
+                  { type: 'kpi', id: 'maas-kpi', title: 'MaaS 用户', value: 843, unit: '人' },
+                  { type: 'chart', id: 'maas-trend', title: '调用量', kind: 'bar' },
+                  { type: 'rank', id: 'maas-rank', title: '团队排行' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  }
+  const result = renderHtml(spec)
+  const payload = result.stateData
+  assert.ok(!payload.states[payload.base].ids, '默认状态与基准布局一致，不需要 ids')
+  const maas = payload.states['system=maas']
+  assert.deepEqual(maas.ids, ['maas-kpi', 'maas-trend', 'maas-rank'], '覆盖布局的组件集不对')
+  assert.deepEqual(Object.keys(maas.widgets).sort(), ['maas-kpi', 'maas-rank', 'maas-trend'])
+  for (const idx of Object.values(maas.widgets)) {
+    assert.ok(Number.isInteger(idx) && idx >= 0 && idx < payload.widgetPool.length, `组件池索引越界 ${idx}`)
+  }
+  assert.ok(payload.widgetPool.some(html => html.includes('data-id="maas-kpi"')), '组件池缺少覆盖布局的组件')
+  assert.ok(result.html.includes('id="screen-widgets"'), '状态产物缺少组件容器')
+  assert.ok(result.html.includes('function swapLayout'), '运行时缺少整块换布局逻辑')
+  assert.ok(result.html.includes('currentLayout'), '运行时未跟踪当前布局')
+})
+
+test('覆盖布局允许复用主布局的组件 id', () => {
+  const spec = {
+    title: '复用 id',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: 'A', value: 1 }] },
+    state: {
+      axes: {
+        mode: {
+          options: [
+            { value: 'a' },
+            { value: 'b', layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: 'B', value: 2 }] } },
+          ],
+        },
+      },
+    },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const payload = renderHtml(spec).stateData
+  const entry = payload.states['mode=b']
+  // 组件集与顺序都没变，只是内容不同：走逐组件替换，不必重建容器
+  assert.ok(!entry.ids, '组件集相同时不需要 ids')
+  assert.ok(payload.widgetPool[entry.widgets.k1].includes('>B<'), '覆盖布局没有生效')
+})
+
+test('地图点位可用内置城市坐标，只需名称和权重', () => {
+  const { charts } = renderHtml({
+    title: '城市光斑',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map',
+        id: 'm1',
+        title: '广东',
+        regions: [{ name: '广东', value: 10 }],
+        points: [
+          { name: '深圳', value: 86 },
+          { name: '广州', province: '广东', value: 64 },
+          { name: '不存在的城市', value: 5 },
+        ],
+      }],
+    },
+  })
+  const option = JSON.stringify(charts[0].option)
+  assert.ok(option.includes('114.06') && option.includes('22.55'), '深圳坐标未解析')
+  assert.ok(option.includes('113.26') && option.includes('23.13'), '广州坐标未解析')
+  assert.ok(!option.includes('不存在的城市'), '未知城市应被丢弃')
+})
+
+test('KPI 数字滚动：拆分前后缀并尊重开关', () => {
+  const { html } = renderHtml({
+    title: '数字滚动',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '营收', value: '1.2万' },
+        { type: 'kpi', id: 'k2', title: '关闭', value: 88, countUp: false },
+      ],
+    },
+  })
+  assert.ok(html.includes('data-countup="1.2"'), '数值未拆分')
+  assert.ok(html.includes('data-suffix="万"'), '单位后缀未保留')
+  assert.ok(html.includes('data-decimals="1"'), '小数位未记录')
+  assert.ok(html.includes('function animateCounts'), '缺少滚动脚本')
+  assert.ok(html.includes('prefers-reduced-motion: reduce'), '缺少减动效降级')
+  assert.ok(!html.includes('<b data-countup="88"'), 'countUp:false 不应滚动')
+})
+
+test('motion.countUp=false 关闭整屏数字滚动', () => {
+  const { html } = renderHtml({
+    title: '静止',
+    motion: { countUp: false },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 42 }] },
+  })
+  assert.ok(!/<b data-countup=/.test(html), '整屏不该再有滚动标记')
+  assert.ok(html.includes('<b>42</b>'))
+})
+
+test('--require-data 检查所有状态里显示的组件', () => {
+  const spec = {
+    title: '状态缺数据',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '基线', value: 1, unit: '项' },
+        { type: 'chart', id: 'c1', title: '详情', kind: 'bar', hidden: true },
+      ],
+    },
+    state: {
+      axes: {
+        view: {
+          options: [
+            { value: 'summary' },
+            { value: 'detail', widgets: { c1: { hidden: false } } },
+          ],
+        },
+      },
+    },
+  }
+  assert.throws(
+    () => renderHtml(spec, { demo: false, requireData: true }),
+    /c1/,
+  )
+})
+
+test('Vue 状态产物注入状态数据与清理钩子', () => {
+  const result = renderVue(loadExample('state-operations'))
+  assert.ok(result.vue.includes('const payload ='))
+  assert.ok(result.vue.includes('bootScreen({ payload, echarts })'))
+  assert.ok(result.vue.includes('onBeforeUnmount'))
+})
+
+test('state 配置错误可定位', () => {
+  const layout = { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 1 }] }
+  const dup = { title: 'x', layout, state: { axes: { a: { options: ['x', 'x'] } } } }
+  assert.ok(validateSpec(dup).errors.some(e => e.includes('选项值重复')))
+
+  const badDrill = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 1, drill: 'province' }] },
+    state: { axes: { a: { control: 'segment', options: ['x'] } } },
+  }
+  assert.ok(validateSpec(badDrill).errors.some(e => e.includes('drill 引用了不存在的状态轴')))
+
+  const wrongControl = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 1, drill: 'a' }] },
+    state: { axes: { a: { control: 'segment', options: ['x'] } } },
+  }
+  assert.ok(validateSpec(wrongControl).errors.some(e => e.includes('control:"drill"')))
+})
+
+console.log('\n省市级联下钻（city-drill）')
+test('分层下钻：父轴收窄选项，城市轴按省展开', () => {
+  const payload = renderHtml(loadExample('city-drill')).stateData
+  const province = payload.axes.find(a => a.name === 'province')
+  const city = payload.axes.find(a => a.name === 'city')
+  assert.equal(province.depth, 1)
+  assert.equal(city.depth, 2)
+  assert.equal(city.parent, 'province')
+  assert.equal(city.backLabel, '返回省级')
+  assert.deepEqual(province.values, ['全国', '广东', '江苏', '浙江', '山东', '四川'])
+  assert.ok(city.values.includes('广州') && city.values.includes('成都'))
+  assert.equal(payload.base, 'period=month&province=%E5%85%A8%E5%9B%BD&city=%E5%85%A8%E9%83%A8')
+})
+
+test('树状展开不做全量笛卡尔积：城市只挂在所属省下', () => {
+  const payload = renderHtml(loadExample('city-drill')).stateData
+  const keys = Object.keys(payload.states)
+  // 2 个周期 ×（全国 1 + 5 省 ×（全部 + 各省地市数））
+  assert.equal(keys.length, 2 * (1 + 5 + citiesOf('广东').length + citiesOf('江苏').length
+    + citiesOf('浙江').length + citiesOf('山东').length + citiesOf('四川').length))
+  assert.ok(keys.includes('period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%B9%BF%E5%B7%9E'))
+  assert.ok(!keys.includes('period=month&province=%E5%B9%BF%E4%B8%9C&city=%E6%9D%AD%E5%B7%9E'), '广东不应出现杭州')
+  assert.ok(!keys.includes('period=month&province=%E5%85%A8%E5%9B%BD&city=%E5%B9%BF%E5%B7%9E'), '全国下不应展开地市')
+  assert.ok(!keys.some(key => key.includes('province=%E5%8C%97%E4%BA%AC')), '白名单外的省不应生成状态')
+})
+
+test('内联只收录引用到的省份；下钻切换底图并按市聚焦', () => {
+  const result = renderHtml(loadExample('city-drill'))
+  const geo = result.html.match(/__GEO_PROVINCES__=(\{[\s\S]*?\});/)
+  assert.ok(geo, '缺少内联地市边界')
+  assert.deepEqual(Object.keys(JSON.parse(geo[1])), ['320000', '330000', '370000', '440000', '510000'])
+  const mapChart = result.charts.find(chart => chart.el === 'chart-map-main')
+  assert.equal(mapChart.option.series[0].map, 'china', '基准状态应为全国图')
+
+  const payload = result.stateData
+  const gd = payload.states['period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%85%A8%E9%83%A8']
+  const gdSeries = gd.charts['chart-map-main'].find(op => op.p[0] === 'series')
+  assert.equal(gdSeries.v[0].map, 'prov-440000', '进入省后应切换为省图')
+  assert.equal(gdSeries.v[0].data[0].name, '深圳市', '省图数据应使用地市全称')
+  assert.equal(gd.widgets['map-main'] !== payload.baseWidgets['map-main'], true)
+
+  const gz = payload.states['period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%B9%BF%E5%B7%9E']
+  const geoOp = gz.charts['chart-map-main'].find(op => op.p[0] === 'geo')
+  assert.ok(geoOp, '选中地市后应生成聚焦 geo')
+  assert.equal(geoOp.v.map, 'prov-440000')
+  const gzSeries = gz.charts['chart-map-main'].find(op => op.p[0] === 'series').v[0]
+  const focusRow = gzSeries.data.find(row => row.name === '广州市')
+  const dimRow = gzSeries.data.find(row => row.name === '深圳市')
+  assert.equal(focusRow.itemStyle, undefined, '选中市不应被压暗')
+  assert.equal(dimRow.itemStyle.opacity, 0.2, '其它市应压暗')
+})
+
+test('城市状态按市过滤 KPI / 排行', () => {
+  const payload = renderHtml(loadExample('city-drill')).stateData
+  const gz = payload.states['period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%B9%BF%E5%B7%9E']
+  const kpi = payload.widgetPool[gz.widgets['kpi-token']]
+  assert.ok(kpi.includes('108'), '广州市调用量应为 108')
+  assert.ok(payload.widgetPool[gz.widgets['rank-main']].includes('广州'), '排行应保留所选城市所在省的数据')
+})
+
+test('shared 模式按省输出分级资源并懒加载', () => {
+  const result = renderHtml(loadExample('city-drill'), { assetMode: 'shared' })
+  assert.ok(result.html.includes('<script src="assets/china.js"></script>'))
+  const paths = result.externalAssets.map(asset => asset.path)
+  for (const adcode of ['320000', '330000', '370000', '440000', '510000']) {
+    assert.ok(paths.includes(`assets/province-${adcode}.js`), `缺少 province-${adcode}.js`)
+  }
+  const gdAsset = result.externalAssets.find(asset => asset.path === 'assets/province-440000.js')
+  assert.ok(gdAsset.content.includes('window.__GEO_PROVINCES__['))
+  assert.ok(result.html.includes('province-'), '运行时缺少懒加载逻辑')
+})
+
+test('只有省轴没有城市轴时，地图也切省级底图并跟随省份数据', () => {
+  const spec = {
+    title: '省轴地图',
+    theme: 'tech-blue',
+    datasets: {
+      records: [
+        { province: '广东', city: '广州市', token: 100 },
+        { province: '广东', city: '深圳市', token: 60 },
+        { province: '江苏', city: '南京市', token: 40 },
+      ],
+    },
+    derive: {
+      region: {
+        source: 'records',
+        groupBy: ['province', 'city'],
+        sum: { token: 'token' },
+        shape: 'tree',
+        allKey: '全部',
+        sort: { by: 'token', dir: 'desc' },
+      },
+    },
+    state: {
+      axes: {
+        province: {
+          control: 'drill',
+          default: 'nation',
+          allKey: 'nation',
+          options: [
+            { value: 'nation', label: '全国' },
+            { value: '广东', label: '广东' },
+            { value: '江苏', label: '江苏' },
+          ],
+        },
+      },
+    },
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'map', id: 'm1', title: '分布', drill: 'province', bind: { regions: 'region.nation.全部.regions' } },
+        { type: 'kpi', id: 'k1', title: '调用量', unit: '次', bind: { value: 'region.{province}.全部.token' } },
+      ],
+    },
+  }
+  const result = renderHtml(spec)
+  assert.equal(result.charts.find(chart => chart.el === 'chart-m1').option.series[0].map, 'china')
+  const gd = result.stateData.states['province=%E5%B9%BF%E4%B8%9C']
+  const series = gd.charts['chart-m1'].find(op => op.p[0] === 'series').v[0]
+  assert.equal(series.map, 'prov-440000', '进入省后应切省级底图')
+  assert.equal(series.data[0].name, '广州市', 'regions 应自动跟随到该省的地市')
+  const geo = result.html.match(/__GEO_PROVINCES__=(\{[\s\S]*?\});/)
+  assert.deepEqual(Object.keys(JSON.parse(geo[1])).sort(), ['320000', '440000'])
+})
+
+test('只有省级汇总、没有城市数据时，省图仍单独渲染并标出省份汇总', () => {
+  const spec = {
+    title: '省级汇总下钻',
+    theme: 'tech-blue',
+    datasets: {
+      records: [{ 省份: '广东', 用户: 100 }, { 省份: '江苏', 用户: 40 }],
+    },
+    derive: {
+      region: {
+        source: 'records', groupBy: '省份', sum: { 用户: '用户' },
+        select: { name: '省份', value: '用户' }, sort: { by: 'value', dir: 'desc' },
+      },
+    },
+    state: {
+      axes: {
+        province: {
+          control: 'drill', default: 'nation', allKey: 'nation',
+          options: [
+            { value: 'nation', label: '全国' },
+            { value: '广东', label: '广东' },
+            { value: '江苏', label: '江苏' },
+          ],
+        },
+      },
+    },
+    layout: {
+      type: 'row',
+      children: [{ type: 'map', id: 'm1', title: '分布', drill: 'province', bind: { regions: 'region' } }],
+    },
+  }
+  const result = renderHtml(spec)
+  assert.equal(result.charts.find(chart => chart.el === 'chart-m1').option.series[0].map, 'china')
+  const gd = result.stateData.states['province=%E5%B9%BF%E4%B8%9C']
+  const series = gd.charts['chart-m1'].find(op => op.p[0] === 'series').v[0]
+  assert.equal(series.map, 'prov-440000', '省级汇总也应切到该省底图')
+  assert.equal(series.silent, true, '没有地市数值时省图应整体呈剪影，不响应悬停')
+  assert.equal(gd.charts['chart-m1'].find(op => op.p[0] === 'tooltip' && op.p[1] === 'show').v, false,
+    '悬停不应弹出空值地市名')
+  const graphic = gd.charts['chart-m1'].find(op => op.p[0] === 'graphic')
+  assert.ok(graphic, '省图应显示省份汇总')
+  assert.equal(graphic.v[0].style.text, '广东省 · 100')
+  const mapHtml = result.stateData.widgetPool[gd.widgets.m1]
+  assert.ok(mapHtml && mapHtml.includes('分布 · 广东'), '省图标题应跟随下钻状态')
+})
+
+test('check 对每个状态的重复错误只报一次', () => {
+  const result = prepareForCheck({
+    title: '状态错误去重',
+    datasets: {},
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', bind: { value: 'missing.path' } }] },
+    state: { axes: { a: { options: ['x', 'y'] } } },
+  }, null, { demo: true })
+  assert.equal(result.stateful, true)
+  assert.equal(result.errors.filter(line => line.includes('bind.value')).length, 1)
+})
+
+console.log('\n设计系统')
+test('默认样式：宋体标题、等宽数字、面板编号与可见焦点', () => {
+  const { html } = renderHtml(loadExample('city-drill'))
+  assert.ok(html.includes('--font-serif:'), '缺少宋体字体变量')
+  assert.ok(html.includes('--font-num:'), '缺少数字字体变量')
+  assert.match(html, /\.title-wrap h1\{[^}]*font-family:var\(--font-serif\)/)
+  assert.match(html, /\.w-title\{[^}]*font-family:var\(--font-serif\)/)
+  assert.ok(html.includes('font-variant-numeric:tabular-nums'), '数字未使用等宽字形')
+  assert.ok(html.includes(':focus-visible'), '缺少键盘焦点样式')
+  assert.ok(html.includes('.w:hover{'), '面板缺少悬停态')
+  assert.ok(html.includes('class="w-index"'), '面板编号未渲染')
+  assert.ok(/>01<\/em>/.test(html), '面板编号应从 01 开始')
+  assert.ok(html.includes('prefers-reduced-motion: reduce'), '缺少减动效降级')
+})
+
+test('KPI 卡片对齐手写版：卡内标签、涨跌胶囊、无标题栏', () => {
+  const { html } = renderHtml({
+    title: 'KPI',
+    datasets: {},
+    layout: {
+      type: 'row',
+      children: [{ type: 'kpi', id: 'k1', title: '累计到达用户', value: 1286, unit: '万户', delta: 7.2 }],
+    },
+  })
+  assert.ok(html.includes('class="kpi-label"'), 'KPI 缺少卡内标签')
+  assert.ok(html.includes('累计到达用户'))
+  assert.ok(!html.includes('class="w-title"'), 'KPI 不应占用面板标题栏')
+  assert.ok(!html.includes('class="w-index"'), 'KPI 不应显示编号角标')
+  assert.ok(html.includes('.w-kpi .w-corner{display:none}'), 'KPI 不应显示四角标')
+  assert.match(html, /\.kpi-delta\.is-good\{[^}]*background:color-mix/, '涨跌应使用带底色的胶囊')
+})
+
+test('排行下钻条目可键盘访问，全称也能解析回轴值', () => {
+  const { html } = renderHtml(loadExample('city-drill'))
+  const values = [...html.matchAll(/data-drill-value="([^"]+)"/g)].map(match => match[1])
+  assert.ok(values.includes('广东省'), values.join(','))
+  assert.ok(html.includes('tabindex="0"'))
+  assert.ok(html.includes('role="button"'))
+  // 运行时按“去掉 省/市 后缀”或全称映射回轴值，点击「广东省」等同「广东」
+  assert.ok(html.includes('特别行政区|自治区|自治州|地区|盟|省|市'), '缺少名称后缀归一化')
+})
+
 console.log('\n主题可访问性')
 test('parseColor 支持 hex / rgb / rgba / 百分比', () => {
   assert.deepEqual(parseColor('#abc'), { r: 170, g: 187, b: 204, a: 1 })
@@ -894,7 +1642,7 @@ test('WCAG 对比度计算正确', () => {
   assert.deepEqual({ r: blended.r, g: blended.g, b: blended.b }, { r: 128, g: 128, b: 128 })
 })
 
-test('9 个预设主题无对比度错误或警告', () => {
+test('预设主题无对比度错误或警告', () => {
   for (const id of THEME_IDS) {
     const result = checkTheme(resolveTheme(id))
     assert.deepEqual(result.errors, [], `${id}: ${result.errors.join('; ')}`)
@@ -1643,6 +2391,89 @@ test('审计自动放行 derive 算出的值', () => {
   assert.equal(result.audit.derived.length, 0, '派生值应被自动允许，而不是报成可疑')
 })
 
+console.log('\n省分缩放派生（derive scope）')
+test('scope：national 不含份额字段时用各分组之和做分母', () => {
+  const doc = {
+    datasets: {
+      records: [{ 省份: '广东', 用户: 60 }, { 省份: '江苏', 用户: 40 }],
+      // 常见的 KPI 汇总只有 k1..kn，没有 groupBy 的份额字段
+      national: { k1: 100, k2: 50 },
+    },
+    derive: {
+      scoped: {
+        source: 'records', groupBy: '省份', sum: { 用户: '用户' },
+        shape: 'scope', key: '省份', national: 'national',
+        shareBy: '用户', scale: ['k1', 'k2'], round: 2,
+      },
+    },
+  }
+  const errors = []
+  const warnings = []
+  applyDerives(doc, { errors, warnings })
+  assert.deepEqual(errors, [])
+  assert.deepEqual(warnings, [])
+  assert.equal(doc.datasets.scoped['广东'].k1, 60)
+  assert.equal(doc.datasets.scoped['广东'].k2, 30)
+  assert.equal(doc.datasets.scoped['江苏'].k1, 40)
+  assert.equal(doc.datasets.scoped['江苏'].share, 0.4)
+  assert.equal(doc.datasets.scoped.nation.k1, 100)
+})
+
+console.log('\n树状派生（derive tree）')
+const TREE_RECORDS = [
+  { 省份: '广东', 城市: '广州', token: 100 },
+  { 省份: '广东', 城市: '深圳', token: 60 },
+  { 省份: '江苏', 城市: '南京', token: 40 },
+]
+
+test('tree：全国 → 省 → 市三层，份额与全称别名齐全', () => {
+  const doc = {
+    datasets: { records: JSON.parse(JSON.stringify(TREE_RECORDS)) },
+    derive: {
+      region: {
+        source: 'records',
+        groupBy: ['省份', '城市'],
+        sum: { token: 'token' },
+        shape: 'tree',
+        provinceField: '省份',
+        cityField: '城市',
+        allKey: '全部',
+        shareBy: 'token',
+        round: 1,
+        sort: { by: 'token', dir: 'desc' },
+      },
+    },
+  }
+  const errors = []
+  const warnings = []
+  applyDerives(doc, { errors, warnings })
+  assert.deepEqual(errors, [])
+  const tree = doc.datasets.region
+  assert.equal(tree.nation.全部.token, 200)
+  assert.equal(tree.nation.全部.sharePct, 100)
+  assert.equal(tree['全国'], tree.nation, '「全国」应作为 nation 的别名')
+  assert.equal(tree['广东'].全部.token, 160)
+  assert.equal(tree['广东'].全部.sharePct, 80)
+  assert.equal(tree['广东省'], tree['广东'], '省份全称别名应指向同一节点')
+  assert.equal(tree['广东']['广州'].token, 100)
+  assert.equal(tree['广东']['广州'].shareOfProvincePct, 62.5)
+  assert.equal(tree['广东']['广州市'], tree['广东']['广州'], '城市全称别名应指向同一节点')
+  assert.equal(tree['广东']['韶关'].token, 0, '有地市边界但无数据的城市应补零行')
+  assert.deepEqual(tree['广东'].全部.regions.map(row => row.name), ['广州市', '深圳市'])
+  assert.deepEqual(tree['广东'].全部.rank, tree['广东'].全部.regions)
+  assert.deepEqual(tree.nation.全部.regions.map(row => row.name), ['广东省', '江苏省'])
+})
+
+test('tree：缺少省份/城市字段时报错', () => {
+  const doc = {
+    datasets: { records: TREE_RECORDS.slice() },
+    derive: { region: { source: 'records', sum: { token: 'token' }, shape: 'tree', groupBy: ['省份'] } },
+  }
+  const errors = []
+  applyDerives(doc, { errors })
+  assert.ok(errors.some(e => e.includes('provinceField / cityField')), errors.join(';'))
+})
+
 console.log('\n表格滚动与容量')
 function tableSpec(rows, extra = {}) {
   return {
@@ -1956,6 +2787,188 @@ test('窄面板与多类别饼图把图例放到下方两列', () => {
   assert.equal((shortHtml.match(/class="pie-wrap is-stacked"/g) || []).length, 0, '矮面板不堆叠图例，避免圆环被挤没')
   const shortIssues = checkRects(resolveLayout(short.layout))
   assert.ok(shortIssues.some(i => i.message.includes('最多显示')), '矮面板放不下图例时应给出容量警告')
+})
+
+console.log('\n内置渲染器（唯一路径）')
+test('默认产出单个完整 index.html，不再外链组件壳', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-default-'))
+  try {
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
+      '--out', tmp,
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr)
+    const html = fs.readFileSync(path.join(tmp, 'index.html'), 'utf8')
+    assert.ok(html.includes('window.__SCREEN_CHARTS__='), '产物缺少图表数据')
+    assert.ok(!html.includes('assets/kit.js'), '不应再引用平台壳样式')
+    assert.ok(!fs.existsSync(path.join(tmp, 'assets')), '默认内联不应写出 assets')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+console.log('\n需求门禁（R1 完全覆盖）')
+
+function gateSpec(extra = {}) {
+  return {
+    title: '需求门禁自测',
+    theme: 'tech-blue',
+    layout: {
+      type: 'col',
+      gap: 14,
+      children: [
+        { type: 'kpi', id: 'kpi-1', title: '碳排放总量', value: 1.02, unit: '亿吨' },
+        {
+          type: 'chart', id: 'chart-1', title: '碳排放趋势', kind: 'line',
+          categories: ['2024', '2025', '2026'], series: [{ name: '实际', data: [1.12, 1.06, 1.02] }],
+        },
+      ],
+    },
+    ...extra,
+  }
+}
+
+function writeGateFixture(tmp, spec, requirements) {
+  const screenPath = path.join(tmp, 'screen.json')
+  const reqPath = path.join(tmp, 'requirements.json')
+  fs.writeFileSync(screenPath, JSON.stringify(spec, null, 2))
+  fs.writeFileSync(reqPath, JSON.stringify({ requirements }, null, 2))
+  return { screenPath, reqPath }
+}
+
+test('component 检查按 types/titleAny/kinds/min 匹配', () => {
+  const spec = gateSpec()
+  const gate = evaluateRequirements(spec, {
+    requirements: [{
+      id: 'R-1',
+      must: true,
+      checks: [
+        { type: 'component', types: ['chart'], kinds: ['line'], titleAny: ['趋势'], min: 1 },
+        { type: 'component', types: ['kpi'], titleAny: ['碳排放总量'], min: 1 },
+      ],
+    }],
+  })
+  assert.equal(gate.pass, true)
+
+  const wrongKind = evaluateRequirements(spec, {
+    requirements: [{ id: 'R-2', must: true, checks: [{ type: 'component', types: ['chart'], kinds: ['donut'], min: 1 }] }],
+  })
+  assert.equal(wrongKind.pass, false)
+  assert.deepEqual(wrongKind.blocking, ['R-2'])
+})
+
+test('text/field 检查支持 all / any，manual 不算覆盖', () => {
+  const spec = gateSpec()
+  const pass = evaluateRequirements(spec, {
+    requirements: [{ id: 'R-1', must: true, checks: [{ type: 'text', terms: ['碳排放', '趋势'], mode: 'all' }] }],
+  })
+  assert.equal(pass.pass, true)
+
+  const partial = evaluateRequirements(spec, {
+    requirements: [{
+      id: 'R-2',
+      must: true,
+      checks: [
+        { type: 'text', terms: ['碳排放'], mode: 'all' },
+        { type: 'text', terms: ['不存在的词'], mode: 'all' },
+      ],
+    }],
+  })
+  assert.equal(partial.pass, false)
+  assert.equal(partial.requirements[0].status, 'partial')
+
+  const manual = evaluateRequirements(spec, {
+    requirements: [{ id: 'R-3', must: true, checks: [{ type: 'manual' }] }],
+  })
+  assert.equal(manual.pass, false)
+})
+
+test('state 检查省略 values 时，声明轴即算覆盖', () => {
+  const spec = gateSpec({
+    state: {
+      axes: {
+        industry: { control: 'drill', default: '全部', options: ['全部', '制造业', '建筑业'] },
+      },
+    },
+  })
+  const gate = evaluateRequirements(spec, {
+    requirements: [{ id: 'R-1', must: true, checks: [{ type: 'state', axis: 'industry', mode: 'any' }] }],
+  })
+  assert.equal(gate.pass, true)
+
+  const unspecified = evaluateRequirements(gateSpec(), {
+    requirements: [{ id: 'R-2', must: true, checks: [{ type: 'state', axis: 'industry', mode: 'any' }] }],
+  })
+  assert.equal(unspecified.pass, false)
+})
+
+test('非 must 需求未覆盖不阻断', () => {
+  const spec = gateSpec()
+  const gate = evaluateRequirements(spec, {
+    requirements: [
+      { id: 'R-1', must: true, checks: [{ type: 'component', types: ['kpi'], min: 1 }] },
+      { id: 'R-2', must: false, checks: [{ type: 'component', types: ['map'], min: 1 }] },
+    ],
+  })
+  assert.equal(gate.pass, true)
+  assert.equal(gate.summary.none, 1)
+  assert.deepEqual(gate.blocking, [])
+})
+
+test('check --requirements 门禁失败返回 1，补状态轴后通过', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-req-check-'))
+  try {
+    const requirements = [{
+      id: 'R-11',
+      must: true,
+      text: '全局时间粒度切换',
+      checks: [{ type: 'state', axis: 'period', values: ['年度', '季度', '月度'], mode: 'all' }],
+    }]
+    const failCase = writeGateFixture(tmp, gateSpec(), requirements)
+    const fail = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'check.mjs'), failCase.screenPath,
+      '--requirements', failCase.reqPath,
+    ], { encoding: 'utf8' })
+    assert.equal(fail.status, 1, fail.stdout + fail.stderr)
+    assert.ok(fail.stdout.includes('需求门禁'), '未输出需求门禁结果')
+
+    const passCase = writeGateFixture(tmp, gateSpec({
+      state: { axes: { period: { control: 'segment', default: '年度', options: ['年度', '季度', '月度'] } } },
+    }), requirements)
+    const pass = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'check.mjs'), passCase.screenPath,
+      '--requirements', passCase.reqPath,
+    ], { encoding: 'utf8' })
+    assert.equal(pass.status, 0, pass.stdout + pass.stderr)
+    assert.ok(pass.stdout.includes('需求门禁（R1 完全覆盖）：通过'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('render --requirements 门禁失败不产出 HTML', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-req-render-'))
+  try {
+    const fixture = writeGateFixture(tmp, gateSpec(), [{
+      id: 'R-11',
+      must: true,
+      checks: [{ type: 'state', axis: 'period', values: ['年度', '季度'], mode: 'all' }],
+    }])
+    const outDir = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'render.mjs'), fixture.screenPath,
+      '--out', outDir, '--requirements', fixture.reqPath, '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    const payload = JSON.parse(run.stdout)
+    assert.equal(payload.error.code, 'E_REQUIREMENTS')
+    assert.ok(!fs.existsSync(path.join(outDir, 'index.html')), '门禁失败仍写出了 HTML')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
 console.log(`\n${failed ? '✗' : '✓'} ${passed} 通过，${failed} 失败\n`)

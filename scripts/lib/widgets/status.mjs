@@ -17,9 +17,11 @@ function Status(node, rect, ctx) {
   const items = (node.items || []).slice(0, cols * rows)
   const cards = items.map((item) => {
     const status = item.status || 'idle'
+    const label = STATUS_TEXT[status] || status
     return `<div class="status-card s-${esc(status)}">`
-      + `<div class="status-line"><span class="dot"></span><span class="status-name">${esc(item.name)}</span></div>`
-      + `<div class="status-detail">${esc(item.detail || STATUS_TEXT[status] || status)}</div>`
+      + `<div class="status-line"><span class="dot"></span><span class="status-name">${esc(item.name)}</span>`
+      + `<span class="status-pill">${esc(label)}</span></div>`
+      + `<div class="status-detail">${esc(item.detail || label)}</div>`
       + '</div>'
   }).join('')
   return panel(node, rect, `<div class="status-grid" style="--cols:${cols}">${cards}</div>`, ctx, { className: 'w-status' })

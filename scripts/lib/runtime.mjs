@@ -1,0 +1,682 @@
+/**
+ * 浏览器运行时。
+ *
+ * 普通大屏：注册地图 → 初始化图表 → 缩放 / 时钟 / 双击全屏。
+ * 有 state 的大屏：额外接管状态切换（顶栏控件、地图/排行下钻、Esc、hash 深链），
+ * 每次切换只替换变化的组件 HTML 并 setOption 图表补丁。
+ *
+ * 以函数源码形式内联到 HTML / Vue 产物，因此这里避免模板字符串和箭头函数。
+ */
+/**
+ * KPI 数字滚动。单独导出，Vue 产物（不跑 bootScreen）也能复用。
+ * 数值和前后缀在构建期拆好写进 data-*，这里只做缓动；
+ * prefers-reduced-motion 下直接保留 HTML 里的最终值。
+ */
+export const COUNTUP_FN = `function animateCounts(root) {
+  if (!root || !root.querySelectorAll) return;
+  if (document.documentElement && document.documentElement.classList.contains('is-still')) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var raf = window.requestAnimationFrame || function (fn) { setTimeout(function () { fn(Date.now()); }, 16); };
+  var nodes = root.querySelectorAll('[data-countup]');
+  for (var i = 0; i < nodes.length; i += 1) {
+    (function (el) {
+      var target = parseFloat(el.getAttribute('data-countup'));
+      if (!isFinite(target)) return;
+      var dec = parseInt(el.getAttribute('data-decimals'), 10) || 0;
+      var prefix = el.getAttribute('data-prefix') || '';
+      var suffix = el.getAttribute('data-suffix') || '';
+      var duration = 620;
+      var start = null;
+      function frame(now) {
+        if (start === null) start = now;
+        var progress = Math.min(1, (now - start) / duration);
+        var eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = prefix + (target * eased).toFixed(dec) + suffix;
+        if (progress < 1) raf(frame);
+        else el.textContent = prefix + target.toFixed(dec) + suffix;
+      }
+      el.textContent = prefix + (0).toFixed(dec) + suffix;
+      raf(frame);
+    })(nodes[i]);
+  }
+}`
+
+export const RUNTIME_FN = COUNTUP_FN + `
+function bootScreen(options) {
+  var opts = options || {};
+  var payload = opts.payload || null;
+  var echarts = opts.echarts || window.echarts;
+  var doc = document;
+  var stage = doc.getElementById('stage');
+  // ?still / ?static：关掉进场、扫光、表格滚动等装饰动效，便于截图与低端设备
+  if (/(^|[?&])(still|static)(=1|=true)?(&|$)/.test(String(window.location.search || ''))) {
+    doc.documentElement.classList.add('is-still');
+  }
+  var cleanupTasks = [];
+  var charts = {};
+  var baseCharts = {};
+  var chartDrill = {};
+  var listeners = [];
+
+  function add(target, type, handler) {
+    if (!target) return;
+    target.addEventListener(type, handler);
+    listeners.push([target, type, handler]);
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fail(elId, err) {
+    var message = String(err && err.message ? err.message : err);
+    window.__SCREEN_ERRORS__ = window.__SCREEN_ERRORS__ || [];
+    window.__SCREEN_ERRORS__.push({ el: elId, message: message });
+    console.error('[screen-gen] 图表渲染失败', elId, err);
+    var el = doc.getElementById(elId);
+    if (el) {
+      el.innerHTML = '<div class="chart-error">图表渲染失败<br/><small>' + escapeHtml(message) + '</small></div>';
+    }
+  }
+
+  window.__SCREEN_ERRORS__ = window.__SCREEN_ERRORS__ || [];
+  add(window, 'error', function (event) {
+    window.__SCREEN_ERRORS__.push({ message: String(event.message || 'unknown error') });
+  });
+
+  function registerProvinceMap(adcode, geo) {
+    if (!echarts) return false;
+    try { echarts.registerMap('prov-' + adcode, geo); return true; }
+    catch (err) {
+      console.error('[screen-gen] 地市地图注册失败', adcode, err);
+      return false;
+    }
+  }
+  if (echarts && window.__CHINA_GEO__) {
+    try { echarts.registerMap('china', window.__CHINA_GEO__); }
+    catch (err) { console.error('[screen-gen] 地图注册失败', err); }
+  }
+  if (window.__GEO_PROVINCES__) {
+    Object.keys(window.__GEO_PROVINCES__).forEach(function (adcode) {
+      registerProvinceMap(adcode, window.__GEO_PROVINCES__[adcode]);
+    });
+  }
+
+  var chartList = Array.isArray(window.__SCREEN_CHARTS__) ? window.__SCREEN_CHARTS__ : [];
+  chartList.forEach(function (item) {
+    baseCharts[item.el] = item.option;
+    if (item.drill) chartDrill[item.el] = item.drill;
+  });
+
+  function optionFor(stateKey, elId) {
+    var base = baseCharts[elId];
+    if (base === undefined) return undefined;
+    var option = JSON.parse(JSON.stringify(base));
+    var ops = stateKey && payload && payload.states[stateKey]
+      && payload.states[stateKey].charts
+      && payload.states[stateKey].charts[elId];
+    if (Array.isArray(ops)) {
+      for (var i = 0; i < ops.length; i += 1) {
+        var op = ops[i];
+        var node = option;
+        for (var p = 0; p < op.p.length - 1; p += 1) {
+          if (node[op.p[p]] == null) node[op.p[p]] = {};
+          node = node[op.p[p]];
+        }
+        var last = op.p[op.p.length - 1];
+        if (op.d) delete node[last];
+        else node[last] = op.v;
+      }
+    }
+    return option;
+  }
+
+  var mapLoads = {};
+  function ensureMap(mapName) {
+    if (!mapName || mapName === 'china' || mapName.indexOf('prov-') !== 0) return Promise.resolve();
+    var adcode = mapName.slice(5);
+    var store = window.__GEO_PROVINCES__ || {};
+    if (store[adcode]) {
+      registerProvinceMap(adcode, store[adcode]);
+      return Promise.resolve();
+    }
+    var geo = payload && payload.geo;
+    if (!geo || geo.mode !== 'shared' || !geo.assetBase) {
+      return Promise.reject(new Error('缺少地图数据 ' + mapName + '（内联模式未收录该省）'));
+    }
+    if (mapLoads[adcode]) return mapLoads[adcode];
+    mapLoads[adcode] = new Promise(function (resolve, reject) {
+      var script = doc.createElement('script');
+      script.async = true;
+      script.src = geo.assetBase + '/province-' + adcode + '.js';
+      script.addEventListener('load', function () {
+        var provided = window.__GEO_PROVINCES__ && window.__GEO_PROVINCES__[adcode];
+        if (provided && registerProvinceMap(adcode, provided)) resolve();
+        else reject(new Error('地图脚本未提供 ' + mapName));
+      });
+      script.addEventListener('error', function () {
+        reject(new Error('地图脚本加载失败 ' + script.src));
+      });
+      doc.head.appendChild(script);
+    });
+    return mapLoads[adcode];
+  }
+
+  function mapNamesOf(option) {
+    var names = [];
+    if (!option) return names;
+    if (option.series) {
+      for (var i = 0; i < option.series.length; i += 1) {
+        if (option.series[i] && option.series[i].map) names.push(option.series[i].map);
+      }
+    }
+    if (option.geo && option.geo.map) names.push(option.geo.map);
+    return names;
+  }
+
+  function ensureOptionMaps(option) {
+    var names = mapNamesOf(option);
+    if (!names.length) return Promise.resolve();
+    var jobs = [];
+    for (var i = 0; i < names.length; i += 1) jobs.push(ensureMap(names[i]));
+    return Promise.all(jobs);
+  }
+
+  function bindChartDrill(elId, inst) {
+    var drill = chartDrill[elId];
+    // 状态切换可能替换地图组件 HTML 并重建实例；记实例而不是布尔值，
+    // 否则新实例拿不到 click，切换系统后地图下钻会静默失效
+    if (!drill || !inst || drill.bound === inst) return;
+    drill.bound = inst;
+    inst.on('click', function (params) {
+      if (!payload) return;
+      if (params.seriesType !== 'map') return;
+      var rootAxis = axisByName[drill.axis];
+      if (!rootAxis) return;
+      // 已经切到省内底图时，点击的是城市；否则点是省份
+      if (drill.child && String(values[rootAxis.name]) !== String(aggregateOf(rootAxis))) {
+        var childAxis = axisByName[drill.child];
+        if (!childAxis) return;
+        var city = drillFromName(childAxis, params.name, values);
+        if (city != null) setAxis(childAxis.name, city);
+        return;
+      }
+      var province = drillFromName(rootAxis, params.name, values);
+      if (province != null) setAxis(rootAxis.name, province);
+    });
+  }
+
+  function initChart(elId, stateKey, presetOption) {
+    var el = doc.getElementById(elId);
+    if (!el || !echarts) return null;
+    try {
+      var inst = echarts.init(el, null, { renderer: 'canvas' });
+      inst.setOption(presetOption !== undefined ? presetOption : optionFor(stateKey, elId));
+      charts[elId] = inst;
+      bindChartDrill(elId, inst);
+      return inst;
+    }
+    catch (err) {
+      fail(elId, err);
+      return null;
+    }
+  }
+
+  // 组件 HTML 会被整段替换，KPI 迷你图这类不在 .echart 里的实例也要一并销毁，
+  // 否则 charts 里还留着指向旧 DOM 的实例，新节点永远不会重新初始化
+  function disposeChartsIn(root) {
+    if (!root || !root.contains) return;
+    Object.keys(charts).forEach(function (id) {
+      var el = doc.getElementById(id);
+      if (el && root.contains(el)) {
+        try { charts[id].dispose(); } catch (err) { /* ignore */ }
+        delete charts[id];
+      }
+    });
+  }
+
+  /* ---------------- 舞台 ---------------- */
+
+  function fitStage() {
+    if (!stage) return;
+    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stage.style.transform = 'scale(' + scale + ')';
+  }
+  add(window, 'resize', fitStage);
+  fitStage();
+
+  var clock = doc.getElementById('clock');
+  var dateEl = doc.getElementById('hud-date');
+  var WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function tickClock() {
+    var d = new Date();
+    if (clock) clock.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    // 跨日自动更新日期；每分钟刷新一次即可，和时钟共用定时器
+    if (dateEl) {
+      dateEl.textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+        + ' 周' + WEEKDAYS[d.getDay()];
+    }
+  }
+  tickClock();
+  var clockTimer = setInterval(tickClock, 1000);
+  cleanupTasks.push(function () { clearInterval(clockTimer); });
+
+  add(doc, 'dblclick', function () {
+    var el = doc.documentElement;
+    if (!doc.fullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen();
+    }
+    else if (doc.exitFullscreen) {
+      doc.exitFullscreen();
+    }
+  });
+
+  /* ---------------- 无状态：直接初始化 ---------------- */
+
+  if (!payload) {
+    chartList.forEach(function (item) { initChart(item.el); });
+    if (stage) animateCounts(stage);
+    return function cleanup() {
+      listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
+      cleanupTasks.forEach(function (fn) { fn(); });
+      Object.keys(charts).forEach(function (id) {
+        try { charts[id].dispose(); } catch (err) { /* ignore */ }
+      });
+      charts = {};
+    };
+  }
+
+  /* ---------------- 有状态 ---------------- */
+
+  var axisByName = {};
+  payload.axes.forEach(function (axis) {
+    axisByName[axis.name] = axis;
+    axis.depth = axis.depth || 0;
+    axis.valueSet = {};
+    axis.values.forEach(function (value) { axis.valueSet[String(value)] = true; });
+  });
+  var drillAxes = payload.axes.filter(function (axis) { return axis.control === 'drill'; });
+  drillAxes.sort(function (a, b) { return a.depth - b.depth; });
+  var drillAxis = drillAxes[drillAxes.length - 1] || null;
+
+  function aggregateOf(axis) {
+    return axis.allKey !== undefined && axis.allKey !== null ? axis.allKey : axis.default;
+  }
+
+  function deepestDrilled(current) {
+    for (var i = drillAxes.length - 1; i >= 0; i -= 1) {
+      if (String(current[drillAxes[i].name]) !== String(aggregateOf(drillAxes[i]))) return drillAxes[i];
+    }
+    return null;
+  }
+
+  function axisValueOf(axis, raw) {
+    if (raw === undefined || raw === null) return null;
+    var text = String(raw);
+    if (axis.valueSet[text]) return text;
+    if (axis.fulls && axis.fulls[text]) return axis.fulls[text];
+    var short = text.replace(/(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|自治州|地区|盟|省|市)$/, '');
+    if (axis.valueSet[short]) return short;
+    return null;
+  }
+
+  function childAllowed(axis, current, value) {
+    if (!axis.parent) return true;
+    if (!axis.optionsByParent) return false;
+    var list = axis.optionsByParent[String(current[axis.parent])];
+    if (!list) return false;
+    for (var i = 0; i < list.length; i += 1) {
+      if (String(list[i]) === String(value)) return true;
+    }
+    return false;
+  }
+
+  function resolveAxisValue(axis, current, candidate) {
+    var value = axisValueOf(axis, candidate);
+    if (value === null) value = aggregateOf(axis);
+    if (!childAllowed(axis, current, value)) value = aggregateOf(axis);
+    return value;
+  }
+
+  function drillFromName(axis, rawName, current) {
+    var value = axisValueOf(axis, rawName);
+    if (value === null) return null;
+    if (!childAllowed(axis, current, value)) return null;
+    return value;
+  }
+
+  /** 名称可能是根轴的省，也可能是当前省下的市：先试自己，再试子轴 */
+  function resolveDrillClick(axis, rawName) {
+    var own = drillFromName(axis, rawName, values);
+    if (own !== null) return { axis: axis, value: own };
+    for (var i = 0; i < drillAxes.length; i += 1) {
+      var child = drillAxes[i];
+      if (child.parent !== axis.name) continue;
+      var value = drillFromName(child, rawName, values);
+      if (value !== null) return { axis: child, value: value };
+    }
+    return null;
+  }
+
+  function valuesFromHash() {
+    var values = {};
+    var parsed = {};
+    var raw = String(location.hash || '').slice(1);
+    raw.split('&').forEach(function (pair) {
+      if (!pair) return;
+      var idx = pair.indexOf('=');
+      var key = idx < 0 ? pair : pair.slice(0, idx);
+      var value = idx < 0 ? '' : pair.slice(idx + 1);
+      try { parsed[decodeURIComponent(key)] = decodeURIComponent(value.replace(/\\+/g, ' ')); }
+      catch (err) { parsed[key] = value; }
+    });
+    // 先解析浅层轴，子轴才能校验「这个城市属于当前省」
+    payload.axes.slice().sort(function (a, b) { return a.depth - b.depth; }).forEach(function (axis) {
+      var candidate = Object.prototype.hasOwnProperty.call(parsed, axis.name)
+        ? parsed[axis.name]
+        : payload.defaults[axis.name];
+      values[axis.name] = resolveAxisValue(axis, values, candidate);
+    });
+    return values;
+  }
+
+  function stateKeyOf(values) {
+    return payload.axes.map(function (axis) {
+      return axis.name + '=' + encodeURIComponent(String(values[axis.name]));
+    }).join('&');
+  }
+
+  function writeHash(values) {
+    if (!window.history || !history.replaceState) return;
+    var parts = payload.axes.map(function (axis) {
+      return axis.name + '=' + encodeURIComponent(String(values[axis.name]));
+    });
+    try { history.replaceState(null, '', '#' + parts.join('&')); }
+    catch (err) { /* file:// 某些浏览器限制，忽略 */ }
+  }
+
+  function setText(id, value) {
+    var el = doc.getElementById(id);
+    if (el) el.textContent = value == null ? '' : String(value);
+  }
+
+  function applyTheme(theme) {
+    if (!theme) return;
+    var style = doc.getElementById('state-theme-vars');
+    if (!style) {
+      style = doc.createElement('style');
+      style.id = 'state-theme-vars';
+      doc.head.appendChild(style);
+    }
+    style.textContent = ':root{' + theme.vars + '}';
+    doc.body.setAttribute('data-mode', theme.mode || (theme.light ? 'light' : 'dark'));
+    if (theme.id) doc.body.setAttribute('data-theme', theme.id);
+  }
+
+  var appliedWidgets = {};
+  var currentKey = null;
+  var currentLayout = [];
+  var applySeq = 0;
+
+  // 整块换布局：组件集合变化时只能重建容器，逐组件 diff 无法删除多出来的节点
+  function swapLayout(ids, state) {
+    var host = doc.getElementById('screen-widgets');
+    if (!host) return;
+    Object.keys(charts).forEach(function (id) {
+      try { charts[id].dispose(); } catch (err) { /* ignore */ }
+    });
+    charts = {};
+    var html = [];
+    for (var i = 0; i < ids.length; i += 1) {
+      var idx = state.widgets && Object.prototype.hasOwnProperty.call(state.widgets, ids[i])
+        ? state.widgets[ids[i]]
+        : payload.baseWidgets[ids[i]];
+      if (idx !== undefined) html.push(payload.widgetPool[idx]);
+    }
+    host.innerHTML = html.join('');
+    appliedWidgets = {};
+    for (var j = 0; j < ids.length; j += 1) {
+      appliedWidgets[ids[j]] = state.widgets && Object.prototype.hasOwnProperty.call(state.widgets, ids[j])
+        ? state.widgets[ids[j]]
+        : payload.baseWidgets[ids[j]];
+    }
+    currentLayout = ids.slice();
+  }
+
+  function applyState(key, options) {
+    var opts2 = options || {};
+    // 首屏之后不再重放入场动画：切状态时每个面板重新 rise 一次会拖到 1 秒以上
+    if (opts2.initial !== true && stage) stage.classList.add('is-live');
+    if (!payload.states[key]) key = payload.base;
+    var state = payload.states[key] || {};
+    currentKey = key;
+    var token = ++applySeq;
+
+    var mergedDoc = {};
+    var baseDoc = payload.doc || {};
+    for (var k in baseDoc) mergedDoc[k] = baseDoc[k];
+    var stateDoc = state.doc || {};
+    for (var k2 in stateDoc) mergedDoc[k2] = stateDoc[k2];
+    if (stateDoc.hud) {
+      mergedDoc.hud = {};
+      for (var h in baseDoc.hud || {}) mergedDoc.hud[h] = baseDoc.hud[h];
+      for (var h2 in stateDoc.hud) mergedDoc.hud[h2] = stateDoc.hud[h2];
+    }
+
+    setText('screen-title', mergedDoc.title);
+    setText('screen-subtitle', mergedDoc.subtitle);
+    setText('hud-left', mergedDoc.hud && mergedDoc.hud.left);
+    setText('hud-location', mergedDoc.hud && mergedDoc.hud.location);
+    setText('hud-right', mergedDoc.hud && mergedDoc.hud.right);
+    setText('footer-left', mergedDoc.footer);
+    setText('footer-right', mergedDoc.footerRight);
+    var subtitle = doc.getElementById('screen-subtitle');
+    if (subtitle) subtitle.hidden = !mergedDoc.subtitle;
+    var locationSep = doc.getElementById('hud-location-sep');
+    if (locationSep) locationSep.hidden = !(mergedDoc.hud && mergedDoc.hud.location);
+
+    applyTheme(state.theme || payload.theme);
+
+    var targetIds = state.ids || payload.widgetIds;
+    var sameLayout = targetIds.length === currentLayout.length;
+    if (sameLayout) {
+      for (var t = 0; t < targetIds.length; t += 1) {
+        if (targetIds[t] !== currentLayout[t]) { sameLayout = false; break; }
+      }
+    }
+    if (!sameLayout) swapLayout(targetIds, state);
+
+    var host = doc.getElementById('screen-widgets') || stage;
+    var nodeMap = {};
+    if (host) {
+      var sections = host.querySelectorAll('[data-id]');
+      for (var s = 0; s < sections.length; s += 1) {
+        nodeMap[sections[s].getAttribute('data-id')] = sections[s];
+      }
+    }
+    for (var w = 0; w < payload.widgetIds.length; w += 1) {
+      var id = payload.widgetIds[w];
+      var targetIndex = state.widgets && Object.prototype.hasOwnProperty.call(state.widgets, id)
+        ? state.widgets[id]
+        : payload.baseWidgets[id];
+      if (targetIndex === undefined || appliedWidgets[id] === targetIndex) continue;
+      var node = nodeMap[id];
+      if (!node) continue;
+      disposeChartsIn(node);
+      node.outerHTML = payload.widgetPool[targetIndex];
+      appliedWidgets[id] = targetIndex;
+    }
+
+    Object.keys(baseCharts).forEach(function (elId) {
+      var el = doc.getElementById(elId);
+      if (!el) return;
+      var option = optionFor(key, elId);
+      // shared 模式下省内底图按需加载；加载完成后才 init，避免 ECharts 报「地图不存在」
+      ensureOptionMaps(option).then(function () {
+        if (token !== applySeq) return;
+        if (el !== doc.getElementById(elId)) return;
+        var inst = charts[elId];
+        if (!inst) initChart(elId, key, option);
+        else {
+          try {
+            // 切状态用更短的补间，避免每次切换都等一遍 900ms 的入场动画
+            var quick = {};
+            for (var qk in option) quick[qk] = option[qk];
+            quick.animationDuration = 420;
+            quick.animationDurationUpdate = 420;
+            inst.setOption(quick, true);
+          }
+          catch (err) { fail(elId, err); }
+        }
+      }).catch(function (err) {
+        if (token !== applySeq) return;
+        fail(elId, err);
+      });
+    });
+
+    payload.axes.forEach(function (axis) {
+      var value = values[axis.name];
+      var btns = doc.querySelectorAll('.seg-btn[data-axis="' + axis.name + '"]');
+      for (var b = 0; b < btns.length; b += 1) {
+        var on = String(btns[b].getAttribute('data-value')) === String(value);
+        btns[b].classList.toggle('is-active', on);
+        btns[b].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    });
+
+    var drilledAxis = deepestDrilled(values);
+    var chip = doc.getElementById('scope-chip');
+    var back = doc.getElementById('state-back');
+    if (drilledAxis) {
+      setText('scope-label', drilledAxis.labels[String(values[drilledAxis.name])] || values[drilledAxis.name]);
+      if (back) back.textContent = drilledAxis.backLabel || '返回';
+    }
+    if (chip) chip.hidden = !drilledAxis;
+    if (back) back.hidden = !drilledAxis;
+
+    doc.title = mergedDoc.title || doc.title;
+    if (opts2.updateHash !== false) writeHash(values);
+    // 只有首屏滚动数字；切状态时直接换值，避免每次都从 0 数一遍
+    if (stage && opts2.initial === true) animateCounts(stage);
+    requestAnimationFrame(function () {
+      Object.keys(charts).forEach(function (id) {
+        try { charts[id].resize(); } catch (err) { /* ignore */ }
+      });
+    });
+  }
+
+  var values = valuesFromHash();
+
+  function resetDescendants(next, axisName) {
+    payload.axes.forEach(function (other) {
+      if (other.parent === axisName) {
+        next[other.name] = aggregateOf(other);
+        resetDescendants(next, other.name);
+      }
+    });
+  }
+
+  function setAxis(axisName, value) {
+    var axis = axisByName[axisName];
+    if (!axis) return;
+    var resolved = axisValueOf(axis, value);
+    if (resolved === null) return;
+    if (!childAllowed(axis, values, resolved)) return;
+    if (String(values[axisName]) === String(resolved)) return;
+    var next = {};
+    for (var k in values) next[k] = values[k];
+    next[axisName] = resolved;
+    if (axis.control !== 'drill') {
+      // 切换 segment 时所有下钻轴回到聚合态
+      for (var i = 0; i < drillAxes.length; i += 1) next[drillAxes[i].name] = aggregateOf(drillAxes[i]);
+    }
+    else {
+      // 换到另一个省/市时，子轴回到「全部」，避免沿用上一个父级的城市
+      resetDescendants(next, axisName);
+    }
+    var key = stateKeyOf(next);
+    if (!payload.states[key]) return;
+    values = next;
+    applyState(key, { updateHash: true });
+  }
+
+  function drillBack() {
+    var axis = deepestDrilled(values);
+    if (!axis) return false;
+    setAxis(axis.name, aggregateOf(axis));
+    return true;
+  }
+
+  add(doc, 'click', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var seg = target.closest('.seg-btn');
+    if (seg) {
+      var axis = seg.getAttribute('data-axis');
+      var value = seg.getAttribute('data-value');
+      if (axis) setAxis(axis, value);
+      return;
+    }
+    var back = target.closest('#state-back');
+    if (back) {
+      drillBack();
+      return;
+    }
+    var item = target.closest('[data-drill-value]');
+    if (item) activateDrillItem(item);
+  });
+
+  function activateDrillItem(item) {
+    var itemAxisName = item.getAttribute('data-drill-axis') || (drillAxis && drillAxis.name);
+    var itemAxis = itemAxisName ? axisByName[itemAxisName] : null;
+    if (!itemAxis) return;
+    var hit = resolveDrillClick(itemAxis, item.getAttribute('data-drill-value'));
+    if (hit) setAxis(hit.axis.name, hit.value);
+  }
+
+  add(doc, 'keydown', function (event) {
+    if (event.key === 'Escape') {
+      drillBack();
+      return;
+    }
+    // rank 等带 tabindex 的下钻条目支持 Enter / 空格
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var item = target.closest('[data-drill-value]');
+    if (!item) return;
+    event.preventDefault();
+    activateDrillItem(item);
+  });
+
+  add(window, 'hashchange', function () {
+    var next = valuesFromHash();
+    var key = stateKeyOf(next);
+    if (!payload.states[key]) return;
+    values = next;
+    applyState(key, { updateHash: false });
+  });
+
+  // 初始状态：base 的 DOM 已在 HTML 里；图表交给 applyState 统一初始化，
+  // 这样才能在 shared 模式下先等省内底图加载完成
+  appliedWidgets = {};
+  payload.widgetIds.forEach(function (id) {
+    appliedWidgets[id] = payload.baseWidgets[id];
+  });
+  currentLayout = payload.widgetIds.slice();
+  applyState(stateKeyOf(values), { updateHash: false, initial: true });
+
+  return function cleanup() {
+    listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
+    cleanupTasks.forEach(function (fn) { fn(); });
+    Object.keys(charts).forEach(function (id) {
+      try { charts[id].dispose(); } catch (err) { /* ignore */ }
+    });
+    charts = {};
+  };
+}`

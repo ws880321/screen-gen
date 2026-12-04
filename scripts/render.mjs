@@ -23,6 +23,12 @@ import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.m
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
+import { COUNTUP_FN, RUNTIME_FN } from './lib/runtime.mjs'
+import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
+import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
+
+import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
@@ -34,67 +40,57 @@ const ASSETS = path.join(ROOT, 'assets')
 
 const ECHARTS_CDN = 'https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js'
 
-const RUNTIME = `
-(function () {
-  var charts = window.__SCREEN_CHARTS__ || [];
-  window.__SCREEN_ERRORS__ = [];
-  function fail(item, err) {
-    var message = String(err && err.message ? err.message : err);
-    window.__SCREEN_ERRORS__.push({ el: item.el, message: message });
-    console.error('[screen-gen] 图表渲染失败', item.el, err);
-    var el = document.getElementById(item.el);
-    if (el) {
-      el.innerHTML = '<div class="chart-error">图表渲染失败<br/><small>' + message + '</small></div>';
-    }
+let chinaFeaturesCache = null
+function chinaFeatures() {
+  if (!chinaFeaturesCache) {
+    const geo = JSON.parse(fs.readFileSync(path.join(ASSETS, 'china.json'), 'utf8'))
+    chinaFeaturesCache = Array.isArray(geo.features) ? geo.features : []
   }
-  window.addEventListener('error', function (event) {
-    window.__SCREEN_ERRORS__.push({ message: String(event.message || 'unknown error') });
-  });
-  if (window.echarts && window.__CHINA_GEO__) {
-    try { echarts.registerMap('china', window.__CHINA_GEO__); }
-    catch (err) { console.error('[screen-gen] 地图注册失败', err); }
-  }
-  charts.forEach(function (item) {
-    try {
-      var el = document.getElementById(item.el);
-      if (!el) throw new Error('找不到图表容器 ' + item.el);
-      if (!window.echarts) throw new Error('ECharts 未加载');
-      var chart = echarts.init(el, null, { renderer: 'canvas' });
-      chart.setOption(item.option);
-    }
-    catch (err) { fail(item, err); }
-  });
+  return chinaFeaturesCache
+}
 
-  var stage = document.getElementById('stage');
-  function fit() {
-    if (!stage) return;
-    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-    stage.style.transform = 'scale(' + scale + ')';
+/**
+ * spec 实际会下钻到的省份（有市级 drill 轴时才需要地市边界）。
+ * 只收录这些省，内联模式不会把 33 份边界全塞进 HTML。
+ */
+function referencedProvinces(state, built = []) {
+  if (!state?.present) return []
+  const names = []
+  const add = name => {
+    const entry = provinceEntry(name)
+    if (entry && !names.includes(entry.name)) names.push(entry.name)
   }
-  window.addEventListener('resize', fit);
-  fit();
-
-  var clock = document.getElementById('clock');
-  function pad(n) { return n < 10 ? '0' + n : String(n); }
-  function tick() {
-    if (!clock) return;
-    var d = new Date();
-    clock.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  // 有 city 子轴：按根轴选项收录（省市级联下钻的白名单）
+  for (const axis of state.axes) {
+    if (axis.control !== 'drill' || axis.parent) continue
+    if (!state.axes.some(child => child.parent === axis.name)) continue
+    for (const option of axis.options) {
+      if (axis.allKey !== null && String(option.value) === String(axis.allKey)) continue
+      add(option.value)
+    }
   }
-  tick();
-  setInterval(tick, 1000);
+  // 只有根 drill 轴（没有城市子轴）：进入任意省份都会切省图，
+  // 轴上的每个省份都要收录，否则内联模式下点进去会缺底图。
+  for (const item of built) {
+    for (const node of flattenWidgets(item.doc.layout)) {
+      if (node.type !== 'map' || !node.drill) continue
+      const axis = state.axisByName?.get(node.drill)
+      if (!axis || axis.parent) continue
+      if (state.axes.some(child => child.parent === axis.name)) continue
+      for (const option of axis.options) {
+        if (axis.allKey !== null && String(option.value) === String(axis.allKey)) continue
+        add(option.value)
+      }
+    }
+  }
+  return names
+}
 
-  document.addEventListener('dblclick', function () {
-    var el = document.documentElement;
-    if (!document.fullscreenElement) {
-      if (el.requestFullscreen) el.requestFullscreen();
-    }
-    else if (document.exitFullscreen) {
-      document.exitFullscreen();
-    }
-  });
-})();
-`
+function provinceGeoJson(province) {
+  const entry = provinceEntry(province)
+  if (!entry) return null
+  return JSON.parse(fs.readFileSync(path.join(ASSETS, 'provinces', `${entry.adcode}.json`), 'utf8'))
+}
 
 export function readAsset(name) {
   return fs.readFileSync(path.join(ASSETS, name), 'utf8')
@@ -114,20 +110,67 @@ function escapeHtml(value) {
 
 /* ---------------- 骨架 ---------------- */
 
-function renderHeader(spec) {
+function renderStateControls(state) {
+  const groups = state.axes
+    .filter(axis => axis.control === 'segment')
+    .map(axis => `<div class="seg" role="group" aria-label="${escapeHtml(axis.label)}">`
+      + axis.options.map(option => {
+        const active = String(option.value) === String(axis.default)
+        return `<button type="button" class="seg-btn${active ? ' is-active' : ''}"`
+          + ` data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}"`
+          + ` aria-pressed="${active}">${escapeHtml(option.label)}</button>`
+      }).join('')
+      + '</div>')
+    .join('')
+  return groups ? `<div class="state-controls" id="state-controls">${groups}</div>` : ''
+}
+
+/** 天气默认值：不联网，显示演示值，页脚会标注 */
+function weatherOf(spec) {
+  const hud = spec.hud || {}
+  if (hud.weather === false) return null
+  const custom = hud.weather && typeof hud.weather === 'object' ? hud.weather : {}
+  const demo = Object.keys(custom).length === 0
+  const location = hud.location ? String(hud.location) : ''
+  const city = custom.city || (location ? location.split(/[·・/|]/).pop().trim() : '本地')
+  return {
+    city: city || '本地',
+    text: custom.text || '多云',
+    temp: custom.temp != null && custom.temp !== '' ? String(custom.temp) : '22℃',
+    demo,
+  }
+}
+
+function renderHeader(spec, state = null) {
   const hud = spec.hud || {}
   const left = hud.left !== undefined ? hud.left : '实时监控'
-  const location = hud.location ? `<span class="sep"></span><span>${escapeHtml(hud.location)}</span>` : ''
-  const rightExtra = hud.right ? `${escapeHtml(hud.right)}<span class="sep"></span>` : ''
-  const subtitle = spec.subtitle ? `<p>${escapeHtml(spec.subtitle)}</p>` : ''
-  return `<header class="screen-header">`
-    + `<div class="hud hud-left"><span class="dot"></span><span>${escapeHtml(left)}</span>${location}</div>`
-    + `<div class="title-wrap"><h1>${escapeHtml(spec.title)}</h1>${subtitle}</div>`
-    + `<div class="hud hud-right">${rightExtra}<b id="clock">--:--:--</b></div>`
+  const date = hud.date === false
+    ? ''
+    : '<time class="hud-date" id="hud-date">----</time><span class="sep"></span>'
+  const location = `<span class="sep" id="hud-location-sep"${hud.location ? '' : ' hidden'}></span>`
+    + `<span id="hud-location">${escapeHtml(hud.location || '')}</span>`
+  const right = hud.right ? `<span id="hud-right">${escapeHtml(hud.right)}</span><span class="sep"></span>` : ''
+  const weather = weatherOf(spec)
+  const weatherHtml = weather
+    ? `<span class="hud-weather" id="hud-weather"${weather.demo ? ' title="天气为演示值，可用 hud.weather 覆盖"' : ''}>`
+      + `${escapeHtml(weather.city)}<span class="sep"></span>${escapeHtml(weather.text)}<span class="sep"></span>`
+      + `<b>${escapeHtml(weather.temp)}</b></span><span class="sep"></span>`
+    : ''
+  const subtitle = `<p id="screen-subtitle"${spec.subtitle ? '' : ' hidden'}>${escapeHtml(spec.subtitle || '')}</p>`
+  const backLabel = state?.drillAxis ? state.drillAxis.backLabel : ''
+  const scope = state?.drillAxis
+    ? `<span class="scope-chip" id="scope-chip" hidden><b id="scope-label"></b></span>`
+      + `<button type="button" class="state-back" id="state-back" hidden>${escapeHtml(backLabel)}</button>`
+    : ''
+  return `<header class="screen-header${state ? ' has-state' : ''}">`
+    + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
+    + `<div class="title-wrap"><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
+    + `<div class="hud hud-right">${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
+    + `${state ? renderStateControls(state) : ''}`
     + '</header>'
 }
 
-function renderFooter(spec, stats = {}) {
+function footerText(spec, stats = {}) {
   const { hasData = false, applied = 0, total = 0, demo = true, strict = false, bound = 0 } = stats
   const source = bound > 0 ? '数据文件 + 数据集' : '本地 JSON'
   let left = spec.footer
@@ -143,23 +186,120 @@ function renderFooter(spec, stats = {}) {
     else if (demo) left = '演示数据 · 用 --data 替换为真实数据'
     else left = '未提供数据'
   }
-  const right = spec.footerRight || 'SCREEN-GEN · 1920×1080'
-  return `<footer class="screen-footer"><span>${escapeHtml(left)}</span><span>${escapeHtml(right)}</span></footer>`
+  if (!spec.footer && weatherOf(spec)?.demo) left += ' · 天气为演示值'
+  return left
+}
+
+function footerRightText(spec) {
+  return spec.footerRight || 'SCREEN-GEN · 1920×1080'
+}
+
+function stageTitleAttr(doc) {
+  return doc.titleStyle && doc.titleStyle !== 'tick' ? ` data-title-style="${escapeHtml(doc.titleStyle)}"` : ''
+}
+
+function renderFooter(spec, stats = {}) {
+  return `<footer class="screen-footer"><span id="footer-left">${escapeHtml(footerText(spec, stats))}</span>`
+    + `<span id="footer-right">${escapeHtml(footerRightText(spec))}</span></footer>`
 }
 
 function renderStageBody(doc, options = {}) {
   const theme = resolveTheme(doc.theme)
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion }
   const widgets = resolved
     .map(({ node, rect }) => renderWidget(node, rect, ctx))
     .join('\n')
   return { html: widgets, charts: ctx.charts, resolved, theme }
 }
 
+/* ---------------- 状态矩阵辅助 ---------------- */
+
+function jsonClone(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function deepEqual(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** ECharts 配置会以 JSON 内联，函数/undefined 会丢失；先归一化再比较 */
+function normalizeChartEntry(entry) {
+  const out = { el: entry.el, option: jsonClone(entry.option) }
+  if (entry.drill) out.drill = entry.drill
+  return out
+}
+
+/** 生成「base → next」的 setOption 补丁；数组整体替换，删除写成 { p, d: 1 } */
+function diffOption(base, next, ops = [], prefix = []) {
+  const bothObjects = !!base && !!next
+    && typeof base === 'object' && typeof next === 'object'
+    && !Array.isArray(base) && !Array.isArray(next)
+  if (!bothObjects) {
+    if (!deepEqual(base, next)) ops.push({ p: prefix, v: next })
+    return ops
+  }
+  const keys = new Set([...Object.keys(base), ...Object.keys(next)])
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(next, key)) ops.push({ p: [...prefix, key], d: 1 })
+    else if (!Object.prototype.hasOwnProperty.call(base, key)) ops.push({ p: [...prefix, key], v: next[key] })
+    else diffOption(base[key], next[key], ops, [...prefix, key])
+  }
+  return ops
+}
+
+function diffChartOption(base, next) {
+  if (!base || !next || typeof base !== 'object' || typeof next !== 'object') return []
+  return diffOption(base, next)
+}
+
+function docSummary(doc, footerStats) {
+  return {
+    title: doc.title,
+    subtitle: doc.subtitle,
+    hud: doc.hud || {},
+    footer: doc.footer || footerText(doc, footerStats),
+    footerRight: doc.footerRight || footerRightText(doc),
+  }
+}
+
+/**
+ * 只发送与基线不同的字段；hud 是逐键合并的，删掉的键要显式写成空串，
+ * 否则运行时会保留基线里的旧值。
+ */
+function diffSummary(base, next) {
+  const out = {}
+  for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
+    if (!deepEqual(base[key], next[key])) out[key] = next[key]
+  }
+  if (!deepEqual(base.hud, next.hud)) {
+    const hud = { ...next.hud }
+    for (const key of Object.keys(base.hud || {})) {
+      if (!Object.prototype.hasOwnProperty.call(hud, key)) hud[key] = ''
+    }
+    out.hud = hud
+  }
+  return out
+}
+
 /* ---------------- HTML ---------------- */
 
 export function renderHtml(spec, options = {}) {
+  const work = jsonClone(spec)
+  assignIds(work)
+  const state = analyzeState(work)
+  if (state.present && state.axes.length && state.combos.length) {
+    return renderStatefulHtml(work, options, state)
+  }
+  return renderStaticHtml(work, options)
+}
+
+/** 统一入口：内置渲染器（单文件离线 HTML）。 */
+export function renderScreen(spec, options = {}) {
+  return renderHtml(spec, options)
+}
+
+function renderStaticHtml(spec, options = {}) {
   const {
     data = null,
     demo = true,
@@ -306,8 +446,8 @@ export function renderHtml(spec, options = {}) {
 ${SCREEN_CSS}
 </style>
 </head>
-<body data-theme="${theme.id === 'light' ? 'light' : 'dark'}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}">
+<body data-theme="${theme.id}" data-mode="${theme.mode}">
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)}>
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
 ${widgetsHtml}
@@ -316,7 +456,8 @@ ${renderFooter(mergeResult.doc, footerStats)}
 ${echartsTag}
 ${geoTag}
 ${chartsTag}
-<script>${RUNTIME}</script>
+<script>${RUNTIME_FN}
+;bootScreen();</script>
 </body>
 </html>
 `
@@ -343,13 +484,436 @@ ${chartsTag}
   }
 }
 
+/**
+ * 有 state 的大屏：构建期把所有轴组合都渲染成组件 HTML + 图表补丁，
+ * 运行时只按状态键替换变化的组件并 setOption。
+ */
+function renderStatefulHtml(spec, options, state) {
+  const {
+    data = null,
+    demo = true,
+    assetMode = 'inline',
+    assetBase = 'assets',
+    force = false,
+    requireData = false,
+    allowHtml = false,
+    auditSource = null,
+    auditAllow = [],
+  } = options
+
+  if (state.errors.length && !force) {
+    const err = new Error(`state 校验失败：\n- ${state.errors.join('\n- ')}`)
+    err.code = 'E_STATE'
+    err.validation = { errors: state.errors, warnings: state.warnings, infos: [] }
+    throw err
+  }
+
+  const { defaultKey } = orderedCombos(state)
+  const built = buildStateDocs(spec, state, data, { demo: demo && !requireData })
+  const base = built[0]
+
+  // 页脚、审计、绑定统计都按默认状态计算
+  const totalWidgets = flattenWidgets(base.doc.layout).length
+  const boundIds = new Set(base.prepared.bound.map(w => w.id).filter(Boolean))
+  const patchedIds = new Set(base.patch.appliedIds)
+  const sourcedIds = new Set([...boundIds, ...patchedIds])
+  const footerStats = {
+    hasData: patchedIds.size > 0 || requireData,
+    applied: requireData ? totalWidgets : sourcedIds.size,
+    total: totalWidgets,
+    demo: requireData ? false : demo,
+    strict: requireData,
+    bound: boundIds.size,
+  }
+
+  if (requireData) {
+    // 组件可能只在部分状态可见；逐个状态检查，按 id 合并
+    const missingById = new Map()
+    for (const item of built) {
+      for (const widget of findMissingData(item.doc)) {
+        if (!missingById.has(widget.id)) missingById.set(widget.id, widget)
+      }
+    }
+    const missing = [...missingById.values()]
+    if (missing.length) {
+      const list = missing
+        .map(w => `- ${w.id}（${w.type}${w.title ? ` · ${w.title}` : ''}）`)
+        .join('\n')
+      const err = new Error(`以下组件没有真实数据：\n${list}\n\n请补全数据，或从 screen.json 中删掉这些组件（--require-data 不会生成演示数据）`)
+      err.code = 'E_MISSING_DATA'
+      err.missingData = missing
+      throw err
+    }
+  }
+
+  let audit = null
+  if (auditSource) {
+    const auditBase = applyWidgetPatches(jsonClone(base.prepared.doc), data).doc
+    const presetDataIds = new Set(flattenWidgets(auditBase.layout).filter(hasWidgetData).map(w => w.id))
+    const allow = [...auditAllow, ...(base.prepared.derived?.numbers || [])]
+    audit = auditDoc(auditBase, auditSource, { allow, only: presetDataIds })
+    if (audit.missing.length || audit.sums.length) {
+      const lines = []
+      for (const item of audit.missing) lines.push(`- ${item.widget} ${item.path} = ${item.display ?? item.value} 不在原始数据中`)
+      for (const item of audit.sums) lines.push(`- ${item.widget} ${item.path} = ${item.value}，应为 ${item.expected}`)
+      const err = new Error(`数据审计未通过：\n${lines.join('\n')}`)
+      err.code = 'E_AUDIT'
+      err.audit = audit
+      throw err
+    }
+  }
+
+  const errors = []
+  const warnings = [...state.warnings]
+  const infos = []
+  const bindingErrors = []
+  const seenErrors = new Set()
+  const seenWarnings = new Set(warnings)
+  const seenInfos = new Set()
+  const add = (list, seen, value) => {
+    if (seen.has(value)) return
+    seen.add(value)
+    list.push(value)
+  }
+
+  const widgetIds = flattenWidgets(base.doc.layout).map(w => w.id)
+  const pool = []
+  const poolIndex = new Map()
+  const indexOfHtml = html => {
+    let idx = poolIndex.get(html)
+    if (idx === undefined) {
+      idx = pool.length
+      pool.push(html)
+      poolIndex.set(html, idx)
+    }
+    return idx
+  }
+
+  const baseWidgets = {}
+  const baseTheme = resolveTheme(base.doc.theme)
+  const baseSummary = docSummary(base.doc, footerStats)
+  const states = {}
+  const stateCharts = new Map()
+  const chartOrder = []
+  const baseChartOption = {}
+  const chartDrill = {}
+  const seenCharts = new Set()
+  const rectIssues = []
+  const seenRectIssues = new Set()
+  let baseValidation = null
+  let baseStateIds = null
+
+  for (const item of built) {
+    // checkState 已单独做过，这里只校验这一份具体 doc
+    const validation = validateSpec(item.doc, { resolve: false, checkState: false })
+    if (!baseValidation) baseValidation = validation
+    // 绑定失败的组件已经报过 E_BINDING，不再补「将使用演示数据」之类的提示
+    const failedLabels = new Set(
+      item.prepared.errors.map(line => line.slice(0, line.indexOf(':'))).filter(Boolean),
+    )
+    const relevant = line => !failedLabels.has(line.slice(0, line.indexOf(':')))
+    for (const line of item.prepared.errors) add(bindingErrors, seenErrors, line)
+    for (const line of item.patchErrors) add(errors, seenErrors, line)
+    for (const line of validation.errors.filter(relevant)) add(errors, seenErrors, line)
+    for (const line of validation.warnings.filter(relevant)) add(warnings, seenWarnings, line)
+    for (const line of validation.infos) add(infos, seenInfos, line)
+
+    let resolved = null
+    try {
+      resolved = resolveLayout(item.doc.layout)
+      for (const issue of checkRects(resolved)) {
+        const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
+        if (seenRectIssues.has(key)) continue
+        seenRectIssues.add(key)
+        rectIssues.push(issue)
+      }
+    }
+    catch (e) {
+      add(errors, seenErrors, `布局求解失败：${e.message}`)
+    }
+
+    let theme = baseTheme
+    try {
+      theme = resolveTheme(item.doc.theme)
+    }
+    catch {
+      // 主题错误已在 analyzeState / validateSpec 报过，--force 时退回基线主题
+    }
+
+    const nodeById = new Map()
+    const rectById = new Map()
+    for (const { node, rect } of resolved || []) {
+      nodeById.set(node.id, node)
+      rectById.set(node.id, rect)
+    }
+    // 状态可以整块换布局：组件集合与顺序按当前 doc 计算，不能沿用主布局的 id 列表
+    const stateIds = resolved ? resolved.map(({ node }) => node.id) : widgetIds
+    if (!baseStateIds) baseStateIds = stateIds
+    const ctx = {
+      theme,
+      charts: [],
+      seq: 0,
+      allowHtml,
+      motion: item.doc.motion,
+      axisByName: state.axisByName,
+      stateValues: item.values,
+      stateFocus: stateFocus(state, item.values),
+      focusFor: (value, explicit) => focusForRegion(chinaFeatures(), value, explicit),
+      focusFeature: (features, value, explicit, options) => focusForFeature(features, value, explicit, options),
+      featuresBBox,
+      provinceFeatures,
+      hasProvinceGeo,
+      mapNameFor,
+      fullCityName,
+      isCityOf,
+      childDrillOf: axisName => (state.drillAxes || []).find(a => a.parent === axisName) || null,
+    }
+    const htmlById = {}
+    for (const id of stateIds) {
+      const node = nodeById.get(id)
+      const rect = rectById.get(id)
+      htmlById[id] = node && rect ? renderWidget(node, rect, ctx) : ''
+    }
+
+    const widgets = {}
+    for (const id of stateIds) {
+      widgets[id] = indexOfHtml(htmlById[id])
+      if (item.key === defaultKey) baseWidgets[id] = widgets[id]
+    }
+    // 布局是否与默认状态一致按「解析后的组件顺序」判断：
+    // 命名网格的遍历顺序可能与声明顺序不同，不能直接拿 widgetIds 比
+    const layoutDiffers = stateIds.length !== baseStateIds.length
+      || stateIds.some((id, i) => id !== baseStateIds[i])
+    const changed = {}
+    if (!layoutDiffers) {
+      for (const id of stateIds) {
+        if (widgets[id] !== baseWidgets[id]) changed[id] = widgets[id]
+      }
+    }
+
+    const charts = new Map()
+    for (const entry of ctx.charts) {
+      const normalized = normalizeChartEntry(entry)
+      charts.set(normalized.el, normalized)
+      if (!seenCharts.has(normalized.el)) {
+        seenCharts.add(normalized.el)
+        chartOrder.push(normalized.el)
+        baseChartOption[normalized.el] = normalized.option
+        if (normalized.drill) chartDrill[normalized.el] = normalized.drill
+      }
+    }
+    stateCharts.set(item.key, charts)
+
+    const stateEntry = {}
+    const docDiff = diffSummary(baseSummary, docSummary(item.doc, footerStats))
+    if (Object.keys(docDiff).length) stateEntry.doc = docDiff
+    if (!deepEqual(theme, baseTheme)) {
+      stateEntry.theme = { vars: themeCssVars(theme), id: theme.id, mode: theme.mode, light: theme.mode === 'light' }
+    }
+    // 整块换布局时组件集合不同，运行时按 ids 重建整块容器，不能走逐组件 diff
+    if (layoutDiffers) {
+      stateEntry.ids = stateIds
+      stateEntry.widgets = widgets
+    }
+    else if (Object.keys(changed).length) stateEntry.widgets = changed
+    states[item.key] = stateEntry
+  }
+
+  // 图表补丁要在所有状态都跑完后算：某个图只在非默认状态出现时，基线取自它第一次出现的那份
+  for (const item of built) {
+    const ops = {}
+    for (const [el, entry] of stateCharts.get(item.key) || []) {
+      const list = diffChartOption(baseChartOption[el], entry.option)
+      if (list.length) ops[el] = list
+    }
+    if (Object.keys(ops).length) states[item.key].charts = ops
+  }
+
+  if (bindingErrors.length) errors.unshift(...bindingErrors)
+  if (errors.length && !force) {
+    const err = new Error(`spec 校验失败：\n- ${errors.join('\n- ')}`)
+    err.code = bindingErrors.length ? 'E_BINDING' : 'E_VALIDATE'
+    err.validation = { errors, warnings, infos, bindingErrors }
+    throw err
+  }
+
+  const chartEntries = chartOrder.map(el => {
+    const entry = { el, option: baseChartOption[el] }
+    if (chartDrill[el]) entry.drill = chartDrill[el]
+    return entry
+  })
+
+  const hasMap = built.some(item => flattenWidgets(item.doc.layout).some(w => w.type === 'map'))
+  const externalAssets = []
+  const provinceMaps = hasMap ? referencedProvinces(state, built) : []
+
+  const payload = {
+    axes: state.axes.map(axis => ({
+      name: axis.name,
+      label: axis.label,
+      control: axis.control,
+      default: axis.default,
+      backLabel: axis.backLabel,
+      depth: axis.depth || 0,
+      parent: axis.parent || null,
+      allKey: axis.allKey === undefined ? null : axis.allKey,
+      values: axis.options.map(option => option.value),
+      labels: Object.fromEntries(axis.options.map(option => [String(option.value), option.label])),
+      fulls: Object.fromEntries(axis.options.filter(option => option.full).map(option => [String(option.full), option.value])),
+      optionsByParent: axis.optionsByParent
+        ? Object.fromEntries([...axis.optionsByParent.entries()].map(([key, list]) => [key, list.map(option => option.value)]))
+        : null,
+    })),
+    defaults: state.defaults,
+    base: defaultKey,
+    doc: baseSummary,
+    theme: { vars: themeCssVars(baseTheme), id: baseTheme.id, mode: baseTheme.mode, light: baseTheme.mode === 'light' },
+    geo: {
+      mode: assetMode === 'shared' ? 'shared' : 'inline',
+      assetBase,
+      maps: provinceMaps.map(province => provinceEntry(province)?.adcode).filter(Boolean),
+    },
+    widgetIds,
+    widgetPool: pool,
+    baseWidgets,
+    states,
+  }
+
+  const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
+  const headerHtml = renderHeader(base.doc, state)
+  const footerHtml = renderFooter(base.doc, footerStats)
+
+  let echartsTag = ''
+  if (chartEntries.length) {
+    if (assetMode === 'inline') {
+      const code = readAsset('echarts.min.js').replace(/<\/script/gi, '<\\/script')
+      echartsTag = `<script>${code}</script>`
+    }
+    else if (assetMode === 'shared') {
+      echartsTag = `<script src="${assetBase}/echarts.min.js"></script>`
+      externalAssets.push({ path: 'assets/echarts.min.js', source: 'echarts.min.js' })
+    }
+    else {
+      echartsTag = `<script src="${ECHARTS_CDN}"></script>`
+    }
+  }
+
+  let geoTag = ''
+  let provinceGeo = null
+  if (hasMap) {
+    const chinaJson = readAsset('china.json').replace(/<\/script/gi, '<\\/script')
+    if (assetMode === 'shared') {
+      geoTag = `<script src="${assetBase}/china.js"></script>`
+      externalAssets.push({ path: 'assets/china.js', content: `window.__CHINA_GEO__=${chinaJson};` })
+      for (const province of provinceMaps) {
+        const entry = provinceEntry(province)
+        const json = readAsset(`provinces/${entry.adcode}.json`).replace(/<\/script/gi, '<\\/script')
+        externalAssets.push({
+          path: `assets/province-${entry.adcode}.js`,
+          content: `window.__GEO_PROVINCES__=window.__GEO_PROVINCES__||{};`
+            + `window.__GEO_PROVINCES__[${JSON.stringify(entry.adcode)}]=${json};`,
+        })
+      }
+    }
+    else {
+      let inline = `window.__CHINA_GEO__=${chinaJson};`
+      if (provinceMaps.length) {
+        const maps = {}
+        for (const province of provinceMaps) {
+          const entry = provinceEntry(province)
+          maps[entry.adcode] = provinceGeoJson(province)
+        }
+        provinceGeo = maps
+        inline += `window.__GEO_PROVINCES__=${JSON.stringify(maps).replace(/</g, '\\u003c')};`
+      }
+      geoTag = `<script>${inline}</script>`
+    }
+  }
+
+  const scriptSrc = assetMode === 'cdn'
+    ? `'unsafe-inline' ${ECHARTS_CDN}`
+    : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
+
+  const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
+  const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="generator" content="screen-gen"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
+<title>${escapeHtml(base.doc.title || '数据大屏')}</title>
+<style>
+:root{${themeCssVars(baseTheme)}}
+${SCREEN_CSS}
+</style>
+</head>
+<body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)}>
+${headerHtml}
+<div class="header-band"></div>
+<div class="screen-widgets" id="screen-widgets">
+${widgetsHtml}
+</div>
+${footerHtml}
+</div></div>
+${echartsTag}
+${geoTag}
+${chartsTag}
+${stateTag}
+<script>${RUNTIME_FN}
+;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
+</body>
+</html>
+`
+
+  const validation = {
+    errors,
+    warnings,
+    infos,
+    bindingErrors,
+    applied: base.prepared.applied,
+    resolved: base.doc,
+    theme: baseValidation?.theme || { id: baseTheme.id, label: baseTheme.label },
+  }
+
+  return {
+    html,
+    doc: base.doc,
+    charts: chartEntries,
+    theme: baseTheme,
+    validation,
+    rectIssues,
+    applied: base.patch.applied,
+    totalWidgets,
+    footerStats,
+    strict: requireData,
+    unknownDataIds: [...new Set(built.flatMap(item => item.patch.unknown))],
+    unknownDataFields: base.patch.unknownFields,
+    forbiddenDataFields: base.patch.forbiddenFields,
+    bindings: { applied: base.prepared.applied.length, widgets: boundIds.size },
+    derives: base.prepared.derived,
+    audit,
+    hasMap,
+    externalAssets,
+    provinceGeo,
+    stateData: payload,
+    headerHtml,
+    baseWidgetsHtml: widgetsHtml,
+    footerHtml,
+  }
+}
+
 /* ---------------- Vue ---------------- */
 
 export function renderVue(spec, options = {}) {
   const result = renderHtml(spec, options)
+  if (result.stateData) return renderStatefulVue(result)
   const { doc, charts, theme, hasMap } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}">
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)}>
 ${renderHeader(doc)}
 <div class="header-band"></div>
 ${renderStageHtmlOnly(doc, theme, { allowHtml: options.allowHtml })}
@@ -362,6 +926,8 @@ ${renderFooter(doc, result.footerStats)}
 import { onBeforeUnmount, onMounted } from 'vue'
 import * as echarts from 'echarts'
 ${hasMap ? 'import chinaGeo from \'./china.json\'' : ''}
+
+${COUNTUP_FN}
 
 const charts = ${chartJson}
 let instances = []
@@ -393,13 +959,16 @@ ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
   }
   onResize()
   window.addEventListener('resize', onResize)
+  animateCounts(stage)
 
   const clock = document.getElementById('clock')
+  const dateEl = document.getElementById('hud-date')
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
   const pad = n => (n < 10 ? '0' + n : String(n))
   const tick = () => {
-    if (!clock) return
     const d = new Date()
-    clock.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())
+    if (clock) clock.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())
+    if (dateEl) dateEl.textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' 周' + weekdays[d.getDay()]
   }
   tick()
   clockTimer = setInterval(tick, 1000)
@@ -421,9 +990,56 @@ ${SCREEN_CSS}
   return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }
 }
 
+/** 有 state 的 Vue 产物：模板放默认状态，运行时接管状态切换 */
+function renderStatefulVue(result) {
+  const { doc, theme, hasMap } = result
+  const template = `<template>
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)}>
+${result.headerHtml}
+<div class="header-band"></div>
+<div class="screen-widgets" id="screen-widgets">
+${result.baseWidgetsHtml}
+</div>
+${result.footerHtml}
+  </div></div>
+</template>`
+
+  const script = `<script setup>
+import { onBeforeUnmount, onMounted } from 'vue'
+import * as echarts from 'echarts'
+${hasMap ? 'import chinaGeo from \'./china.json\'' : ''}
+
+const payload = ${safeJson(result.stateData)}
+const charts = ${safeJson(result.charts)}
+let cleanup = null
+
+${RUNTIME_FN}
+
+onMounted(() => {
+  window.__SCREEN_ERRORS__ = []
+  window.__SCREEN_CHARTS__ = charts
+${hasMap ? '  window.__CHINA_GEO__ = chinaGeo' : ''}
+${result.provinceGeo ? `  window.__GEO_PROVINCES__ = ${safeJson(result.provinceGeo)}` : ''}
+  cleanup = bootScreen({ payload, echarts })
+})
+
+onBeforeUnmount(() => {
+  if (cleanup) cleanup()
+  cleanup = null
+})
+</script>`
+
+  const style = `<style>
+:root{${themeCssVars(theme)}}
+${SCREEN_CSS}
+</style>`
+
+  return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }
+}
+
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion }
   return resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
 }
 
@@ -444,6 +1060,7 @@ function usage() {
                       放到 <out>/assets，多个屏幕可共用同一份资源
   --no-demo           不补演示数据（缺数据的组件显示「暂无数据」）
   --require-data      只允许真实数据，缺数据的组件直接报错
+  --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝渲染
   --audit-source <file>  渲染前核对数字是否来自原始数据，对不上直接失败
   --audit-allow <a,b>    审计时明确允许的派生值
   --allow-html        跳过 custom 组件的 HTML/SVG 净化（仅限可信内容）
@@ -468,6 +1085,7 @@ function parseArgs(argv) {
     allowHtml: false,
     auditSourceFile: null,
     auditAllow: [],
+    requirementsFile: null,
     json: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -500,6 +1118,9 @@ function parseArgs(argv) {
         break
       case '--require-data':
         opts.requireData = true
+        break
+      case '--requirements':
+        opts.requirementsFile = argv[++i]
         break
       case '--audit-source':
         opts.auditSourceFile = argv[++i]
@@ -577,6 +1198,32 @@ function main() {
     }
   }
 
+  // 需求门禁（R1）：每条 must 需求必须完全覆盖，不通过默认拒绝渲染
+  let requirements = null
+  if (opts.requirementsFile) {
+    try {
+      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+    }
+    catch (e) {
+      console.error(e.message)
+      process.exit(2)
+    }
+    if (!requirements.pass && !opts.force) {
+      const message = `需求门禁未通过（R1 完全覆盖）：must ${requirements.blocking.length} 条未覆盖（${requirements.blocking.join('、') || '清单为空'}）`
+      if (opts.json) {
+        console.log(JSON.stringify({
+          ok: false,
+          error: { code: 'E_REQUIREMENTS', message, requirements },
+        }, null, 2))
+      }
+      else {
+        console.error(`\n✗ ${message}\n${formatRequirementsGate(requirements)}\n`)
+        console.error('如确需先看画面，可加 --force 跳过门禁。\n')
+      }
+      process.exit(1)
+    }
+  }
+
   // spec.audit 提供默认的溯源配置，CLI 参数优先
   let auditSettings
   try {
@@ -626,7 +1273,9 @@ function main() {
 
   let result
   try {
-    result = opts.vue ? renderVue(spec, renderOptions) : renderHtml(spec, renderOptions)
+    result = opts.vue
+      ? renderVue(spec, renderOptions)
+      : renderScreen(spec, renderOptions)
   }
   catch (e) {
     if (opts.json) {
@@ -664,7 +1313,8 @@ function main() {
     for (const asset of result.externalAssets) {
       const target = path.join(outDir, asset.path)
       fs.mkdirSync(path.dirname(target), { recursive: true })
-      const content = asset.content ?? readAsset(asset.source)
+      const content = asset.content
+        ?? (asset.absolute ? fs.readFileSync(asset.source, 'utf8') : readAsset(asset.source))
       // 内容一致就不重写，避免共用目录时反复改 mtime
       if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== content) {
         fs.writeFileSync(target, content, 'utf8')
@@ -707,6 +1357,7 @@ function main() {
       validation: publicValidation(result.validation),
       rectIssues: result.rectIssues,
       audit: result.audit,
+      ...(requirements ? { requirements } : {}),
     }, null, 2))
     return
   }
@@ -714,6 +1365,7 @@ function main() {
   console.log(`\n✓ 已生成 ${outputs.map(p => path.relative(process.cwd(), p)).join('  ')}`)
   console.log(`  标题：${result.doc.title}`)
   console.log(`  主题：${result.theme.label}（${result.theme.id}）`)
+  if (requirements) console.log(`  ${formatRequirementsGate(requirements)}`)
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)
   if (result.externalAssets?.length) {

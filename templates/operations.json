@@ -2,7 +2,7 @@
   "version": 1,
   "title": "运营监控中心",
   "subtitle": "OPERATIONS COMMAND CENTER",
-  "theme": "tech-blue",
+  "theme": "deep-space",
   "hud": {
     "left": "实时监控",
     "location": "全域",
@@ -18,27 +18,89 @@
         "gap": 14,
         "weight": 0.85,
         "children": [
-          { "type": "kpi", "id": "kpi-total", "title": "今日总量", "value": 128460, "unit": "单", "delta": 12.6 },
-          { "type": "kpi", "id": "kpi-rate", "title": "完成率", "value": 94.2, "unit": "%", "delta": 2.1 },
-          { "type": "kpi", "id": "kpi-alert", "title": "告警数", "value": 36, "unit": "条", "delta": -8.4, "deltaGood": true },
-          { "type": "kpi", "id": "kpi-latency", "title": "平均时延", "value": 128, "unit": "ms", "delta": -3.2, "deltaGood": true }
+          {
+            "type": "kpi",
+            "id": "kpi-total",
+            "title": "今日总量",
+            "value": 128460,
+            "unit": "单",
+            "delta": 12.6
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-rate",
+            "title": "完成率",
+            "value": 94.2,
+            "unit": "%",
+            "delta": 2.1
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-alert",
+            "title": "告警数",
+            "value": 36,
+            "unit": "条",
+            "delta": -8.4,
+            "deltaGood": true
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-latency",
+            "title": "平均时延",
+            "value": 128,
+            "unit": "ms",
+            "delta": -3.2,
+            "deltaGood": true
+          }
         ]
       },
       {
         "type": "grid",
         "gap": 14,
         "weight": 2.6,
-        "columns": ["1.15fr", "1.5fr", "1.05fr"],
-        "rows": ["1.05fr", "0.95fr"],
+        "columns": [
+          "1.15fr",
+          "1.5fr",
+          "1.05fr"
+        ],
+        "rows": [
+          "1.05fr",
+          "0.95fr"
+        ],
         "areas": [
-          ["trend", "map", "rank"],
-          ["trend", "map", "feed"]
+          [
+            "trend",
+            "map",
+            "rank"
+          ],
+          [
+            "trend",
+            "map",
+            "feed"
+          ]
         ],
         "children": [
-          { "type": "chart", "id": "trend", "title": "24 小时趋势", "kind": "area" },
-          { "type": "map", "id": "map", "title": "区域分布" },
-          { "type": "rank", "id": "rank", "title": "指标排行" },
-          { "type": "status", "id": "feed", "title": "运行状态" }
+          {
+            "type": "chart",
+            "id": "trend",
+            "title": "24 小时趋势",
+            "kind": "area"
+          },
+          {
+            "type": "map",
+            "id": "map",
+            "title": "区域分布"
+          },
+          {
+            "type": "rank",
+            "id": "rank",
+            "title": "指标排行"
+          },
+          {
+            "type": "status",
+            "id": "feed",
+            "title": "运行状态"
+          }
         ]
       }
     ]

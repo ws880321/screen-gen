@@ -8,7 +8,7 @@ import { attr, chartEl, esc, panel } from './shared.mjs'
 function Chart(node, rect, ctx) {
   const kind = node.kind || node.chart || 'line'
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
-  const option = buildChartOption(node, ctx.theme)
+  const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
   return panel(node, rect, chartEl(node, rect, ctx, option), ctx, { className: 'w-chart' })
 }
 
@@ -103,6 +103,19 @@ export default {
           w.series = [{ name: '数量', data: seriesValues(rand, w.categories.length, 10, 100) }]
         }
         return
+      case 'combo': {
+        if (!w.categories?.length) w.categories = MONTHS
+        if (!w.series?.length) {
+          const base = seriesValues(rand, w.categories.length, 80, 140)
+          let acc = 0
+          const cumulative = base.map(value => { acc += value; return Math.round(acc) })
+          w.series = [
+            { name: '新增', type: 'bar', data: base },
+            { name: '累计', type: 'line', axis: 1, smooth: true, data: cumulative },
+          ]
+        }
+        return
+      }
       default:
         if (!w.categories?.length) w.categories = MONTHS
         if (!w.series?.length) {
@@ -148,6 +161,31 @@ export default {
     }
     if (kind === 'gauge' && node.value !== undefined && !isNumericLike(node.value)) {
       err(`${label}: gauge 的 value 必须是数字或可解析的数值字符串`)
+    }
+    if (kind === 'combo') {
+      if (node.axisName !== undefined) {
+        if (!Array.isArray(node.axisName) || node.axisName.length > 2) {
+          err(`${label}: axisName 必须是 [左轴名, 右轴名] 形式的数组`)
+        }
+        else if (!node.series?.some(s => s && s.axis === 1) && node.axisName[1]) {
+          warn(`${label}: 写了右轴名 axisName[1]，但没有 axis:1 的系列，右轴不会出现`)
+        }
+      }
+      node.series?.forEach((series, si) => {
+        if (!series || typeof series !== 'object') return
+        if (series.type !== undefined && !['bar', 'line', 'area'].includes(series.type)) {
+          err(`${label}: series[${si}].type 只能是 bar / line / area（当前 ${JSON.stringify(series.type)}）`)
+        }
+        if (series.axis !== undefined && series.axis !== 0 && series.axis !== 1) {
+          err(`${label}: series[${si}].axis 只能是 0（左轴）或 1（右轴）`)
+        }
+        if (series.stack !== undefined && (typeof series.stack !== 'string' || !series.stack)) {
+          err(`${label}: series[${si}].stack 必须是非空字符串（同名的系列会堆叠）`)
+        }
+        if (series.smooth !== undefined && typeof series.smooth !== 'boolean') {
+          err(`${label}: series[${si}].smooth 必须是布尔值`)
+        }
+      })
     }
   },
   /** 饼图图例也占地方：放不下时提醒减少类别或加大面板（表格以外最容易踩的容量问题） */

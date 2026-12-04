@@ -12,7 +12,8 @@ import { checkTheme } from './a11y.mjs'
 import { prepareDoc } from './bindings.mjs'
 import { CONTAINER_KEYS, SPEC_KEYS, WIDGET_KEYS } from './schema.mjs'
 import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, flattenWidgets, isContainer } from './layout.mjs'
-import { THEME_IDS, resolveTheme } from './themes.mjs'
+import { analyzeState, resolveStateDoc } from './state.mjs'
+import { THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
 
 export { isKnownWidgetField } from './schema.mjs'
@@ -46,14 +47,18 @@ export function validateSpec(spec, options = {}) {
   if (!spec.title || typeof spec.title !== 'string') err('缺少 title（大屏标题）')
   else if (spec.title.length > 30) warn(`title 过长（${spec.title.length} 字），建议不超过 16 字`)
 
+  if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule'].includes(spec.titleStyle)) {
+    err(`titleStyle 只能是 tick / underline / capsule，当前 "${spec.titleStyle}"`)
+  }
+
   let themeInfo = null
-  let themeValid = !(typeof spec.theme === 'string' && spec.theme && !THEME_IDS.includes(spec.theme))
+  let themeValid = !(typeof spec.theme === 'string' && spec.theme && !isKnownTheme(spec.theme))
   if (themeValid && spec.theme != null && typeof spec.theme !== 'string' && typeof spec.theme !== 'object') {
     err('theme 必须是主题 id 或对象')
     themeValid = false
   }
-  if (spec.theme && typeof spec.theme === 'string' && !THEME_IDS.includes(spec.theme)) {
-    err(`未知主题 "${spec.theme}"，可选：${THEME_IDS.join(', ')}`)
+  if (spec.theme && typeof spec.theme === 'string' && !isKnownTheme(spec.theme)) {
+    err(`未知主题 "${spec.theme}"，可选：${THEME_ID_ALIASES.join(', ')}`)
   }
 
   if (spec.size) {
@@ -74,12 +79,27 @@ export function validateSpec(spec, options = {}) {
     return { errors, warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
   }
 
-  // 解析 bind 后再做组件级校验，避免绑定字段被当成“缺数据”
+  // 状态矩阵本身（轴、选项、场景、组合数、drill 引用）先做一遍静态校验；
+  // 调用方已经按每个状态校验过时传 { checkState: false }，避免重复报错
+  const checkState = options.checkState !== false
+  const state = checkState ? analyzeState(spec) : null
+  if (state) {
+    errors.push(...state.errors)
+    warnings.push(...state.warnings)
+  }
+
+  // 解析 bind 后再做组件级校验，避免绑定字段被当成“缺数据”；
+  // 有 state 时按默认值插值 {轴名}，否则路径里会残留字面量 {system}。
   let doc = spec
   let bindingErrors = []
   let applied = []
   if (resolve) {
-    const prepared = prepareDoc(spec)
+    const target = state?.present && !state.errors.length
+      ? resolveStateDoc(spec, state, state.defaults)
+      : spec
+    const prepared = prepareDoc(target, null, state?.present
+      ? { stateValues: state.defaults, axisByName: state.axisByName }
+      : {})
     doc = prepared.doc
     bindingErrors = prepared.errors
     applied = prepared.applied

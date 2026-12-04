@@ -20,6 +20,6 @@ export function isDataWidget(type) {
 /** 返回所有缺数据的组件（只统计需要数据的类型）。 */
 export function findMissingData(doc) {
   return flattenWidgets(doc.layout)
-    .filter(w => isDataWidget(w.type) && !hasWidgetData(w))
+    .filter(w => !w.hidden && isDataWidget(w.type) && !hasWidgetData(w))
     .map(w => ({ id: w.id, type: w.type, title: w.title || '' }))
 }

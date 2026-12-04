@@ -33,10 +33,10 @@ function usage() {
 用法:
   screen-gen init <dir> [--example <name> | --template operations|comparison|detail]
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
-  screen-gen check <screen.json> [--data data.json]
+  screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
-  screen-gen render <screen.json> [--out dist] [--data data.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
-  screen-gen verify <screen.json> [--data data.json] [--screenshot] [--json]
+  screen-gen render <screen.json> [--out dist] [--data data.json] [--requirements requirements.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
+  screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]
   screen-gen serve <dir> [--port 8080]
   screen-gen --version
 
@@ -45,8 +45,9 @@ function usage() {
   screen-gen init demo --template operations
   screen-gen init demo --example alarm-center
   screen-gen check demo/screen.json --data data.json
+  screen-gen check demo/screen.json --requirements docs/quality/requirements-map.json
   screen-gen audit demo/screen.json --source data.md
-  screen-gen verify demo/screen.json --data data.json --screenshot
+  screen-gen verify demo/screen.json --data data.json --requirements requirements.json --screenshot
   screen-gen render demo/screen.json --out demo/dist
   screen-gen render a.json --out dist --name a.html --assets shared
   screen-gen serve demo/dist

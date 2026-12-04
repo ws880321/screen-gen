@@ -1,0 +1,663 @@
+{
+  "version": 1,
+  "title": "元景数字员工运营驾驶舱",
+  "subtitle": "建期状态矩阵 · 系统切换 / 省分下钻",
+  "theme": "deep-space",
+  "hud": {
+    "left": "数字员工",
+    "location": "全国"
+  },
+  "footer": "演示数据：系统切换、地图/排行下钻、Esc 返回全国",
+  "footerRight": "SCREEN-GEN · STATE MATRIX",
+  "datasets": {
+    "records": [
+      {
+        "系统": "employee",
+        "省份": "广东",
+        "用户": 320,
+        "Token": 86,
+        "请求": 520,
+        "峰值": 9600
+      },
+      {
+        "系统": "employee",
+        "省份": "江苏",
+        "用户": 240,
+        "Token": 65,
+        "请求": 400,
+        "峰值": 7200
+      },
+      {
+        "系统": "employee",
+        "省份": "浙江",
+        "用户": 210,
+        "Token": 60,
+        "请求": 380,
+        "峰值": 6800
+      },
+      {
+        "系统": "employee",
+        "省份": "北京",
+        "用户": 180,
+        "Token": 55,
+        "请求": 360,
+        "峰值": 6400
+      },
+      {
+        "系统": "employee",
+        "省份": "四川",
+        "用户": 150,
+        "Token": 40,
+        "请求": 260,
+        "峰值": 4800
+      },
+      {
+        "系统": "employee",
+        "省份": "山东",
+        "用户": 140,
+        "Token": 36,
+        "请求": 240,
+        "峰值": 4400
+      },
+      {
+        "系统": "maas",
+        "省份": "广东",
+        "用户": 210,
+        "Token": 62,
+        "请求": 380,
+        "峰值": 7800
+      },
+      {
+        "系统": "maas",
+        "省份": "江苏",
+        "用户": 160,
+        "Token": 50,
+        "请求": 300,
+        "峰值": 6100
+      },
+      {
+        "系统": "maas",
+        "省份": "浙江",
+        "用户": 150,
+        "Token": 46,
+        "请求": 280,
+        "峰值": 5800
+      },
+      {
+        "系统": "maas",
+        "省份": "北京",
+        "用户": 140,
+        "Token": 45,
+        "请求": 300,
+        "峰值": 6400
+      },
+      {
+        "系统": "maas",
+        "省份": "四川",
+        "用户": 95,
+        "Token": 28,
+        "请求": 180,
+        "峰值": 3900
+      },
+      {
+        "系统": "maas",
+        "省份": "山东",
+        "用户": 88,
+        "Token": 26,
+        "请求": 170,
+        "峰值": 3600
+      }
+    ],
+    "trend-employee": {
+      "categories": [
+        "1月",
+        "2月",
+        "3月",
+        "4月",
+        "5月",
+        "6月"
+      ],
+      "series": [
+        {
+          "name": "请求",
+          "data": [
+            128,
+            142,
+            136,
+            158,
+            171,
+            166
+          ]
+        },
+        {
+          "name": "用户",
+          "data": [
+            42,
+            45,
+            47,
+            52,
+            55,
+            58
+          ]
+        }
+      ]
+    },
+    "trend-maas": {
+      "categories": [
+        "1月",
+        "2月",
+        "3月",
+        "4月",
+        "5月",
+        "6月"
+      ],
+      "series": [
+        {
+          "name": "请求",
+          "data": [
+            86,
+            94,
+            101,
+            115,
+            122,
+            138
+          ]
+        },
+        {
+          "name": "用户",
+          "data": [
+            18,
+            21,
+            23,
+            26,
+            29,
+            33
+          ]
+        }
+      ]
+    },
+    "points-employee": [
+      {
+        "name": "广东",
+        "value": [
+          113.3,
+          23.3,
+          9600
+        ]
+      },
+      {
+        "name": "江苏",
+        "value": [
+          119.5,
+          33,
+          7200
+        ]
+      },
+      {
+        "name": "浙江",
+        "value": [
+          120.2,
+          29.5,
+          6800
+        ]
+      },
+      {
+        "name": "北京",
+        "value": [
+          116.4,
+          39.9,
+          6400
+        ]
+      },
+      {
+        "name": "四川",
+        "value": [
+          102.7,
+          30.5,
+          4800
+        ]
+      },
+      {
+        "name": "山东",
+        "value": [
+          118,
+          36.3,
+          4400
+        ]
+      }
+    ],
+    "points-maas": [
+      {
+        "name": "广东",
+        "value": [
+          113.3,
+          23.3,
+          7800
+        ]
+      },
+      {
+        "name": "江苏",
+        "value": [
+          119.5,
+          33,
+          6100
+        ]
+      },
+      {
+        "name": "浙江",
+        "value": [
+          120.2,
+          29.5,
+          5800
+        ]
+      },
+      {
+        "name": "北京",
+        "value": [
+          116.4,
+          39.9,
+          6400
+        ]
+      },
+      {
+        "name": "四川",
+        "value": [
+          102.7,
+          30.5,
+          3900
+        ]
+      },
+      {
+        "name": "山东",
+        "value": [
+          118,
+          36.3,
+          3600
+        ]
+      }
+    ]
+  },
+  "derive": {
+    "nation-employee": {
+      "source": "records",
+      "filter": {
+        "系统": "employee"
+      },
+      "sum": {
+        "用户": "用户",
+        "Token": "Token",
+        "请求": "请求"
+      },
+      "max": {
+        "峰值": "峰值"
+      },
+      "shape": "object"
+    },
+    "scope-employee": {
+      "source": "records",
+      "filter": {
+        "系统": "employee"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户",
+        "Token": "Token",
+        "请求": "请求"
+      },
+      "max": {
+        "峰值": "峰值"
+      },
+      "shape": "scope",
+      "key": "省份",
+      "national": "nation-employee",
+      "scale": [
+        "用户",
+        "Token",
+        "请求"
+      ],
+      "carry": [
+        "峰值"
+      ],
+      "shareBy": "用户",
+      "round": 0
+    },
+    "regions-employee": {
+      "source": "records",
+      "filter": {
+        "系统": "employee"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户"
+      },
+      "select": {
+        "name": "省份",
+        "value": "用户"
+      },
+      "sort": {
+        "by": "value",
+        "dir": "desc"
+      }
+    },
+    "rank-employee": {
+      "source": "records",
+      "filter": {
+        "系统": "employee"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户"
+      },
+      "select": {
+        "name": "省份",
+        "value": "用户"
+      },
+      "sort": {
+        "by": "value",
+        "dir": "desc"
+      },
+      "limit": 6
+    },
+    "nation-maas": {
+      "source": "records",
+      "filter": {
+        "系统": "maas"
+      },
+      "sum": {
+        "用户": "用户",
+        "Token": "Token",
+        "请求": "请求"
+      },
+      "max": {
+        "峰值": "峰值"
+      },
+      "shape": "object"
+    },
+    "scope-maas": {
+      "source": "records",
+      "filter": {
+        "系统": "maas"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户",
+        "Token": "Token",
+        "请求": "请求"
+      },
+      "max": {
+        "峰值": "峰值"
+      },
+      "shape": "scope",
+      "key": "省份",
+      "national": "nation-maas",
+      "scale": [
+        "用户",
+        "Token",
+        "请求"
+      ],
+      "carry": [
+        "峰值"
+      ],
+      "shareBy": "用户",
+      "round": 0
+    },
+    "regions-maas": {
+      "source": "records",
+      "filter": {
+        "系统": "maas"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户"
+      },
+      "select": {
+        "name": "省份",
+        "value": "用户"
+      },
+      "sort": {
+        "by": "value",
+        "dir": "desc"
+      }
+    },
+    "rank-maas": {
+      "source": "records",
+      "filter": {
+        "系统": "maas"
+      },
+      "groupBy": "省份",
+      "sum": {
+        "用户": "用户"
+      },
+      "select": {
+        "name": "省份",
+        "value": "用户"
+      },
+      "sort": {
+        "by": "value",
+        "dir": "desc"
+      },
+      "limit": 6
+    }
+  },
+  "state": {
+    "axes": {
+      "system": {
+        "control": "segment",
+        "label": "系统",
+        "default": "employee",
+        "options": [
+          {
+            "value": "employee",
+            "label": "数字员工"
+          },
+          {
+            "value": "maas",
+            "label": "MaaS 平台",
+            "theme": "carbon-green-energy",
+            "hud": {
+              "left": "MaaS 平台"
+            },
+            "widgets": {
+              "map-main": {
+                "title": "全国 MaaS 调用分布"
+              },
+              "rank-main": {
+                "title": "省分用户规模排行"
+              }
+            }
+          }
+        ]
+      },
+      "province": {
+        "control": "drill",
+        "label": "省分",
+        "default": "nation",
+        "backLabel": "返回全国",
+        "options": [
+          {
+            "value": "nation",
+            "label": "全国",
+            "hud": {
+              "location": "全国"
+            }
+          },
+          {
+            "value": "广东",
+            "label": "广东",
+            "hud": {
+              "location": "广东"
+            }
+          },
+          {
+            "value": "江苏",
+            "label": "江苏",
+            "hud": {
+              "location": "江苏"
+            }
+          },
+          {
+            "value": "浙江",
+            "label": "浙江",
+            "hud": {
+              "location": "浙江"
+            }
+          },
+          {
+            "value": "北京",
+            "label": "北京",
+            "hud": {
+              "location": "北京"
+            }
+          },
+          {
+            "value": "四川",
+            "label": "四川",
+            "hud": {
+              "location": "四川"
+            }
+          },
+          {
+            "value": "山东",
+            "label": "山东",
+            "hud": {
+              "location": "山东"
+            }
+          }
+        ]
+      }
+    },
+    "scenes": [
+      {
+        "id": "maas-guangdong",
+        "when": {
+          "system": "maas",
+          "province": "广东"
+        },
+        "widgets": {
+          "kpi-peak": {
+            "hint": "MaaS · 广东峰值"
+          }
+        }
+      }
+    ]
+  },
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 1.1,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-users",
+            "title": "用户规模",
+            "unit": "万",
+            "bind": {
+              "value": "scope-{system}.{province}.用户",
+              "spark": "trend-{system}.series[1].data"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-token",
+            "title": "Token 消耗",
+            "unit": "亿",
+            "bind": {
+              "value": "scope-{system}.{province}.Token"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-request",
+            "title": "调用量",
+            "unit": "万次",
+            "bind": {
+              "value": "scope-{system}.{province}.请求",
+              "spark": "trend-{system}.series[0].data"
+            }
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-peak",
+            "title": "峰值 QPS",
+            "unit": "次/秒",
+            "hint": "全国峰值",
+            "bind": {
+              "value": "scope-{system}.{province}.峰值"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 6,
+        "children": [
+          {
+            "type": "map",
+            "id": "map-main",
+            "title": "全国省分用户分布",
+            "drill": "province",
+            "weight": 1.15,
+            "bind": {
+              "regions": "regions-{system}",
+              "points": "points-{system}"
+            }
+          },
+          {
+            "type": "col",
+            "weight": 1,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-trend",
+                "title": "近 6 月趋势",
+                "kind": "line",
+                "weight": 1.15,
+                "bind": {
+                  "categories": "trend-{system}.categories",
+                  "series": "trend-{system}.series"
+                }
+              },
+              {
+                "type": "row",
+                "weight": 1,
+                "children": [
+                  {
+                    "type": "rank",
+                    "id": "rank-main",
+                    "title": "省分用户规模排行",
+                    "drill": "province",
+                    "bind": {
+                      "items": "rank-{system}"
+                    }
+                  },
+                  {
+                    "type": "table",
+                    "id": "table-main",
+                    "title": "省分明细",
+                    "columns": [
+                      {
+                        "key": "name",
+                        "label": "省分"
+                      },
+                      {
+                        "key": "value",
+                        "label": "用户（万）",
+                        "align": "right"
+                      }
+                    ],
+                    "bind": {
+                      "rows": "regions-{system}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

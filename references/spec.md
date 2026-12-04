@@ -11,8 +11,9 @@
 3. [布局节点](#布局节点)
 4. [组件字段](#组件字段)
 5. [数据集与绑定](#数据集与绑定)
-6. [数据覆盖](#数据覆盖)
-7. [输出与命令](#输出与命令)
+6. [交互状态](#交互状态)
+7. [数据覆盖](#数据覆盖)
+8. [输出与命令](#输出与命令)
 
 ## 坐标系统
 
@@ -27,7 +28,7 @@
   "version": 1,
   "title": "智能运维告警中心",
   "subtitle": "ALARM OPERATIONS CENTER",
-  "theme": "tech-blue",
+  "theme": "deep-space",
   "size": { "width": 1920, "height": 1080 },
   "hud": { "left": "实时监控", "location": "华东 · 上海", "right": "生产环境" },
   "footer": "数据更新：2026-11-02 09:30:00",
@@ -40,15 +41,20 @@
 |------|------|------|
 | `title` | 是 | 大屏标题，建议 6–16 个汉字 |
 | `subtitle` | 否 | 标题下的副标题，常用英文或拼音 |
-| `theme` | 否 | 预设 id 或主题对象，默认 `tech-blue`；见 [themes.md](themes.md) |
+| `titleStyle` | 否 | 面板标题形态：`tick`（默认，渐变竖条）/ `underline`（下划线）/ `capsule`（胶囊） |
+| `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；见 [themes.md](themes.md) |
 | `size` | 否 | 固定 1920×1080，写其它值会被忽略并警告 |
 | `hud.left` | 否 | 左上角状态文字，默认「实时监控」 |
 | `hud.location` | 否 | 左上角位置文字，可选 |
 | `hud.right` | 否 | 右上角文字，时间会自动显示在它右侧 |
+| `hud.date` | 否 | 左侧日期（`YYYY-MM-DD 周X`，浏览器本地时间），默认开启；`false` 关闭 |
+| `hud.weather` | 否 | 右侧天气；默认演示值，`false` 关闭，或写对象覆盖：`{ "city": "上海", "text": "晴", "temp": "26℃" }` |
 | `footer` | 否 | 左下角说明；未传数据时默认提示「演示数据」 |
 | `footerRight` | 否 | 右下角文字 |
 | `datasets` | 否 | 具名数据集，组件用 `bind` 引用，见 [数据集与绑定](#数据集与绑定) |
 | `derive` | 否 | 从 `records` / 数据集计算派生数据集（分组汇总、比率、取列），见 [派生数据集](#派生数据集-derive) |
+| `motion.countUp` | 否 | KPI 数字滚动，默认开启；`false` 整屏关闭。系统 `prefers-reduced-motion` 下也会自动关闭 |
+| `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
 | `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
 | `layout` | 是 | 布局树根节点 |
 
@@ -147,6 +153,8 @@
 - `title` 面板标题，图表/表格/列表类建议必填，建议 ≤ 12 字。
 - `weight` 只在父容器内生效。
 - `bind` 引用 `datasets` 里的数据，见 [数据集与绑定](#数据集与绑定)。
+- `hidden` 为 `true` 时当前状态不渲染该组件（保留占位，状态覆盖里可以切回来）。
+- `drill` 绑定一个 `control: "drill"` 的状态轴：地图省份、排行条目被点击时切到对应值，见 [交互状态](#交互状态)。
 
 ## 组件字段
 
@@ -181,6 +189,9 @@
 | `spark` | 迷你趋势线数值数组；组件高度 < 140px 时自动隐藏 |
 | `hint` | 没有 `delta` 时显示的一行说明 |
 | `color` | 自定义主色 |
+| `countUp` | 数字滚动，默认开启；`false` 该卡片静态显示 |
+
+数字滚动只动中间的数值部分：`"1.2万"`、`"-6.2%"` 会拆成前缀 / 数值 / 后缀，保留小数位；带千分位的字符串（`"1,240"`）直接静态显示，避免动画期间格式跳变。状态切换后会重新滚一遍。
 
 **尺寸**：建议 ≥ 150×120。一行 4 个 KPI 时高度 170–200 最好看。
 
@@ -205,6 +216,7 @@
 | `line` | `categories` + `series` | 折线 |
 | `area` | 同上 | 面积折线 |
 | `bar` | 同上 | 柱状 |
+| `bar3d` | 同上 | 伪 3D 柱（渐变柱体 + 顶盖），适合需要体量感的对比 |
 | `horizontalBar` | 同上 | 横向条形，适合排行 |
 | `stackedBar` | 同上 | 堆叠柱状 |
 | `pie` | `items` | 饼图 |
@@ -213,6 +225,7 @@
 | `gauge` | `value` + `max` + `unit` | 仪表盘 |
 | `scatter` | `series: [{name, data: [[x,y]]}]` | 散点 |
 | `funnel` | `items` | 漏斗 |
+| `combo` | `categories` + `series`（每项带 `type` / `axis`） | 柱线组合、双 Y 轴、堆叠 + 总量 |
 
 补充字段：
 
@@ -222,11 +235,34 @@
 - `total`: 分项合计的期望值，仅供 `audit` 核对，不参与渲染。
 - `indicators`: `[{ "name": "性能", "max": 100 }]`
 - `xName` / `yName`: 散点轴名称。
+- `half`: `gauge` 专用，`true` 画半圆仪表盘（180°→0°），矮面板更透气。
 - 单系列颜色可写 `series[i].color`。
+
+**`combo` 系列字段**（每个系列自己声明画法，全部 JSON 可序列化）：
+
+```json
+{
+  "type": "chart", "id": "chart-growth", "title": "新增与累计", "kind": "combo",
+  "categories": ["1月", "2月", "3月"],
+  "series": [
+    { "name": "新增", "type": "bar", "data": [120, 132, 101] },
+    { "name": "累计", "type": "line", "axis": 1, "smooth": true, "data": [120, 252, 353] }
+  ],
+  "axisName": ["新增（个）", "累计（个）"]
+}
+```
+
+| 字段 | 取值 | 默认 | 说明 |
+|------|------|------|------|
+| `type` | `bar` / `line` / `area` | `bar` | `area` = line + 面积渐变 |
+| `axis` | `0` / `1` | `0` | 指定右轴时才生成第二条 Y 轴 |
+| `stack` | 非空字符串 | 无 | 同组名系列堆叠 |
+| `area` / `smooth` | 布尔 | `false` | 折线平滑 / 面积（`type: "area"` 亦可） |
+| `axisName` | `[左轴名, 右轴名]` | 无 | 写了右轴名但没有 `axis:1` 系列会告警 |
 
 **尺寸**：普通图表 ≥ 260×160；地图 ≥ 380×280。雷达/仪表/漏斗在 400×200 以下会很挤。
 
-### map — 中国省级地图
+### map — 中国省级 / 省内地市地图
 
 ```json
 {
@@ -240,11 +276,22 @@
 }
 ```
 
-- 只支持**省级行政区**；`广东` 会自动归一为 `广东省`。
+- 支持**省级行政区**；`广东` 会自动归一为 `广东省`。地市边界内置 33 份省级文件，城市名写简称（`广州`）或全称（`广州市`）都能匹配。
 - `min` / `max` 控制色阶；不写则按数据自动。
 - `labels: true` 显示省份名称。
 - `legend: false` 隐藏左下角色阶。
 - `zoom` 调整地图缩放，默认 `1.04`。
+- `points`: 叠加光斑点位，两种写法：
+  - `{ "name": "深圳", "value": 86 }` — 内置城市坐标表自动补经纬度，点大小按数值缩放；
+  - `{ "name": "某地", "value": [经度, 纬度, 数值] }` — 表里没有的坐标手写。
+  - 城市名有歧义时加 `"province": "广东"`；内置表只覆盖常用城市，未命中的点会被丢弃并在 `check` 中提示。
+  - `labelTop`: 只给权重最高的前 N 个点标注名称（`0` 关闭）。默认全国视图标 3 个，省内下钻时全标。
+- `drill`: 下钻轴名。点击省份后切到该轴对应选项，例如 `"drill": "province"`，见 [交互状态](#交互状态)。只要树状数据里有该省的地市，进入省后地图就自动换成该省地市底图（不要求额外声明 `city` 轴）；`regions` 绑定到 `region.<allKey>.全部.regions` 这类聚合路径时，会按当前省份自动跟随到 `region.<省>.全部.regions`。
+- **二级下钻**：`province` 轴旁再声明一个 `parent: "province"` 的 `city` 轴（`control: "drill"`、`fromGeo: true`），地图同样自动切底图——全国视图用 `china`，进入省后用该省地市边界；选中地市后按该市聚焦，其余地市压暗。`regions` 用树状派生按 `{province}` / `{city}` 插值绑定即可，底图与名称转换由渲染器处理。
+- 数据里用「全省」这类聚合占位、没有地市明细时，地图保持全国底图并聚焦当前省份，不会切成空白的省图。
+- 默认 HTML 只内联实际会用到地市边界的省份；`--assets shared` 会拆成 `assets/province-<adcode>.js`，进入该省时才 `<script>` 懒加载。
+
+**限制**：台湾暂无地市边界（`check` 会报未知省份）；直辖市 / 香港 / 澳门第二级是「区」，`assets/provinces/index.json` 里标为 `level: "district"`。
 
 **尺寸**：建议 ≥ 500×320，越大越好；它是大屏的视觉中心。
 
@@ -358,6 +405,27 @@
 
 `level`: `critical`（红）/ `major`（橙）/ `minor`（黄）/ `info`（主题色）。
 
+### flow — 流程 / 链路
+
+```json
+{
+  "type": "flow",
+  "id": "flow-order",
+  "title": "工单流转",
+  "direction": "horizontal",
+  "items": [
+    { "name": "采集接入", "status": "done", "value": 1200, "unit": "单" },
+    { "name": "清洗校验", "status": "done", "value": 980, "unit": "单" },
+    { "name": "分析建模", "status": "active", "value": 640, "unit": "单" },
+    { "name": "结果下发", "status": "pending", "value": 210, "unit": "单" }
+  ]
+}
+```
+
+- `direction`: `horizontal`（默认，节点横向串联）/ `vertical`（纵向步骤）。
+- `status`: `done` / `success` / `active` / `running` / `pending` / `warning` / `error` / `offline` 等；已有状态色和文字映射，未知状态按待处理显示。
+- 每个节点可选 `value` / `unit`（千分位显示）和 `detail`（悬停提示）。节点超出可视数量时只显示前 N 个，`check` / `verify` 会给容量提示。
+
 ### text — 文本块
 
 ```json
@@ -437,6 +505,7 @@
 
 - 从 `datasets` 根开始；`sales.series` 与 `datasets.sales.series` 等价。
 - 支持数组下标：`rows[0].value`。
+- 有 `state` 时，路径里的 `{轴名}` 会按当前状态替换：`"scope-{system}.{province}.用户"`。轴名必须在 `state.axes` 里声明。
 - 路径或字段解析失败直接报错（`E_BINDING`），**不会回退演示数据**。
 - 不能绑定结构字段 `type` / `id` / `bind` / `weight`；也不允许 `__proto__`、`prototype`、`constructor`。
 - 整块绑定里的未知字段同样会报错，避免拼写错误被静默忽略。
@@ -506,9 +575,69 @@
 | `pluck` | 取某一列成数组，常用于 `categories` |
 | `sort` | `{ "by": "字段", "dir": "asc|desc" }`，也支持数组；字段可以是源字段，也可以是 `select` 的输出字段 |
 | `limit` | 最多保留几行（始终在排序之后取，先截断后排序会得到错误的前 N） |
-| `shape` | `rows`（默认）/ `object`（单行）/ `series`（`{ categories, series }`，图表直接整块绑定） |
+| `shape` | `rows`（默认）/ `object`（单行）/ `series`（`{ categories, series }`，图表直接整块绑定）/ `map`（按字段值做键的对象）/ `scope`（全国汇总按地区份额缩放，见下）/ `tree`（全国 → 省 → 市三层，见下） |
 | `category` | `shape: "series"` 的分类字段，省略时自动取第一个非数值列 |
 | `series` | `shape: "series"` 的系列映射 `{ 系列名: 字段名 }`，省略时自动取数值列 |
+| `key` | `shape: "map"` / `"scope"` 的键字段，如 `省份` |
+| `national` | `shape: "scope"` 的全国汇总数据集名，必须是 `shape: "object"` 的结果 |
+| `scale` | `shape: "scope"` 要按份额缩放的字段；默认取全国汇总里的全部数值字段 |
+| `carry` | `shape: "scope"` 从当前行原样带出的字段（如峰值，不做缩放） |
+| `shareBy` | `shape: "scope"` / `"tree"` 计算份额与排序的数值字段 |
+| `round` | 保留小数位，默认 2 |
+| `provinceField` / `cityField` | `shape: "tree"` 的省 / 市字段，省略时取 `groupBy[0]` / `groupBy[1]` |
+| `allKey` | `shape: "tree"` 的聚合态键，默认 `全部`（`全国` 会自动作为 `nation` 的别名） |
+| `fullNames` | `shape: "tree"` 的 `regions[].name` 是否输出地市全称，默认 `true` |
+
+**`shape: "tree"`** 输出三层结构，供 `{province}` / `{city}` 双轴插值绑定：
+
+```json
+{
+  "derive": {
+    "region": {
+      "source": "records", "groupBy": ["省份", "城市"],
+      "sum": { "token": "token", "users": "users" },
+      "shape": "tree", "provinceField": "省份", "cityField": "城市",
+      "allKey": "全部", "shareBy": "token", "sort": { "by": "token", "dir": "desc" }
+    }
+  }
+}
+```
+
+输出形态（键用简称，同时给全称别名）：
+
+```json
+{
+  "nation": { "全部": { "token": 1029, "sharePct": 100, "regions": [/* 省 */], "rank": [/* 省 */] } },
+  "全国":   { "全部": { /* 同上，nation 的别名 */ } },
+  "广东": {
+    "全部": { "token": 336, "sharePct": 32.7, "shareOfProvincePct": 100, "regions": [/* 市 */] },
+    "广州": { "token": 108, "sharePct": 10.5, "shareOfProvincePct": 32.1, "regions": [/* 同省 */] },
+    "广州市": { /* 广州 的别名 */ }
+  }
+}
+```
+
+- 每层都带 `share` / `sharePct`（占全国）与 `shareOfProvince` / `shareOfProvincePct`（占本省），同一个 KPI 绑定可以跨层复用。
+- `regions[].name` 是地图要的全称（`广州市`），`short` 是轴值（`广州`）。
+- 省内有地市边界但源数据没覆盖的城市会补零行，保证市级状态的 `bind` 不中断；`regions` / `rank` 仍只含有数据的城市。
+- 省份同时给简称键与全称键，轴值写 `广东` 或 `广东省` 都能绑定。
+
+**`shape: "scope"`** 会输出 `{ nation: {...全国汇总, share: 1}, 广东: {...}, 江苏: {...} }`：每个地区的数值 = 全国值 × 该地区在 `shareBy` 上的占比，`carry` 字段原样保留。配合 `state` 的 `bind` 插值，一个 KPI 就能随「系统 + 省份」切换：
+
+```json
+{
+  "derive": {
+    "nation-employee": { "source": "records", "filter": { "系统": "employee" },
+      "sum": { "用户": "用户", "请求": "请求" }, "max": { "峰值": "峰值" }, "shape": "object" },
+    "scope-employee": { "source": "records", "filter": { "系统": "employee" },
+      "groupBy": "省份", "sum": { "用户": "用户", "请求": "请求" }, "max": { "峰值": "峰值" },
+      "shape": "scope", "key": "省份", "national": "nation-employee",
+      "scale": ["用户", "请求"], "carry": ["峰值"], "shareBy": "用户" }
+  }
+}
+```
+
+组件写 `"bind": { "value": "scope-{system}.{province}.用户" }`，下钻到广东时绑定 `scope-employee.广东.用户`。
 
 规则：
 
@@ -523,6 +652,129 @@
 - 名字冲突、未知 `source`、未知函数、语法错误都会以 `E_BINDING` 报出，并带上数据集名。
 
 原始记录从哪来？见 [data.md](data.md) 的 `screen-gen data`：CSV / TSV / JSON / JSONL / Markdown 表格 / 问答文本 / xlsx 都能统一成 `{ "records": [...] }`。
+
+## 交互状态
+
+系统切换、周期切换、地图下钻这类「同一张屏的多个状态」，写成顶层 `state`。构建期会把每个轴组合展开成一份完整组件集，运行期只替换变化的组件 HTML、图表补丁、主题和文字；产物仍是单个离线 HTML。
+
+```json
+{
+  "state": {
+    "axes": {
+      "system": {
+        "control": "segment",
+        "label": "系统",
+        "default": "employee",
+        "options": [
+          { "value": "employee", "label": "数字员工" },
+          {
+            "value": "maas",
+            "label": "MaaS 平台",
+            "theme": "violet",
+            "hud": { "left": "MaaS 平台" },
+            "widgets": { "map-main": { "title": "全国 MaaS 调用分布" } }
+          }
+        ]
+      },
+      "province": {
+        "control": "drill",
+        "label": "省分",
+        "default": "nation",
+        "backLabel": "返回全国",
+        "options": [
+          { "value": "nation", "label": "全国", "hud": { "location": "全国" } },
+          { "value": "广东", "label": "广东", "hud": { "location": "广东" } },
+          { "value": "江苏", "label": "江苏", "hud": { "location": "江苏" } }
+        ]
+      }
+    },
+    "scenes": [
+      {
+        "id": "maas-guangdong",
+        "when": { "system": "maas", "province": "广东" },
+        "widgets": { "kpi-peak": { "hint": "MaaS · 广东峰值" } }
+      }
+    ]
+  }
+}
+```
+
+需要两套排布完全不同的系统（不是同一批面板换数据）时，给选项加 `layout` 整块替换布局树，见 [examples/system-switch.json](../examples/system-switch.json)。
+
+### 省市级联下钻
+
+两个层级的 drill 轴用 `parent` 串起来，选项由内置地市边界自动生成，不需要手写省市列表：
+
+```json
+{
+  "state": {
+    "axes": {
+      "province": {
+        "control": "drill", "label": "省分",
+        "default": "全国", "allKey": "全国", "fromGeo": true
+      },
+      "city": {
+        "control": "drill", "label": "地市",
+        "default": "全部", "allKey": "全部",
+        "parent": "province", "fromGeo": true,
+        "provinces": ["广东", "江苏", "浙江"]
+      }
+    }
+  }
+}
+```
+
+- 顶层 drill 轴（`province`）的选项 = `provinces` 白名单里的省 + `allKey`（聚合态）。
+- 子轴（`city`）按父轴当前值展开：`全国` 下只有 `全部`；选中某省后是 `全部` + 该省地市。
+- 组合按树展开，不做「父 × 子全量笛卡尔积」：白名单外的省不会生成城市状态。
+- 地图写 `"drill": "province"`，KPI / 图表 / 排行用 `{province}` / `{city}` 插值绑定树状派生，切换市时一起过滤。
+
+| 字段 | 说明 |
+|------|------|
+| `axes` | 状态轴对象，键是轴名（bind 里的 `{轴名}` 就用它） |
+| `axes.<name>.control` | `segment`（顶部按钮组，默认）或 `drill`（地图/排行点击）。drill 轴可以多层，用 `parent` 串起来 |
+| `axes.<name>.default` | 默认值，必须在 options 里；省略取第一个选项 |
+| `axes.<name>.label` | 按钮文案 / 范围标签，默认轴名 |
+| `axes.<name>.allKey` | 聚合态取值（省级通常是 `全国`，市级是 `全部`）；不写时 drill 轴默认用 `default` 作为聚合态 |
+| `axes.<name>.backLabel` | drill 轴的返回按钮文案；子轴默认「返回省级」，顶层默认「返回全国」 |
+| `axes.<name>.parent` | 父 drill 轴名。声明后选项由父轴当前值 + 地市边界生成，不能再写 `options` |
+| `axes.<name>.fromGeo` | `true` 时从内置地市边界取选项（省份简称 / 地市简称） |
+| `axes.<name>.provinces` | 顶层 drill 轴的下钻白名单（省份数组）；也是组合数的收窄手段 |
+| `axes.<name>.options` | 手写选项数组，可以写字符串、数字，或 `{ value, label, ...覆盖 }`；值不能重复，每轴最多 64 项 |
+| `scenes` | 条件覆盖：`when: { 轴名: 值 \| "*" }`，命中后按数组顺序应用，后面的覆盖前面的 |
+
+选项和场景支持同一组覆盖字段：
+
+| 字段 | 说明 |
+|------|------|
+| `value` / `label` | 选项值 / 显示文案 |
+| `theme` | 切到该状态时换主题（预设 id 或主题对象） |
+| `title` / `subtitle` / `footer` / `footerRight` | 覆盖对应文字 |
+| `hud` | 覆盖左上 / 位置 / 右上文字，如 `{ "left": "MaaS 平台" }` |
+| `datasets` | 覆盖具名数据集（同名整体替换） |
+| `widgets` | 按组件 id 覆盖字段，如 `{ "map-main": { "title": "..." } }` |
+| `layout` | 整块替换布局树（结构同顶层 `layout`）：组件集合、数量和排布都可以不同，用于同一页切换两套完全不同的系统 |
+| `focus` | 仅 drill 选项：地图视角 `{ "center": [经度, 纬度], "zoom": 3 }`；不写则按省份轮廓自动计算 |
+
+运行时行为：
+
+- 点顶部 `segment` 按钮切轴；`rank` 条目和地图点击切 `drill` 轴；名称按简称归一（`广东省` → `广东`、`广州市` → `广州`）。
+- 切换 `segment` 轴会把 `drill` 轴复位到默认值。`Esc` 或返回按钮按层级栈回退：市 → 省 → 全国。
+- 地址栏 hash 同步当前状态（`#period=月&province=广东&city=广州市`），带 hash 打开页面会直接进入该状态；非法的省 / 市值会被忽略。
+- 排行带 `data-drill-axis` / `data-drill-value` 的条目支持键盘 Enter / 空格触发下钻，`tabindex` 与 `role="button"` 由渲染器补上。
+- 状态覆盖可以切换 `hidden`：例如某个只有 MaaS 才显示的面板，在其它选项里 `"widgets": { "panel": { "hidden": true } }`。
+- 选项写了 `layout` 时整块换布局：运行时销毁当前图表、按新布局重建组件容器并重新初始化图表；组件集合与主布局相同的状态仍走逐组件替换。
+
+限制与建议：
+
+- 组合数按轴树展开（父轴值 → 子轴选项），不是全量笛卡尔积。超过 2048 个直接报错，超过 400 个会警告（产物会明显变大）；用 `provinces` 白名单收窄。
+- 每个组合都会完整校验一遍；`check` / `verify` 的错误按文案去重，不会因为状态多而刷屏。
+- 同一个布局内组件 id 必须唯一；不同布局之间可以复用同一个 id（例如 `kpi-users` 在两个系统里表示同名指标），渲染器按「当前布局」解析。
+- 整块换布局会让该状态无法复用主布局的图表实例，切换时有一次重建开销；两个系统结构接近时优先用 `widgets` 覆盖。
+- `--require-data` 会逐个状态检查：只在个别状态显示的组件同样必须提供数据。
+- 数据不够时优先用 `derive` 的 `shape: "scope"` 按份额换算，不要把每个省份 × 系统的数值都手抄一遍。
+
+完整示例见 [examples/state-operations.json](../examples/state-operations.json)。
 
 ## 数据覆盖
 
@@ -582,8 +834,9 @@ node scripts/serve.mjs dist --port 8080
 | `index.html` | 双击即可运行，离线可用 |
 | `screen.json` | 合并演示数据后的最终 spec |
 | `Screen.vue` | 仅 `--vue` 时产出 |
-| `china.json` | 仅 `--vue` 且包含地图时产出 |
+| `china.json` / `provinces/<adcode>.json` | 仅 `--vue` 且包含地图时产出（只含 spec 引用到的省） |
 | `assets/echarts.min.js` | 仅 `--assets shared` 且包含图表时产出 |
 | `assets/china.js` | 仅 `--assets shared` 且包含地图时产出 |
+| `assets/province-<adcode>.js` | 仅 `--assets shared` 且用到省内地市边界时产出，运行时按需懒加载 |
 
 页面支持双击进入全屏。

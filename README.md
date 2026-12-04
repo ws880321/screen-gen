@@ -7,8 +7,15 @@
 - 通用数据读取 `data`：JSON / JSONL / CSV / TSV / `;` / `|` / Markdown 表格 / 问答文本 / xlsx 一次转成统一 `records`。
 - `derive`：在 spec 里声明筛选、分组、汇总、比率、排序，表达式安全求值，派生数字审计自动放行。
 - `datasets` + `bind`：同一份数据只写一次，多个组件按路径引用；`--data` 换数后自动重算。
-- `verify`：校验 + 数据审计 + 渲染 + 可选无头截图，一条命令判断能否交付。
+- `verify`：校验 + 数据审计 + 渲染 + 可选无头截图，一条命令判断能否交付；截图自动优先用本机 Playwright headless shell（约 2–5 秒），没有时回退系统 Chrome，也可用 `CHROME_PATH` 指定。
 - 命名网格 `grid`：用 `areas` 按名字摆放区域，主图可以跨行/跨列，不用手算嵌套权重。
+- 交互状态 `state`：系统/周期切换、地图与排行下钻、主题切换、hash 深链；选项写 `layout` 可在同一页整块切换到另一套排布。
+- 省市级联下钻：内置 33 份省级地市边界，`province` / `city` 两个 drill 轴联动过滤地图、KPI、图表与排行；只有 `province` 轴时，地图也会按树状数据自动切省图并跟随当前省份；默认 HTML 只内联实际用到的省，`--assets shared` 按省拆成 `province-<adcode>.js` 懒加载。
+- 组合图 `kind: "combo"`：系列自声明 `type: bar|line|area`、`axis: 0|1`、`stack`、`smooth`，柱 + 双轴折线、堆叠柱 + 总量折线都写同一份 JSON。
+- 更多表达：伪 3D 柱 `kind: "bar3d"`、半圆仪表盘 `"half": true`、流程流转 `flow` 组件（横向/纵向、状态色与流转量）、地图点位按权重标 Top-N 名称。
+- 设计系统：宋体标题、等宽窄体数字、手写版 KPI 卡片（标签置顶 + 大号数字 + 涨跌胶囊 + 左侧强调条 + 火花线）、面板编号与四角标、hover / 焦点态、入场动效；`prefers-reduced-motion` 自动降级。
+- 地图点位：`{ "name": "深圳", "value": 86 }` 自动查内置城市坐标，省分视角下显示城市光斑与标签。
+- KPI 数字滚动：只动数值、保留前后缀与小数位，`countUp: false` / `motion.countUp: false` 可关闭，`prefers-reduced-motion` 下自动静止。
 - 主题可访问性：自动检查 WCAG 对比度，模拟红色盲/绿色盲/蓝色盲，对比度不足直接失败。
 - `--assets shared`：ECharts 与地图放到公共 `assets/`，同目录的多个大屏共用一份，单页 HTML 约 40 KB。
 - 零运行时依赖，只需要 Node.js ≥ 18。
@@ -44,14 +51,25 @@ open /tmp/screen/index.html
 | `init <dir> [--example <name>]` | 复制示例到目标目录 |
 | `init <dir> --template <name>` | 从布局模板起步（`operations` / `comparison` / `detail`） |
 | `data <file> [--format <f>] [--table <n>] [--out <json>]` | 把任意表格/文本/JSON 转成统一 `records` |
-| `check <spec> [--data <json>]` | 校验结构、数据、尺寸、主题对比度；0 = 通过 |
+| `check <spec> [--data <json>] [--requirements <json>]` | 校验结构、数据、尺寸、主题对比度；0 = 通过 |
 | `audit <spec> --source <file> [--data <json>]` | 核对数字是否来自原始数据；0 = 全部可溯源 |
-| `verify <spec> [--data <json>] [--audit-source <file>] [--out <dir>] [--screenshot]` | 校验 + 审计 + 渲染（+ 截图），0 = 可交付 |
-| `render <spec> [--out <dir>] [--data <json>] [--vue] [--cdn] [--assets shared] [--no-demo] [--require-data] [--audit-source <file>] [--json] [--force]` | 渲染 HTML / Vue |
+| `verify <spec> [--data <json>] [--requirements <json>] [--audit-source <file>] [--out <dir>] [--screenshot]` | 校验 + 需求门禁 + 审计 + 渲染（+ 截图），0 = 可交付 |
+| `render <spec> [--out <dir>] [--data <json>] [--requirements <json>] [--vue] [--cdn] [--assets shared] [--no-demo] [--require-data] [--audit-source <file>] [--json] [--force]` | 渲染 HTML / Vue；需求门禁未通过默认拒绝渲染 |
 | `serve <dir> [--port 8080]` | 本地静态预览 |
 | `--version` / `version` | 输出版本号 |
 
-示例名：`alarm-center`、`production-monitor`、`city-operations`、`dataset-operations`（数据集 + 绑定）、`named-grid`（命名网格）。模板名：`operations`（运维）、`comparison`（对比）、`detail`（明细滚动）。
+示例名：`alarm-center`、`production-monitor`、`city-operations`、`dataset-operations`（数据集 + 绑定）、`named-grid`（命名网格）、`state-operations`（状态切换 + 省分下钻）、`system-switch`（同页整块换系统 + 城市光斑）、`city-drill`（省市级联下钻 + 组合图 + 树状派生）。模板名：`operations`（运维）、`comparison`（对比）、`detail`（明细滚动）。
+
+### 需求门禁（R1 完全覆盖）
+
+给了需求清单时，`check` / `render` / `verify` 都可以加 `--requirements requirements.json`：
+
+```bash
+node bin/screen-gen.mjs check screen.json --requirements docs/quality/requirements-map.json
+node bin/screen-gen.mjs render screen.json --out dist --requirements docs/quality/requirements-map.json
+```
+
+清单格式与 `screen-score` 一致：每条 `must` 需求必须 `full`，`partial` / `none` 均不通过。检查类型：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values；省略 values 时要求轴已声明）、`manual`（永不判 full）。未通过时退出码 1，`render` / `verify` 默认不产出 HTML，加 `--force` 可先看画面。
 
 ## 数据读取与派生
 
@@ -92,6 +110,7 @@ node bin/screen-gen.mjs data book.xlsx --out data.json         # 需要系统 un
 - `filter` / `groupBy` / `sum` / `count` / `avg` / `min` / `max` / `distinct` / `compute` / `select` / `pluck` / `sort` / `limit` / `shape`。
 - 表达式只支持四则运算、括号、`{字段}` 与 `round/abs/min/max`，不执行任意代码；除零返回空值。
 - 派生结果写入 `datasets`，组件用 `bind` 引用；审计自动放行 derive 算出的数字。
+- **省市级联**用 `"shape": "tree"`：`groupBy: ["省份", "城市"]` 生成 `全国 → 省 → 市` 三层，每层都带份额字段（`sharePct` / `shareOfProvincePct`），省份 / 城市同时给简称与全称键，组件按 `"bind": { "regions": "region.{province}.{city}.regions" }` 引用。写法见 [references/data.md](references/data.md#树状派生-tree) 与 `examples/city-drill.json`。
 
 ## 数据集与绑定
 
@@ -134,9 +153,10 @@ dist/
 ├── alarm.html          # 36 KB
 ├── city.html           # 36 KB
 ├── assets/
-│   ├── echarts.min.js  # ~1.0 MB，两个页面共用
-│   └── china.js        # ~570 KB，有地图时生成
-└── screen.json         # 最后一次渲染的合并 spec
+│   ├── echarts.min.js        # ~1.0 MB，两个页面共用
+│   ├── china.js              # ~570 KB，有地图时生成
+│   └── province-440000.js    # 地市边界分片，进入该省时才按需加载
+└── screen.json               # 最后一次渲染的合并 spec
 ```
 
 - HTML 用相对路径 `assets/...` 引用资源，离线双击、`serve` 或任意静态服务器都能用。
@@ -171,24 +191,28 @@ screen-gen/
 │       ├── schema.mjs        # Schema 字段白名单
 │       ├── a11y.mjs          # WCAG 对比度与色觉障碍模拟
 │       ├── chart.mjs         # ECharts option
-│       ├── themes.mjs        # 9 个主题
+│       ├── themes.mjs        # 5 套主题预设（含旧 id 别名）
 │       ├── demo.mjs          # 演示数据调度
 │       ├── demo-shared.mjs   # 演示数据语料与随机工具
 │       ├── checks-shared.mjs # 校验断言
 │       ├── collect-shared.mjs # 审计数值取样
-│       ├── styles.mjs        # 大屏 CSS
+│       ├── styles.mjs        # 大屏 CSS（宋体标题 / 等宽数字 / 焦点态）
 │       ├── map-names.mjs     # 省份名称归一
+│       ├── geo-index.mjs     # 地市边界索引与简称↔全称解析
+│       ├── city-points.mjs   # 内置城市坐标（地图光斑）
 │       ├── numbers.mjs       # 数值/单位解析
 │       ├── sanitize.mjs      # HTML/SVG 与图片地址净化
 │       ├── audit.mjs         # 数字溯源与合计核对
 │       └── validate.mjs      # 校验规则（字段白名单取自 schema）
 ├── references/               # spec / 布局 / 组件 / 主题 / 数据 / 质量
 ├── schemas/                  # JSON Schema（编辑器补全 / 智能体自检）
-├── examples/                 # 5 个完整示例
+├── tools/prepare-geo.mjs     # 一次性构建地市边界（DataV GeoAtlas → assets/provinces）
+├── examples/                 # 8 个完整示例
 ├── templates/                # 3 个布局模板（operations / comparison / detail）
 └── assets/
     ├── echarts.min.js        # ECharts 5.6.0（Apache-2.0）
-    └── china.json            # 中国省级 GeoJSON
+    ├── china.json            # 中国省级 GeoJSON
+    └── provinces/            # 33 份省级地市边界（index.json + <adcode>.json）
 ```
 
 ## 新增组件类型
@@ -209,7 +233,7 @@ node scripts/test.mjs
 
 CI（`.gitlab-ci.yml`）在 Node 18 与 Node 20 上跑同一套自测，并逐个校验 `examples/*.json`。
 
-覆盖（140 项）：5 个示例离线渲染、主题解析、布局边界、校验规则、数据覆盖、Vue 产物结构与 CDN 模式，以及字符串数值、未知字段、HTML 净化、CSP、运行时错误边界、单位换算与数据审计；数据集绑定覆盖整块/逐字段绑定、`--data.datasets` 覆盖、补丁优先级、坏路径报错与原型链防护；命名网格覆盖跨行列、字符串 areas、px 轨道与非矩形/漏放置报错；主题可访问性覆盖颜色解析、WCAG 对比度、9 个预设主题零警告、浅色主题语义色、色盲模拟与重复色警告；共享资源覆盖外链标签、CSP、无地图场景、默认内联与多屏共用同一 assets 目录；数据读取覆盖 CSV 引号/分隔符、JSONL、Markdown 转义、问答分段、xlsx、字段名与 `--expand` 嵌套 JSON 展开；派生覆盖筛选、分组聚合、表达式白名单/除零/原型链、select→compute→sort 顺序（含混合排序键与空列告警）、危险输出名与 series/object 形状与审计自动放行；表格覆盖走马灯/分页/分组/高亮与容量告警；图表覆盖类目标签全量显示与长名旋转；饼图覆盖圆心居中与窄面板图例堆叠；模板覆盖 `init --template`、`verify` 退出码与截图缺省。
+覆盖（191 项）：8 个示例离线渲染、主题解析、布局边界、校验规则、数据覆盖、Vue 产物结构与 CDN 模式，以及字符串数值、未知字段、HTML 净化、CSP、运行时错误边界、单位换算与数据审计；数据集绑定覆盖整块/逐字段绑定、`--data.datasets` 覆盖、补丁优先级、坏路径报错与原型链防护；命名网格覆盖跨行列、字符串 areas、px 轨道与非矩形/漏放置报错；主题可访问性覆盖颜色解析、WCAG 对比度、5 个预设主题零警告、旧 id 别名解析、浅色主题语义色、色盲模拟与重复色警告；共享资源覆盖外链标签、CSP、无地图场景、默认内联与多屏共用同一 assets 目录；数据读取覆盖 CSV 引号/分隔符、JSONL、Markdown 转义、问答分段、xlsx、字段名与 `--expand` 嵌套 JSON 展开；派生覆盖筛选、分组聚合、表达式白名单/除零/原型链、select→compute→sort 顺序（含混合排序键与空列告警）、危险输出名与 series/object 形状与审计自动放行；表格覆盖走马灯/分页/分组/高亮与容量告警；图表覆盖类目标签全量显示与长名旋转；饼图覆盖圆心居中与窄面板图例堆叠；模板覆盖 `init --template`、`verify` 退出码与截图缺省；交互状态覆盖状态矩阵展开、组件池去重、`{轴名}` 插值、图表补丁结构、HUD/主题按状态覆盖、hidden 显隐占位、整块换布局（`layout` 覆盖、组件 id 跨布局复用、运行时 `ids` 重建）、跨状态 `--require-data` 检查、Vue 产物注入与错误定位；地图覆盖内置城市坐标解析与未知城市丢弃；KPI 覆盖数字拆分（前缀/后缀/小数位）、`countUp:false` 与 `motion.countUp:false`、reduced-motion 降级；地市边界覆盖 33 省索引、简称↔全称、直辖市 district 与未知名称；省市级联覆盖父轴收窄选项、树状展开（不做全量笛卡尔积）、内联只收录引用省份、省图切换与地市聚焦、城市状态过滤 KPI/排行、只有省轴时地图自动跟随省份、shared 分片命名与懒加载；树状派生覆盖三层结构、份额与全称别名、无数据城市补零、缺字段报错；组合图覆盖双 Y 轴、堆叠柱 + 总量折线、area 转面积折线、序列化无函数与类型/轴号校验；伪 3D 柱 / 半圆仪表 / 流程组件 / 地图 Top-N 标签覆盖顶盖系列、角度与容量、方向校验和标签取舍；设计系统覆盖宋体 token、等宽数字、面板编号、KPI 卡内标签 / 涨跌胶囊 / 无标题栏、焦点态与 reduced-motion 仍生效。
 
 ## 安全与严格性
 
@@ -237,7 +261,7 @@ CI（`.gitlab-ci.yml`）在 Node 18 与 Node 20 上跑同一套自测，并逐�
 
 ## 限制
 
-- 只支持中国省级地图，不支持市级。
+- 地图支持中国省级 + 内置 33 份省级地市边界（省 → 市二级下钻）；台湾暂无地市边界，直辖市第二级是区。
 - 数据是静态的；不内置轮询、WebSocket、接口请求。
 - `custom` 组件的 HTML/SVG 默认净化；只有加 `--allow-html` 时才原样插入，且仅用于可信内容。
 - 中国地图数据的合规说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

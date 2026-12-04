@@ -265,17 +265,36 @@ export function flattenWidgets(node, out = []) {
 }
 
 export function assignIds(spec) {
-  const seen = new Set()
+  const global = new Set()
   let seq = 0
-  const widgets = flattenWidgets(spec.layout)
-  for (const w of widgets) {
-    seq += 1
-    if (!w.id || seen.has(w.id)) {
-      let id = `w-${seq}`
-      while (seen.has(id)) id = `${id}x`
-      w.id = id
+  // 状态覆盖布局允许复用主布局的组件 id（同一个槽位在不同系统里可以同名），
+  // 只给缺 id 的组件补，且避开全局已用 id
+  function assign(layout) {
+    if (!layout || typeof layout !== 'object') return
+    const local = new Set()
+    for (const w of flattenWidgets(layout)) {
+      seq += 1
+      if (!w.id || local.has(w.id)) {
+        let id = `w-${seq}`
+        while (global.has(id)) id = `${id}x`
+        w.id = id
+      }
+      local.add(w.id)
+      global.add(w.id)
     }
-    seen.add(w.id)
+  }
+  assign(spec.layout)
+  const state = spec.state && typeof spec.state === 'object' ? spec.state : null
+  if (state) {
+    for (const axis of Object.values(state.axes || {})) {
+      if (!axis || !Array.isArray(axis.options)) continue
+      for (const option of axis.options) {
+        if (option && typeof option === 'object') assign(option.layout)
+      }
+    }
+    for (const scene of Array.isArray(state.scenes) ? state.scenes : []) {
+      if (scene && typeof scene === 'object') assign(scene.layout)
+    }
   }
   return spec
 }

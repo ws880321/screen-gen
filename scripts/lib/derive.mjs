@@ -19,6 +19,8 @@
  * 不做 eval，避免执行任意代码。
  */
 
+import { citiesOf, fullCityName, shortCityName, shortProvinceName } from './geo-index.mjs'
+import { normalizeProvince } from './map-names.mjs'
 import { parseNumber } from './numbers.mjs'
 
 const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
@@ -364,6 +366,13 @@ function aggregateRows(rows, node, label, errors) {
   return out
 }
 
+function firstNumericField(row) {
+  for (const key of Object.keys(row || {})) {
+    if (truthyNumber(row[key]) != null) return key
+  }
+  return null
+}
+
 function compareValues(a, b, dir) {
   if (a === b) return 0
   if (a === null || a === undefined) return -1 * dir
@@ -592,6 +601,271 @@ function evaluateNode(name, node, datasets, derived, errors, warnings) {
       data: result.map(row => truthyNumber(readField(row, field))),
     }))
     return { categories, series }
+  }
+
+  if (node.shape === 'map') {
+    if (typeof node.key !== 'string' || !node.key) {
+      errors.push(`derive.${name}: shape 为 map 时必须指定 key（键字段）`)
+      return result
+    }
+    const out = {}
+    for (const row of result) {
+      const key = readField(row, node.key)
+      if (key === undefined || key === null || key === '') continue
+      if (FORBIDDEN_NAMES.has(String(key))) continue
+      out[String(key)] = row
+    }
+    return out
+  }
+
+  if (node.shape === 'scope') {
+    if (typeof node.key !== 'string' || !node.key) {
+      errors.push(`derive.${name}: shape 为 scope 时必须指定 key（键字段）`)
+      return result
+    }
+    if (typeof node.national !== 'string' || !node.national) {
+      errors.push(`derive.${name}: shape 为 scope 时必须指定 national（全国汇总数据集名）`)
+      return result
+    }
+    const national = resolveSource(node.national, datasets, derived)
+    if (!isPlainObject(national)) {
+      errors.push(`derive.${name}: national "${node.national}" 必须是单行对象（先用 shape=object 汇总）`)
+      return result
+    }
+    let scaleFields
+    if (node.scale === undefined) {
+      scaleFields = Object.keys(national).filter(key => truthyNumber(national[key]) != null)
+    }
+    else if (!Array.isArray(node.scale) || node.scale.some(field => typeof field !== 'string')) {
+      errors.push(`derive.${name}.scale 必须是字段名数组`)
+      return result
+    }
+    else {
+      scaleFields = node.scale.slice()
+    }
+    const carryFields = Array.isArray(node.carry) ? node.carry.filter(field => typeof field === 'string') : []
+    if (node.carry !== undefined && !Array.isArray(node.carry)) {
+      errors.push(`derive.${name}.carry 必须是字段名数组`)
+    }
+    const shareBy = typeof node.shareBy === 'string' && node.shareBy ? node.shareBy : scaleFields[0]
+    if (!shareBy) {
+      errors.push(`derive.${name}: 无法确定份额字段，请设置 shareBy 或 scale`)
+      return result
+    }
+    const digits = Math.max(0, Math.min(6, Number.isInteger(node.round) ? node.round : 2))
+    const roundTo = value => {
+      const factor = 10 ** digits
+      return Math.round(value * factor) / factor
+    }
+    let nationalShare = truthyNumber(national[shareBy])
+    // national 常是 KPI 汇总（k1..kn），不一定带 shareBy 字段。这时退回
+    // 各分组 shareBy 之和做分母，否则所有地区都会乘 0。
+    if (nationalShare == null) {
+      const total = result.reduce((sum, row) => {
+        const value = truthyNumber(readField(row, shareBy))
+        return value == null ? sum : sum + value
+      }, 0)
+      if (total > 0) nationalShare = total
+      else warnings.push(`derive.${name}: 全国汇总与分组数据都没有份额字段 "${shareBy}"，份额按 0 处理`)
+    }
+    const out = { nation: { ...national, share: 1 } }
+    for (const row of result) {
+      const key = readField(row, node.key)
+      if (key === undefined || key === null || key === '') continue
+      const groupShare = truthyNumber(readField(row, shareBy))
+      if (groupShare == null) {
+        warnings.push(`derive.${name}: 行 "${key}" 缺少份额字段 "${shareBy}"，按 0 处理`)
+      }
+      const share = nationalShare ? (groupShare ?? 0) / nationalShare : 0
+      const scoped = { ...national }
+      for (const field of scaleFields) {
+        const value = truthyNumber(national[field])
+        if (value != null) scoped[field] = roundTo(value * share)
+      }
+      for (const field of carryFields) {
+        if (readField(row, field) !== undefined) scoped[field] = readField(row, field)
+      }
+      scoped.share = roundTo(share)
+      if (!FORBIDDEN_NAMES.has(String(key))) out[String(key)] = scoped
+    }
+    return out
+  }
+
+  /**
+   * shape=tree：全国 → 省 → 市三层。
+   *
+   *   { nation: { 全部: {...} },
+   *     广东:   { 全部: {...}, 广州市: {...} } }
+   *
+   * 直接用筛选后的原始行分组聚合，而不是把已经聚合过的行再加一遍，
+   * 否则 avg/min/max 会算错。省/市键用简称，regions 默认输出全称（地图 feature 名）。
+   */
+  if (node.shape === 'tree') {
+    const groupFields = Array.isArray(node.groupBy) ? node.groupBy : node.groupBy ? [node.groupBy] : []
+    const provinceField = typeof node.provinceField === 'string' && node.provinceField
+      ? node.provinceField
+      : groupFields[0]
+    const cityField = typeof node.cityField === 'string' && node.cityField
+      ? node.cityField
+      : groupFields[1]
+    if (!provinceField || !cityField) {
+      errors.push(`derive.${name}: shape 为 tree 时必须指定 provinceField / cityField（或 groupBy 两个字段）`)
+      return result
+    }
+    const allKey = typeof node.allKey === 'string' && node.allKey ? node.allKey : '全部'
+    const fullNames = node.fullNames !== false
+    const digits = Math.max(0, Math.min(6, Number.isInteger(node.round) ? node.round : 2))
+    const roundTo = value => {
+      const factor = 10 ** digits
+      return Number.isFinite(value) ? Math.round(value * factor) / factor : value
+    }
+
+    const aggregate = subset => {
+      const row = aggregateRows(subset, node, name, errors)
+      applyCompute(row)
+      return row
+    }
+
+    const provinceGroups = new Map()
+    const cityGroups = new Map()
+    for (const row of rows) {
+      const provinceRaw = readField(row, provinceField)
+      if (provinceRaw === undefined || provinceRaw === null || String(provinceRaw).trim() === '') continue
+      const province = shortProvinceName(provinceRaw)
+      if (!provinceGroups.has(province)) {
+        provinceGroups.set(province, { rows: [], cities: new Map(), standalone: 0 })
+      }
+      const group = provinceGroups.get(province)
+      group.rows.push(row)
+      const cityRaw = readField(row, cityField)
+      const cityText = cityRaw === undefined || cityRaw === null ? '' : String(cityRaw).trim()
+      if (!cityText || cityText === allKey) {
+        group.standalone += 1
+        continue
+      }
+      const city = shortCityName(cityText, province)
+      if (!group.cities.has(city)) group.cities.set(city, [])
+      group.cities.get(city).push(row)
+    }
+
+    const shareBy = typeof node.shareBy === 'string' && node.shareBy
+      ? node.shareBy
+      : firstNumericField(aggregate(rows)) || 'value'
+    const valueOf = row => truthyNumber(readField(row, shareBy))
+    const nation = aggregate(rows)
+    const nationValue = valueOf(nation)
+    if (nationValue == null) {
+      warnings.push(`derive.${name}: 全国汇总缺少数值字段 "${shareBy}"，份额将按 0 计算`)
+    }
+
+    const sortRule = Array.isArray(node.sort) ? node.sort[0] : node.sort
+    const sortField = typeof sortRule?.by === 'string' ? sortRule.by : shareBy
+    const sortDir = sortRule?.dir === 'asc' ? 1 : -1
+    const limit = Number.isFinite(node.limit) && node.limit > 0 ? Math.floor(node.limit) : Infinity
+
+    const entriesOf = (cityMap, province) => {
+      const list = []
+      for (const [city, cityRows] of cityMap) {
+        const row = aggregate(cityRows)
+        const value = valueOf(row)
+        if (value == null) warnings.push(`derive.${name}: 城市「${city}」缺少数值字段 "${shareBy}"`)
+        list.push({ city, row, value: value ?? 0 })
+      }
+      list.sort((a, b) => {
+        const va = truthyNumber(readField(a.row, sortField)) ?? a.value
+        const vb = truthyNumber(readField(b.row, sortField)) ?? b.value
+        if (va === vb) return 0
+        return (va > vb ? 1 : -1) * sortDir
+      })
+      return list.slice(0, limit).map(({ city, row, value }) => ({
+        name: fullNames ? fullCityName(city, province) : city,
+        short: city,
+        value: roundTo(value),
+      }))
+    }
+
+    const out = { nation: {} }
+    const provinceEntries = [...provinceGroups].map(([province, group]) => {
+      const row = aggregate(group.rows)
+      return {
+        name: normalizeProvince(province),
+        short: province,
+        value: roundTo(valueOf(row) ?? 0),
+      }
+    })
+    provinceEntries.sort((a, b) => (a.value === b.value ? 0 : (a.value > b.value ? 1 : -1)) * sortDir)
+    const pctOf = ratio => roundTo(ratio * 100)
+    const nationEntry = {
+      ...nation,
+      share: 1,
+      sharePct: 100,
+      // 聚合态在「省内占比」这个口径下就是 100%，保证按层绑定的字段每一层都存在
+      shareOfProvince: 1,
+      shareOfProvincePct: 100,
+      regions: provinceEntries.slice(0, limit),
+    }
+    nationEntry.rank = nationEntry.regions
+    out.nation[allKey] = nationEntry
+    // 轴值常用「全国」而不是内部键 nation；两种写法都能 bind
+    const provinceAllKey = typeof node.provinceAllKey === 'string' && node.provinceAllKey
+      ? node.provinceAllKey
+      : '全国'
+    out[provinceAllKey] = out.nation
+
+    for (const [province, group] of provinceGroups) {
+      const provinceRow = aggregate(group.rows)
+      const provinceValue = valueOf(provinceRow)
+      const regions = entriesOf(group.cities, province)
+      if (group.cities.size && group.standalone > 0) {
+        // 有省合计行又给城市明细分组时容易重复计数；只提示，不改数
+        warnings.push(`derive.${name}: 省「${province}」同时有 ${group.standalone} 行无城市明细的数据，省级合计与城市合计可能重复计数`)
+      }
+      const provinceShare = nationValue ? (provinceValue ?? 0) / nationValue : 0
+      const provinceEntry = {
+        ...provinceRow,
+        share: roundTo(provinceShare),
+        sharePct: pctOf(provinceShare),
+        shareOfProvince: 1,
+        shareOfProvincePct: 100,
+        regions,
+        rank: regions,
+      }
+      const provinceNode = { [allKey]: provinceEntry }
+      const addCity = (city, row, value) => {
+        const share = nationValue ? (value ?? 0) / nationValue : 0
+        const shareOfProvince = provinceValue ? (value ?? 0) / provinceValue : 0
+        const leaf = {
+          ...row,
+          share: roundTo(share),
+          sharePct: pctOf(share),
+          shareOfProvince: roundTo(shareOfProvince),
+          shareOfProvincePct: pctOf(shareOfProvince),
+          // 地图/排行的 bind 在市级状态下仍要能读到所在省的明细
+          regions,
+          rank: regions,
+        }
+        provinceNode[city] = leaf
+        // 轴值可能写全称（广州市）；给出全称别名，bind 不用关心写法
+        const cityFull = fullCityName(city, province)
+        if (cityFull && cityFull !== city) provinceNode[cityFull] = leaf
+      }
+      for (const [city, cityRows] of group.cities) {
+        const row = aggregate(cityRows)
+        addCity(city, row, valueOf(row))
+      }
+      // 省内有地市边界但数据没覆盖的城市：补零行，保证市级状态的 bind 能解析；
+      // regions/rank 仍只含有数据的城市，避免空城市刷屏。
+      const zeroRow = aggregate([])
+      applyCompute(zeroRow)
+      for (const city of citiesOf(province)) {
+        if (!group.cities.has(city.short)) addCity(city.short, { ...zeroRow }, 0)
+      }
+      out[province] = provinceNode
+      // 轴值可能写全称（广东省）；同时给出全称别名，bind 不用关心写法
+      const provinceFull = normalizeProvince(province)
+      if (provinceFull !== province) out[provinceFull] = provinceNode
+    }
+    return out
   }
 
   if (node.shape === 'object') {

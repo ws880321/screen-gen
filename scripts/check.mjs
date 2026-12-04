@@ -2,25 +2,26 @@
 /**
  * 校验 screen.json：结构、组件类型、数据形状、地图省份、实际尺寸。
  *
- * 用法：node scripts/check.mjs screen.json [--data data.json] [--json]
- * 退出码：0 = 通过（可能有警告），1 = 有错误。
+ * 用法：node scripts/check.mjs screen.json [--data data.json] [--requirements requirements.json] [--json]
+ * 退出码：0 = 通过（可能有警告），1 = 有错误或需求门禁未通过。
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { applyWidgetPatches, prepareDoc } from './lib/bindings.mjs'
 import { resolveLayout } from './lib/layout.mjs'
-import { checkRects, validateSpec } from './lib/validate.mjs'
+import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
+import { prepareForCheck } from './lib/state-prepare.mjs'
 
 function parseArgs(argv) {
-  const opts = { input: null, dataFile: null, json: false }
+  const opts = { input: null, dataFile: null, requirementsFile: null, json: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--data') opts.dataFile = argv[++i]
+    else if (arg === '--requirements') opts.requirementsFile = argv[++i]
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -31,7 +32,7 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--json]')
     process.exit(2)
   }
 
@@ -57,28 +58,26 @@ function main() {
     }
   }
 
-  const prepared = prepareDoc(spec, data)
-  const patched = data ? applyWidgetPatches(prepared.doc, data) : null
-  const dataErrors = []
-  if (patched) {
-    for (const { id, field } of patched.unknownFields) {
-      dataErrors.push(`data.${id}.${field}: 未知字段（会被忽略；可用字段见 references/spec.md）`)
+  // 需求门禁先于其它检查：R1 要求每条 must 完全覆盖
+  let requirements = null
+  if (opts.requirementsFile) {
+    try {
+      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
     }
-    for (const { id, field } of patched.forbiddenFields || []) {
-      dataErrors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
+    catch (e) {
+      console.error(e.message)
+      process.exit(2)
     }
   }
 
-  spec = prepared.doc
-  const validation = validateSpec(spec, { resolve: false })
-  const { infos } = validation
-  const warnings = [...prepared.warnings, ...validation.warnings]
-  const errors = [...prepared.errors, ...validation.errors, ...dataErrors]
-  let rectIssues = []
-  try {
-    const resolved = resolveLayout(spec.layout)
-    rectIssues = checkRects(resolved)
-    if (!opts.json) {
+  const checked = prepareForCheck(spec, data, { demo: true })
+  const { layoutDoc, validation, errors, warnings, infos, rectIssues } = checked
+  const ok = errors.length === 0 && (!requirements || requirements.pass)
+
+  spec = layoutDoc
+  if (!opts.json) {
+    try {
+      const resolved = resolveLayout(spec.layout)
       console.log(`\n组件布局（${resolved.length} 个）：`)
       for (const { node, rect } of resolved) {
         console.log(
@@ -88,12 +87,20 @@ function main() {
         )
       }
     }
-  }
-  catch (e) {
-    errors.push(`布局求解失败：${e.message}`)
+    catch {
+      // 布局错误已在上面记录
+    }
   }
 
-  const result = { ok: errors.length === 0, errors, warnings, infos, rectIssues, theme: validation.theme }
+  const result = {
+    ok,
+    errors,
+    warnings,
+    infos,
+    rectIssues,
+    theme: validation?.theme,
+    ...(requirements ? { requirements } : {}),
+  }
 
   if (opts.json) {
     console.log(JSON.stringify(result, null, 2))
@@ -110,6 +117,7 @@ function main() {
       if (palette.length) parts.push(`图表最低 ${Math.min(...palette)}:1`)
       if (parts.length) console.log(`对比度：${parts.join(' · ')}`)
     }
+    if (requirements) console.log(`\n${formatRequirementsGate(requirements)}`)
     if (errors.length) {
       console.log(`\n✗ 错误 ${errors.length}：`)
       errors.forEach(e => console.log(`  - ${e}`))
@@ -126,10 +134,10 @@ function main() {
       console.log(`\nℹ 提示 ${infos.length}：`)
       infos.forEach(i => console.log(`  - ${i}`))
     }
-    console.log(errors.length ? '\n结果：不通过\n' : '\n结果：通过\n')
+    console.log(ok ? '\n结果：通过\n' : '\n结果：不通过\n')
   }
 
-  process.exit(errors.length ? 1 : 0)
+  process.exit(ok ? 0 : 1)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

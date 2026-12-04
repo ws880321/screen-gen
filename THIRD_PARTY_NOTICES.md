@@ -25,6 +25,16 @@ Apache ECharts 的版权归 Apache Software Foundation 及贡献者所有。使�
 - 对外商业交付前，请自行确认地图数据的授权与合规要求，必要时替换为有资质的地图服务。
 - 本 skill 不提供地图审图服务，也不对地图边界数据的合规性作保证。
 
+## 中国地市 / 区县 GeoJSON
+
+- 文件：`assets/provinces/<adcode>.json`、`assets/provinces/index.json`
+- 内容：33 份省级地市边界（不含台湾），共 475 个 feature；直辖市、香港、澳门为区级。
+- 来源：同样取自 Aliyun DataV.GeoAtlas（`areas_v3/bound/<adcode>_full.json` 同源格式）。
+- 精简方式：坐标保留 4 位小数（约 11m 精度），`properties` 只保留 `name` / `adcode` / `level` / `cp`，地理边界与地名不变。
+- 用途：`map` 组件在省分下钻时切换为 `prov-<adcode>` 底图，支持地市轮廓与点击。
+
+> 该数据与 `assets/china.json` 适用同样的合规提示：仅适合内部演示；对外发布涉及国界的地图需使用经自然资源部审核的标准地图并标注审图号。
+
 ## 字体
 
-不包含任何网络字体。产物使用系统中文字体栈（PingFang SC / Microsoft YaHei / Noto Sans SC 等）。
+不包含任何网络字体。产物使用系统中文字体栈（PingFang SC / Microsoft YaHei / Noto Sans SC 等），标题优先使用系统宋体（Songti SC / Noto Serif SC / SimSun）。

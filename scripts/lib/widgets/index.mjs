@@ -8,6 +8,7 @@
 
 import chart from './chart.mjs'
 import custom from './custom.mjs'
+import flow from './flow.mjs'
 import image from './image.mjs'
 import kpi from './kpi.mjs'
 import list from './list.mjs'
@@ -22,7 +23,7 @@ import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, rank, table, progress, timeline, status, list, text, custom, image]
+const DEFS = [kpi, chart, map, rank, table, progress, timeline, status, list, flow, text, custom, image]
 
 const BY_TYPE = new Map()
 const TYPES = []
@@ -51,6 +52,12 @@ export function hasWidgetData(node) {
 }
 
 export function renderWidget(node, rect, ctx) {
+  // 状态覆盖里可以隐藏组件；仍然保留 data-id 占位节点，运行时靠它换回可见内容。
+  // seq 也要递增：否则同一状态里后续组件的入场延迟会与其它状态错开，组件池无法复用。
+  if (node.hidden) {
+    ctx.seq = (ctx.seq || 0) + 1
+    return `<section class="w is-hidden" hidden data-id="${esc(node.id)}"></section>`
+  }
   // --no-demo 且没有真实数据：明确显示空状态，不渲染空图或 undefined
   if (isDataWidget(node.type) && !hasWidgetData(node)) {
     return panel(node, rect, '<div class="placeholder">暂无数据</div>', ctx, { className: `w-${node.type}` })
