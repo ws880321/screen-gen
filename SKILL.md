@@ -83,6 +83,10 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
+
+# 组件 / 主题目录（选型参考）：14 类组件 + 7 套主题预览，全部离线
+node bin/screen-gen.mjs render --showcase --out dist/showcase
+node bin/screen-gen.mjs serve dist/showcase
 ```
 
 产物 `demo/dist/index.html` 是单个自包含文件，可以直接双击打开，不联网也能显示图表和中国地图（ECharts 与地图数据已内联，不需要额外的 JS/CSS 资源）。
@@ -110,7 +114,8 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 | 政务、统计、汇报、正式场合 | `gov-steady`（会议室投屏可用 `light-business`） |
 | 生产、制造、能源、环保、双碳 | `carbon-green-energy` |
 | 装备、工业、设备巡检、夜间监控 | `industrial-energy` |
-| 应急、安全、告警指挥 | `deep-space`，红色只做点缀 |
+| 应急、安全、告警指挥 | `deep-space`，红色只做点缀；需要更强压迫感用 `red-black` |
+| 发布会、科技品牌、产品总览 | `violet` |
 | 通用、没有明显行业 | `deep-space`（默认） |
 
 - 一个屏只用一个主题；混搭会散。
@@ -128,6 +133,9 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 - 纯数据分析 → 纯图表矩阵
 - 制造/能源/设备 → 产线监控
 - 主图要跨行/跨列、想按名字摆放 → 命名网格（`type: "grid"` + `areas`）
+- 中心主图 + 四周环绕小卡 → 环绕容器（`type: "orbit"` + `center` + `ring`，自动画连接线）
+
+拿不准、或想让组件集合自己决定排布时，把组件平铺到顶层 `widgets`、写 `"layout": "auto"`（或省略 `layout`），选型引擎会挑配方并展开；输出里的 `layoutPlan` 给出原因，`--layout <id>` 可强制指定。示例见 `examples/auto-layout.json`。
 
 ### 3. 写 screen.json
 
@@ -224,6 +232,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 | 参数 | 作用 |
 |------|------|
 | `--data data.json` | 按组件 id 覆盖数据（也支持 `datasets` / `records`） |
+| `--showcase` | 不读 spec，生成组件 / 主题预览目录（`render --showcase --out dist/showcase`） |
 | `--vue` | 额外产出 `Screen.vue` + `china.json` |
 | `--cdn` | ECharts 走 CDN，HTML 变小但需要联网 |
 | `--assets shared` | ECharts/地图放到 `<out>/assets` 共用（`--vue` 自动回退内联） |
@@ -312,9 +321,9 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 | 文件 | 内容 |
 |------|------|
 | [references/spec.md](references/spec.md) | 完整字段规范 |
-| [references/layouts.md](references/layouts.md) | 7 个布局配方 |
+| [references/layouts.md](references/layouts.md) | 7 个布局配方 + 自动布局 + 环绕（orbit）容器 |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
-| [references/themes.md](references/themes.md) | 5 个主题预设与自定义 |
+| [references/themes.md](references/themes.md) | 7 个主题预设与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
 | [schemas/screen.schema.json](schemas/screen.schema.json) | JSON Schema，编辑器补全用 |
@@ -331,6 +340,8 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - `examples/system-switch.json` — 同页整块换系统（`layout` 覆盖）+ 城市光斑点位
 - `examples/city-drill.json` — 省市级联下钻（树状派生 + 双 drill 轴）+ 组合图
 - `examples/hud-command.json` — `theme.chrome: "hud"` 视觉语言（翼板 / 括号角 / 铭牌 / 光台）
+- `examples/auto-layout.json` — 顶层 `widgets` + `layout: "auto"` 自动选型
+- `examples/orbit-command.json` — `orbit` 环绕容器（中心地图 + 环绕指标 + 连接线）
 
 ---
 

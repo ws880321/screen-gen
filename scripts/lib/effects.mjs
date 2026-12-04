@@ -26,6 +26,8 @@ export const FX_DEFAULTS = {
   'deep-space': 'intense',
   'industrial-energy': 'intense',
   'carbon-green-energy': 'standard',
+  'red-black': 'intense',
+  'violet': 'intense',
   'gov-steady': 'calm',
   'light-business': 'calm',
 }

@@ -9,19 +9,28 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { resolveLayout } from './lib/layout.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 
 function parseArgs(argv) {
-  const opts = { input: null, dataFile: null, requirementsFile: null, json: false }
+  const opts = { input: null, dataFile: null, requirementsFile: null, layoutRecipe: null, json: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--data') opts.dataFile = argv[++i]
     else if (arg === '--requirements') opts.requirementsFile = argv[++i]
+    else if (arg === '--layout') {
+      const id = argv[++i]
+      if (!RECIPE_IDS.includes(id)) {
+        console.error(`--layout 只支持 ${RECIPE_IDS.join(' / ')}，收到 "${id ?? ''}"`)
+        process.exit(2)
+      }
+      opts.layoutRecipe = id
+    }
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--layout <id>] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -32,7 +41,7 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--layout <id>] [--json]')
     process.exit(2)
   }
 
@@ -70,8 +79,8 @@ function main() {
     }
   }
 
-  const checked = prepareForCheck(spec, data, { demo: true })
-  const { layoutDoc, validation, errors, warnings, infos, rectIssues } = checked
+  const checked = prepareForCheck(spec, data, { demo: true, layoutRecipe: opts.layoutRecipe })
+  const { layoutDoc, validation, errors, warnings, infos, rectIssues, autoLayout } = checked
   const ok = errors.length === 0 && (!requirements || requirements.pass)
 
   spec = layoutDoc
@@ -99,6 +108,8 @@ function main() {
     infos,
     rectIssues,
     theme: validation?.theme,
+    layoutRecipe: autoLayout?.recipe || null,
+    layoutPlan: autoLayout,
     ...(requirements ? { requirements } : {}),
   }
 

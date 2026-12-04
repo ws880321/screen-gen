@@ -8,6 +8,7 @@
 import { applyWidgetPatches, prepareDoc } from './bindings.mjs'
 import { fillDemo } from './demo.mjs'
 import { assignIds, resolveLayout } from './layout.mjs'
+import { expandAutoLayout } from './layout-advisor.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
 import { checkRects, validateSpec } from './validate.mjs'
 
@@ -71,6 +72,24 @@ export function buildStateDocs(spec, state, data, options = {}) {
  */
 export function prepareForCheck(spec, data, options = {}) {
   const demo = options.demo !== false
+  let autoLayout = null
+  try {
+    autoLayout = expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe })
+  }
+  catch (e) {
+    return {
+      state: null,
+      stateful: false,
+      layoutDoc: spec,
+      validation: null,
+      errors: [e.message],
+      warnings: [],
+      infos: [],
+      rectIssues: [],
+      derived: [],
+      autoLayout: null,
+    }
+  }
   assignIds(spec)
   const state = analyzeState(spec)
   const result = {
@@ -83,6 +102,12 @@ export function prepareForCheck(spec, data, options = {}) {
     infos: [],
     rectIssues: [],
     derived: [],
+    autoLayout,
+  }
+  const applyAutoPlan = () => {
+    if (!autoLayout) return
+    if (autoLayout.info) result.infos.unshift(autoLayout.info)
+    for (const line of autoLayout.warnings || []) result.warnings.push(line)
   }
 
   if (state.present && state.axes.length && state.combos.length) {
@@ -106,7 +131,7 @@ export function prepareForCheck(spec, data, options = {}) {
         result.layoutDoc = item.doc
         result.derived = item.prepared.derived?.names || []
       }
-      const validation = validateSpec(item.doc, { resolve: false, checkState: false })
+      const validation = validateSpec(item.doc, { resolve: false, checkState: false, axisByName: state.axisByName })
       if (!result.validation) result.validation = validation
       for (const line of validation.errors) pushError(line)
       for (const line of validation.warnings) {
@@ -120,7 +145,13 @@ export function prepareForCheck(spec, data, options = {}) {
         result.infos.push(line)
       }
       try {
-        for (const issue of checkRects(resolveLayout(item.doc.layout))) {
+        const resolved = resolveLayout(item.doc.layout)
+        for (const note of resolved.notes || []) {
+          if (seenWarnings.has(note)) continue
+          seenWarnings.add(note)
+          result.warnings.push(note)
+        }
+        for (const issue of checkRects(resolved)) {
           const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
           if (seenRects.has(key)) continue
           seenRects.add(key)
@@ -131,6 +162,7 @@ export function prepareForCheck(spec, data, options = {}) {
         pushError(`布局求解失败：${e.message}`)
       }
     })
+    applyAutoPlan()
     return result
   }
 
@@ -144,10 +176,15 @@ export function prepareForCheck(spec, data, options = {}) {
   result.errors = [...prepared.errors, ...result.validation.errors, ...dataErrors]
   result.derived = prepared.derived?.names || []
   try {
-    result.rectIssues = checkRects(resolveLayout(result.layoutDoc.layout))
+    const resolved = resolveLayout(result.layoutDoc.layout)
+    result.rectIssues = checkRects(resolved)
+    for (const note of resolved.notes || []) {
+      if (!result.warnings.includes(note)) result.warnings.push(note)
+    }
   }
   catch (e) {
     result.errors.push(`布局求解失败：${e.message}`)
   }
+  applyAutoPlan()
   return result
 }

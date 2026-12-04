@@ -17,6 +17,7 @@ import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
 import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { parseNumber } from './lib/numbers.mjs'
 import { evaluateRequirements } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
@@ -26,6 +27,7 @@ import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars 
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
 import { renderHtml, renderVue } from './render.mjs'
+import { componentSpec, generateShowcase, showcaseTypes, themeSpec } from './showcase.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const examplesDir = path.join(ROOT, 'examples')
@@ -408,7 +410,8 @@ test('JSON Schema 与实现保持一致', () => {
 
   for (const file of examples) {
     const spec = loadExample(file.replace(/\.json$/, ''))
-    for (const w of flattenWidgets(spec.layout)) {
+    const pool = [...flattenWidgets(spec.layout), ...(Array.isArray(spec.widgets) ? spec.widgets : [])]
+    for (const w of pool) {
       assert.ok(typeEnum.includes(w.type), `${file}: schema 缺少组件类型 ${w.type}`)
       if (w.kind) assert.ok(kindEnum.includes(w.kind), `${file}: schema 缺少图表类型 ${w.kind}`)
     }
@@ -897,6 +900,62 @@ test('map：routes 端点无法解析时告警', () => {
     },
   })
   assert.ok(bad.warnings.some(w => w.includes('routes[0].from')), bad.warnings.join(';'))
+})
+
+test('map：pulse 独立成告警热点系列，links 优先于 routes', () => {
+  const theme = resolveTheme('red-black')
+  const option = buildMapOption({
+    regions: [{ name: '上海', value: 92 }],
+    points: [{ name: '北京', value: 10 }],
+    pulse: [
+      { name: '上海', value: 92 },
+      { name: '深圳', value: 45 },
+    ],
+    links: [{ from: '上海', to: '南京' }],
+    routes: [{ from: '北京', to: '广州' }],
+  }, theme)
+  const scatter = option.series.filter(item => item.type === 'effectScatter')
+  assert.equal(scatter.length, 2, '点位与告警热点应分系列渲染')
+  const pulse = scatter.find(item => item.name === '告警热点')
+  const point = scatter.find(item => item.name === '点位')
+  assert.ok(pulse && point)
+  assert.deepEqual(pulse.data.map(item => item.name), ['上海', '深圳'])
+  assert.equal(pulse.itemStyle.color, theme.bad)
+  assert.ok(pulse.rippleEffect.period < point.rippleEffect.period, '热点涟漪应更快')
+  const lines = option.series.find(item => item.type === 'lines')
+  assert.deepEqual(lines.data[0].coords[1], [118.8, 32.06], 'links 生效时不应再画 routes')
+  assert.equal(lines.data.length, 1)
+})
+
+test('map：links 端点无法解析时按 links 字段告警', () => {
+  const bad = validateSpec({
+    title: '地图',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '地图',
+        regions: [{ name: '广东', value: 1 }],
+        links: [{ from: '火星城', to: '上海' }],
+      }],
+    },
+  })
+  assert.ok(bad.warnings.some(w => w.includes('links[0].from')), bad.warnings.join(';'))
+  assert.ok(!bad.warnings.some(w => w.includes('routes')), 'links 生效时不应再报 routes')
+})
+
+test('map：pulse 写法沿用 points 校验', () => {
+  const bad = validateSpec({
+    title: '地图',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '地图',
+        regions: [{ name: '广东', value: 1 }],
+        pulse: [{ name: '火星城', value: 10 }],
+      }],
+    },
+  })
+  assert.ok(bad.warnings.some(w => w.includes('pulse[0]')), bad.warnings.join(';'))
 })
 
 test('map tooltip：渲染产物内联 __tip 并注入运行时 formatter', () => {
@@ -2106,6 +2165,14 @@ test('WCAG 对比度计算正确', () => {
   assert.deepEqual({ r: blended.r, g: blended.g, b: blended.b }, { r: 128, g: 128, b: 128 })
 })
 
+test('red-black / violet 是独立预设', () => {
+  assert.equal(resolveTheme('red-black').id, 'red-black')
+  assert.equal(resolveTheme('violet').id, 'violet', 'violet 不应再回落到 deep-space')
+  assert.ok(THEME_IDS.includes('red-black'))
+  assert.ok(THEME_IDS.includes('violet'))
+  assert.ok(!('violet' in THEME_ALIASES))
+})
+
 test('预设主题无对比度错误或警告', () => {
   for (const id of THEME_IDS) {
     const result = checkTheme(resolveTheme(id))
@@ -2224,7 +2291,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 120_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 130_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -3537,6 +3604,332 @@ test('render --requirements 门禁失败不产出 HTML', () => {
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+console.log('\n自适应布局')
+function autoSpec(widgets) {
+  return JSON.parse(JSON.stringify({ title: 'x', layout: 'auto', widgets }))
+}
+
+test('同一份 spec 换组件集合落到不同配方', () => {
+  const cases = [
+    {
+      expected: 'ops-command',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' },
+        { type: 'map' }, { type: 'list' }, { type: 'status' }, { type: 'timeline' },
+        { type: 'chart', kind: 'line' }, { type: 'chart', kind: 'donut' },
+      ],
+    },
+    {
+      expected: 'chart-matrix',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' },
+        { type: 'chart', kind: 'line' }, { type: 'chart', kind: 'bar' },
+        { type: 'chart', kind: 'pie' }, { type: 'chart', kind: 'funnel' },
+        { type: 'chart', kind: 'radar' }, { type: 'chart', kind: 'scatter' },
+      ],
+    },
+    {
+      expected: 'production-line',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' }, { type: 'flow' },
+        { type: 'chart', kind: 'stackedBar' }, { type: 'table' }, { type: 'chart', kind: 'line' },
+      ],
+    },
+    {
+      expected: 'monitor-wall',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' },
+        { type: 'status' }, { type: 'status' }, { type: 'status' },
+        { type: 'flow' }, { type: 'list' }, { type: 'chart', kind: 'line' },
+      ],
+    },
+    {
+      expected: 'map-center',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' },
+        { type: 'map' }, { type: 'rank' }, { type: 'chart', kind: 'area' },
+        { type: 'chart', kind: 'donut' }, { type: 'timeline' },
+      ],
+    },
+    {
+      expected: 'business-overview',
+      widgets: [
+        { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' }, { type: 'kpi' },
+        { type: 'chart', kind: 'line' }, { type: 'chart', kind: 'bar' },
+        { type: 'chart', kind: 'donut' }, { type: 'table' }, { type: 'rank' },
+      ],
+    },
+  ]
+  for (const { expected, widgets } of cases) {
+    const spec = autoSpec(widgets)
+    const plan = expandAutoLayout(spec)
+    assert.equal(plan.recipe, expected, `${expected} 未选中，实际 ${plan.recipe}`)
+    assert.ok(plan.info.includes('布局自动选型'), '缺少选型解释')
+    assert.equal(spec.widgets, undefined, '展开后应删除 widgets')
+    assert.ok(spec.layout && spec.layout.type, '未生成布局树')
+    assert.equal(flattenWidgets(spec.layout).length, widgets.length, '组件数量变化')
+  }
+})
+
+test('自动布局放不下的组件进补充区而不是丢弃', () => {
+  const widgets = [
+    { type: 'chart', kind: 'line' }, { type: 'chart', kind: 'bar' }, { type: 'chart', kind: 'pie' },
+    { type: 'chart', kind: 'funnel' }, { type: 'chart', kind: 'radar' }, { type: 'chart', kind: 'scatter' },
+    { type: 'text', content: '说明' }, { type: 'custom', html: '<b>x</b>' },
+  ]
+  const spec = autoSpec(widgets)
+  const plan = expandAutoLayout(spec)
+  assert.equal(flattenWidgets(spec.layout).length, widgets.length, '有组件被丢弃')
+  if (plan.extra.length) {
+    assert.ok(plan.warnings.some(w => w.includes('补充区')), '补充区缺少告警')
+  }
+})
+
+test('显式 layout 不被自动选型改写', () => {
+  const spec = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'a', value: 1 }] },
+  }
+  const plan = expandAutoLayout(spec)
+  assert.equal(plan, null)
+  assert.equal(spec.layout.children[0].id, 'a')
+})
+
+test('--layout 强制配方并可复现', () => {
+  const spec = autoSpec([
+    { type: 'chart', kind: 'line' }, { type: 'chart', kind: 'bar' }, { type: 'chart', kind: 'pie' },
+    { type: 'chart', kind: 'funnel' }, { type: 'chart', kind: 'radar' }, { type: 'chart', kind: 'scatter' },
+  ])
+  const plan = expandAutoLayout(spec, { layoutRecipe: 'monitor-wall' })
+  assert.equal(plan.recipe, 'monitor-wall')
+  assert.equal(plan.forced, true)
+  assert.ok(plan.info.includes('强制指定'))
+})
+
+test('layout: auto 缺 widgets 报错', () => {
+  const { errors } = validateSpec({ title: 'x', layout: 'auto' })
+  assert.ok(errors.some(e => e.includes('widgets')), '缺少 widgets 错误')
+})
+
+test('layout 与 widgets 不能同时使用', () => {
+  const { errors } = validateSpec({
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi' }] },
+    widgets: [{ type: 'kpi' }],
+  })
+  assert.ok(errors.some(e => e.includes('不能同时使用')), '未报冲突')
+})
+
+test('auto-layout 示例渲染并暴露配方', () => {
+  const spec = loadExample('auto-layout')
+  const result = renderHtml(spec)
+  assert.equal(result.layoutPlan.recipe, 'map-center')
+  assert.ok(result.html.includes('window.__SCREEN_CHARTS__='))
+  assert.equal(flattenWidgets(result.doc.layout).length, 9)
+})
+
+test('orbit 求解中心与环绕项且不重叠', () => {
+  const ring = Array.from({ length: 5 }, (_, i) => ({ type: 'chart', id: `r-${i}`, title: `R${i}` }))
+  const layout = { type: 'orbit', id: 'orb', center: { type: 'map', id: 'center' }, ring }
+  const resolved = resolveLayout(layout)
+  assert.equal(resolved.length, 6, '中心 + 环绕项数量不对')
+  assert.equal(resolved.connectors.length, 5, '连接线数量应等于环绕项')
+  for (const { rect } of resolved) {
+    assert.ok(rect.w > 0 && rect.h > 0, '出现零尺寸')
+    assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= 1920 && rect.y + rect.h <= 1080, '越出舞台')
+  }
+  for (let i = 0; i < resolved.length; i += 1) {
+    for (let j = i + 1; j < resolved.length; j += 1) {
+      const a = resolved[i].rect
+      const b = resolved[j].rect
+      const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+      assert.ok(!overlap, `${resolved[i].node.id} 与 ${resolved[j].node.id} 重叠`)
+    }
+  }
+})
+
+test('orbit 空间不足时退化为栅格并提示', () => {
+  const ring = Array.from({ length: 8 }, (_, i) => ({ type: 'chart', id: `d-${i}`, title: `D${i}` }))
+  const layout = {
+    type: 'row',
+    children: [
+      { type: 'orbit', id: 'tight', weight: 0.2, center: { type: 'chart', id: 'mid' }, ring },
+      { type: 'chart', id: 'big', weight: 0.8 },
+    ],
+  }
+  const resolved = resolveLayout(layout)
+  assert.equal(resolved.length, 10, '退化后组件丢失')
+  assert.ok(resolved.notes.some(note => note.includes('退化')), '缺少退化提示')
+  assert.equal(resolved.connectors.length, 0, '退化后不应再画连接线')
+})
+
+test('orbit 缺少 center / ring 校验报错', () => {
+  const noCenter = validateSpec({
+    title: 'x',
+    layout: { type: 'orbit', ring: [{ type: 'kpi', id: 'k', value: 1 }] },
+  })
+  assert.ok(noCenter.errors.some(e => e.includes('center')), '未报缺少 center')
+  const noRing = validateSpec({
+    title: 'x',
+    layout: { type: 'orbit', center: { type: 'chart', id: 'c' }, ring: [] },
+  })
+  assert.ok(noRing.errors.some(e => e.includes('ring')), '未报缺少 ring')
+})
+
+test('orbit 组件计入 flatten 与组件池', () => {
+  const layout = {
+    type: 'orbit',
+    center: { type: 'chart', id: 'c0' },
+    ring: [{ type: 'kpi', id: 'k1', value: 1 }, { type: 'kpi', id: 'k2', value: 2 }],
+  }
+  assert.equal(flattenWidgets(layout).map(w => w.id).join(','), 'c0,k1,k2')
+})
+
+test('orbit-command 示例渲染并输出连接线', () => {
+  const spec = loadExample('orbit-command')
+  const result = renderHtml(spec)
+  assert.equal(result.doc.layout.type, 'orbit')
+  assert.equal(flattenWidgets(result.doc.layout).length, 6)
+  assert.ok(result.html.includes('class="orbit-links"'), '缺少连接线图层')
+  assert.equal((result.html.match(/<line x1=/g) || []).length >= 5, true, '连接线数量不足')
+})
+
+console.log('\nhero 中心件')
+test('hero 渲染视觉层与弧形 tabs', () => {
+  const spec = {
+    title: 'x',
+    state: { axes: { system: { options: ['a', 'b'], default: 'a' } } },
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'hero',
+        id: 'h',
+        variant: 'orb',
+        label: '核心',
+        value: 86,
+        unit: '%',
+        hint: '运行中',
+        tabs: [
+          { label: 'A', axis: 'system', value: 'a' },
+          { label: 'B', axis: 'system', value: 'b' },
+        ],
+      }],
+    },
+  }
+  const { errors } = validateSpec(spec)
+  assert.deepEqual(errors, [])
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('class="hero hero-orb"'), '未渲染 orb 变体')
+  assert.ok(result.html.includes('class="hv-sphere"'), '缺少球体视觉层')
+  assert.equal((result.html.match(/class="seg-btn hero-tab/g) || []).length >= 2, true, 'tabs 未复用 seg-btn')
+  assert.ok(/hero-tab[^>]*data-axis="system" data-value="a"/.test(result.html), 'tab 缺少轴绑定')
+  assert.ok(result.html.includes('aria-pressed="false"'), 'tab 缺少可访问状态')
+})
+
+test('hero 缺少 state 提示，未知 variant / 轴值报错', () => {
+  const plain = validateSpec({
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'hero', id: 'h', tabs: [{ label: 'A', axis: 'system', value: 'a' }] }] },
+  })
+  assert.ok(plain.warnings.some(w => w.includes('state 轴')), '未提示 tabs 需要 state')
+
+  const bad = validateSpec({
+    title: 'x',
+    state: { axes: { system: { options: ['a'] } } },
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'hero',
+        id: 'h',
+        variant: 'cube',
+        tabs: [
+          { label: 'A', axis: 'nope', value: 'a' },
+          { label: 'B', axis: 'system', value: 'z' },
+        ],
+      }],
+    },
+  })
+  assert.ok(bad.errors.some(e => e.includes('variant')), '未报未知 variant')
+  assert.ok(bad.errors.some(e => e.includes('未在 state.axes')), '未报未知轴')
+  assert.ok(bad.errors.some(e => e.includes('不是轴')), '未报不在选项中的值')
+})
+
+test('hero 组件驱动自动布局到中心环绕', () => {
+  const spec = {
+    title: 'x',
+    layout: 'auto',
+    widgets: [
+      { type: 'hero', id: 'h', label: '核心', value: 9 },
+      { type: 'kpi', id: 'k1', value: 1 },
+      { type: 'kpi', id: 'k2', value: 2 },
+      { type: 'kpi', id: 'k3', value: 3 },
+    ],
+  }
+  const plan = expandAutoLayout(spec)
+  assert.equal(plan.recipe, 'hero-orbit')
+  assert.equal(spec.layout.type, 'orbit')
+  assert.equal(spec.layout.center.id, 'h')
+  assert.equal(spec.layout.ring.length, 3)
+})
+
+test('hero-orbit 示例渲染并保持环绕', () => {
+  const spec = loadExample('hero-orbit')
+  const result = renderHtml(spec)
+  assert.equal(result.layoutPlan.recipe, 'hero-orbit')
+  assert.equal(result.doc.layout.type, 'orbit')
+  assert.ok(result.html.includes('class="hero hero-ring"'), '缺少 hero 视觉')
+  assert.ok(result.html.includes('class="orbit-links"'), '缺少环绕连接线')
+  assert.ok(result.html.includes('MaaS 平台'), '状态覆盖未进入组件池')
+})
+
+test('showcase 组件目录覆盖注册表全部类型且校验干净', () => {
+  const types = showcaseTypes()
+  const spec = componentSpec()
+  const rendered = flattenWidgets(spec.layout).map(w => w.type).sort()
+  assert.deepEqual(rendered, [...types].sort(), '组件目录缺少或多出类型')
+  const { errors, warnings } = validateSpec(spec)
+  assert.deepEqual(errors, [], errors.join('; '))
+  assert.deepEqual(warnings, [], warnings.join('; '))
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('id="stage"'), '缺少舞台')
+})
+
+test('showcase 每套主题预览落到对应主题', () => {
+  for (const id of THEME_IDS) {
+    const spec = themeSpec(id)
+    assert.equal(spec.theme, id)
+    const { errors } = validateSpec(spec)
+    assert.deepEqual(errors, [], `${id}：${errors.join('; ')}`)
+    const result = renderHtml(spec)
+    assert.ok(result.html.includes(`data-theme="${id}"`), `${id} 主题未落到舞台`)
+    assert.ok(result.charts.length > 0, `${id} 预览没有图表`)
+  }
+})
+
+test('generateShowcase 写出目录页、组件页与全部主题预览', () => {
+  const out = fs.mkdtempSync(path.join(ROOT, '.tmp-showcase-'))
+  const result = generateShowcase(out)
+  const files = fs.readdirSync(out).sort()
+  assert.ok(files.includes('index.html'), '缺少 index.html')
+  assert.ok(files.includes('components.html'), '缺少 components.html')
+  for (const id of THEME_IDS) assert.ok(files.includes(`theme-${id}.html`), `缺少 theme-${id}.html`)
+  assert.equal(result.files.length, THEME_IDS.length + 2)
+  for (const file of result.files) {
+    assert.ok(fs.statSync(file).size > 0, `${path.basename(file)} 为空`)
+  }
+  fs.rmSync(out, { recursive: true, force: true })
+})
+
+test('render --showcase 与 init --showcase 走同一生成器', () => {
+  const out = fs.mkdtempSync(path.join(ROOT, '.tmp-showcase-cli-'))
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), 'render', '--showcase', '--out', out], { encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  assert.ok(fs.existsSync(path.join(out, 'index.html')), 'render --showcase 未产出 index.html')
+  assert.ok(fs.existsSync(path.join(out, 'components.html')), 'render --showcase 未产出 components.html')
+  for (const id of THEME_IDS) assert.ok(fs.existsSync(path.join(out, `theme-${id}.html`)), `缺少 ${id}`)
+  fs.rmSync(out, { recursive: true, force: true })
 })
 
 console.log(`\n${failed ? '✗' : '✓'} ${passed} 通过，${failed} 失败\n`)

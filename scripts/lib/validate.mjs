@@ -11,8 +11,9 @@
 import { checkTheme } from './a11y.mjs'
 import { prepareDoc } from './bindings.mjs'
 import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
+import { expandAutoLayout } from './layout-advisor.mjs'
 import { CONTAINER_KEYS, SPEC_KEYS, WIDGET_KEYS } from './schema.mjs'
-import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, flattenWidgets, isContainer } from './layout.mjs'
+import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, analyzeOrbit, flattenWidgets, isContainer } from './layout.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
@@ -40,6 +41,14 @@ export function validateSpec(spec, options = {}) {
 
   if (!spec || typeof spec !== 'object') {
     return { errors: ['spec 不是对象'], warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
+  }
+
+  // 自动布局先展开，后面的字段与组件校验看到的是真实布局树
+  try {
+    expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe })
+  }
+  catch (e) {
+    err(e.message)
   }
 
   for (const key of Object.keys(spec)) {
@@ -83,8 +92,20 @@ export function validateSpec(spec, options = {}) {
     }
   }
 
+  if (spec.widgets !== undefined) {
+    if (!Array.isArray(spec.widgets)) {
+      err('widgets 必须是组件数组')
+    }
+    else if (spec.layout && typeof spec.layout === 'object') {
+      err('layout 与顶层 widgets 不能同时使用：显式布局把组件写进 layout，自动布局用 "layout": "auto" + widgets')
+    }
+  }
+  if (spec.layout === 'auto') {
+    err('layout: "auto" 需要顶层 widgets 数组且至少包含 1 个组件')
+    return { errors, warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
+  }
   if (!spec.layout || typeof spec.layout !== 'object') {
-    err('缺少 layout')
+    err('缺少 layout（显式布局树，或 "layout": "auto" + 顶层 widgets）')
     return { errors, warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
   }
 
@@ -96,6 +117,10 @@ export function validateSpec(spec, options = {}) {
     errors.push(...state.errors)
     warnings.push(...state.warnings)
   }
+  // hero.tabs 写的是 state 轴：有 state 时校验轴名/选项，没有 state 时给提示。
+  // 状态矩阵按组合逐份校验，调用方会把 axisByName 传进来（checkState=false 时靠它）。
+  const stateAxisByName = options.axisByName || (checkState ? state?.axisByName : null) || null
+  const statefulDoc = !!(options.axisByName || (state && state.present))
 
   // 解析 bind 后再做组件级校验，避免绑定字段被当成“缺数据”；
   // 有 state 时按默认值插值 {轴名}，否则路径里会残留字面量 {system}。
@@ -136,10 +161,6 @@ export function validateSpec(spec, options = {}) {
       for (const key of Object.keys(node)) {
         if (!CONTAINER_KEYS.has(key)) err(`${path}: 容器不支持字段 "${key}"（可用：${[...CONTAINER_KEYS].join(', ')}）`)
       }
-      if (!Array.isArray(node.children) || !node.children.length) {
-        err(`${path}（${node.type}）缺少 children`)
-        return
-      }
       if (node.gap !== undefined && (!Number.isFinite(node.gap) || node.gap < 0 || node.gap > 48)) {
         warn(`${path}.gap=${node.gap} 超出建议范围 0–48`)
       }
@@ -147,12 +168,32 @@ export function validateSpec(spec, options = {}) {
         if (ids.has(node.id)) err(`组件 id 重复：${node.id}`)
         ids.set(node.id, node)
       }
+      if (node.type === 'orbit') {
+        for (const key of ['areas', 'columns', 'rows', 'children']) {
+          if (node[key] !== undefined) err(`${path}: orbit 不支持 "${key}"（用 center + ring）`)
+        }
+        const analysis = analyzeOrbit(node)
+        for (const message of analysis.errors) err(`${path}: ${message}`)
+        if (analysis.center) walk(analysis.center, `${path}.center`, depth + 1)
+        analysis.ring.forEach((child, i) => walk(child, `${path}.ring[${i}]`, depth + 1))
+        return
+      }
+      if (!Array.isArray(node.children) || !node.children.length) {
+        err(`${path}（${node.type}）缺少 children`)
+        return
+      }
       if (node.type === 'grid') {
+        for (const key of ['center', 'ring', 'startAngle']) {
+          if (node[key] !== undefined) err(`${path}: 只有 orbit 容器支持 "${key}"`)
+        }
         for (const message of analyzeGrid(node).errors) err(`${path}: ${message}`)
       }
       else {
         for (const key of ['areas', 'columns', 'rows']) {
           if (node[key] !== undefined) err(`${path}: 只有 grid 容器支持 "${key}"`)
+        }
+        for (const key of ['center', 'ring', 'startAngle']) {
+          if (node[key] !== undefined) err(`${path}: 只有 orbit 容器支持 "${key}"`)
         }
         if (node.children.length > 6) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
       }
@@ -170,6 +211,36 @@ export function validateSpec(spec, options = {}) {
     for (const key of Object.keys(node)) {
       if (!WIDGET_KEYS.has(key)) {
         err(`${label}: 未知字段 "${key}"（会造成数据被忽略并回退到演示数据；可用字段见 references/spec.md）`)
+      }
+    }
+    if (node.type !== 'hero') {
+      for (const key of ['variant', 'label', 'tabs']) {
+        if (node[key] !== undefined) err(`${label}: 只有 hero 组件支持 "${key}"`)
+      }
+    }
+    else if (Array.isArray(node.tabs) && node.tabs.length) {
+      if (!statefulDoc) {
+        warn(`${label}: hero.tabs 需要顶层 state 轴才能切换，当前不会响应点击`)
+      }
+      else if (stateAxisByName) {
+        node.tabs.forEach((tab, i) => {
+          if (!tab || typeof tab.axis !== 'string' || !tab.axis) return
+          const axis = stateAxisByName.get(tab.axis)
+          if (!axis) {
+            err(`${label}: hero.tabs[${i}].axis "${tab.axis}" 未在 state.axes 中声明`)
+            return
+          }
+          const pool = new Set()
+          for (const option of axis.options || []) pool.add(String(option.value))
+          if (axis.optionsByParent) {
+            for (const list of axis.optionsByParent.values()) {
+              for (const option of list) pool.add(String(option.value))
+            }
+          }
+          if (pool.size && !pool.has(String(tab.value))) {
+            err(`${label}: hero.tabs[${i}].value "${tab.value}" 不是轴 "${tab.axis}" 的选项`)
+          }
+        })
       }
     }
     if (!CONTAINER_TYPES.has(node.type) && node.type !== 'text' && getWidgetDef(node.type)?.needsTitle && !node.title) {

@@ -700,6 +700,18 @@ function bootScreen(options) {
     if (theme.id) doc.body.setAttribute('data-theme', theme.id);
   }
 
+  // 环绕连接线：构建期算好端点，切状态时按当前布局重画
+  function renderOrbitLinks(list) {
+    var svg = doc.getElementById('orbit-links');
+    if (!svg) return;
+    var html = '';
+    for (var i = 0; i < (list || []).length; i += 1) {
+      var c = list[i];
+      html += '<line x1="' + c[0] + '" y1="' + c[1] + '" x2="' + c[2] + '" y2="' + c[3] + '"></line>';
+    }
+    svg.innerHTML = html;
+  }
+
   var appliedWidgets = {};
   var currentKey = null;
   var currentLayout = [];
@@ -844,6 +856,8 @@ function bootScreen(options) {
     }
     if (chip) chip.hidden = !drilledAxis;
     if (back) back.hidden = !drilledAxis;
+
+    renderOrbitLinks(state.connectors || payload.baseConnectors || []);
 
     doc.title = mergedDoc.title || doc.title;
     if (opts2.updateHash !== false) writeHash(values);

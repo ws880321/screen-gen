@@ -57,7 +57,31 @@
 | `motion.countUp` | 否 | KPI 数字滚动，默认开启；`false` 整屏关闭。系统 `prefers-reduced-motion` 下也会自动关闭 |
 | `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
 | `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
-| `layout` | 是 | 布局树根节点 |
+| `layout` | 是* | 布局树根节点；写 `"auto"` 或省略时由顶层 `widgets` 自动选型 |
+| `widgets` | 否 | 自动布局的组件池；`layout` 为 `"auto"` 或省略时必填，组件字段同 `layout` 里的组件 |
+
+\* 用自动布局时 `layout` 可省略或写 `"auto"`，此时由 `widgets` 决定布局；显式 `layout` 与 `widgets` 不能同时使用。
+
+### 自动布局（layout: "auto"）
+
+把组件平铺进顶层 `widgets`，渲染器按组件集合推断最合适的布局配方：
+
+```json
+{
+  "title": "区域运行总览",
+  "layout": "auto",
+  "widgets": [
+    { "type": "kpi", "id": "k1", "title": "运行场站", "value": 286 },
+    { "type": "map", "id": "m1", "title": "区域分布" },
+    { "type": "rank", "id": "r1", "title": "区域排行" }
+  ]
+}
+```
+
+- 内置 7 个配方：`ops-command` / `business-overview` / `map-center` / `monitor-wall` / `chart-matrix` / `production-line` / `hero-orbit`，打分规则见 [layouts.md](layouts.md#自动布局layout-auto)。
+- `check` / `render` 的提示里会写明选型原因（`布局自动选型：检测到 地图×1 + ... → map-center`）；`--json` 输出 `layoutRecipe` 与 `layoutPlan`。
+- 某个配方放不下的组件会进入底部补充区并告警，不会静默丢弃。
+- 调试时用 `--layout <配方 id>` 强制配方；显式 `layout` 永远优先，不会被自动选型改写。
 
 ### 效果档位（fx）
 
@@ -91,7 +115,7 @@
 
 ## 布局节点
 
-节点分容器和组件；容器有两种：**弹性容器**（row / col）和**命名网格**（grid）。
+节点分容器和组件；容器有三种：**弹性容器**（row / col）、**命名网格**（grid）和**环绕容器**（orbit）。
 
 ### 弹性容器 row / col
 
@@ -165,6 +189,39 @@
 - `areas` 里的名字必须对应 `children` 里的 `id`；每个子项都必须出现在 `areas` 中。
 - grid 最多 16 个子项；嵌套层数同样计入 6 层上限。
 - 同一个 grid 内不能重复占用同一个 id。
+
+### 环绕容器 orbit
+
+中心一件主图，其余组件按角度环绕在四周，中心与环绕项之间自动画连接线。
+
+```json
+{
+  "type": "orbit",
+  "startAngle": -90,
+  "center": { "type": "map", "id": "map-main", "title": "区域分布" },
+  "ring": [
+    { "type": "kpi", "id": "k1", "title": "在线率", "value": 99.2, "unit": "%" },
+    { "type": "chart", "id": "c1", "title": "类型占比", "kind": "donut" },
+    { "type": "rank", "id": "r1", "title": "区域排行" },
+    { "type": "timeline", "id": "t1", "title": "关键事件" }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `center` | 必填，中心组件：占短边约 44% 的方形区域 |
+| `ring` | 必填，环绕项数组（1–8 个），按角度均分在椭圆环上 |
+| `startAngle` | 首个环绕项角度（度），默认 `-90`（正上方）；`0` 为右侧 |
+| `gap` | 预留字段，默认 14 |
+| `weight` | 在父容器里占的比例 |
+
+规则：
+
+- 求解器检查越界和两两重叠，必要时缩小环绕项；仍放不下会**自动退化为栅格排列**（中心一行 + 环绕项每行最多 3 个），`check` 给出退化警告，组件不会被丢弃。
+- 连接线由构建期算好端点，运行时随状态切换重画；`?still` / `fx=off` / reduced-motion 下静止或隐藏。
+- orbit 内部不要再写 `children` / `areas` / `columns` / `rows`；只支持 `center` + `ring`。
+- 完整示例见 [examples/orbit-command.json](../examples/orbit-command.json)。
 
 ### 组件
 
@@ -321,14 +378,14 @@
 ```
 
 - 支持**省级行政区**；`广东` 会自动归一为 `广东省`。地市边界内置 33 份省级文件，城市名写简称（`广州`）或全称（`广州市`）都能匹配。
-- `routes` 叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
+- `links`（旧写法 `routes`）叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
   ```json
-  "routes": [
+  "links": [
     { "from": "北京", "to": "深圳", "value": 1.8 },
     { "from": "上海", "to": "成都" }
   ]
   ```
-  `value` 可选，控制线宽（1–2.4）。端点解析不到时 `check` 会告警并丢弃该条。
+  `value` 可选，控制线宽（1–2.4）。两者同时写时以 `links` 为准；端点解析不到时 `check` 会告警并丢弃该条。
 - `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
   ```json
   "tooltip": { "fields": [
@@ -346,6 +403,7 @@
   - `{ "name": "某地", "value": [经度, 纬度, 数值] }` — 表里没有的坐标手写。
   - 城市名有歧义时加 `"province": "广东"`；内置表只覆盖常用城市，未命中的点会被丢弃并在 `check` 中提示。
   - `labelTop`: 只给权重最高的前 N 个点标注名称（`0` 关闭）。默认全国视图标 3 个，省内下钻时全标。
+- `pulse`: 告警热点脉冲点，写法与 `points` 相同，单独成一个 `effectScatter` 系列：默认用主题的 `bad` 色、涟漪更快更大，和普通点位区分。`points` 与 `pulse` 可以同时写；`?still` / `fx=off` / reduced-motion 下涟漪退化为悬停高亮。
 - `drill`: 下钻轴名。点击省份后切到该轴对应选项，例如 `"drill": "province"`，见 [交互状态](#交互状态)。只要树状数据里有该省的地市，进入省后地图就自动换成该省地市底图（不要求额外声明 `city` 轴）；`regions` 绑定到 `region.<allKey>.全部.regions` 这类聚合路径时，会按当前省份自动跟随到 `region.<省>.全部.regions`。
 - **二级下钻**：`province` 轴旁再声明一个 `parent: "province"` 的 `city` 轴（`control: "drill"`、`fromGeo: true`），地图同样自动切底图——全国视图用 `china`，进入省后用该省地市边界；选中地市后按该市聚焦，其余地市压暗。`regions` 用树状派生按 `{province}` / `{city}` 插值绑定即可，底图与名称转换由渲染器处理。
 - 数据里用「全省」这类聚合占位、没有地市明细时，地图保持全国底图并聚焦当前省份，不会切成空白的省图。
@@ -487,6 +545,34 @@
 - `direction`: `horizontal`（默认，节点横向串联）/ `vertical`（纵向步骤）。
 - `status`: `done` / `success` / `active` / `running` / `pending` / `warning` / `error` / `offline` 等；已有状态色和文字映射，未知状态按待处理显示。
 - 每个节点可选 `value` / `unit`（千分位显示）和 `detail`（悬停提示）。节点超出可视数量时只显示前 N 个，`check` / `verify` 会给容量提示。
+
+### hero — 中心视觉件
+
+纯 CSS/SVG 的视觉锚点，适合放在 `orbit` 容器中心或大屏中部；不引入 WebGL。
+
+```json
+{
+  "type": "hero",
+  "id": "hero-core",
+  "variant": "ring",
+  "label": "数字员工",
+  "value": 12864,
+  "unit": "人",
+  "hint": "全量在线",
+  "tabs": [
+    { "label": "数字员工", "axis": "system", "value": "employee" },
+    { "label": "MaaS 平台", "axis": "system", "value": "maas" }
+  ]
+}
+```
+
+- `variant`: `ring`（同心环 + 扫描，默认）/ `orb`（球体辉光）/ `pedestal`（基座 + 悬浮核）。
+- `label` / `hint`：中心主标题与副说明；`value` + `unit` 可在 `state` 覆盖里随状态切换。
+- `tabs`：沿下弧排列的切换按钮，最多 8 个；点击写入 `axis` 对应的 `state` 轴，选中态与顶栏 segmented 控件同步。`tabs` 必须配合顶层 `state`，没有 state 时 `check` 会提示不会响应点击。
+- 视觉全部走 `--fx-*` 档位：`fx: "off"`、`?still`、`prefers-reduced-motion` 下自动静态化，不依赖图表实例。
+- 建议尺寸 ≥ 280×220；放在 `orbit` 中心时会按短边自动缩放。
+
+完整示例见 `examples/hero-orbit.json`（自动布局 + hero + 环绕 + 平台切换）。
 
 ### text — 文本块
 

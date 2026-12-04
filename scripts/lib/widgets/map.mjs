@@ -176,32 +176,38 @@ export default {
         }
       }
     }
-    if (node.points !== undefined && !Array.isArray(node.points)) {
-      warn(`${label}: points 必须是数组，点位将被忽略`)
-    }
-    if (Array.isArray(node.points)) {
-      node.points.forEach((point, i) => {
-      if (!point || typeof point.name !== 'string' || !point.name.trim()) {
-        warn(`${label}: points[${i}] 缺少 name，点位将被忽略`)
+    const checkPoints = (list, field) => {
+      if (list !== undefined && !Array.isArray(list)) {
+        warn(`${label}: ${field} 必须是数组，点位将被忽略`)
         return
       }
-      if (Array.isArray(point.value)) {
-        const ok = point.value.length >= 3 && point.value.slice(0, 3).every(n => Number.isFinite(Number(n)))
-        if (!ok) warn(`${label}: points[${i}] 应是 [经度, 纬度, 权重]，当前写法不会被渲染`)
-        return
-      }
-      if (!isNumericLike(point.value)) {
-        warn(`${label}: points[${i}].value 不是数字，光斑大小无法计算（当前 ${JSON.stringify(point.value)}）`)
-      }
-      const city = findCityPoint(point.name, point.province)
-      if (!city) {
-        warn(`${label}: points[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重]`)
-      }
-    })
+      if (!Array.isArray(list)) return
+      list.forEach((point, i) => {
+        if (!point || typeof point.name !== 'string' || !point.name.trim()) {
+          warn(`${label}: ${field}[${i}] 缺少 name，点位将被忽略`)
+          return
+        }
+        if (Array.isArray(point.value)) {
+          const ok = point.value.length >= 3 && point.value.slice(0, 3).every(n => Number.isFinite(Number(n)))
+          if (!ok) warn(`${label}: ${field}[${i}] 应是 [经度, 纬度, 权重]，当前写法不会被渲染`)
+          return
+        }
+        if (!isNumericLike(point.value)) {
+          warn(`${label}: ${field}[${i}].value 不是数字，光斑大小无法计算（当前 ${JSON.stringify(point.value)}）`)
+        }
+        const city = findCityPoint(point.name, point.province)
+        if (!city) {
+          warn(`${label}: ${field}[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重]`)
+        }
+      })
     }
-    if (node.routes === undefined) return
-    if (!Array.isArray(node.routes)) {
-      warn(`${label}: routes 必须是数组，飞线将被忽略`)
+    checkPoints(node.points, 'points')
+    checkPoints(node.pulse, 'pulse')
+    const linkField = node.links !== undefined ? 'links' : (node.routes !== undefined ? 'routes' : null)
+    if (!linkField) return
+    const links = linkField === 'links' ? node.links : node.routes
+    if (!Array.isArray(links)) {
+      warn(`${label}: ${linkField} 必须是数组，飞线将被忽略`)
       return
     }
     const endpointOk = (endpoint) => {
@@ -211,16 +217,16 @@ export default {
       if (typeof endpoint === 'string') return !!findCityPoint(endpoint)
       return !!(endpoint && typeof endpoint === 'object' && findCityPoint(endpoint.name, endpoint.province))
     }
-    node.routes.forEach((route, i) => {
+    links.forEach((route, i) => {
       if (!route || route.from === undefined || route.to === undefined) {
-        warn(`${label}: routes[${i}] 需要 from 与 to，飞线将被忽略`)
+        warn(`${label}: ${linkField}[${i}] 需要 from 与 to，飞线将被忽略`)
         return
       }
       if (!endpointOk(route.from)) {
-        warn(`${label}: routes[${i}].from「${JSON.stringify(route.from)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
+        warn(`${label}: ${linkField}[${i}].from「${JSON.stringify(route.from)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
       }
       if (!endpointOk(route.to)) {
-        warn(`${label}: routes[${i}].to「${JSON.stringify(route.to)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
+        warn(`${label}: ${linkField}[${i}].to「${JSON.stringify(route.to)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
       }
     })
   },
@@ -236,10 +242,12 @@ export default {
         }
       }
     }
-    for (const [i, point] of (node.points || []).entries()) {
-      const raw = Array.isArray(point?.value) ? point.value[2] : point?.value
-      const item = numberItem(id, `points[${point?.name || i}]`, raw)
-      if (item) out.push(item)
+    for (const field of ['points', 'pulse']) {
+      for (const [i, point] of (node[field] || []).entries()) {
+        const raw = Array.isArray(point?.value) ? point.value[2] : point?.value
+        const item = numberItem(id, `${field}[${point?.name || i}]`, raw)
+        if (item) out.push(item)
+      }
     }
     return out
   },

@@ -124,7 +124,7 @@ node scripts/serve.mjs dist
 - donut/pie 面板宽度 ≥ 380px、类别名 ≤ 4 字，否则图例被截断。
 - 声明 `state` 分段轴时，底部切换条会占用画布最下沿的空间；底行别放关键信息。
 - 默认不截图；只有用户点名「截图 / 视觉验收」时才截，整次最多 2 张，改动后优先靠 `check` 的容量提示和文本核对。
-- 5 套预设都支持浅/深模式；`light-business` 是唯一浅底预设。旧 id（`tech-blue`/`navy-gold` 等）作为别名接受，但新 spec 直接用 themes.md 里的 5 个 id。
+- 7 套预设都支持浅/深模式；`light-business` 是唯一浅底预设。旧 id（`tech-blue`/`navy-gold` 等）作为别名接受，但新 spec 直接用 themes.md 里的 7 个 id。
 - 告警类用 `deep-space` + 红色只点缀Ⅰ级/异常，不要整屏红。
 - table 的数据集必须是 `{ "rows": [...] }`；写 `{ "items": [...] }` 会被忽略并回退演示数据（伴随 `rows 中的字段 name、value、time 没有对应 column` 告警）。rank/status/donut/map 才用 `items`。
 - bar/line/combo 的数据集必须是 `{ "categories": [...], "series": [{ "name", "type", "data": [...] }] }`；只写 `{ "items": [...] }` 会被忽略并补演示的「本期/上期」两组假数据 —— 柱图看着正常，语义全错。`items` 只适用于 pie/donut/rank/status/progress/map/timeline/list。

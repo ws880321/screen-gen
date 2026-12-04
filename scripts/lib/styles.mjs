@@ -74,6 +74,10 @@ body[data-mode="light"] #stage::before{animation:none;background-image:
   animation:none!important}
 /* 状态切换可以整块换布局，组件统一挂在这一层里；尺寸与舞台一致，绝对坐标不变 */
 .screen-widgets{position:absolute;inset:0}
+/* 环绕容器的连接线：在面板下方，沿虚线缓慢流动 */
+.orbit-links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+.orbit-links line{stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 9;
+  opacity:calc(.45 * var(--fx-edge-opacity));animation:orbitDash 3.6s linear infinite}
 /* 氛围层：缓慢旋转的辉光 + 周期扫描带；?still 与 reduced-motion 会自动停 */
 .stage-fx{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .stage-fx::before{content:"";position:absolute;left:50%;top:50%;width:1600px;height:1600px;margin:-800px 0 0 -800px;
@@ -513,6 +517,7 @@ body[data-mode="light"] .drawer-grid > div{background:rgba(15,23,42,.02)}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes starDrift{to{background-position:150px 150px, 0 0, 0 0, 0 0}}
 @keyframes fxSpin{to{transform:rotate(360deg)}}
+@keyframes orbitDash{to{stroke-dashoffset:-60}}
 @keyframes fxScan{0%{transform:translateY(0)}100%{transform:translateY(1520px)}}
 @keyframes fxFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(60px,-40px,0) scale(1.12)}}
 @keyframes cornerBreath{0%,100%{opacity:.22}50%{opacity:.9}}
@@ -691,6 +696,83 @@ body[data-mode="light"] .w-edge{opacity:calc(.4 * var(--fx-edge-opacity))}
 body[data-mode="light"] .w-sheen::before{background:linear-gradient(90deg, transparent, rgba(37,99,235,.09), transparent)}
 body[data-mode="light"] .w-title span,body[data-mode="light"] .tbl-head{text-shadow:none}
 body[data-mode="light"] .w-kpi{box-shadow:inset 0 1px 0 rgba(255,255,255,.85), 0 10px 26px -18px rgba(15,23,42,.3)}
+
+/* ---------- hero 中心件：纯 CSS 视觉锚点，尺寸由 --hero-size 驱动 ---------- */
+.w-hero .w-body{left:0;right:0;top:0;bottom:0}
+.w-hero:not(.no-title) .w-body{top:39px}
+.hero{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate}
+.hero-visual{position:absolute;left:50%;top:50%;width:var(--hero-size);height:var(--hero-size);
+  transform:translate(-50%,-50%);pointer-events:none}
+.hero-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;width:72%;
+  display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;pointer-events:none}
+.hero-value{display:flex;align-items:baseline;justify-content:center;gap:6px;line-height:1;
+  font-family:var(--font-num);font-weight:700;letter-spacing:.5px;color:var(--text);
+  text-shadow:0 0 calc(20px * var(--fx-glow)) color-mix(in srgb,var(--accent) 50%,transparent)}
+.hero-value b{font-size:var(--hero-value-size);font-weight:700}
+.hero-unit{font-size:calc(var(--hero-value-size) * .34);font-weight:600;color:var(--text-2)}
+.hero-label{font-size:var(--hero-label-size);font-weight:600;letter-spacing:.12em;color:var(--text);white-space:nowrap}
+.hero-hint{font-size:var(--hero-hint-size);color:var(--text-2);white-space:nowrap}
+/* ring：同心环 + 旋转扫描 */
+.hv-glow{position:absolute;inset:12%;border-radius:50%;opacity:calc(.9 * var(--fx-glow));
+  background:radial-gradient(circle, color-mix(in srgb,var(--accent) 30%,transparent) 0%, transparent 68%);
+  filter:blur(12px);animation:heroPulse calc(var(--fx-scan-dur) * 1.7) ease-in-out infinite}
+.hv-ring-line{position:absolute;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);
+  box-shadow:0 0 calc(12px * var(--fx-glow)) color-mix(in srgb,var(--accent) 22%,transparent)}
+.hv-ring-line.l1{inset:0}
+.hv-ring-line.l2{inset:9%;border-style:dashed;opacity:.68}
+.hv-ring-line.l3{inset:20%;border-color:color-mix(in srgb,var(--accent-2) 42%,transparent)}
+.hv-ring-line.ped{inset:14%;border-style:dashed;opacity:.45}
+.hv-sweep{position:absolute;inset:0;border-radius:50%;opacity:calc(.85 * var(--fx-scan-opacity));
+  background:conic-gradient(from 0deg, transparent 0 76%, color-mix(in srgb,var(--accent) 46%,transparent) 92%, transparent 100%);
+  -webkit-mask:radial-gradient(circle, transparent 60%, #000 61%);
+  mask:radial-gradient(circle, transparent 60%, #000 61%);
+  animation:heroSpin var(--fx-spin-dur) linear infinite}
+.hv-node{position:absolute;left:50%;top:0;width:7px;height:7px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 12px var(--accent);transform:translate(-50%,-50%)}
+/* orb：球体辉光 */
+.hv-halo{position:absolute;inset:5%;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
+  opacity:calc(.6 * var(--fx-orb-opacity));animation:heroPulse calc(var(--fx-scan-dur) * 1.5) ease-in-out infinite}
+.hv-sphere{position:absolute;inset:19%;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%, color-mix(in srgb,var(--accent) 88%, white 12%) 0%,
+    var(--accent) 26%, color-mix(in srgb,var(--accent-2) 72%, #000 28%) 64%,
+    color-mix(in srgb,var(--bg) 62%, #000 38%) 100%);
+  box-shadow:inset 0 0 34px color-mix(in srgb,var(--accent) 52%,transparent),
+    0 0 calc(46px * var(--fx-glow)) color-mix(in srgb,var(--accent) 44%,transparent);
+  animation:heroFloat calc(var(--fx-orb-dur) * 1.2) ease-in-out infinite}
+.hv-spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;
+  opacity:calc(.85 * var(--fx-glow));box-shadow:0 0 8px var(--accent)}
+.hv-spark.spark-a{left:16%;top:30%;animation:heroPulse 3.4s ease-in-out infinite}
+.hv-spark.spark-b{right:14%;bottom:26%;animation:heroPulse 4.1s ease-in-out infinite reverse}
+/* pedestal：基座 + 光束 + 悬浮核 */
+.hv-base{position:absolute;left:12%;right:12%;bottom:7%;height:18%;border-radius:50%;filter:blur(6px);
+  background:radial-gradient(ellipse at 50% 40%, color-mix(in srgb,var(--accent) 55%,transparent), transparent 72%)}
+.hv-beam{position:absolute;left:50%;bottom:17%;width:36%;height:58%;transform:translateX(-50%);
+  clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);opacity:calc(.8 * var(--fx-scan-opacity));
+  background:linear-gradient(180deg, transparent, color-mix(in srgb,var(--accent) 24%,transparent) 54%, transparent)}
+.hv-core{position:absolute;left:50%;top:24%;width:26%;height:26%;border-radius:14%;
+  transform:translate(-50%,0) rotate(45deg);
+  border:1px solid color-mix(in srgb,var(--accent) 62%,transparent);
+  background:linear-gradient(135deg, color-mix(in srgb,var(--accent) 40%,transparent), color-mix(in srgb,var(--accent-2) 26%,transparent));
+  box-shadow:0 0 calc(30px * var(--fx-glow)) color-mix(in srgb,var(--accent) 45%,transparent),
+    inset 0 0 18px color-mix(in srgb,var(--accent) 30%,transparent);
+  animation:heroCoreFloat calc(var(--fx-orb-dur)) ease-in-out infinite}
+/* 下弧 tabs：复用 .seg-btn 的选中同步与键盘行为 */
+.hero-tabs{position:absolute;inset:0;z-index:3;pointer-events:none}
+.hero-tab{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
+  height:24px;padding:0 11px;border:1px solid var(--border);border-radius:999px;
+  background:rgba(6,16,30,.55);color:var(--text-2);font-size:11.5px;line-height:22px;
+  letter-spacing:.4px;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  transition:color .18s ease,border-color .18s ease,background .18s ease}
+.hero-tab:hover{color:var(--text);border-color:color-mix(in srgb,var(--accent) 46%,var(--border))}
+.hero-tab.is-active{color:var(--on-accent);border-color:transparent;font-weight:700;
+  background:linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:0 0 calc(14px * var(--fx-glow)) color-mix(in srgb,var(--accent) 45%,transparent)}
+body[data-mode="light"] .hero-tab{background:rgba(255,255,255,.74)}
+body[data-mode="light"] .hero-value b{text-shadow:none}
+@keyframes heroSpin{to{transform:rotate(360deg)}}
+@keyframes heroPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.06);opacity:.9}}
+@keyframes heroFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7%,0)}}
+@keyframes heroCoreFloat{0%,100%{transform:translate(-50%,0) rotate(45deg)}50%{transform:translate(-50%,-8%) rotate(45deg)}}
 
 /* 截图/低端设备：URL 加 ?still（或 ?static）关闭全部装饰动效，保证可复现 */
 html.is-still *,html.is-still *::before,html.is-still *::after{

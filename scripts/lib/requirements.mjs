@@ -34,6 +34,14 @@ function collectWidgets(spec) {
     }
   }
   add(spec.layout)
+  // 自动布局还没展开时，组件池在顶层 widgets 里
+  if (Array.isArray(spec?.widgets)) {
+    for (const widget of spec.widgets) {
+      if (!widget || typeof widget !== 'object' || seen.has(widget)) continue
+      seen.add(widget)
+      out.push(widget)
+    }
+  }
   const axes = spec?.state?.axes || {}
   for (const cfg of Object.values(axes)) {
     for (const option of cfg?.options || []) {

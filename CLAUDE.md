@@ -11,16 +11,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Canonical entry: `node bin/screen-gen.mjs <cmd>`.
 
 ```bash
-node scripts/test.mjs                                  # full self-test (~222 checks); the only test runner
+node scripts/test.mjs                                  # full self-test (~251 checks); the only test runner
 node bin/screen-gen.mjs check examples/alarm-center.json
 node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
 node bin/screen-gen.mjs data raw.csv --out data.json
 node bin/screen-gen.mjs init demo --example alarm-center   # or --template operations|comparison|detail
+node bin/screen-gen.mjs render --showcase --out dist/showcase   # component/theme catalog (no spec input)
+node bin/screen-gen.mjs showcase dist/showcase                  # same generator, standalone
 node bin/screen-gen.mjs serve dist --port 8080
 ```
 
-- `npm test` runs `scripts/test.mjs`; `npm run check|data|render|serve|verify` map to the same scripts.
+- `npm test` runs `scripts/test.mjs`; `npm run check|data|render|showcase|serve|verify` map to the same scripts.
 - Tests are declared with `test(name, fn)` inside `scripts/test.mjs`. There is no per-test filter — run the whole file. To isolate one screen, use `check` on a single `examples/*.json`.
 - No linter/formatter config. CI (`.gitlab-ci.yml`) runs `node scripts/test.mjs` plus `check` on every `examples/*.json` under Node 18 and 20.
 
@@ -29,11 +31,12 @@ node bin/screen-gen.mjs serve dist --port 8080
 ### Compile pipeline
 `screen.json` (+ optional `--data`) flows through:
 
+0. Auto layout (`lib/layout-advisor.mjs`): when `layout` is `"auto"` or omitted with top-level `widgets`, `recipes.mjs` scores the widget set, picks a recipe, and expands it to a row/col tree (leftovers go to a bottom extra zone + warning). Explicit `layout` objects are never touched; `--layout <id>` forces a recipe.
 1. `prepareDoc` (`lib/bindings.mjs`): merge `--data.datasets`, inject `--data.records`, run `derive` (`lib/derive.mjs`), resolve `bind` paths.
 2. Demo fill (`lib/demo.mjs`) unless `--require-data` / `--no-demo`.
 3. `applyWidgetPatches`: `--data` per-widget-id patches applied last (highest priority).
 4. `validateSpec` (`lib/validate.mjs`): hard errors abort render unless `--force`.
-5. `resolveLayout` (`lib/layout.mjs`): weight/row/col/grid solver → absolute rect per widget.
+5. `resolveLayout` (`lib/layout.mjs`): weight/row/col/grid/orbit solver → absolute rect per widget. Orbit returns the rect list with attached `.connectors` (center↔ring line endpoints) and `.notes` (degradation messages); when ring items can't fit even at the smallest scale, `orbit` degrades to a fallback grid and pushes a note that surfaces as a `check` warning.
 6. Widget registry (`lib/widgets/`) renders HTML + ECharts options.
 7. Assemble document with inlined ECharts/geo assets + `lib/runtime.mjs` client script.
 
@@ -44,10 +47,15 @@ node bin/screen-gen.mjs serve dist --port 8080
 - The former `platform`/`ScreenKit` renderer (`lib/platform-render.mjs`, `renderer/kit.*`, `--renderer`/`--single-file`) was removed; the vendored kit is gone. Do not reintroduce it.
 - `scripts/test.mjs` covers `renderHtml`/`renderVue` directly.
 
+### Showcase catalog (`scripts/showcase.mjs`)
+- `componentSpec()` builds one named-grid screen from the live widget registry (all 14 types, map spans two columns); `themeSpec(id)` builds a compact preview per theme. Both go through the normal `renderHtml` path, so they fail if a registry/schema change breaks a widget.
+- `generateShowcase(outDir)` writes `index.html` (directory page with palette swatches), `components.html`, and `theme-<id>.html` for every `THEME_IDS`. CLI entry points: `render --showcase`, `init <dir> --showcase`, and `showcase [dir]`; all delegate to the same generator.
+
 ### Interactive state (build-time expansion)
 - `lib/state.mjs` parses `spec.state` axes (`segment` / `drill`) and scenes.
 - `lib/state-prepare.mjs` expands axis combos into one full doc per combo at build time; parent/child axes expand as a tree (province→city), not a full cartesian product.
 - Renderer emits a deduped widget-HTML pool + per-state chart `setOption` diffs + `window.__SCREEN_STATE__`; `lib/runtime.mjs` (inlined function source) handles segment controls, map/rank drill, Esc, and hash deep-links at runtime. No client framework.
+- Orbit connectors are also per-state: `render.mjs` emits a `<svg class="orbit-links">` overlay plus `payload.baseConnectors` / `states[key].connectors`; runtime redraws the lines on `applyState`. CSS (`.orbit-links line`) gets stroke/opacity from `--fx-*` tokens so `fx=off` / `?still` / reduced motion still honor the effect level.
 - Province/city drill uses `assets/provinces/index.json` + `<adcode>.json` (33 provinces) resolved via `lib/geo-index.mjs` and `lib/map-names.mjs`.
 
 ### Data ingest, derive, bind, audit
@@ -61,6 +69,8 @@ node bin/screen-gen.mjs serve dist --port 8080
 
 ### Widget registry
 - Each type lives in `lib/widgets/<type>.mjs` exporting a def (`type/aliases/minSize/needsTitle/dataWidget/render/hasData/demo/validate/numbers`), registered in `lib/widgets/index.mjs` `DEFS`. Render/demo/validate/audit all read this registry — there are no per-stage switches.
+- `hero` (`lib/widgets/hero.mjs`) is a CSS-only visual anchor (`ring`/`orb`/`pedestal`) with arc-arranged `tabs`; tabs are `.seg-btn` elements whose `data-axis`/`data-value` reuse the existing runtime state delegation, so they write top-level `state` axes without extra JS. `recipes.mjs` detects `hasHero` and builds an `orbit` tree (`hero-orbit`).
+- Map extras are renderer-side only: `points` (accent effectScatter), `pulse` (separate bad-color effectScatter with faster ripple), and `links` (alias of legacy `routes`, `links` wins when both are present). `runtime.mjs` quiesces `effectScatter`/`lines` under `?still` / reduced-motion.
 - `scripts/lib/widgets.mjs` is a thin compatibility re-export of `widgets/index.mjs`.
 - Adding/removing a type requires updating `schemas/screen.schema.json` (`widget.type.enum`); `scripts/test.mjs` fails if registry and schema enum diverge.
 
@@ -70,7 +80,8 @@ node bin/screen-gen.mjs serve dist --port 8080
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.
 - Artifact CSP forbids network (`connect-src 'none'`); never emit `fetch`/WebSocket/tokens into output.
-- `docs/plans/2026-12-04-screen-components-hud-restyle.md` is the active redesign plan (classic 2.0). M0–M5 are done: the platform kit is retired, themes are 5 canonical packs (`deep-space` default) with legacy ids as aliases, and the visual layer includes glass panels, chart theme helpers, `bar3d`, `flow`, half gauges, and map point labels. M6 is final regression/docs.
+- `docs/plans/2026-12-04-screen-components-hud-restyle.md` is the classic 2.0 redesign plan. The platform kit is retired, themes are 7 canonical packs (`deep-space` default; `red-black`/`violet` added) with legacy ids as aliases, and the visual layer includes glass panels, chart theme helpers, `bar3d`, `flow`, half gauges, and map point labels.
+- `docs/plans/2026-12-04-adaptive-layout-and-component-plan.md` is the adaptive-layout plan; M1–M6 are done (auto layout/recipes, `orbit`, `hero`, map `pulse`/`links` + 2 themes, showcase generator, final regression/docs/mirrors/version v0.7.0).
 - Watch the name collisions: `scripts/data.mjs` (CLI ingest) vs `scripts/lib/data.mjs` (missing-data checks); `scripts/lib/widgets.mjs` (shim) vs `scripts/lib/widgets/` (registry).
 - User-facing CLI text, errors, and docs are Chinese; keep that convention.
 - `assets/` holds ECharts 5.6.0 and China geo; licensing in `THIRD_PARTY_NOTICES.md`.
@@ -79,5 +90,5 @@ node bin/screen-gen.mjs serve dist --port 8080
 ## Where to look
 - `SKILL.md` — agent workflow and hard constraints
 - `references/spec.md`, `widgets.md`, `layouts.md`, `themes.md`, `data.md`, `quality.md`
-- `examples/*.json` (9) and `templates/*.json` (3)
+- `examples/*.json` (14) and `templates/*.json` (3)
 - `schemas/screen.schema.json` — field whitelist / editor completion

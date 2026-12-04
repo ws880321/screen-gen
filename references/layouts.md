@@ -2,6 +2,39 @@
 
 先选一个配方，再往里填组件。所有配方都基于 1872×938 的内容区，`gap` 默认 14。
 
+## 自动布局（layout: "auto"）
+
+不想自己搭 row/col 时，把组件平铺到顶层 `widgets`，写 `"layout": "auto"`（或直接省略 `layout`），选型引擎会按组件集合挑一个配方并展开成布局树：
+
+```json
+{
+  "title": "区域运行总览",
+  "theme": "gov-steady",
+  "layout": "auto",
+  "widgets": [
+    { "type": "kpi", "id": "kpi-1", "title": "运行场站", "value": 286 },
+    { "type": "map", "id": "map-1", "title": "区域分布", "regions": [] },
+    { "type": "rank", "id": "rank-1", "title": "负载排行", "items": [] }
+  ]
+}
+```
+
+| 配方 id | 触发信号 | 槽位 |
+|---------|----------|------|
+| `ops-command` | 有地图 + 列表/状态墙/时间轴 | 地图 hero + 告警列表 + 状态墙 + 底部明细 |
+| `production-line` | 有 flow + 堆叠柱（不要地图） | 流程 hero + 堆叠柱 + 明细表 |
+| `monitor-wall` | 无地图、状态墙/列表/流程 ≥ 3 | 三列分组状态 + 顶部 KPI |
+| `chart-matrix` | 无地图、图表 ≥ 3、其它组件少 | 均分图表网格，不强行造 hero |
+| `map-center` | 有地图、组件总数不多 | 地图 hero + 两侧列表/排行 + 底部图 |
+| `business-overview` | 有图表 + 多个 KPI（不要地图/flow） | KPI 条 + 主趋势 hero + 次图 + 明细 |
+| `hero-orbit` | 显式 `hero` 组件，或 4–12 个组件且无明确主导 | 中心 hero/最大图 + 环绕小卡 + 底部补充 |
+
+- 选型结果可解释：`check` / `render` / `verify` 加 `--json` 输出 `layoutRecipe`（配方 id）和 `layoutPlan`（分数、信号、警告）；人类可读输出会打印「布局自动选型：检测到 … → map-center（地图中心）」。
+- 主槽位放不下的组件不会被丢弃，统一收进底部补充区并给出警告；尺寸不足的组件会被移出主槽位再拟合一版。
+- 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 7 个。
+- 显式写出 `layout` 对象时完全不介入，自动选型只在 `"auto"` 或省略 `layout` + 顶层 `widgets` 时生效。
+- 完整示例见 `examples/auto-layout.json`。
+
 ## 目录
 
 1. [运维指挥中心](#1-运维指挥中心operations-center)
@@ -11,6 +44,7 @@
 5. [纯图表矩阵](#5-纯图表矩阵chart-matrix)
 6. [产线 / 设备监控](#6-产线--设备监控production-line)
 7. [命名网格](#7-命名网格named-grid)
+8. [环绕布局](#8-环绕布局orbit)
 
 ---
 
@@ -264,6 +298,30 @@
 - 轨道可以写权重（`1`、`1.5fr`）或固定像素（`240px`）。
 - 完整示例见 `examples/named-grid.json`。
 
+## 8. 环绕布局（orbit）
+
+适合中心主图 + 四周环绕小卡的构图（指挥中心、态势总览）。容器类型是 `orbit`，不是配方：显式写 `layout` 即可。
+
+```json
+{
+  "type": "orbit",
+  "startAngle": -90,
+  "center": { "type": "map", "id": "map-main", "title": "区域分布" },
+  "ring": [
+    { "type": "kpi", "id": "k1", "title": "在线率", "value": 99.2, "unit": "%" },
+    { "type": "chart", "id": "c1", "title": "类型占比", "kind": "donut" },
+    { "type": "rank", "id": "r1", "title": "区域排行" },
+    { "type": "timeline", "id": "t1", "title": "关键事件" }
+  ]
+}
+```
+
+- 中心占短边约 44% 的方形区域；`ring` 项按角度均分在椭圆环上，`startAngle` 默认 -90（正上方），可写 `0` / `45` 等调整起点。
+- 中心可以放任意组件；想做强视觉锚点就放 `hero`（`ring` / `orb` / `pedestal` 三种变体，自带平台切换 tabs），示例见 `examples/hero-orbit.json`。自动布局检测到显式 `hero` 时会直接选 `hero-orbit` 并生成 `orbit` 树。
+- 求解器会检查越界与两两重叠，必要时缩小环绕项；仍放不下就**自动退化为栅格排列**（中心一行 + 环绕项每行最多 3 个），`check` 会给出 `orbit ... 已退化为栅格排列` 警告，组件一个都不会丢。
+- 中心与各环绕项之间会画虚线连接（构建期算好端点，切状态时运行时重画）；`?still` / `fx=off` / reduced-motion 下线条静止或隐藏。
+- `ring` 最多 8 项；完整示例见 `examples/orbit-command.json`。
+
 ---
 
 ## 选择建议
@@ -277,6 +335,7 @@
 | 纯数据分析 | 5 纯图表矩阵 |
 | 制造、能源、设备 | 6 产线监控 |
 | 主图跨行/跨列、按名字摆放 | 7 命名网格 |
+| 中心主图 + 四周环绕小卡 | 8 环绕布局（orbit） |
 
 ## 尺寸红线
 

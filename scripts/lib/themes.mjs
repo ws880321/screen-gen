@@ -109,6 +109,38 @@ export const THEMES = {
     muted: '#619c89',
     colors: ['#3ddc97', '#2dd4bf', '#4fd8ff', '#a3e635', '#ffc14d', '#ff7a9c'],
   }),
+
+  'red-black': pack('red-black', '红黑应急', 'dark', {
+    bg: '#070203',
+    bg2: '#1a0508',
+    glow: 'rgba(255, 64, 82, 0.20)',
+    grid: 'rgba(255, 64, 82, 0.05)',
+    panel: 'rgba(28, 7, 11, 0.78)',
+    panel2: 'rgba(44, 11, 16, 0.56)',
+    border: 'rgba(255, 92, 108, 0.26)',
+    accent: '#ff4d5e',
+    accent2: '#ffb347',
+    text: '#ffeef0',
+    text2: '#e0b3ba',
+    muted: '#c98f98',
+    colors: ['#ff4d5e', '#ffb347', '#ff8fa3', '#f5d76e', '#ff7a45', '#ffd8dd'],
+  }),
+
+  'violet': pack('violet', '紫曜科技', 'dark', {
+    bg: '#080513',
+    bg2: '#150a2e',
+    glow: 'rgba(168, 108, 255, 0.20)',
+    grid: 'rgba(168, 108, 255, 0.05)',
+    panel: 'rgba(24, 12, 48, 0.78)',
+    panel2: 'rgba(38, 18, 72, 0.56)',
+    border: 'rgba(176, 132, 255, 0.26)',
+    accent: '#b78cff',
+    accent2: '#ff7ad9',
+    text: '#f4eeff',
+    text2: '#c9b8e8',
+    muted: '#a793c9',
+    colors: ['#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e', '#8ef0a0'],
+  }),
 }
 
 /** 旧 id → 新 id。只解析，不产出。 */
@@ -116,7 +148,6 @@ export const THEME_ALIASES = {
   'tech-blue': 'deep-space',
   'ocean': 'deep-space',
   'crimson': 'deep-space',
-  'violet': 'deep-space',
   'navy-gold': 'gov-steady',
   'light': 'light-business',
   'amber': 'industrial-energy',

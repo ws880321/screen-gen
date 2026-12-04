@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "title": "区域应急环绕态势",
+  "subtitle": "REGIONAL EMERGENCY ORBIT",
+  "theme": "deep-space",
+  "hud": { "left": "环绕布局", "location": "华东 · 上海", "right": "演示数据" },
+  "footer": "中心地图 + 环绕指标 · orbit 容器自动分配角度并绘制连接线",
+  "layout": {
+    "type": "orbit",
+    "id": "orbit-main",
+    "startAngle": -90,
+    "center": {
+      "type": "map",
+      "id": "orbit-map",
+      "title": "区域告警分布",
+      "regions": [
+        { "name": "广东", "value": 92 },
+        { "name": "江苏", "value": 81 },
+        { "name": "浙江", "value": 74 },
+        { "name": "山东", "value": 63 },
+        { "name": "北京", "value": 58 },
+        { "name": "上海", "value": 52 },
+        { "name": "四川", "value": 41 },
+        { "name": "湖北", "value": 33 }
+      ]
+    },
+    "ring": [
+      {
+        "type": "kpi",
+        "id": "orbit-kpi-online",
+        "title": "在线率",
+        "value": 99.2,
+        "unit": "%",
+        "delta": 0.4,
+        "deltaLabel": "较上月",
+        "tone": "success"
+      },
+      {
+        "type": "chart",
+        "id": "orbit-donut",
+        "title": "告警类型占比",
+        "kind": "donut",
+        "items": [
+          { "name": "设备离线", "value": 18 },
+          { "name": "负载过高", "value": 12 },
+          { "name": "网络抖动", "value": 8 },
+          { "name": "其它", "value": 4 }
+        ]
+      },
+      {
+        "type": "rank",
+        "id": "orbit-rank",
+        "title": "区域告警排行",
+        "items": [
+          { "name": "华南", "value": 128 },
+          { "name": "华东", "value": 116 },
+          { "name": "华北", "value": 98 },
+          { "name": "西南", "value": 76 }
+        ]
+      },
+      {
+        "type": "progress",
+        "id": "orbit-progress",
+        "title": "核心资源水位",
+        "items": [
+          { "name": "计算", "value": 72 },
+          { "name": "存储", "value": 64 },
+          { "name": "网络", "value": 58 },
+          { "name": "数据库", "value": 46 }
+        ]
+      },
+      {
+        "type": "timeline",
+        "id": "orbit-timeline",
+        "title": "关键事件",
+        "items": [
+          { "time": "18:40", "text": "华南节点完成扩容" },
+          { "time": "17:12", "text": "华东双活切换演练" },
+          { "time": "15:05", "text": "告警规则批量更新" }
+        ]
+      }
+    ]
+  }
+}

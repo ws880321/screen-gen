@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadAuditConfig } from './lib/audit-config.mjs'
+import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { renderScreen } from './render.mjs'
@@ -79,6 +80,7 @@ function usage() {
   --audit-source <file>  原始数据文件（也可写在 spec.audit.source）
   --audit-allow <a,b>    审计白名单（也可写在 spec.audit.allow）
   --no-demo              不补演示数据
+  --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
   --screenshot [file]    用本机 Chrome 截图（默认 <out>/screen.png）
   --force                忽略校验错误强行渲染（不建议）
   --json                 JSON 输出
@@ -95,6 +97,7 @@ function parseArgs(argv) {
     auditSourceFile: null,
     auditAllow: [],
     demo: true,
+    layoutRecipe: null,
     screenshot: null,
     json: false,
     force: false,
@@ -117,6 +120,15 @@ function parseArgs(argv) {
         break
       case '--no-demo': opts.demo = false; break
       case '--force': opts.force = true; break
+      case '--layout': {
+        const id = value('--layout')
+        if (!RECIPE_IDS.includes(id)) {
+          console.error(`--layout 只支持 ${RECIPE_IDS.join(' / ')}，收到 "${id}"`)
+          process.exit(2)
+        }
+        opts.layoutRecipe = id
+        break
+      }
       case '--screenshot': {
         const next = argv[i + 1]
         opts.screenshot = next && !next.startsWith('-') ? argv[++i] : ''
@@ -259,7 +271,7 @@ function main() {
   }
 
   // 1. 结构与数据：有状态时逐组合校验（含 --data 补丁），否则退回单文档
-  const checked = prepareForCheck(spec, data, { demo: opts.demo })
+  const checked = prepareForCheck(spec, data, { demo: opts.demo, layoutRecipe: opts.layoutRecipe })
   const { errors, warnings, rectIssues, derived } = checked
   const requirementsPass = !requirements || requirements.pass
 
@@ -279,6 +291,7 @@ function main() {
         auditSource: auditSettings.sourceText,
         auditAllow: auditSettings.allow,
         force: opts.force,
+        layoutRecipe: opts.layoutRecipe,
       })
       audit = result.audit
       fs.mkdirSync(outDir, { recursive: true })
@@ -305,6 +318,8 @@ function main() {
     errors,
     warnings,
     rectIssues,
+    layoutRecipe: checked.autoLayout?.recipe || null,
+    layoutPlan: checked.autoLayout || null,
     ...(requirements ? { requirements } : {}),
     audit: audit
       ? {

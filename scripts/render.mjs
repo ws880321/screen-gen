@@ -22,7 +22,8 @@ import { loadAuditConfig } from './lib/audit-config.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
-import { assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { STAGE, assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
 import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN } from './lib/runtime.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
@@ -215,15 +216,31 @@ function renderDrawer() {
     + '</aside></div>'
 }
 
-/** 面积最大的有标题面板作为视觉锚点，启用角标呼吸。 */
+/** 显式 hero 组件优先；否则取面积最大的有标题面板作为视觉锚点，启用角标呼吸。 */
 function pickHeroId(resolved) {
   let best = null
   for (const { node, rect } of resolved || []) {
     if (!node || node.hidden) continue
+    if (node.type === 'hero' && node.id) return node.id
     const area = (rect.w || 0) * (rect.h || 0)
     if (!best || area > best.area) best = { id: node.id, area }
   }
   return best ? best.id : null
+}
+
+/** 环绕连接线：用与舞台同坐标系的 SVG，线在面板下方 */
+function renderOrbitLinks(connectors) {
+  if (!Array.isArray(connectors) || !connectors.length) return ''
+  const lines = connectors
+    .map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`)
+    .join('')
+  return `<svg class="orbit-links" id="orbit-links" viewBox="0 0 ${STAGE.width} ${STAGE.height}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`
+}
+
+function stageNotes(validation, resolved) {
+  for (const note of resolved?.notes || []) {
+    if (!validation.warnings.includes(note)) validation.warnings.push(note)
+  }
 }
 
 function renderStageBody(doc, options = {}) {
@@ -233,7 +250,7 @@ function renderStageBody(doc, options = {}) {
   const widgets = resolved
     .map(({ node, rect }) => renderWidget(node, rect, ctx))
     .join('\n')
-  return { html: widgets, charts: ctx.charts, resolved, theme }
+  return { html: widgets, charts: ctx.charts, resolved, theme, links: renderOrbitLinks(resolved.connectors) }
 }
 
 /* ---------------- 状态矩阵辅助 ---------------- */
@@ -310,12 +327,14 @@ function diffSummary(base, next) {
 
 export function renderHtml(spec, options = {}) {
   const work = jsonClone(spec)
+  const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe })
   assignIds(work)
   const state = analyzeState(work)
-  if (state.present && state.axes.length && state.combos.length) {
-    return renderStatefulHtml(work, options, state)
-  }
-  return renderStaticHtml(work, options)
+  const result = state.present && state.axes.length && state.combos.length
+    ? renderStatefulHtml(work, options, state)
+    : renderStaticHtml(work, options)
+  if (layoutPlan) result.layoutPlan = layoutPlan
+  return result
 }
 
 /** 统一入口：内置渲染器（单文件离线 HTML）。 */
@@ -402,8 +421,9 @@ function renderStaticHtml(spec, options = {}) {
     }
   }
 
-  const { html: widgetsHtml, charts, resolved, theme } = renderStageBody(mergeResult.doc, { allowHtml })
+  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, { allowHtml })
   const rectIssues = checkRects(resolved)
+  stageNotes(validation, resolved)
 
   const widgetList = flattenWidgets(mergeResult.doc.layout)
   const totalWidgets = widgetList.length
@@ -477,6 +497,7 @@ ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
+${orbitLinks}
 ${widgetsHtml}
 ${renderFooter(mergeResult.doc, footerStats)}
 ${renderDrawer()}
@@ -632,10 +653,11 @@ function renderStatefulHtml(spec, options, state) {
   const seenRectIssues = new Set()
   let baseValidation = null
   let baseStateIds = null
+  let baseConnectors = []
 
   for (const item of built) {
-    // checkState 已单独做过，这里只校验这一份具体 doc
-    const validation = validateSpec(item.doc, { resolve: false, checkState: false })
+    // checkState 已单独做过，这里只校验这一份具体 doc；axisByName 供 hero.tabs 校验轴
+    const validation = validateSpec(item.doc, { resolve: false, checkState: false, axisByName: state.axisByName })
     if (!baseValidation) baseValidation = validation
     // 绑定失败的组件已经报过 E_BINDING，不再补「将使用演示数据」之类的提示
     const failedLabels = new Set(
@@ -651,6 +673,7 @@ function renderStatefulHtml(spec, options, state) {
     let resolved = null
     try {
       resolved = resolveLayout(item.doc.layout)
+      for (const note of resolved.notes || []) add(warnings, seenWarnings, note)
       for (const issue of checkRects(resolved)) {
         const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
         if (seenRectIssues.has(key)) continue
@@ -661,6 +684,8 @@ function renderStatefulHtml(spec, options, state) {
     catch (e) {
       add(errors, seenErrors, `布局求解失败：${e.message}`)
     }
+    const connectors = (resolved && resolved.connectors) || []
+    if (item.key === defaultKey) baseConnectors = connectors
 
     let theme = baseTheme
     try {
@@ -748,6 +773,8 @@ function renderStatefulHtml(spec, options, state) {
       stateEntry.widgets = widgets
     }
     else if (Object.keys(changed).length) stateEntry.widgets = changed
+    // 环绕连接线跟布局走：只发与基线不同的那份，运行时按状态重画
+    if (!deepEqual(connectors, baseConnectors)) stateEntry.connectors = connectors
     states[item.key] = stateEntry
   }
 
@@ -812,10 +839,14 @@ function renderStatefulHtml(spec, options, state) {
     widgetIds,
     widgetPool: pool,
     baseWidgets,
+    baseConnectors,
     states,
   }
 
   const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
+  const hasConnectors = baseConnectors.length > 0
+    || Object.values(states).some(entry => entry.connectors && entry.connectors.length)
+  const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors) : ''
   const headerHtml = renderHeader(base.doc, state)
   const footerHtml = renderFooter(base.doc, footerStats)
 
@@ -893,6 +924,7 @@ ${headerHtml}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
+${orbitLinks}
 <div class="screen-widgets" id="screen-widgets">
 ${widgetsHtml}
 </div>
@@ -943,6 +975,7 @@ ${fxTag}
     stateData: payload,
     headerHtml,
     baseWidgetsHtml: widgetsHtml,
+    baseConnectors,
     footerHtml,
   }
 }
@@ -1045,6 +1078,7 @@ ${result.headerHtml}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
+${renderOrbitLinks(result.baseConnectors)}
 <div class="screen-widgets" id="screen-widgets">
 ${result.baseWidgetsHtml}
 </div>
@@ -1090,7 +1124,9 @@ ${SCREEN_CSS}
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const resolved = resolveLayout(doc.layout)
   const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved) }
-  return resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
+  const links = renderOrbitLinks(resolved.connectors)
+  const widgets = resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
+  return links ? `${links}\n${widgets}` : widgets
 }
 
 /* ---------------- CLI ---------------- */
@@ -1110,6 +1146,7 @@ function usage() {
                       放到 <out>/assets，多个屏幕可共用同一份资源
   --no-demo           不补演示数据（缺数据的组件显示「暂无数据」）
   --require-data      只允许真实数据，缺数据的组件直接报错
+  --layout <id>       强制自动布局配方（${RECIPE_IDS.join(' | ')}），用于调试对比
   --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝渲染
   --audit-source <file>  渲染前核对数字是否来自原始数据，对不上直接失败
   --audit-allow <a,b>    审计时明确允许的派生值
@@ -1136,6 +1173,7 @@ function parseArgs(argv) {
     auditSourceFile: null,
     auditAllow: [],
     requirementsFile: null,
+    layoutRecipe: null,
     json: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -1181,6 +1219,15 @@ function parseArgs(argv) {
       case '--allow-html':
         opts.allowHtml = true
         break
+      case '--layout': {
+        const id = argv[++i]
+        if (!RECIPE_IDS.includes(id)) {
+          console.error(`--layout 只支持 ${RECIPE_IDS.join(' / ')}，收到 "${id ?? ''}"`)
+          process.exit(2)
+        }
+        opts.layoutRecipe = id
+        break
+      }
       case '--json':
         opts.json = true
         break
@@ -1319,6 +1366,7 @@ function main() {
     allowHtml: opts.allowHtml,
     auditSource,
     auditAllow,
+    layoutRecipe: opts.layoutRecipe,
   }
 
   let result
@@ -1406,6 +1454,8 @@ function main() {
       derives: result.derives?.names || [],
       validation: publicValidation(result.validation),
       rectIssues: result.rectIssues,
+      layoutRecipe: result.layoutPlan?.recipe || null,
+      layoutPlan: result.layoutPlan || null,
       audit: result.audit,
       ...(requirements ? { requirements } : {}),
     }, null, 2))
@@ -1415,6 +1465,7 @@ function main() {
   console.log(`\n✓ 已生成 ${outputs.map(p => path.relative(process.cwd(), p)).join('  ')}`)
   console.log(`  标题：${result.doc.title}`)
   console.log(`  主题：${result.theme.label}（${result.theme.id}）`)
+  if (result.layoutPlan) console.log(`  ${result.layoutPlan.info}`)
   if (requirements) console.log(`  ${formatRequirementsGate(requirements)}`)
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)

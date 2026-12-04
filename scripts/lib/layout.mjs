@@ -4,6 +4,7 @@
  * spec 里的 layout 只描述结构与权重，渲染器负责算出每个组件的绝对矩形。
  * 弹性容器：{ type: 'row' | 'col', gap?, weight?, children: [] }
  * 命名网格：{ type: 'grid', columns, rows, areas, children: [] }
+ * 环绕容器：{ type: 'orbit', center, ring: [], startAngle?, gap? }
  * 组件：    { type: 'kpi' | 'chart' | ..., weight? }
  */
 
@@ -16,11 +17,17 @@ export const FRAME = {
   footer: { x: 24, y: 1052, w: 1872, h: 16 },
 }
 
-export const CONTAINER_TYPES = new Set(['row', 'col', 'grid'])
+export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
 export const GRID_MAX_CHILDREN = 16
+export const ORBIT_RING_MAX = 8
+
+// 中心占短边的比例；环绕项按尺寸比例收缩，直到不重叠
+const ORBIT_CENTER_RATIO = 0.44
+const ORBIT_MIN_SIZE = [140, 90]
+const ORBIT_SCALES = [1, 0.88, 0.76, 0.64]
 
 export function isContainer(node) {
   return !!node && CONTAINER_TYPES.has(node.type)
@@ -159,7 +166,7 @@ function trackSizes(tracks, total, gap, label, errors) {
   return tracks.map(t => (t.fixed > 0 ? t.fixed : t.weight * unit))
 }
 
-function walkGrid(node, rect, out, depth) {
+function walkGrid(node, rect, out, depth, meta) {
   const analysis = analyzeGrid(node)
   if (analysis.errors.length) throw new Error(analysis.errors[0])
 
@@ -202,18 +209,147 @@ function walkGrid(node, rect, out, depth) {
       w: xs[p.c1] + colSizes[p.c1] - xs[p.c0],
       h: ys[p.r1] + rowSizes[p.r1] - ys[p.r0],
     }
-    walk(child, childRect, out, depth + 1)
+    walk(child, childRect, out, depth + 1, meta)
   }
 }
 
-/** 把布局树摊平为 [{ node, rect, depth }] */
+/* ---------------- 环绕布局 ---------------- */
+
+export function orbitParts(node) {
+  const center = node && node.center && typeof node.center === 'object' ? node.center : null
+  const ring = node && Array.isArray(node.ring) ? node.ring.filter(Boolean) : []
+  return { center, ring }
+}
+
+export function analyzeOrbit(node) {
+  const errors = []
+  const { center, ring } = orbitParts(node)
+  if (!center) errors.push('orbit 缺少 center（中心组件）')
+  if (!ring.length) errors.push('orbit 缺少 ring（至少 1 个环绕组件）')
+  if (ring.length > ORBIT_RING_MAX) errors.push(`orbit.ring 有 ${ring.length} 个组件，超过上限 ${ORBIT_RING_MAX}`)
+  if (node.startAngle !== undefined && !Number.isFinite(node.startAngle)) {
+    errors.push('orbit.startAngle 必须是数字（度）')
+  }
+  return { errors, center, ring }
+}
+
+function rectInside(inner, outer) {
+  return inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5
+    && inner.x + inner.w <= outer.x + outer.w + 0.5
+    && inner.y + inner.h <= outer.y + outer.h + 0.5
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5
+    && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5
+}
+
+/** 尝试一组环绕几何；ok 为 false 表示越界或重叠 */
+function orbitCandidate(rect, count, startAngle, scale) {
+  const short = Math.min(rect.w, rect.h)
+  const cw = short * ORBIT_CENTER_RATIO
+  const ch = short * ORBIT_CENTER_RATIO
+  const centerRect = { x: rect.x + (rect.w - cw) / 2, y: rect.y + (rect.h - ch) / 2, w: cw, h: ch }
+  if (!count) return { centerRect, items: [], ok: true }
+
+  const iw = Math.min(rect.w * 0.30, Math.max(ORBIT_MIN_SIZE[0], short * 0.30)) * scale
+  const ih = Math.min(rect.h * 0.26, Math.max(ORBIT_MIN_SIZE[1], short * 0.20)) * scale
+  const rx = Math.max(0, (rect.w - iw) / 2)
+  const ry = Math.max(0, (rect.h - ih) / 2)
+  const cx = rect.x + rect.w / 2
+  const cy = rect.y + rect.h / 2
+  const items = []
+  for (let i = 0; i < count; i += 1) {
+    const angle = ((startAngle + (360 / count) * i) * Math.PI) / 180
+    items.push({
+      x: cx + rx * Math.cos(angle) - iw / 2,
+      y: cy + ry * Math.sin(angle) - ih / 2,
+      w: iw,
+      h: ih,
+    })
+  }
+  const all = [centerRect, ...items]
+  const ok = items.every(item => rectInside(item, rect)
+      && item.w >= ORBIT_MIN_SIZE[0] && item.h >= ORBIT_MIN_SIZE[1])
+    && all.every((a, i) => all.every((b, j) => i === j || !rectsOverlap(a, b)))
+  return { centerRect, items, ok }
+}
+
+/** 放不下时退化成「中心一行 + 环绕项栅格」 */
+function orbitFallback(node) {
+  const { center, ring } = orbitParts(node)
+  const rows = []
+  const perRow = ring.length <= 3 ? Math.max(1, ring.length) : 3
+  for (let i = 0; i < ring.length; i += perRow) {
+    rows.push({ type: 'row', weight: 1, children: ring.slice(i, i + perRow) })
+  }
+  const head = center ? { type: 'row', weight: 1.1, children: [center] } : null
+  return { type: 'col', children: [head, ...rows].filter(Boolean) }
+}
+
+function rectCenter(rect) {
+  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+}
+
+/** 从矩形中心射向 toward，取落在矩形边界上的交点 */
+function edgePoint(rect, toward) {
+  const center = rectCenter(rect)
+  const dx = toward.x - center.x
+  const dy = toward.y - center.y
+  if (!dx && !dy) return center
+  const sx = dx ? rect.w / 2 / Math.abs(dx) : Infinity
+  const sy = dy ? rect.h / 2 / Math.abs(dy) : Infinity
+  const k = Math.min(sx, sy)
+  return { x: center.x + dx * k, y: center.y + dy * k }
+}
+
+function connectorBetween(from, to) {
+  const a = edgePoint(from, rectCenter(to))
+  const b = edgePoint(to, rectCenter(from))
+  const round = n => Math.round(n * 10) / 10
+  return [round(a.x), round(a.y), round(b.x), round(b.y)]
+}
+
+function walkOrbit(node, rect, out, depth, meta) {
+  const analysis = analyzeOrbit(node)
+  if (analysis.errors.length) throw new Error(analysis.errors[0])
+  const { center, ring } = analysis
+  const startAngle = Number.isFinite(node.startAngle) ? node.startAngle : -90
+
+  let chosen = null
+  for (const scale of ORBIT_SCALES) {
+    chosen = orbitCandidate(rect, ring.length, startAngle, scale)
+    if (chosen.ok) break
+  }
+
+  if (!chosen || !chosen.ok) {
+    if (meta) meta.notes.push(`orbit "${node.id || '未命名'}" 环绕空间不足，已退化为栅格排列`)
+    walk(orbitFallback(node), rect, out, depth, meta)
+    return
+  }
+
+  walk(center, chosen.centerRect, out, depth + 1, meta)
+  ring.forEach((child, i) => {
+    walk(child, chosen.items[i], out, depth + 1, meta)
+    if (meta) meta.connectors.push(connectorBetween(chosen.centerRect, chosen.items[i]))
+  })
+}
+
+/**
+ * 把布局树摊平为 [{ node, rect, depth }]。
+ * 求解结果的 connectors / notes 是附加属性：connectors 供环绕连接线使用，
+ * notes 记录 orbit 退化等需要在 check 里提示的情况。
+ */
 export function resolveLayout(root, rect = FRAME.body) {
   const out = []
-  walk(root, rect, out, 1)
+  const meta = { connectors: [], notes: [] }
+  walk(root, rect, out, 1, meta)
+  out.connectors = meta.connectors
+  out.notes = meta.notes
   return out
 }
 
-function walk(node, rect, out, depth) {
+function walk(node, rect, out, depth, meta) {
   if (!node || typeof node !== 'object') return
   if (depth > MAX_DEPTH) {
     throw new Error(`布局嵌套超过 ${MAX_DEPTH} 层：${node.type || node.id || '未命名容器'}`)
@@ -224,13 +360,19 @@ function walk(node, rect, out, depth) {
     return
   }
 
-  const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
-  if (!children.length) return
-
+  // grid / orbit 的组件不在 children 里，必须先分流，不能走下面的空 children 早退
   if (node.type === 'grid') {
-    walkGrid(node, rect, out, depth)
+    walkGrid(node, rect, out, depth, meta)
     return
   }
+
+  if (node.type === 'orbit') {
+    walkOrbit(node, rect, out, depth, meta)
+    return
+  }
+
+  const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
+  if (!children.length) return
 
   const gap = Number.isFinite(node.gap) ? Math.max(0, node.gap) : DEFAULT_GAP
   const weights = children.map(c => {
@@ -248,7 +390,7 @@ function walk(node, rect, out, depth) {
     const childRect = horizontal
       ? { x: offset, y: rect.y, w: size, h: rect.h }
       : { x: rect.x, y: offset, w: rect.w, h: size }
-    walk(child, childRect, out, depth + 1)
+    walk(child, childRect, out, depth + 1, meta)
     offset += size + gap
   })
 }
@@ -256,6 +398,12 @@ function walk(node, rect, out, depth) {
 /** 遍历 spec 中所有组件节点（与布局求解无关，用于校验/补数据） */
 export function flattenWidgets(node, out = []) {
   if (!node || typeof node !== 'object') return out
+  if (node.type === 'orbit') {
+    const { center, ring } = orbitParts(node)
+    if (center) flattenWidgets(center, out)
+    for (const child of ring) flattenWidgets(child, out)
+    return out
+  }
   if (isContainer(node)) {
     for (const child of node.children || []) flattenWidgets(child, out)
     return out

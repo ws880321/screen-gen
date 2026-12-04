@@ -1259,8 +1259,21 @@ function buildMapOptionBase(widget, theme, options = {}) {
     }
     return point
   })
-  // 飞线：routes 里的城市名在构建期解析成经纬度，只在全国视图显示；
+  // 告警热点：默认主题异常色 + 更快的涟漪，和常规点位分成两个系列，
+  // 这样点数多时仍能一眼分出「告警」与「普通分布」。
+  const rawPulses = (widget.pulse || [])
+    .map(p => normalizePoint(p, pointProvince))
+    .filter(Boolean)
+  const pulseMax = Math.max(1, ...rawPulses.map(p => p.weight))
+  const pulses = rawPulses.map(p => ({
+    name: p.name,
+    value: [p.lng, p.lat, p.weight],
+    symbolSize: Math.round((9 + (p.weight / pulseMax) * 15) * 10) / 10,
+    itemStyle: { color: p.color || theme.bad },
+  }))
+  // 飞线：links 是 routes 的新名字；城市名在构建期解析成经纬度，只在全国视图显示；
   // 下钻到省后端点会落在省界外，飞线看起来像飘在空中。
+  const linkSpec = Array.isArray(widget.links) ? widget.links : widget.routes
   const routePoint = (spec) => {
     if (Array.isArray(spec) && spec.length >= 2) {
       const lng = Number(spec[0])
@@ -1272,8 +1285,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
     const hit = findCityPoint(name, typeof spec === 'object' ? spec.province : undefined)
     return hit ? [hit.lng, hit.lat] : null
   }
-  const routeData = !focusValue && Array.isArray(widget.routes)
-    ? widget.routes.map((route) => {
+  const routeData = !focusValue && Array.isArray(linkSpec)
+    ? linkSpec.map((route) => {
       const from = routePoint(route?.from)
       const to = routePoint(route?.to)
       if (!from || !to) return null
@@ -1283,7 +1296,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
       return item
     }).filter(Boolean)
     : []
-  const useGeo = points.length > 0 || routeData.length > 0 || !!(focus && focus.center)
+  const useGeo = points.length > 0 || pulses.length > 0 || routeData.length > 0 || !!(focus && focus.center)
   const series = [
     {
       type: 'map',
@@ -1347,6 +1360,22 @@ function buildMapOptionBase(widget, theme, options = {}) {
       // 名称标签按点逐个开（见上方 labeled），系列级默认关闭
       label: { show: false },
       data: points,
+    })
+  }
+  if (pulses.length) {
+    series.push({
+      name: '告警热点',
+      type: 'effectScatter',
+      coordinateSystem: 'geo',
+      zlevel: 4,
+      rippleEffect: { brushType: 'stroke', scale: 7.2, period: 2.1, number: 3 },
+      itemStyle: {
+        color: theme.bad,
+        shadowBlur: 26,
+        shadowColor: withAlpha(theme.bad, 0.95),
+      },
+      label: { show: false },
+      data: pulses,
     })
   }
   if (routeData.length) {

@@ -25,6 +25,7 @@ export const WIDGET_KEYS = new Set(Object.keys(SCHEMA.$defs.widget.properties))
 export const CONTAINER_KEYS = new Set([
   ...Object.keys(SCHEMA.$defs.rowCol.properties),
   ...Object.keys(SCHEMA.$defs.gridContainer.properties),
+  ...Object.keys(SCHEMA.$defs.orbitContainer.properties),
 ])
 export const SPEC_KEYS = new Set(Object.keys(SCHEMA.properties))
 

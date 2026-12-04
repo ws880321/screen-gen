@@ -21,6 +21,7 @@ const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const SCRIPTS = {
   data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
+  showcase: 'scripts/showcase.mjs',
   check: 'scripts/check.mjs',
   audit: 'scripts/audit.mjs',
   verify: 'scripts/verify.mjs',
@@ -31,11 +32,13 @@ function usage() {
   console.log(`screen-gen — 生成 1920×1080 数据大屏
 
 用法:
-  screen-gen init <dir> [--example <name> | --template operations|comparison|detail]
+  screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
   screen-gen render <screen.json> [--out dist] [--data data.json] [--requirements requirements.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
+  screen-gen render --showcase [--out dist/showcase]
+  screen-gen showcase [dir] [--out <dir>] [--json]
   screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]
   screen-gen serve <dir> [--port 8080]
   screen-gen --version
@@ -44,6 +47,9 @@ function usage() {
   screen-gen data raw.csv --out data.json
   screen-gen init demo --template operations
   screen-gen init demo --example alarm-center
+  screen-gen init demo --showcase
+  screen-gen render --showcase --out dist/showcase
+  screen-gen showcase dist/showcase
   screen-gen check demo/screen.json --data data.json
   screen-gen check demo/screen.json --requirements docs/quality/requirements-map.json
   screen-gen audit demo/screen.json --source data.md
@@ -63,8 +69,13 @@ function listDir(name) {
 function init(argv) {
   const dir = argv[0]
   if (!dir || dir.startsWith('-')) {
-    console.error('用法：screen-gen init <dir> [--example <name> | --template <name>]')
+    console.error('用法：screen-gen init <dir> [--example <name> | --template <name> | --showcase]')
     process.exit(2)
+  }
+  if (argv.includes('--showcase')) {
+    const out = path.resolve(dir)
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/showcase.mjs'), '--out', out], { stdio: 'inherit' })
+    process.exit(result.status ?? 1)
   }
   const exampleIdx = argv.indexOf('--example')
   const templateIdx = argv.indexOf('--template')
@@ -101,6 +112,12 @@ function main() {
   if (cmd === 'init') {
     init(rest)
     return
+  }
+
+  if (cmd === 'render' && rest.includes('--showcase')) {
+    const args = rest.filter(arg => arg !== '--showcase')
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/showcase.mjs'), ...args], { stdio: 'inherit' })
+    process.exit(result.status ?? 1)
   }
 
   const script = SCRIPTS[cmd]

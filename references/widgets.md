@@ -7,6 +7,7 @@
 | 你想表达 | 用这个 |
 |----------|--------|
 | 一个关键数字 + 环比 | `kpi` |
+| 整屏中心视觉锚点 / 平台切换 | `hero` |
 | 随时间变化 | `chart` + `line` / `area` |
 | 类别对比 | `chart` + `bar` / `horizontalBar` |
 | 需要体量感的对比 | `chart` + `bar3d` |
@@ -52,6 +53,25 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 ```json
 { "type": "kpi", "id": "kpi-alarm", "title": "今日告警", "value": 286, "unit": "条",
   "delta": 12.4, "deltaGood": false, "deltaLabel": "较昨日", "tone": "danger" }
+```
+
+## hero
+
+**适合**：整屏只有一个中心视觉件时（指挥中心、平台总览、发布会大屏），放在 `orbit` 中心或最大面板位置。
+
+- 一个屏最多 1 个 hero；它是锚点，不是第二个 KPI。
+- `variant` 按气质选：`ring` 稳态监控、`orb` 科技/发布会、`pedestal` 庄重/基座感。同一屏不要和地图抢中心。
+- `label` 写对象名（平台/系统），`value` + `unit` 写核心数字，`hint` 写一句状态。
+- `tabs` 只用来切 `state` 轴，最多 8 个；标签 ≤ 8 字，沿下弧排开。没有 `state` 时不要写 `tabs`。
+- 纯 CSS 实现，离线可用；`fx: "off"` / `?still` / reduced-motion 下自动静止。
+
+```json
+{ "type": "hero", "id": "hero-core", "variant": "ring", "label": "数字员工",
+  "value": 12864, "unit": "人", "hint": "全量在线",
+  "tabs": [
+    { "label": "数字员工", "axis": "system", "value": "employee" },
+    { "label": "MaaS 平台", "axis": "system", "value": "maas" }
+  ] }
 ```
 
 ## chart
@@ -135,7 +155,8 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 地图旁边配一个 `rank` 或 `list` 解释「哪里最严重」。
 - 要突出重点城市/节点时加 `points`：`{ "name": "深圳", "value": 86 }` 会自动查内置城市坐标，表里没有的再写 `[经度, 纬度, 数值]`；别手画散点图。
 - 点位默认只标权重最高的 3 个名称，避免密集处糊成一片；用 `labelTop` 改数量（`0` 关闭），下钻到省份时会全标。
-- 需要流光飞线时写 `routes`（仅全国视图显示，下钻后自动隐藏）：`{ "from": "北京", "to": "深圳", "value": 1.8 }`，端点写城市名或 `[经度, 纬度]`；`value` 可选，控制线宽 1–2.4。
+- 需要流光飞线时写 `links`（旧写法 `routes` 仍兼容；仅全国视图显示，下钻后自动隐藏）：`{ "from": "北京", "to": "深圳", "value": 1.8 }`，端点写城市名或 `[经度, 纬度]`；`value` 可选，控制线宽 1–2.4。
+- 需要突出告警热点时写 `pulse`（写法同 `points`）：默认用主题异常色 + 更快的涟漪，和普通点位分成两个系列，一眼能分开。告警类大屏优先 `pulse`，`points` 留给普通分布。
 - 需要下钻到省分时，地图和排行都写 `"drill": "province"`（轴名对应 `state.axes`），并在 `state` 里声明 `control: "drill"` 的轴。树状数据里有该省地市时，进入省后地图自动换省图；`regions` 还绑在 `nation.全部` 聚合路径上时，会跟着当前省份换到该省的地市列表。
 - 需要省 → 市二级下钻时，`state` 里再加一个 `parent: "province"`、`fromGeo: true` 的 `city` 轴；地图会自动切底图并按所选地市聚焦，其余地市压暗。数据用 `derive` 的 `shape: "tree"`，`regions` / KPI / 排行统一按 `{province}` / `{city}` 绑定。完整示例见 `examples/city-drill.json`。
 - 只有省级汇总（城市列写成「全省」）时不会切成省图，会退回全国底图并聚焦该省。
