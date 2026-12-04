@@ -16,6 +16,18 @@
       "enum": ["off", "calm", "standard", "intense"],
       "description": "效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm"
     },
+    "themePanel": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "默认 true；false 时不渲染面板" },
+        "axis": { "type": "string", "description": "要接管的 segment 轴名（通常是 skin），该轴不再显示在顶栏" },
+        "shortcut": { "type": "string", "description": "呼出快捷键，如 Shift+T / Ctrl+Shift+L" },
+        "title": { "type": "string", "maxLength": 24 },
+        "hint": { "type": "string", "maxLength": 40, "description": "面板底部提示，默认按快捷键生成" }
+      },
+      "additionalProperties": false,
+      "description": "快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态"
+    },
     "size": {
       "type": "object",
       "properties": {
@@ -126,6 +138,7 @@
         "value": { "type": ["string", "number"] },
         "label": { "type": "string", "maxLength": 16 },
         "theme": { "$ref": "#/$defs/theme" },
+        "fx": { "type": "string", "enum": ["off", "calm", "standard", "intense"], "description": "该状态的效果档位" },
         "title": { "type": "string" },
         "subtitle": { "type": "string" },
         "footer": { "type": "string" },
@@ -162,6 +175,7 @@
           "description": "条件：{ 轴名: 选项值 }，所有条件同时满足时生效"
         },
         "theme": { "$ref": "#/$defs/theme" },
+        "fx": { "type": "string", "enum": ["off", "calm", "standard", "intense"], "description": "该场景的效果档位" },
         "title": { "type": "string" },
         "subtitle": { "type": "string" },
         "footer": { "type": "string" },
@@ -348,6 +362,8 @@
         "chrome": { "type": "boolean", "description": "false 时保留面板底色与标题，去掉描边流光/扫光/角标等装饰" },
         "hidden": { "type": "boolean", "description": "在当前状态隐藏（状态覆盖里可切换）" },
         "drill": { "type": "string", "description": "点击地图省份/排行项时写入的状态轴名" },
+        "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
+        "province": { "type": "string", "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧" },
         "stateAxis": { "type": "string", "description": "chart 专用：点击类目时写入的 control:\"chart\" 状态轴名" },
         "points": {
           "type": "array",

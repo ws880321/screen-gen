@@ -15,6 +15,7 @@ node scripts/test.mjs                                  # full self-test (~251 ch
 node bin/screen-gen.mjs check examples/alarm-center.json
 node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
+node bin/screen-gen.mjs plan requirements.md --out docs/plan   # numbered sections → page plan + requirements draft
 node bin/screen-gen.mjs data raw.csv --out data.json
 node bin/screen-gen.mjs init demo --example alarm-center   # or --template operations|comparison|detail
 node bin/screen-gen.mjs render --showcase --out dist/showcase   # component/theme catalog (no spec input)
@@ -63,6 +64,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 - `derive`: filter/groupBy/sum/count/avg/min/max/distinct/compute/select/pluck/sort/limit/shape (incl. `shape:"tree"` for province→city). Expressions use a whitelist evaluator (arithmetic, `{field}`, `round/abs/min/max`), never `eval`.
 - `datasets` + `bind`: named top-level data; path resolution rejects `__proto__`/`prototype`/`constructor`. Precedence: inline field → `bind` → `--data.datasets` → `--data` widget patches. Bind failures raise `E_BINDING`, never silently fall back to demo data.
 - `lib/audit.mjs`: checks every rendered number against `--audit-source`; derive-produced numbers are auto-allowed, hand-written numbers must be traceable.
+- `lib/requirements.mjs` (R1 gate, mirrors screen-score `coverage_check.py`): each `must` requirement must reach `full`. `check`/`verify` can write score-compatible artifacts via `--requirements-out coverage.json` / `--requirements-md report.md` (`summary.substantiveCoverageRate`, `repairInstructions`, `blocking`, `input`), so screen-score's `generation_gate.py` / `extract_evidence.py` can consume gen output directly. Requirements-doc lint (empty `checks`/`terms`, unknown check type, missing `axis`) surfaces as ⚠ and never changes the exit code.
 
 ### Effects (`fx`)
 `lib/effects.mjs` is the single knob for visual intensity: `off` / `calm` / `standard` / `intense`, theme-based defaults, `resolveDocTheme` (attaches `theme.fx`), chart glow multiplier, and the runtime config. `styles.mjs` consumes `--fx-*` tokens scoped by `#stage[data-fx=...]`; `chart.mjs` scales every `shadowBlur` and disables animation for `off`; `runtime.mjs` reads `payload.fxConfig` / `window.__SCREEN_FX__` to gate count-up and pie/map carousel. Widgets can opt out of decorative panel markup with `chrome: false`. When adding new animated effects, add a `--fx-*` token and a level override rather than hardcoding duration/opacity.
@@ -71,6 +73,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 - Each type lives in `lib/widgets/<type>.mjs` exporting a def (`type/aliases/minSize/needsTitle/dataWidget/render/hasData/demo/validate/numbers`), registered in `lib/widgets/index.mjs` `DEFS`. Render/demo/validate/audit all read this registry — there are no per-stage switches.
 - `hero` (`lib/widgets/hero.mjs`) is a CSS-only visual anchor (`ring`/`orb`/`pedestal`) with arc-arranged `tabs`; tabs are `.seg-btn` elements whose `data-axis`/`data-value` reuse the existing runtime state delegation, so they write top-level `state` axes without extra JS. `recipes.mjs` detects `hasHero` and builds an `orbit` tree (`hero-orbit`).
 - Map extras are renderer-side only: `points` (accent effectScatter), `pulse` (separate bad-color effectScatter with faster ripple), and `links` (alias of legacy `routes`, `links` wins when both are present). `runtime.mjs` quiesces `effectScatter`/`lines` under `?still` / reduced-motion.
+- Map auto scope (`lib/map-scope.mjs`): without a `drill` axis the map chooses `prov-<adcode>` when all `regions`/`points`/`pulse` names resolve inside one province (city/district level), and stays `china` for multi-province data; `scope` (`auto`/`china`/`province`) + `province` override, `hud.location` is only a last-resort hint. The static renderer inlines the referenced province geo (`__GEO_PROVINCES__` / `assets/province-<adcode>.js`).
 - `scripts/lib/widgets.mjs` is a thin compatibility re-export of `widgets/index.mjs`.
 - Adding/removing a type requires updating `schemas/screen.schema.json` (`widget.type.enum`); `scripts/test.mjs` fails if registry and schema enum diverge.
 

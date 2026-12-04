@@ -81,6 +81,8 @@ node bin/screen-gen.mjs render screen.json --out dist --requirements docs/qualit
 
 清单格式与 `screen-score` 一致：每条 `must` 需求必须 `full`，`partial` / `none` 均不通过。检查类型：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values；省略 values 时要求轴已声明）、`manual`（永不判 full）。未通过时退出码 1，`render` / `verify` 默认不产出 HTML，加 `--force` 可先看画面。
 
+`check` / `verify` 还支持把结果落盘，字段与 screen-score 的 `coverage.json` 对齐：`--requirements-out coverage.json`（机读，含 `substantiveCoverageRate` / `repairInstructions` / `blocking`）和 `--requirements-md report.md`（人读报告）。需求清单自身的结构问题（空 `checks`、未知检查类型、空 `terms`、缺 `axis`）以 ⚠ 提示输出，不影响退出码。
+
 ## 数据读取与派生
 
 用户给的文件通常不是渲染器要的形状。先统一转成 records：

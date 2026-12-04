@@ -150,6 +150,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 - 大屏的视觉中心，给最大面积；建议 ≥ 500×320。
 - 支持省级 + 省内地市二级底图；名称写简称即可（`广东`、`内蒙古`、`广州`），城市写全称（`广州市`）也能匹配。
+- 没有 `drill` 时底图按数据自动选：所有行政区名都落在同一个省（如北京各区、杭州各区县）就用该省地市图，跨多省则用全国图；需要强制时写 `scope`（`auto` / `china` / `province`）+ `province`。只有省域汇总、没有地市数值时整省按单色显示并标注省份数值。
 - 数据值差异小的时候手动设 `min` / `max`，否则色阶会看不出差异。
 - 不要在同一个屏里放两张地图。
 - 地图旁边配一个 `rank` 或 `list` 解释「哪里最严重」。
@@ -159,7 +160,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 需要突出告警热点时写 `pulse`（写法同 `points`）：默认用主题异常色 + 更快的涟漪，和普通点位分成两个系列，一眼能分开。告警类大屏优先 `pulse`，`points` 留给普通分布。
 - 需要下钻到省分时，地图和排行都写 `"drill": "province"`（轴名对应 `state.axes`），并在 `state` 里声明 `control: "drill"` 的轴。树状数据里有该省地市时，进入省后地图自动换省图；`regions` 还绑在 `nation.全部` 聚合路径上时，会跟着当前省份换到该省的地市列表。
 - 需要省 → 市二级下钻时，`state` 里再加一个 `parent: "province"`、`fromGeo: true` 的 `city` 轴；地图会自动切底图并按所选地市聚焦，其余地市压暗。数据用 `derive` 的 `shape: "tree"`，`regions` / KPI / 排行统一按 `{province}` / `{city}` 绑定。完整示例见 `examples/city-drill.json`。
-- 只有省级汇总（城市列写成「全省」）时不会切成省图，会退回全国底图并聚焦该省。
+- 下钻场景里只有省级汇总（城市列写成「全省」）时不会切成省图，会退回全国底图并聚焦该省（没有 `drill` 时见上面的自动范围）。
 - 悬浮窗需要显示多项指标时写 `tooltip.fields`，每项 `{ "key": "mau", "label": "MAU", "unit": "万", "digits": 1 }`；`key: "value"` 取区块数值，其余从 `regions[].fields` 读取。`regions[].fields` 用 `derive` 的 `carry` 从源数据带出，不要手抄：
   ```json
   { "type": "map", "id": "map-main", "drill": "province",

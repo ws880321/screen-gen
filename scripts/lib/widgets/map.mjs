@@ -2,8 +2,9 @@ import { buildMapOption } from '../chart.mjs'
 import { findCityPoint } from '../city-points.mjs'
 import { numberItem } from '../collect-shared.mjs'
 import { PROVINCES, int } from '../demo-shared.mjs'
-import { allProvinces } from '../geo-index.mjs'
+import { allProvinces, fullCityName, provinceEntry, resolveCity } from '../geo-index.mjs'
 import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-names.mjs'
+import { SCOPE_VALUES, inferMapScope } from '../map-scope.mjs'
 import { isNumericLike } from '../numbers.mjs'
 import { chartEl, panel } from './shared.mjs'
 
@@ -41,8 +42,28 @@ function MapWidget(node, rect, ctx) {
   let focus = null
   let focusName = null
   let summary = null
+  let summaryOnly = false
+  let focusProvince = null
+  let scopeProvince = null
 
-  if (rootAxis && !atNation) {
+  if (!rootAxis) {
+    // 没有 drill 轴时按数据范围挑底图：只有北京各区/北京一地时直接画北京
+    const scopeInfo = inferMapScope(node, { hudLocation: ctx.hudLocation })
+    if (scopeInfo.scope === 'province') {
+      mapName = scopeInfo.mapName
+      scopeProvince = scopeInfo.province
+      focusProvince = scopeInfo.province
+      nameOf = raw => fullCityName(raw, scopeInfo.province)
+      summaryOnly = scopeInfo.summaryOnly
+      if (summaryOnly) {
+        const target = normalizeProvince(scopeInfo.province)
+        const aggregate = (node.regions || []).find(region => region?.name
+          && normalizeProvince(region.name) === target)
+        summary = { name: scopeInfo.province, value: aggregate?.value }
+      }
+    }
+  }
+  else if (!atNation) {
     const candidate = ctx.mapNameFor ? ctx.mapNameFor(provinceValue) : null
     const cityData = (node.regions || []).some(region => {
       if (!region?.name) return false
@@ -88,9 +109,9 @@ function MapWidget(node, rect, ctx) {
     focus,
     focusName,
     summary,
-    aggregateOnly: !!summary,
+    aggregateOnly: summaryOnly || !!summary,
     focusValue: atNation ? null : provinceValue,
-    focusProvince: atNation ? null : provinceValue,
+    focusProvince: focusProvince || (atNation ? null : provinceValue),
   })
   // 标题跟着下钻状态变：省图还写「全国…」会让人以为没切成功；
   // 「全国省分」是运营商口径，换省后「省分」也一起去掉
@@ -99,6 +120,9 @@ function MapWidget(node, rect, ctx) {
     const short = cityShortName(normalizeProvince(provinceValue))
     const full = normalizeProvince(provinceValue)
     title = title.indexOf('全国') >= 0 ? title.replace(/全国省?分?/, full) : `${title} · ${short}`
+  }
+  else if (scopeProvince && node.title && title.indexOf('全国') >= 0) {
+    title = title.replace(/全国省?分?/, normalizeProvince(scopeProvince))
   }
   const view = title === node.title ? node : { ...node, title }
   const meta = rootAxis
@@ -130,6 +154,23 @@ export default {
     }
   },
   validate(node, label, { warn, info }) {
+    if (node.scope !== undefined && !SCOPE_VALUES.includes(node.scope)) {
+      warn(`${label}: scope 只能是 ${SCOPE_VALUES.join(' / ')}，当前 ${JSON.stringify(node.scope)}`)
+    }
+    const explicitTarget = node.province ? provinceEntry(node.province) : null
+    if (node.province && !explicitTarget) {
+      warn(`${label}: province「${node.province}」无法解析为省份，将按数据范围自动选底图`)
+    }
+    if (explicitTarget && Array.isArray(node.regions)) {
+      const stray = node.regions
+        .map(region => region?.name)
+        .filter(name => name && (provinceEntry(name)
+          ? normalizeProvince(name) !== explicitTarget.full
+          : !resolveCity(name, explicitTarget.name) && resolveCity(name)))
+      if (stray.length) {
+        warn(`${label}: ${stray.slice(0, 4).join('、')}${stray.length > 4 ? ' 等' : ''} 不在 ${explicitTarget.name} 下，省图上不会显示`)
+      }
+    }
     if (!Array.isArray(node.regions) || !node.regions.length) {
       info(`${label}: 未提供 regions，将使用内置演示数据`)
     }

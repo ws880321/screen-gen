@@ -56,6 +56,7 @@
 | `derive` | 否 | 从 `records` / 数据集计算派生数据集（分组汇总、比率、取列），见 [派生数据集](#派生数据集-derive) |
 | `motion.countUp` | 否 | KPI 数字滚动，默认开启；`false` 整屏关闭。系统 `prefers-reduced-motion` 下也会自动关闭 |
 | `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
+| `themePanel` | 否 | 快捷键呼出的主题/风格面板，接管一个 `segment` 轴；见 [主题面板](#主题面板themepanel) |
 | `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
 | `layout` | 是* | 布局树根节点；写 `"auto"` 或省略时由顶层 `widgets` 自动选型 |
 | `widgets` | 否 | 自动布局的组件池；`layout` 为 `"auto"` 或省略时必填，组件字段同 `layout` 里的组件 |
@@ -378,6 +379,7 @@
 ```
 
 - 支持**省级行政区**；`广东` 会自动归一为 `广东省`。地市边界内置 33 份省级文件，城市名写简称（`广州`）或全称（`广州市`）都能匹配。
+- **自动底图范围**：没有 `drill` 时按数据自动判断——`regions` / `points` / `pulse` 的行政区都在同一个省（如全是北京各区）就直接用该省地市底图，跨多省仍用全国图。需要覆盖时写 `scope: "china" | "province" | "auto"`（默认 `auto`）和 `province`（如 `"北京"`）。只有省份汇总、没有地市数值时，整省按单色显示并在图下标注省份数值；`hud.location` 只在没有可识别数据时兜底。
 - `links`（旧写法 `routes`）叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
   ```json
   "links": [
@@ -407,7 +409,7 @@
 - `drill`: 下钻轴名。点击省份后切到该轴对应选项，例如 `"drill": "province"`，见 [交互状态](#交互状态)。只要树状数据里有该省的地市，进入省后地图就自动换成该省地市底图（不要求额外声明 `city` 轴）；`regions` 绑定到 `region.<allKey>.全部.regions` 这类聚合路径时，会按当前省份自动跟随到 `region.<省>.全部.regions`。
 - **二级下钻**：`province` 轴旁再声明一个 `parent: "province"` 的 `city` 轴（`control: "drill"`、`fromGeo: true`），地图同样自动切底图——全国视图用 `china`，进入省后用该省地市边界；选中地市后按该市聚焦，其余地市压暗。`regions` 用树状派生按 `{province}` / `{city}` 插值绑定即可，底图与名称转换由渲染器处理。
 - 数据里用「全省」这类聚合占位、没有地市明细时，地图保持全国底图并聚焦当前省份，不会切成空白的省图。
-- 默认 HTML 只内联实际会用到地市边界的省份；`--assets shared` 会拆成 `assets/province-<adcode>.js`，进入该省时才 `<script>` 懒加载。
+- 默认 HTML 只内联实际会用到地市边界的省份（含自动判定为省图的省份）；`--assets shared` 会拆成 `assets/province-<adcode>.js`，进入该省时才 `<script>` 懒加载。
 
 **限制**：台湾暂无地市边界（`check` 会报未知省份）；直辖市 / 香港 / 澳门第二级是「区」，`assets/provinces/index.json` 里标为 `level: "district"`。
 
@@ -848,6 +850,37 @@
 ```
 
 需要两套排布完全不同的系统（不是同一批面板换数据）时，给选项加 `layout` 整块替换布局树，见 [examples/system-switch.json](../examples/system-switch.json)。
+
+选项除了 `theme`，还支持 `fx`（`off` / `calm` / `standard` / `intense`）覆盖该状态的效果档位；主题对象里的 `chrome` 也会随状态切换。
+
+### 主题面板（themePanel）
+
+把「主题 / 风格」做成默认隐藏的浮层，按键呼出，避免占用顶栏。轴仍然是普通 `segment` 轴，面板按钮复用同一套状态切换逻辑：
+
+```json
+{
+  "themePanel": { "enabled": true, "axis": "skin", "shortcut": "Shift+T", "title": "主题与风格" },
+  "state": {
+    "axes": {
+      "skin": {
+        "control": "segment",
+        "label": "主题",
+        "default": "dark",
+        "options": [
+          { "value": "dark", "label": "深空", "theme": "deep-space" },
+          { "value": "calm", "label": "深空·克制", "theme": "deep-space", "fx": "calm" },
+          { "value": "light", "label": "政务浅色", "theme": "light-business" }
+        ]
+      }
+    }
+  }
+}
+```
+
+- `axis` 指定的 segment 轴不再渲染到顶栏，改由隐藏面板承载；面板打开时 `Esc` 优先关闭面板。
+- 每个 option 是一个预生成皮肤状态，构建期会为它生成主题 CSS 变量与图表配色，切换时图表也会跟着换色。
+- `shortcut` 支持 `Shift+T`、`Ctrl+Shift+L`、`Meta+K` 等组合；`hint` 可自定义面板底部提示。
+- 皮肤数会与其它轴做笛卡尔积，建议控制在 3–4 个以内。
 
 ### 省市级联下钻
 

@@ -95,6 +95,18 @@ node bin/screen-gen.mjs serve dist/showcase
 
 ## 完整工作流
 
+### 0. 需求拆页（给了 PRD / 需求文档时必做）
+
+需求文档里有编号小节（如 `4.1 综合态势` … `4.5 研判成果`）时，**一个一级小节 = 一页**，不要塞成一张混合屏。先跑拆解，把页清单确认后再写 `screen.json`：
+
+```bash
+node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
+```
+
+- 产出 `plan.md`（页清单 + 每页模块）和 `requirements-map.json` 草稿。
+- 草稿里 `checks` 为空，门禁会判为未覆盖；逐条补 `component` / `field` / `state` 检查项后再校验。
+- 页面实现用 `state.axes.page`：每页一个 option，`layout` 整块覆盖；页签和 hash 深链由渲染器接管。
+
 ### 1. 先定三件事
 
 从需求里提取，不要反问显而易见的信息：
@@ -180,11 +192,11 @@ node bin/screen-gen.mjs serve dist/showcase
 
 没有写数据的组件会自动补演示数据，所以上面的骨架已经能出图。**但交付前尽量把关键数字换成用户给的真实数据，或在回复里明确说明是演示数据。**
 
-需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。需要现场切主题/风格时，加一个皮肤轴（option 带 `theme` / `fx`）并配顶层 `themePanel`（默认隐藏、快捷键呼出，面板由渲染器生成）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
 
 表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 
-地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。
+地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。
 
 柱 + 折线这类多轴图用 `kind: "combo"`，每个系列写 `type: "bar" | "line" | "area"` 和 `axis: 0 | 1`，`stack` 同名即堆叠，`axisName: ["左轴", "右轴"]` 写轴标题。KPI 数字默认滚动，需要静止时写 `countUp: false`。
 
@@ -208,6 +220,8 @@ node bin/screen-gen.mjs check screen.json --requirements docs/quality/requiremen
 
 - 规则 R1：清单里每条 `must: true` 必须达到 `full`；`partial` / `none` 都算未覆盖，直接失败。
 - 检查类型与 screen-score 一致：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values，省略 values 时要求该轴已声明）、`manual`（永不判 full）。
+- `check` / `verify` 可加 `--requirements-out coverage.json` / `--requirements-md report.md` 落盘门禁结果；字段与 screen-score 的 `coverage.json` 对齐（`summary.substantiveCoverageRate` / `repairInstructions` / `blocking`），可直接交给下游 `generation_gate.py` / `extract_evidence.py` 消费。
+- 需求清单自身的问题（空 `checks`、未知检查类型、空 `terms`、缺 `axis`）以 ⚠ 提示输出，不影响退出码，但要当成清单写错来修。
 - 未通过时 `check` / `render` / `verify` 退出码均为 1；`render` / `verify` 默认不产出 HTML，确实要先看画面再加 `--force`。
 
 ### 5. 渲染
@@ -354,6 +368,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - ❌ spec 里不写成片的字面数字：≥6 个点的时间序列、≥5 个类别的分组结果、成列明细都必须来自 `datasets`。只有用户直接给出的单点 KPI 可以直接写字面量。
 - ❌ 有源文件时不要跳过审计：`verify` 带上 `--audit-source`（粘贴的数据用落盘的 `data/source.md`）。
 - ❌ 有需求清单时不要跳过需求门禁：`check` / `render` / `verify` 带 `--requirements`；任一 must 需求未 `full` 即失败，不得只靠人工目测放行。
+- ❌ 需求文档有编号一级小节时不要合并成一张屏：先 `plan` 拆页（一节一页），确认页清单后再写 spec。
 - ❌ 不在产物或 spec 里写 API Key / Token / 密码。
 - ❌ 不手写地图下钻 / 底图切换逻辑：用 `state` 的 `drill` 轴 + `fromGeo`，由渲染器接管。
 - ✅ 地图内置 33 份省级地市边界，支持省 → 市二级下钻；台湾暂无地市边界，直辖市第二级是区。

@@ -551,8 +551,8 @@ body[data-mode="light"] .stage-frame .corner,body[data-mode="light"] .stage-fram
 /* ---------- HUD 2.0：面板描边流光 / 四角标 / 扫光 / 组件辉光 ---------- */
 @property --w-edge-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
 .w{animation-fill-mode:backwards;border-color:color-mix(in srgb, var(--accent) 18%, var(--border));
-  transition:border-color .25s ease, box-shadow .3s ease, transform .35s cubic-bezier(.16,1,.3,1)}
-.w:hover{border-color:color-mix(in srgb, var(--accent) 55%, var(--border));transform:translateY(-2px)}
+  transition:border-color .25s ease, box-shadow .3s ease}
+.w:hover{border-color:color-mix(in srgb, var(--accent) 55%, var(--border))}
 .w:not(.w-kpi):not(.bare){background-image:
   radial-gradient(120% 90% at 15% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
   linear-gradient(160deg, var(--panel), var(--panel-2))}
@@ -773,6 +773,43 @@ body[data-mode="light"] .hero-value b{text-shadow:none}
 @keyframes heroPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.06);opacity:.9}}
 @keyframes heroFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7%,0)}}
 @keyframes heroCoreFloat{0%,100%{transform:translate(-50%,0) rotate(45deg)}50%{transform:translate(-50%,-8%) rotate(45deg)}}
+
+/* ---------- 快捷皮肤面板（默认隐藏，Shift+T 呼出） ---------- */
+.skin-backdrop[hidden],.skin-panel[hidden]{display:none}
+.skin-backdrop{position:absolute;inset:0;z-index:64;background:rgba(2,6,16,.42);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.skin-panel{position:absolute;right:28px;bottom:58px;z-index:65;width:352px;max-height:72%;
+  display:flex;flex-direction:column;overflow:hidden;padding:16px 16px 12px;border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--accent) 38%,var(--border));
+  background:linear-gradient(160deg,var(--panel),var(--panel-2));
+  box-shadow:0 24px 60px -24px #000, inset 0 0 0 1px rgba(255,255,255,.03);
+  animation:skinIn .18s cubic-bezier(.16,1,.3,1)}
+@keyframes skinIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.skin-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;
+  font-size:14px;letter-spacing:1px;color:var(--text)}
+.skin-close{width:26px;height:26px;border-radius:8px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
+.skin-close:hover{color:var(--text);border-color:var(--accent);background:rgba(255,255,255,.06)}
+.skin-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:auto;padding:2px}
+.skin-swatch{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;
+  border:1px solid var(--border);background:rgba(255,255,255,.02);color:var(--text);
+  text-align:left;cursor:pointer;transition:border-color .2s ease,background .2s ease}
+.skin-swatch:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border));background:rgba(255,255,255,.05)}
+.skin-swatch.is-active{border-color:var(--accent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent), 0 0 16px -4px var(--glow)}
+.skin-chip{position:relative;flex:none;width:34px;height:34px;border-radius:9px;overflow:hidden;
+  background:linear-gradient(140deg,var(--sw-bg,var(--panel)),var(--sw-panel,var(--border)));
+  border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.skin-chip::after{content:"";position:absolute;left:5px;right:5px;bottom:6px;height:5px;border-radius:3px;
+  background:linear-gradient(90deg,var(--sw-accent,var(--accent)),var(--sw-accent-2,var(--accent-2)))}
+.skin-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.skin-name{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skin-meta{font-size:10.5px;color:var(--muted);letter-spacing:.5px}
+.skin-foot{margin-top:10px;padding-top:9px;border-top:1px solid var(--border);
+  font-size:10.5px;color:var(--muted);letter-spacing:.6px;text-align:center}
+body[data-mode="light"] .skin-backdrop{background:rgba(15,23,42,.28)}
+body[data-mode="light"] .skin-swatch{background:rgba(255,255,255,.6)}
+.skin-swatch:focus-visible,.skin-close:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* 截图/低端设备：URL 加 ?still（或 ?static）关闭全部装饰动效，保证可复现 */
 html.is-still *,html.is-still *::before,html.is-still *::after{

@@ -11,15 +11,30 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { resolveLayout } from './lib/layout.mjs'
-import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
+import {
+  evaluateRequirements,
+  formatRequirementsGate,
+  loadRequirements,
+  writeRequirementsArtifacts,
+} from './lib/requirements.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 
 function parseArgs(argv) {
-  const opts = { input: null, dataFile: null, requirementsFile: null, layoutRecipe: null, json: false }
+  const opts = {
+    input: null,
+    dataFile: null,
+    requirementsFile: null,
+    requirementsOut: null,
+    requirementsMd: null,
+    layoutRecipe: null,
+    json: false,
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--data') opts.dataFile = argv[++i]
     else if (arg === '--requirements') opts.requirementsFile = argv[++i]
+    else if (arg === '--requirements-out') opts.requirementsOut = argv[++i]
+    else if (arg === '--requirements-md') opts.requirementsMd = argv[++i]
     else if (arg === '--layout') {
       const id = argv[++i]
       if (!RECIPE_IDS.includes(id)) {
@@ -30,7 +45,7 @@ function parseArgs(argv) {
     }
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--layout <id>] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -41,7 +56,11 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--layout <id>] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+    process.exit(2)
+  }
+  if ((opts.requirementsOut || opts.requirementsMd) && !opts.requirementsFile) {
+    console.error('--requirements-out / --requirements-md 需要同时提供 --requirements')
     process.exit(2)
   }
 
@@ -76,6 +95,16 @@ function main() {
     catch (e) {
       console.error(e.message)
       process.exit(2)
+    }
+    // 落盘覆盖度产物：字段与 screen-score 的 coverage.json / report.md 对齐
+    if (opts.requirementsOut || opts.requirementsMd) {
+      try {
+        writeRequirementsArtifacts(requirements, { out: opts.requirementsOut, md: opts.requirementsMd })
+      }
+      catch (e) {
+        console.error(`需求门禁产物写入失败：${e.message}`)
+        process.exit(2)
+      }
     }
   }
 

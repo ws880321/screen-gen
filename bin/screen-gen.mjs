@@ -3,6 +3,7 @@
  * screen-gen 统一入口。
  *
  *   screen-gen init <dir> [--example alarm-center]
+ *   screen-gen plan <需求.md> [--out <dir>]
  *   screen-gen data <原始数据文件> [--out data.json]
  *   screen-gen check <screen.json> [--data data.json]
  *   screen-gen audit <screen.json|data.json> --source <原始数据文件>
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const SCRIPTS = {
+  plan: 'scripts/plan.mjs',
   data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
   showcase: 'scripts/showcase.mjs',
@@ -33,6 +35,7 @@ function usage() {
 
 用法:
   screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
+  screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
@@ -44,6 +47,7 @@ function usage() {
   screen-gen --version
 
 示例:
+  screen-gen plan 需求.md --out docs/plan
   screen-gen data raw.csv --out data.json
   screen-gen init demo --template operations
   screen-gen init demo --example alarm-center

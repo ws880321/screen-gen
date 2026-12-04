@@ -17,7 +17,12 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadAuditConfig } from './lib/audit-config.mjs'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
-import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
+import {
+  evaluateRequirements,
+  formatRequirementsGate,
+  loadRequirements,
+  writeRequirementsArtifacts,
+} from './lib/requirements.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { renderScreen } from './render.mjs'
 
@@ -77,6 +82,8 @@ function usage() {
   --data <file>          数据 JSON（datasets / records / 组件补丁）
   --out <dir>            输出目录（默认 ./dist）
   --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝交付
+  --requirements-out <file>  覆盖度产物 coverage.json（兼容 screen-score）
+  --requirements-md <file>   覆盖度报告 report.md
   --audit-source <file>  原始数据文件（也可写在 spec.audit.source）
   --audit-allow <a,b>    审计白名单（也可写在 spec.audit.allow）
   --no-demo              不补演示数据
@@ -94,6 +101,8 @@ function parseArgs(argv) {
     dataFile: null,
     outDir: 'dist',
     requirementsFile: null,
+    requirementsOut: null,
+    requirementsMd: null,
     auditSourceFile: null,
     auditAllow: [],
     demo: true,
@@ -114,6 +123,8 @@ function parseArgs(argv) {
       case '--data': opts.dataFile = value('--data'); break
       case '--out': opts.outDir = value('--out'); break
       case '--requirements': opts.requirementsFile = value('--requirements'); break
+      case '--requirements-out': opts.requirementsOut = value('--requirements-out'); break
+      case '--requirements-md': opts.requirementsMd = value('--requirements-md'); break
       case '--audit-source': opts.auditSourceFile = value('--audit-source'); break
       case '--audit-allow':
         opts.auditAllow = value('--audit-allow').split(',').map(Number).filter(Number.isFinite)
@@ -236,6 +247,10 @@ function main() {
     usage()
     process.exit(2)
   }
+  if ((opts.requirementsOut || opts.requirementsMd) && !opts.requirementsFile) {
+    console.error('--requirements-out / --requirements-md 需要同时提供 --requirements')
+    process.exit(2)
+  }
   if (!fs.existsSync(path.resolve(opts.input))) {
     console.error(`找不到 spec：${path.resolve(opts.input)}`)
     process.exit(2)
@@ -267,6 +282,16 @@ function main() {
     catch (e) {
       console.error(e.message)
       process.exit(2)
+    }
+    // 门禁失败也落盘产物，方便按 must 缺口逐条修复
+    if (opts.requirementsOut || opts.requirementsMd) {
+      try {
+        writeRequirementsArtifacts(requirements, { out: opts.requirementsOut, md: opts.requirementsMd })
+      }
+      catch (e) {
+        console.error(`需求门禁产物写入失败：${e.message}`)
+        process.exit(2)
+      }
     }
   }
 

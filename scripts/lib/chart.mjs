@@ -1413,7 +1413,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
       // 构建期预格式化成 data[].__tip，由 runtime 的 installMapTooltip 注入 formatter。
     },
     visualMap: {
-      show: widget.legend !== false && !focusValue,
+      // 省域汇总视图只有一个值，色阶没有意义
+      show: widget.legend !== false && !focusValue && !aggregateOnly,
       min,
       max,
       left: 12,

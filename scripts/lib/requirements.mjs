@@ -11,7 +11,10 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import { flattenWidgets } from './layout.mjs'
+
+const CHECK_TYPES = ['component', 'field', 'text', 'state', 'manual']
 
 export function loadRequirements(file) {
   try {
@@ -76,6 +79,40 @@ function axisValues(spec, axis) {
     }
   }
   return values
+}
+
+/** 需求清单自身的结构问题：不改变判定，只提示「这条需求为什么判不出来」 */
+function lintRequirements(requirements) {
+  const warnings = []
+  requirements.forEach((req, i) => {
+    const label = req?.id ? `需求 ${req.id}` : `requirements[${i}]`
+    const checks = req?.checks
+    if (!Array.isArray(checks) || !checks.length) {
+      warnings.push(`${label}: checks 为空，该需求不会被判为完全覆盖`)
+      return
+    }
+    checks.forEach((check, j) => {
+      const type = check?.type || 'text'
+      if (!CHECK_TYPES.includes(type)) {
+        warnings.push(`${label}: checks[${j}] 未知检查类型「${type}」，按未覆盖处理`)
+        return
+      }
+      if (type === 'component') {
+        const selectors = (check.types?.length || 0) + (check.titleAny?.length || 0) + (check.kinds?.length || 0)
+        if (!selectors) warnings.push(`${label}: checks[${j}] component 未指定 types/titleAny/kinds，会命中所有组件`)
+      }
+      else if (type === 'field' || type === 'text') {
+        const terms = check.terms || check.keywords || []
+        if (!Array.isArray(terms) || !terms.length) {
+          warnings.push(`${label}: checks[${j}] ${type} 缺少 terms，无法判定`)
+        }
+      }
+      else if (type === 'state' && !check.axis) {
+        warnings.push(`${label}: checks[${j}] state 缺少 axis`)
+      }
+    })
+  })
+  return warnings
 }
 
 function matchComponent(check, widgets) {
@@ -195,19 +232,29 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null } = {
     partial: count('partial'),
     none: count('none'),
     fullCoverageRate: total ? Number((count('full') / total).toFixed(4)) : 0,
+    // 与 screen-score coverage_check.py 对齐：full + partial 都算「实质覆盖」
+    substantiveCoverageRate: total
+      ? Number(((count('full') + count('partial')) / total).toFixed(4))
+      : 0,
     allMustFull: blocking.length === 0,
     pass: blocking.length === 0 && total > 0,
   }
+  const unmet = mustRows.filter(row => row.status !== 'full')
 
   return {
+    // 与 screen-score 的 coverage.json 对齐，下游 generation_gate.py / extract_evidence.py 可直接消费
+    input: {
+      requirements: requirementsSpec?.id || '',
+      title: requirementsSpec?.title || '',
+    },
     rule: 'R1 完全覆盖：每条 must 需求必须达到 full，partial / none 均不通过',
     pass: summary.pass,
     summary,
     blocking,
     requirements: rows,
-    repairs: mustRows
-      .filter(row => row.status !== 'full')
-      .map(row => ({ id: row.id, text: row.text, repair: row.repair || '待补充' })),
+    repairInstructions: unmet.map(row => ({ id: row.id, text: row.text, repair: row.repair || '' })),
+    repairs: unmet.map(row => ({ id: row.id, text: row.text, repair: row.repair || '待补充' })),
+    lint: lintRequirements(requirements),
   }
 }
 
@@ -222,5 +269,61 @@ export function formatRequirementsGate(report) {
     lines.push(`  - ${item.id} ${item.text}（修复：${item.repair}）`)
   }
   if (!s.total) lines.push('  - 需求清单为空，无法判定完全覆盖')
+  for (const warning of report.lint || []) {
+    lines.push(`  ⚠ ${warning}`)
+  }
   return lines.join('\n')
+}
+
+/** 与 screen-score coverage_check.py 的 --md 输出对齐 */
+export function formatRequirementsMarkdown(report) {
+  const s = report.summary
+  const lines = [
+    '# 需求完全覆盖校验（规则 R1）',
+    '',
+    `- 判定：**${report.pass ? '通过' : '未通过'}**`,
+    `- 需求总数 ${s.total} 条（must ${s.must} 条）`,
+    `- 完全覆盖 ${s.full} · 部分覆盖 ${s.partial} · 未覆盖 ${s.none}`,
+    `- 完全覆盖率 ${(s.fullCoverageRate * 100).toFixed(1)}% · 实质覆盖率 ${(s.substantiveCoverageRate * 100).toFixed(1)}%`,
+    '',
+    '## 未完全覆盖的 must 需求',
+    '',
+    '| ID | 需求 | 状态 | 命中检查 | 修复方向 |',
+    '|---|---|---|---:|---|',
+  ]
+  for (const row of report.requirements) {
+    if (row.must && row.status !== 'full') {
+      lines.push(
+        `| ${row.id} | ${row.text} | ${row.status} | `
+        + `${row.passedChecks}/${row.totalChecks} | ${row.repair || '待补充'} |`,
+      )
+    }
+  }
+  lines.push('', '## 全量明细', '', '| ID | 需求 | 状态 | 命中检查 |', '|---|---|---|---:|')
+  for (const row of report.requirements) {
+    lines.push(`| ${row.id} | ${row.text} | ${row.status} | ${row.passedChecks}/${row.totalChecks} |`)
+  }
+  if (report.lint?.length) {
+    lines.push('', '## 需求清单告警', '')
+    for (const warning of report.lint) lines.push(`- ${warning}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+/** 把门禁结果写成 coverage.json / report.md，字段与 screen-score 对齐 */
+export function writeRequirementsArtifacts(report, { out, md } = {}) {
+  const files = []
+  if (out) {
+    const target = path.resolve(out)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, JSON.stringify(report, null, 2) + '\n', 'utf8')
+    files.push(target)
+  }
+  if (md) {
+    const target = path.resolve(md)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, formatRequirementsMarkdown(report), 'utf8')
+    files.push(target)
+  }
+  return files
 }

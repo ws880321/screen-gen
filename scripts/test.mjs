@@ -18,8 +18,10 @@ import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEnt
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
 import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
+import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
-import { evaluateRequirements } from './lib/requirements.mjs'
+import { buildPlan, formatPlan } from './plan.mjs'
+import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
@@ -900,6 +902,80 @@ test('map：routes 端点无法解析时告警', () => {
     },
   })
   assert.ok(bad.warnings.some(w => w.includes('routes[0].from')), bad.warnings.join(';'))
+})
+
+test('map：按数据范围自动选省图', () => {
+  // 北京各区 → 北京底图
+  const beijing = inferMapScope({
+    regions: [
+      { name: '朝阳', value: 10 },
+      { name: '海淀', value: 8 },
+      { name: '东城', value: 6 },
+    ],
+  })
+  assert.equal(beijing.scope, 'province')
+  assert.equal(beijing.mapName, 'prov-110000')
+  assert.equal(beijing.summaryOnly, false)
+
+  // 杭州各区县 → 浙江底图
+  const zhejiang = inferMapScope({ points: [{ name: '杭州', value: 3 }, { name: '宁波', value: 2 }] })
+  assert.equal(zhejiang.mapName, 'prov-330000')
+
+  // 多省数据 → 全国图
+  const national = inferMapScope({
+    regions: [{ name: '广东', value: 10 }, { name: '江苏', value: 8 }],
+    points: [{ name: '北京', value: 4 }],
+  })
+  assert.equal(national.scope, 'china')
+
+  // 只有省域汇总 → 省图 + 汇总标注
+  const aggregate = inferMapScope({ regions: [{ name: '北京', value: 42 }] })
+  assert.equal(aggregate.mapName, 'prov-110000')
+  assert.equal(aggregate.summaryOnly, true)
+
+  // 显式覆盖
+  assert.equal(inferMapScope({ scope: 'china', regions: [{ name: '北京', value: 1 }] }).scope, 'china')
+  assert.equal(inferMapScope({
+    scope: 'province', province: '浙江', points: [{ name: '杭州', value: 1 }],
+  }).mapName, 'prov-330000')
+
+  // 没有可识别数据时用 hud 位置兜底
+  assert.equal(inferMapScope({ regions: [] }, { hudLocation: '中国 · 北京' }).mapName, 'prov-110000')
+})
+
+test('map：省图内联省份边界，全国图不内联省界', () => {
+  const base = map => ({
+    version: 1,
+    title: '地图测试',
+    layout: { type: 'row', children: [{ type: 'map', id: 'm1', title: '区域分布', ...map }] },
+  })
+  const beijing = renderHtml(base({
+    regions: [{ name: '朝阳', value: 10 }, { name: '海淀', value: 8 }],
+  }))
+  assert.equal(beijing.charts[0].option.series[0].map, 'prov-110000')
+  assert.ok(beijing.html.includes('__GEO_PROVINCES__'), '省图省份边界应内联')
+  assert.ok(beijing.html.includes('"110000"'))
+
+  const national = renderHtml(base({
+    regions: [{ name: '广东', value: 10 }, { name: '江苏', value: 8 }],
+  }))
+  assert.equal(national.charts[0].option.series[0].map, 'china')
+  assert.ok(!national.html.includes('"110000"'), '全国图不应内联无关省界')
+})
+
+test('map：scope 非法值告警，province 无法解析时提示', () => {
+  const result = validateSpec({
+    title: '地图',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'map', id: 'm1', title: '地图', scope: 'world', regions: [{ name: '广东', value: 1 }] },
+        { type: 'map', id: 'm2', title: '地图2', scope: 'province', province: '火星', regions: [{ name: '广东', value: 1 }] },
+      ],
+    },
+  })
+  assert.ok(result.warnings.some(w => w.includes('scope')), result.warnings.join(';'))
+  assert.ok(result.warnings.some(w => w.includes('火星')), result.warnings.join(';'))
 })
 
 test('map：pulse 独立成告警热点系列，links 优先于 routes', () => {
@@ -2291,7 +2367,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 130_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 135_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -3345,6 +3421,35 @@ test('verify --force 可渲染，但缺参数退出码为 2', () => {
   }
 })
 
+test('verify --requirements-out 写出覆盖度产物', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-req-out-'))
+  try {
+    fs.writeFileSync(path.join(tmp, 'screen.json'), JSON.stringify({
+      title: '门禁产物',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    }), 'utf8')
+    fs.writeFileSync(path.join(tmp, 'requirements.json'), JSON.stringify({
+      id: 'req-out',
+      title: '门禁产物需求',
+      requirements: [{ id: 'R-1', must: true, checks: [{ type: 'component', types: ['kpi'], min: 1 }] }],
+    }), 'utf8')
+    const outPath = path.join(tmp, 'coverage.json')
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), path.join(tmp, 'screen.json'),
+      '--requirements', path.join(tmp, 'requirements.json'),
+      '--requirements-out', outPath,
+      '--out', path.join(tmp, 'dist'), '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const coverage = JSON.parse(fs.readFileSync(outPath, 'utf8'))
+    assert.equal(coverage.summary.pass, true)
+    assert.deepEqual(coverage.input, { requirements: 'req-out', title: '门禁产物需求' })
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test('--assets shared 且 --name 在 assets/ 下时引用同级资源', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-shared-inside-'))
   try {
@@ -3551,6 +3656,47 @@ test('非 must 需求未覆盖不阻断', () => {
   assert.deepEqual(gate.blocking, [])
 })
 
+test('门禁产物带 input / substantiveCoverageRate / repairInstructions，兼容 screen-score', () => {
+  const gate = evaluateRequirements(gateSpec(), {
+    id: 'carbon-req',
+    title: '碳排放大屏需求',
+    requirements: [
+      { id: 'R-1', must: true, checks: [{ type: 'component', types: ['kpi'], min: 1 }] },
+      { id: 'R-2', must: true, text: '地理分布', repair: '补地图', checks: [{ type: 'component', types: ['map'], min: 1 }] },
+      { id: 'R-3', must: false, checks: [{ type: 'text', terms: ['碳排放'], mode: 'all' }] },
+    ],
+  })
+  assert.equal(gate.pass, false)
+  assert.deepEqual(gate.input, { requirements: 'carbon-req', title: '碳排放大屏需求' })
+  assert.equal(gate.summary.full, 2)
+  assert.equal(gate.summary.none, 1)
+  assert.equal(gate.summary.substantiveCoverageRate, 0.6667)
+  assert.deepEqual(gate.repairInstructions, [{ id: 'R-2', text: '地理分布', repair: '补地图' }])
+  const md = formatRequirementsMarkdown(gate)
+  assert.ok(md.includes('# 需求完全覆盖校验（规则 R1）'))
+  assert.ok(md.includes('实质覆盖率 66.7%'))
+  assert.ok(md.includes('| R-2 | 地理分布 | none | 0/1 | 补地图 |'))
+})
+
+test('需求清单结构问题以 lint 提示，不改变门禁判定依据', () => {
+  const gate = evaluateRequirements(gateSpec(), {
+    requirements: [
+      { id: 'R-1', must: true, checks: [] },
+      { id: 'R-2', must: true, checks: [{ type: 'unknown' }] },
+      { id: 'R-3', must: true, checks: [{ type: 'text', terms: [] }] },
+      { id: 'R-4', must: true, checks: [{ type: 'state' }] },
+      { id: 'R-5', must: true, checks: [{ type: 'component' }] },
+    ],
+  })
+  const lint = gate.lint.join('\n')
+  assert.ok(lint.includes('R-1: checks 为空'))
+  assert.ok(lint.includes('R-2: checks[0] 未知检查类型'))
+  assert.ok(lint.includes('R-3: checks[0] text 缺少 terms'))
+  assert.ok(lint.includes('R-4: checks[0] state 缺少 axis'))
+  assert.ok(lint.includes('R-5: checks[0] component 未指定'))
+  assert.equal(gate.pass, false)
+})
+
 test('check --requirements 门禁失败返回 1，补状态轴后通过', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-req-check-'))
   try {
@@ -3577,6 +3723,37 @@ test('check --requirements 门禁失败返回 1，补状态轴后通过', () => 
     ], { encoding: 'utf8' })
     assert.equal(pass.status, 0, pass.stdout + pass.stderr)
     assert.ok(pass.stdout.includes('需求门禁（R1 完全覆盖）：通过'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('check --requirements-out / --requirements-md 写出兼容产物', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-req-out-'))
+  try {
+    const fixture = writeGateFixture(tmp, gateSpec(), [{
+      id: 'R-1',
+      must: true,
+      text: '碳排放趋势',
+      checks: [{ type: 'component', types: ['chart'], kinds: ['line'], min: 1 }],
+    }])
+    const outPath = path.join(tmp, 'coverage.json')
+    const mdPath = path.join(tmp, 'report.md')
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'check.mjs'), fixture.screenPath,
+      '--requirements', fixture.reqPath,
+      '--requirements-out', outPath, '--requirements-md', mdPath,
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const coverage = JSON.parse(fs.readFileSync(outPath, 'utf8'))
+    assert.equal(coverage.summary.pass, true)
+    assert.equal(typeof coverage.summary.substantiveCoverageRate, 'number')
+    assert.deepEqual(coverage.repairInstructions, [])
+    assert.ok('input' in coverage && 'rule' in coverage && 'blocking' in coverage)
+    const md = fs.readFileSync(mdPath, 'utf8')
+    assert.ok(md.includes('# 需求完全覆盖校验（规则 R1）'))
+    assert.ok(md.includes('实质覆盖率'))
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -3872,6 +4049,86 @@ test('hero 组件驱动自动布局到中心环绕', () => {
   assert.equal(spec.layout.type, 'orbit')
   assert.equal(spec.layout.center.id, 'h')
   assert.equal(spec.layout.ring.length, 3)
+})
+
+test('plan 把编号小节拆成一页一页', () => {
+  const text = '# 碳排放大屏需求\n\n四、大屏展示功能要求\n\n4.1 能源和碳排放综合态势\n4.1.1 碳排放总量总览\n4.1.2 能源消费总览\n4.2 能源消费结构分析\n4.2.1 分能源品种消费结构分析\n'
+  const plan = buildPlan(text)
+  assert.equal(plan.title, '碳排放大屏需求')
+  assert.equal(plan.pageLevel, 2)
+  assert.equal(plan.pages.length, 2)
+  assert.deepEqual(plan.pages[0].modules.map(m => m.id), ['4.1.1', '4.1.2'])
+  assert.deepEqual(plan.pages[1].modules.map(m => m.id), ['4.2.1'])
+  assert.equal(plan.requirements.length, 3)
+  assert.ok(plan.requirements.every(req => req.must && req.checks.length === 0))
+  assert.ok(formatPlan(plan).includes('4.1 能源和碳排放综合态势'))
+})
+
+test('plan 草稿未补 checks 时门禁不通过', () => {
+  const plan = buildPlan('4.1 综合态势\n4.1.1 总量总览\n')
+  const spec = loadExample('alarm-center')
+  const report = evaluateRequirements(spec, { requirements: plan.requirements })
+  assert.equal(report.pass, false)
+  assert.ok(report.blocking.includes('4.1.1'))
+})
+
+test('plan 支持 --page-level 指定页层级', () => {
+  const text = '4.1 综合态势\n4.1.1 总量总览\n4.1.2 能源消费\n'
+  const plan = buildPlan(text, { pageLevel: 3 })
+  assert.equal(plan.pages.length, 2)
+  assert.equal(plan.pages[0].modules.length, 0)
+})
+
+test('themePanel 渲染隐藏皮肤面板并接管顶栏轴', () => {
+  const spec = JSON.parse(JSON.stringify(loadExample('system-switch')))
+  spec.themePanel = { enabled: true, axis: 'skin', shortcut: 'Shift+T' }
+  spec.state.axes.skin = {
+    control: 'segment',
+    label: '主题',
+    default: 'dark',
+    options: [
+      { value: 'dark', label: '深空', theme: 'deep-space' },
+      { value: 'light', label: '浅色', theme: 'light-business' },
+    ],
+  }
+  const { errors } = validateSpec(spec)
+  assert.deepEqual(errors, [], errors.join('; '))
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('id="skin-panel"'), '缺少皮肤面板')
+  assert.ok(result.html.includes('data-shortcut="Shift+T"'), '快捷键未写入面板')
+  assert.equal((result.html.match(/class="skin-swatch/g) || []).length, 2)
+  assert.ok(result.stateData.skin && result.stateData.skin.axis === 'skin', 'payload 缺少 skin 配置')
+  assert.equal((result.html.match(/class="seg" role="group"/g) || []).length, 1, '皮肤轴不应再占用顶栏')
+})
+
+test('themePanel 的 fx 覆盖进入状态主题', () => {
+  const spec = JSON.parse(JSON.stringify(loadExample('system-switch')))
+  spec.themePanel = { enabled: true, axis: 'skin' }
+  spec.state.axes.skin = {
+    control: 'segment',
+    default: 'dark',
+    options: [
+      { value: 'dark', label: '深空', theme: 'deep-space' },
+      { value: 'calm', label: '克制', theme: 'deep-space', fx: 'calm' },
+    ],
+  }
+  const result = renderHtml(spec)
+  const calmKey = Object.keys(result.stateData.states).find(key => key.includes('skin=calm'))
+  assert.ok(calmKey, '缺少 skin=calm 状态')
+  assert.equal(result.stateData.states[calmKey].theme.fx, 'calm')
+})
+
+test('themePanel 轴不存在时报错', () => {
+  const spec = JSON.parse(JSON.stringify(loadExample('system-switch')))
+  spec.themePanel = { enabled: true, axis: 'missing' }
+  const { errors } = validateSpec(spec)
+  assert.ok(errors.some(line => line.includes('themePanel.axis')), errors.join('; '))
+})
+
+test('面板悬停不再位移', () => {
+  const result = renderHtml(loadExample('alarm-center'))
+  assert.ok(!/\.w:hover\{[^}]*translateY/.test(result.html), '面板仍有悬停位移')
+  assert.ok(!/\.w\{[^}]*transition:[^}]*transform/.test(result.html), '.w 仍有 transform 过渡')
 })
 
 test('hero-orbit 示例渲染并保持环绕', () => {

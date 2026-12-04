@@ -149,6 +149,68 @@ function bootScreen(options) {
     listeners.push([target, type, handler]);
   }
 
+  // 快捷皮肤面板：默认隐藏，按键呼出；按钮复用 data-axis 委托切状态
+  var skinCfg = payload && payload.skin;
+  var skinPanel = skinCfg ? doc.getElementById(skinCfg.panelId || 'skin-panel') : null;
+  var skinBackdrop = skinCfg ? doc.getElementById(skinCfg.backdropId || 'skin-backdrop') : null;
+  var skinShortcut = null;
+  var skinReturnFocus = null;
+
+  function parseShortcut(text) {
+    var parts = String(text || 'Shift+T').split('+').map(function (part) { return part.trim().toLowerCase(); }).filter(Boolean);
+    var combo = { key: parts.length ? parts[parts.length - 1] : 't', shift: false, ctrl: false, alt: false, meta: false };
+    for (var i = 0; i < parts.length - 1; i += 1) {
+      if (parts[i] === 'shift') combo.shift = true;
+      else if (parts[i] === 'ctrl' || parts[i] === 'control') combo.ctrl = true;
+      else if (parts[i] === 'alt' || parts[i] === 'option') combo.alt = true;
+      else if (parts[i] === 'meta' || parts[i] === 'cmd' || parts[i] === 'command') combo.meta = true;
+    }
+    return combo;
+  }
+
+  function shortcutMatches(event) {
+    if (!skinShortcut) return false;
+    var key = String(event.key || '').toLowerCase();
+    var code = String(event.code || '').toLowerCase();
+    var keyOk = key === skinShortcut.key || code === skinShortcut.key
+      || (skinShortcut.key.length === 1 && key === skinShortcut.key);
+    return keyOk
+      && !!event.shiftKey === skinShortcut.shift
+      && !!event.ctrlKey === skinShortcut.ctrl
+      && !!event.altKey === skinShortcut.alt
+      && !!event.metaKey === skinShortcut.meta;
+  }
+
+  function skinOpen() {
+    if (!skinPanel || !skinPanel.hidden) return false;
+    skinReturnFocus = doc.activeElement;
+    skinPanel.hidden = false;
+    if (skinBackdrop) skinBackdrop.hidden = false;
+    var first = skinPanel.querySelector('.skin-swatch');
+    if (first && first.focus) {
+      try { first.focus(); } catch (err) { /* ignore */ }
+    }
+    return true;
+  }
+
+  function skinClose() {
+    if (!skinPanel || skinPanel.hidden) return false;
+    skinPanel.hidden = true;
+    if (skinBackdrop) skinBackdrop.hidden = true;
+    if (skinReturnFocus && skinReturnFocus.focus) {
+      try { skinReturnFocus.focus(); } catch (err) { /* ignore */ }
+    }
+    skinReturnFocus = null;
+    return true;
+  }
+
+  function skinToggle() {
+    if (!skinPanel) return false;
+    return skinPanel.hidden ? skinOpen() : skinClose();
+  }
+
+  if (skinCfg) skinShortcut = parseShortcut(skinCfg.shortcut);
+
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;')
@@ -698,6 +760,10 @@ function bootScreen(options) {
     style.textContent = ':root{' + theme.vars + '}';
     doc.body.setAttribute('data-mode', theme.mode || (theme.light ? 'light' : 'dark'));
     if (theme.id) doc.body.setAttribute('data-theme', theme.id);
+    if (stage) {
+      if (theme.fx) stage.setAttribute('data-fx', theme.fx);
+      if (theme.chrome) stage.setAttribute('data-chrome', theme.chrome);
+    }
   }
 
   // 环绕连接线：构建期算好端点，切状态时按当前布局重画
@@ -839,7 +905,7 @@ function bootScreen(options) {
 
     payload.axes.forEach(function (axis) {
       var value = values[axis.name];
-      var btns = doc.querySelectorAll('.seg-btn[data-axis="' + axis.name + '"]');
+      var btns = doc.querySelectorAll('[data-axis="' + axis.name + '"][data-value]');
       for (var b = 0; b < btns.length; b += 1) {
         var on = String(btns[b].getAttribute('data-value')) === String(value);
         btns[b].classList.toggle('is-active', on);
@@ -915,11 +981,16 @@ function bootScreen(options) {
   add(doc, 'click', function (event) {
     var target = event.target;
     if (!target || !target.closest) return;
-    var seg = target.closest('.seg-btn');
+    if (target.closest('[data-skin-close]') || (skinBackdrop && target === skinBackdrop)) {
+      skinClose();
+      return;
+    }
+    var seg = target.closest('.seg-btn, .skin-swatch');
     if (seg) {
       var axis = seg.getAttribute('data-axis');
       var value = seg.getAttribute('data-value');
       if (axis) setAxis(axis, value);
+      if (seg.classList.contains('skin-swatch')) skinClose();
       return;
     }
     var back = target.closest('#state-back');
@@ -941,7 +1012,15 @@ function bootScreen(options) {
 
   add(doc, 'keydown', function (event) {
     if (event.key === 'Escape') {
+      if (skinClose()) return;
       drillBack();
+      return;
+    }
+    if (shortcutMatches(event)) {
+      var tag = event.target && event.target.tagName ? String(event.target.tagName) : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      event.preventDefault();
+      skinToggle();
       return;
     }
     // rank 等带 tabindex 的下钻条目支持 Enter / 空格

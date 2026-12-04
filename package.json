@@ -10,6 +10,7 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "data": "node scripts/data.mjs",
+    "plan": "node scripts/plan.mjs",
     "render": "node scripts/render.mjs",
     "showcase": "node scripts/showcase.mjs",
     "serve": "node scripts/serve.mjs",

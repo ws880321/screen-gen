@@ -25,14 +25,15 @@ import { fillDemo } from './lib/demo.mjs'
 import { STAGE, assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
+import { inferMapScope } from './lib/map-scope.mjs'
 import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN } from './lib/runtime.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
-import { fxConfig, resolveDocTheme } from './lib/effects.mjs'
+import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
-import { themeCssVars } from './lib/themes.mjs'
+import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
@@ -85,6 +86,8 @@ function referencedProvinces(state, built = []) {
       }
     }
   }
+  // 非下钻地图按数据自动切省图时，也要把省界带上
+  for (const item of built) collectAutoProvinces(item.doc, names)
   return names
 }
 
@@ -92,6 +95,20 @@ function provinceGeoJson(province) {
   const entry = provinceEntry(province)
   if (!entry) return null
   return JSON.parse(fs.readFileSync(path.join(ASSETS, 'provinces', `${entry.adcode}.json`), 'utf8'))
+}
+
+/** 非下钻地图按数据自动切省图时，需要把对应省份边界一起内联 */
+function collectAutoProvinces(doc, out = []) {
+  if (!doc?.layout) return out
+  const hudLocation = doc.hud?.location
+  for (const node of flattenWidgets(doc.layout)) {
+    if (node.type !== 'map' || node.drill) continue
+    const info = inferMapScope(node, { hudLocation })
+    if (info.scope !== 'province') continue
+    const entry = provinceEntry(info.province)
+    if (entry && !out.includes(entry.name)) out.push(entry.name)
+  }
+  return out
 }
 
 export function readAsset(name) {
@@ -112,9 +129,9 @@ function escapeHtml(value) {
 
 /* ---------------- 骨架 ---------------- */
 
-function renderStateControls(state) {
+function renderStateControls(state, hiddenAxes = []) {
   const groups = state.axes
-    .filter(axis => axis.control === 'segment')
+    .filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
     .map(axis => `<div class="seg" role="group" aria-label="${escapeHtml(axis.label)}">`
       + axis.options.map(option => {
         const active = String(option.value) === String(axis.default)
@@ -143,7 +160,49 @@ function weatherOf(spec) {
   }
 }
 
-function renderHeader(spec, state = null) {
+function themeOfOption(option, baseTheme) {
+  if (option.theme === undefined) return baseTheme
+  try { return resolveTheme(option.theme) }
+  catch { return baseTheme }
+}
+
+function renderThemePanel(spec, state, baseDoc, baseTheme) {
+  const panel = spec.themePanel
+  if (!panel || panel.enabled === false) return ''
+  const axisName = panel.axis || 'skin'
+  const axis = state.axes.find(item => item.name === axisName)
+  if (!axis) return ''
+  const active = String(state.defaults?.[axisName] ?? axis.default)
+  const shortcuts = panel.shortcut || 'Shift+T'
+  const swatches = axis.options.map((option) => {
+    const theme = themeOfOption(option, baseTheme)
+    const on = String(option.value) === active
+    const meta = [theme.mode === 'light' ? '浅色' : '深色', option.fx ? FX_LABELS[option.fx] : '']
+      .filter(Boolean)
+      .join(' · ')
+    const style = `--sw-bg:${escapeHtml(theme.bg)};--sw-panel:${escapeHtml(theme.panel)};`
+      + `--sw-accent:${escapeHtml(theme.accent)};--sw-accent-2:${escapeHtml(theme.accent2)}`
+    return `<button type="button" class="skin-swatch${on ? ' is-active' : ''}"`
+      + ` data-axis="${escapeHtml(axisName)}" data-value="${escapeHtml(option.value)}"`
+      + ` aria-pressed="${on}">`
+      + `<span class="skin-chip" style="${style}"></span>`
+      + `<span class="skin-text"><b class="skin-name">${escapeHtml(option.label)}</b>`
+      + `<span class="skin-meta">${escapeHtml(meta)}</span></span>`
+      + '</button>'
+  }).join('')
+  const title = panel.title || axis.label || '主题与风格'
+  const hint = panel.hint || `${shortcuts} 呼出 · Esc 关闭`
+  return `<div class="skin-backdrop" id="skin-backdrop" hidden></div>`
+    + `<div class="skin-panel" id="skin-panel" role="dialog" aria-modal="false"`
+    + ` aria-label="${escapeHtml(title)}" data-shortcut="${escapeHtml(shortcuts)}" hidden>`
+    + `<div class="skin-head"><b>${escapeHtml(title)}</b>`
+    + `<button type="button" class="skin-close" data-skin-close aria-label="关闭">×</button></div>`
+    + `<div class="skin-grid">${swatches}</div>`
+    + `<div class="skin-foot">${escapeHtml(hint)}</div>`
+    + '</div>'
+}
+
+function renderHeader(spec, state = null, hiddenAxes = []) {
   const hud = spec.hud || {}
   const left = hud.left !== undefined ? hud.left : '实时监控'
   const date = hud.date === false
@@ -168,7 +227,7 @@ function renderHeader(spec, state = null) {
     + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
     + `<div class="title-wrap"><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
     + `<div class="hud hud-right">${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
-    + `${state ? renderStateControls(state) : ''}`
+    + `${state ? renderStateControls(state, hiddenAxes) : ''}`
     + '</header>'
 }
 
@@ -246,7 +305,7 @@ function stageNotes(validation, resolved) {
 function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved) }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
   const widgets = resolved
     .map(({ node, rect }) => renderWidget(node, rect, ctx))
     .join('\n')
@@ -456,6 +515,8 @@ function renderStaticHtml(spec, options = {}) {
   }
 
   // 内联/CDN 模式地图数据仍内联；shared 模式走 assets/china.js，避免每个屏幕各存一份
+  const autoProvinces = hasMap ? collectAutoProvinces(mergeResult.doc, []) : []
+  let provinceGeo = null
   let geoTag = ''
   if (hasMap) {
     if (assetMode === 'shared') {
@@ -464,9 +525,28 @@ function renderStaticHtml(spec, options = {}) {
         path: 'assets/china.js',
         content: `window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};`,
       })
+      for (const province of autoProvinces) {
+        const entry = provinceEntry(province)
+        const json = readAsset(`provinces/${entry.adcode}.json`).replace(/<\/script/gi, '<\\/script')
+        geoTag += `<script src="${assetBase}/province-${entry.adcode}.js"></script>`
+        externalAssets.push({
+          path: `assets/province-${entry.adcode}.js`,
+          content: `window.__GEO_PROVINCES__=window.__GEO_PROVINCES__||{};`
+            + `window.__GEO_PROVINCES__[${JSON.stringify(entry.adcode)}]=${json};`,
+        })
+      }
     }
     else {
-      geoTag = `<script>window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};</script>`
+      let inline = `window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};`
+      if (autoProvinces.length) {
+        provinceGeo = {}
+        for (const province of autoProvinces) {
+          const entry = provinceEntry(province)
+          provinceGeo[entry.adcode] = provinceGeoJson(province)
+        }
+        inline += `window.__GEO_PROVINCES__=${JSON.stringify(provinceGeo).replace(/</g, '\\u003c')};`
+      }
+      geoTag = `<script>${inline}</script>`
     }
   }
 
@@ -530,6 +610,7 @@ ${fxTag}
     derives: prepared.derived,
     audit,
     hasMap,
+    provinceGeo,
     externalAssets,
   }
 }
@@ -723,6 +804,7 @@ function renderStatefulHtml(spec, options, state) {
       fullCityName,
       isCityOf,
       childDrillOf: axisName => (state.drillAxes || []).find(a => a.parent === axisName) || null,
+      hudLocation: item.doc.hud?.location,
     }
     const htmlById = {}
     for (const id of stateIds) {
@@ -765,7 +847,14 @@ function renderStatefulHtml(spec, options, state) {
     const docDiff = diffSummary(baseSummary, docSummary(item.doc, footerStats))
     if (Object.keys(docDiff).length) stateEntry.doc = docDiff
     if (!deepEqual(theme, baseTheme)) {
-      stateEntry.theme = { vars: themeCssVars(theme), id: theme.id, mode: theme.mode, light: theme.mode === 'light' }
+      stateEntry.theme = {
+        vars: themeCssVars(theme),
+        id: theme.id,
+        mode: theme.mode,
+        light: theme.mode === 'light',
+        fx: theme.fx,
+        chrome: theme.chrome,
+      }
     }
     // 整块换布局时组件集合不同，运行时按 ids 重建整块容器，不能走逐组件 diff
     if (layoutDiffers) {
@@ -806,6 +895,15 @@ function renderStatefulHtml(spec, options, state) {
   const hasMap = built.some(item => flattenWidgets(item.doc.layout).some(w => w.type === 'map'))
   const externalAssets = []
   const provinceMaps = hasMap ? referencedProvinces(state, built) : []
+  const panelConfig = spec.themePanel && spec.themePanel.enabled !== false
+    && state.axes.some(axis => axis.name === (spec.themePanel.axis || 'skin'))
+    ? {
+        axis: spec.themePanel.axis || 'skin',
+        shortcut: spec.themePanel.shortcut || 'Shift+T',
+        panelId: 'skin-panel',
+        backdropId: 'skin-backdrop',
+      }
+    : null
 
   const payload = {
     axes: state.axes.map(axis => ({
@@ -829,7 +927,15 @@ function renderStatefulHtml(spec, options, state) {
     defaults: state.defaults,
     base: defaultKey,
     doc: baseSummary,
-    theme: { vars: themeCssVars(baseTheme), id: baseTheme.id, mode: baseTheme.mode, light: baseTheme.mode === 'light' },
+    theme: {
+      vars: themeCssVars(baseTheme),
+      id: baseTheme.id,
+      mode: baseTheme.mode,
+      light: baseTheme.mode === 'light',
+      fx: baseTheme.fx,
+      chrome: baseTheme.chrome,
+    },
+    skin: panelConfig,
     fxConfig: fxConfig(baseTheme.fx),
     geo: {
       mode: assetMode === 'shared' ? 'shared' : 'inline',
@@ -847,7 +953,8 @@ function renderStatefulHtml(spec, options, state) {
   const hasConnectors = baseConnectors.length > 0
     || Object.values(states).some(entry => entry.connectors && entry.connectors.length)
   const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors) : ''
-  const headerHtml = renderHeader(base.doc, state)
+  const themePanelHtml = panelConfig ? renderThemePanel(spec, state, base.doc, baseTheme) : ''
+  const headerHtml = renderHeader(base.doc, state, panelConfig ? [panelConfig.axis] : [])
   const footerHtml = renderFooter(base.doc, footerStats)
 
   let echartsTag = ''
@@ -929,6 +1036,7 @@ ${orbitLinks}
 ${widgetsHtml}
 </div>
 ${footerHtml}
+${themePanelHtml}
 ${renderDrawer()}
 </div></div>
 ${echartsTag}
@@ -985,7 +1093,7 @@ ${fxTag}
 export function renderVue(spec, options = {}) {
   const result = renderHtml(spec, options)
   if (result.stateData) return renderStatefulVue(result)
-  const { doc, charts, theme, hasMap } = result
+  const { doc, charts, theme, hasMap, provinceGeo } = result
   const template = `<template>
   <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${renderHeader(doc)}
@@ -1008,6 +1116,7 @@ ${COUNTUP_FN}
 ${MAP_TOOLTIP_FN}
 
 const charts = ${chartJson}
+const PROVINCE_MAPS = ${safeJson(provinceGeo || {})}
 let instances = []
 let onResize = null
 let clockTimer = null
@@ -1016,6 +1125,10 @@ onMounted(() => {
   window.__SCREEN_ERRORS__ = []
   window.__SCREEN_FX__ = ${safeJson(fxConfig(theme.fx))}
 ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
+  for (const adcode of Object.keys(PROVINCE_MAPS)) {
+    try { echarts.registerMap('prov-' + adcode, PROVINCE_MAPS[adcode]) }
+    catch (err) { console.error('[screen-gen] 地市地图注册失败', adcode, err) }
+  }
   for (const item of charts) {
     try {
       const el = document.getElementById(item.el)
@@ -1123,7 +1236,7 @@ ${SCREEN_CSS}
 
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved) }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
   const links = renderOrbitLinks(resolved.connectors)
   const widgets = resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
   return links ? `${links}\n${widgets}` : widgets

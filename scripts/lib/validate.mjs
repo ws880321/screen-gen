@@ -66,6 +66,25 @@ export function validateSpec(spec, options = {}) {
     err(`fx 只能是 ${FX_LEVELS.map(level => `${level}（${FX_LABELS[level]}）`).join(' / ')}，当前 "${spec.fx}"`)
   }
 
+  if (spec.themePanel !== undefined) {
+    const panel = spec.themePanel
+    if (!panel || typeof panel !== 'object' || Array.isArray(panel)) {
+      err('themePanel 必须是对象')
+    }
+    else {
+      if (panel.enabled !== undefined && typeof panel.enabled !== 'boolean') err('themePanel.enabled 必须是布尔值')
+      if (panel.shortcut !== undefined && typeof panel.shortcut !== 'string') err('themePanel.shortcut 必须是字符串，如 "Shift+T"')
+      const axisName = panel.axis || 'skin'
+      const axis = spec.state?.axes?.[axisName]
+      if (!axis) {
+        err(`themePanel.axis 指向的轴 "${axisName}" 不存在；请先声明 state.axes.${axisName}（control: "segment"）`)
+      }
+      else if ((axis.control || 'segment') !== 'segment') {
+        err(`themePanel 只能接管 segment 轴，"${axisName}" 是 ${axis.control}`)
+      }
+    }
+  }
+
   let themeInfo = null
   let themeValid = !(typeof spec.theme === 'string' && spec.theme && !isKnownTheme(spec.theme))
   if (themeValid && spec.theme != null && typeof spec.theme !== 'string' && typeof spec.theme !== 'object') {

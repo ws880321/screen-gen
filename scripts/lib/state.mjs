@@ -17,6 +17,7 @@
  */
 
 import { allProvinces, citiesOf, provinceEntry } from './geo-index.mjs'
+import { FX_LEVELS } from './effects.mjs'
 import { flattenWidgets } from './layout.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { THEME_ID_ALIASES, isKnownTheme } from './themes.mjs'
@@ -28,7 +29,7 @@ const AXIS_KEYS = new Set([
   'parent', 'fromGeo', 'provinces', 'allKey',
 ])
 const OVERRIDE_KEYS = new Set([
-  'value', 'label', 'theme', 'title', 'subtitle', 'footer', 'footerRight',
+  'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
   'hud', 'datasets', 'widgets', 'focus', 'layout', 'id', 'when',
 ])
 const MAX_STATES = 2048
@@ -132,6 +133,9 @@ function checkWidgetOverrides(widgets, ids, label, errors) {
 
 function checkOverrideShape(override, label, ids, errors) {
   checkTheme(override.theme, label, errors)
+  if (override.fx !== undefined && !FX_LEVELS.includes(override.fx)) {
+    errors.push(`${label}.fx 必须是 ${FX_LEVELS.join(' / ')}`)
+  }
   if (override.layout !== undefined && !isPlainObject(override.layout)) {
     errors.push(`${label}.layout 必须是布局对象（同 layout 字段结构）`)
   }
@@ -626,6 +630,7 @@ function applyOverride(doc, override, label) {
     else if (typeof override.theme === 'string') doc.theme = { preset: override.theme, chrome: baseChrome }
     else doc.theme = { ...override.theme, chrome: override.theme.chrome || baseChrome }
   }
+  if (override.fx !== undefined) doc.fx = override.fx
   if (override.hud) doc.hud = { ...(doc.hud || {}), ...override.hud }
   if (override.datasets) {
     if (!isPlainObject(doc.datasets)) doc.datasets = {}
