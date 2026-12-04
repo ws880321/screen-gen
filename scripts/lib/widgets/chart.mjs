@@ -9,7 +9,8 @@ function Chart(node, rect, ctx) {
   const kind = node.kind || node.chart || 'line'
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
   const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
-  return panel(node, rect, chartEl(node, rect, ctx, option), ctx, { className: 'w-chart' })
+  const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
+  return panel(node, rect, chartEl(node, rect, ctx, option, meta), ctx, { className: 'w-chart' })
 }
 
 function Pie(node, rect, ctx) {
@@ -28,7 +29,7 @@ function Pie(node, rect, ctx) {
     series.labelLine = { show: false }
   }
   const el = `chart-${node.id}`
-  ctx.charts.push({ el, option })
+  ctx.charts.push(node.stateAxis ? { el, option, stateAxis: node.stateAxis } : { el, option })
 
   const colors = ctx.theme.colors || []
   const legend = items.length
@@ -45,6 +46,12 @@ function Pie(node, rect, ctx) {
 
 const PIE_KINDS = new Set(['pie', 'donut', 'funnel'])
 
+/** 支持 xName / yName 轴标题的直角坐标图型 */
+const NAMED_AXIS_KINDS = new Set([
+  'line', 'area', 'bar', 'stackedBar', 'bar3d',
+  'horizontalBar', 'stackedHorizontalBar', 'scatter',
+])
+
 export default {
   type: 'chart',
   minSize: [240, 150],
@@ -53,7 +60,7 @@ export default {
   render: Chart,
   hasData(node) {
     const kind = node.kind || 'line'
-    if (kind === 'gauge') return isNumericLike(node.value)
+    if (kind === 'gauge' || kind === 'ring') return isNumericLike(node.value)
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
     if (PIE_KINDS.has(kind)) return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'scatter') return hasSeriesData(node.series)
@@ -89,6 +96,11 @@ export default {
         if (!Number.isFinite(w.max)) w.max = 100
         if (!w.unit) w.unit = '%'
         return
+      case 'ring':
+        if (isBlank(w.value)) w.value = int(rand, 45, 95)
+        if (!Number.isFinite(w.max)) w.max = 100
+        if (!w.unit) w.unit = '%'
+        return
       case 'scatter':
         if (!w.series?.length) {
           w.series = [{
@@ -101,6 +113,38 @@ export default {
         if (!w.categories?.length) w.categories = ZONES.slice(0, 6)
         if (!w.series?.length) {
           w.series = [{ name: '数量', data: seriesValues(rand, w.categories.length, 10, 100) }]
+        }
+        return
+      case 'stackedHorizontalBar':
+        if (!w.categories?.length) w.categories = ZONES.slice(0, 4)
+        if (!w.series?.length) {
+          w.series = ['本期', '上期', '其他'].map(name => ({
+            name,
+            data: seriesValues(rand, w.categories.length, 10, 60),
+          }))
+        }
+        return
+      case 'mirrorBar':
+        if (!w.categories?.length) w.categories = ['0–2', '3–5', '6–11', '12–14', '15–17', '18–59']
+        if (!w.series?.length) {
+          w.series = [
+            { name: '男性', data: seriesValues(rand, w.categories.length, 20, 90) },
+            { name: '女性', data: seriesValues(rand, w.categories.length, 20, 90) },
+          ]
+        }
+        return
+      case 'waterfall':
+        if (!w.categories?.length) w.categories = ['期初', '出生', '死亡', '迁入', '迁出', '期末']
+        if (!w.series?.length) {
+          const start = int(rand, 8000, 12000)
+          const birth = int(rand, 200, 500)
+          const death = int(rand, 100, 400)
+          const inFlow = int(rand, 300, 900)
+          const outFlow = int(rand, 200, 700)
+          w.series = [{
+            name: '人口变动',
+            data: [start, birth, -death, inFlow, -outFlow, start + birth - death + inFlow - outFlow],
+          }]
         }
         return
       case 'combo': {
@@ -159,8 +203,28 @@ export default {
         })
       })
     }
-    if (kind === 'gauge' && node.value !== undefined && !isNumericLike(node.value)) {
-      err(`${label}: gauge 的 value 必须是数字或可解析的数值字符串`)
+    if ((kind === 'gauge' || kind === 'ring') && node.value !== undefined && !isNumericLike(node.value)) {
+      err(`${label}: ${kind} 的 value 必须是数字或可解析的数值字符串`)
+    }
+    if (kind === 'mirrorBar' && node.series && node.series.length !== 2) {
+      err(`${label}: mirrorBar 需要两条系列（左侧男性 / 右侧女性），当前 ${node.series.length} 条`)
+    }
+    if (kind === 'waterfall') {
+      const data = node.series?.[0]?.data
+      if (Array.isArray(data)) {
+        if (data.length < 3) err(`${label}: waterfall 至少需要 3 个数据点（期初 / 增减 / 期末）`)
+        if (Array.isArray(node.categories) && node.categories.length !== data.length) {
+          err(`${label}: waterfall 的 categories（${node.categories.length}）与系列数据（${data.length}）长度不一致`)
+        }
+      }
+    }
+    if (kind === 'stackedHorizontalBar') {
+      if (node.percent !== undefined && typeof node.percent !== 'boolean') {
+        err(`${label}: percent 必须是布尔值`)
+      }
+      if (node.series && node.series.length < 2) {
+        warn(`${label}: stackedHorizontalBar 只有一条系列，堆叠不会产生对比效果`)
+      }
     }
     if (kind === 'combo') {
       if (node.axisName !== undefined) {
@@ -186,6 +250,13 @@ export default {
           err(`${label}: series[${si}].smooth 必须是布尔值`)
         }
       })
+    }
+    // 轴标题字段只对部分图型生效，误用时明确提示，不再静默忽略
+    if (node.axisName !== undefined && kind !== 'combo') {
+      warn(`${label}: axisName 仅 combo（双轴）图生效，${kind} 会忽略；单轴图请用 xName / yName`)
+    }
+    if ((node.xName !== undefined || node.yName !== undefined) && !NAMED_AXIS_KINDS.has(kind)) {
+      warn(`${label}: xName / yName 仅 line / area / bar / horizontalBar / scatter 等常规坐标图生效，${kind} 会忽略`)
     }
   },
   /** 饼图图例也占地方：放不下时提醒减少类别或加大面板（表格以外最容易踩的容量问题） */

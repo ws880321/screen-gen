@@ -7,6 +7,46 @@
 
 const CORNERS = '<i class="w-corner tl"></i><i class="w-corner tr"></i><i class="w-corner bl"></i><i class="w-corner br"></i>'
 
+/** 面板标题图标：静态 SVG，不接受用户 HTML；名称进 schema 枚举 */
+const ICONS = {
+  alert: '<path d="M12 3 22 20H2L12 3Z"/><path d="M12 9v5"/><path d="M12 17.2v.1"/>',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  server: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.1M7 17h.1"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.5a3 3 0 0 1 0 5.8M18 20c0-2.8-1-5-2.5-6"/>',
+  database: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  cpu: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3"/>',
+  network: '<circle cx="12" cy="5" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/><path d="m10.8 7.2-4 9.6M13.2 7.2l4 9.6M7.4 19h9.2"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4.5-5"/><circle cx="12" cy="17" r="1.2"/>',
+}
+
+export const ICON_NAMES = Object.keys(ICONS)
+
+export function isKnownIcon(name) {
+  return Object.prototype.hasOwnProperty.call(ICONS, name)
+}
+
+function iconPlate(name) {
+  if (!isKnownIcon(name)) return ''
+  return `<i class="w-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg></i>`
+}
+
+const CHIP_TONES = new Set(['accent', 'ok', 'warn', 'bad'])
+
+/** 标题栏涨跌标：正数 ▲、负数 ▼；good 显式覆盖默认“涨为好” */
+function trendBadge(trend) {
+  const value = Number(trend.value)
+  if (!Number.isFinite(value)) return ''
+  const up = value >= 0
+  const good = trend.good !== undefined ? !!trend.good : up
+  const unit = trend.unit ? esc(trend.unit) : ''
+  const label = trend.label ? ` ${esc(trend.label)}` : ''
+  return `<span class="w-trend ${good ? 'is-good' : 'is-bad'}">${up ? '▲' : '▼'} ${num(Math.abs(value))}${unit}${label}</span>`
+}
+
 export function esc(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -19,6 +59,14 @@ export const attr = esc
 
 export const num = n => Math.round(n * 10) / 10
 
+/** 数值统一格式化：数字加分千位分隔、最多保留一位小数；字符串（如“1.2万”）原样返回 */
+export function formatNum(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+  }
+  return String(value ?? '')
+}
+
 /** 非空判断：字符串去空白后非空，数字只认有限值。 */
 export function nonEmpty(value) {
   return typeof value === 'string' ? value.trim().length > 0 : Number.isFinite(value)
@@ -26,17 +74,26 @@ export function nonEmpty(value) {
 
 export function panel(node, rect, body, ctx, opts = {}) {
   const bare = opts.bare ?? !!node.bare
+  // chrome=false 只保留面板底色与标题，去掉描边流光/扫光/角标，适合表格墙或打印
+  const chrome = opts.chrome !== false && node.chrome !== false
   const hasTitle = !!node.title && opts.title !== false
-  const classes = ['w', bare && 'bare', !hasTitle && 'no-title', opts.className]
+  const classes = ['w', bare && 'bare', !chrome && 'no-chrome', !hasTitle && 'no-title',
+    ctx.heroId && node.id === ctx.heroId && 'is-hero', opts.className]
     .filter(Boolean)
     .join(' ')
   const index = ctx.seq += 1
   // 编号只发给有标题的面板（KPI 卡没有标题栏），保证第一个编号仍是 01
   const badgeIndex = hasTitle && !bare ? (ctx.badgeSeq = (ctx.badgeSeq || 0) + 1) : 0
   const badge = badgeIndex ? `<em class="w-index">${String(badgeIndex).padStart(2, '0')}</em>` : ''
+  const actions = hasTitle && opts.actions ? `<span class="w-actions">${opts.actions}</span>` : ''
+  const trend = hasTitle && node.trend && typeof node.trend === 'object' ? trendBadge(node.trend) : ''
+  const chip = hasTitle && node.chip
+    ? `<em class="w-chip is-${CHIP_TONES.has(node.chipTone) ? node.chipTone : 'accent'}">${esc(node.chip)}</em>`
+    : ''
+  const tools = trend || chip ? `<span class="w-tools">${trend}${chip}</span>` : ''
   return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}">`
-    + `${bare ? '' : CORNERS}`
-    + `${hasTitle ? `<div class="w-title">${badge}<span>${esc(node.title)}</span></div>` : ''}`
+    + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
+    + `${hasTitle ? `<div class="w-title${tools || actions ? ' has-tools' : ''}">${badge}${iconPlate(node.icon)}<span>${esc(node.title)}</span>${tools}${actions}</div>` : ''}`
     + `<div class="w-body">${body}</div>`
     + '</section>'
 }

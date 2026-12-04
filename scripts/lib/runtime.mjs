@@ -16,6 +16,8 @@ export const COUNTUP_FN = `function animateCounts(root) {
   if (!root || !root.querySelectorAll) return;
   if (document.documentElement && document.documentElement.classList.contains('is-still')) return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var fx = window.__SCREEN_FX__;
+  if (fx && fx.countUp === false) return;
   var raf = window.requestAnimationFrame || function (fn) { setTimeout(function () { fn(Date.now()); }, 16); };
   var nodes = root.querySelectorAll('[data-countup]');
   for (var i = 0; i < nodes.length; i += 1) {
@@ -41,10 +43,57 @@ export const COUNTUP_FN = `function animateCounts(root) {
   }
 }`
 
-export const RUNTIME_FN = COUNTUP_FN + `
+/**
+ * 地图多字段 Tooltip。
+ * option 会被 JSON.stringify 序列化，函数 formatter 留不住；构建期把字段写成
+ * series[].data[].__tip 字符串数组，这里在 setOption 前补上真正的 formatter。
+ * 单独导出，无状态 Vue 产物也能复用。
+ */
+export const MAP_TOOLTIP_FN = `function installMapTooltip(option) {
+  if (!option || !option.series) return option;
+  var hasTip = false;
+  for (var i = 0; i < option.series.length; i += 1) {
+    var data = option.series[i] && option.series[i].data;
+    if (!data) continue;
+    for (var j = 0; j < data.length; j += 1) {
+      if (data[j] && data[j].__tip && data[j].__tip.length) { hasTip = true; break; }
+    }
+    if (hasTip) break;
+  }
+  if (!hasTip) return option;
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  option.tooltip = option.tooltip || {};
+  option.tooltip.formatter = function (params) {
+    if (!params) return '';
+    if (params.seriesType === 'effectScatter') {
+      var weight = params.value && params.value.length > 2 ? params.value[2] : '';
+      return esc(params.name) + '<br/>' + (weight == null ? '' : esc(weight));
+    }
+    if (params.data && params.data.__tip && params.data.__tip.length) {
+      var html = '<strong>' + esc(params.name) + '</strong>';
+      for (var k = 0; k < params.data.__tip.length; k += 1) {
+        html += '<br/>' + esc(params.data.__tip[k]);
+      }
+      return html;
+    }
+    return esc(params.name) + '<br/>' + (params.value == null ? '' : esc(params.value));
+  };
+  return option;
+}`
+
+export const RUNTIME_FN = COUNTUP_FN + MAP_TOOLTIP_FN + `
 function bootScreen(options) {
   var opts = options || {};
   var payload = opts.payload || null;
+  // 构建期写死的效果开关：carouselMs=0 关闭自动轮播，countUp=false 时 KPI 直接显示终值
+  var FX = (payload && payload.fxConfig) || window.__SCREEN_FX__
+    || { level: 'standard', carouselMs: 3600, countUp: true };
   var echarts = opts.echarts || window.echarts;
   var doc = document;
   var stage = doc.getElementById('stage');
@@ -54,8 +103,44 @@ function bootScreen(options) {
   }
   var cleanupTasks = [];
   var charts = {};
+  var carouselTimers = {};
+
+  function stopCarousel(elId) {
+    if (carouselTimers[elId]) {
+      clearInterval(carouselTimers[elId]);
+      delete carouselTimers[elId];
+    }
+  }
+
+  // 环形图切片、地图点位自动轮播高亮，静态画面也持续有焦点流动
+  function startCarousel(elId, inst, option) {
+    stopCarousel(elId);
+    if (!FX || !FX.carouselMs) return;
+    if (doc.documentElement.classList.contains('is-still')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var series = (option && option.series) || [];
+    var target = null;
+    for (var i = 0; i < series.length; i += 1) {
+      var s = series[i] || {};
+      var count = (s.data || []).length;
+      if (s.type === 'pie' && count > 1) { target = { seriesIndex: i, count: count, tip: true }; break; }
+      if (s.type === 'effectScatter' && count > 1) { target = { seriesIndex: i, count: count, tip: false }; break; }
+    }
+    if (!target) return;
+    var index = -1;
+    carouselTimers[elId] = setInterval(function () {
+      try {
+        if (index >= 0) inst.dispatchAction({ type: 'downplay', seriesIndex: target.seriesIndex, dataIndex: index });
+        index = (index + 1) % target.count;
+        inst.dispatchAction({ type: 'highlight', seriesIndex: target.seriesIndex, dataIndex: index });
+        if (target.tip) inst.dispatchAction({ type: 'showTip', seriesIndex: target.seriesIndex, dataIndex: index });
+      } catch (err) { /* 实例销毁后忽略 */ }
+    }, FX.carouselMs);
+  }
+
   var baseCharts = {};
   var chartDrill = {};
+  var chartStateAxis = {};
   var listeners = [];
 
   function add(target, type, handler) {
@@ -81,6 +166,32 @@ function bootScreen(options) {
     if (el) {
       el.innerHTML = '<div class="chart-error">图表渲染失败<br/><small>' + escapeHtml(message) + '</small></div>';
     }
+  }
+
+  // ?still / 系统「减少动态效果」下，ECharts 的入场、仪表指针、涟漪与飞线也要停，
+  // 只靠 CSS 管不到 canvas 内部
+  function prefersStill() {
+    if (doc.documentElement.classList.contains('is-still')) return true;
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (err) { return false; }
+  }
+
+  function quiesceOption(option) {
+    if (!option || !prefersStill()) return option;
+    option.animation = false;
+    option.animationDuration = 0;
+    option.animationDurationUpdate = 0;
+    var series = option.series || [];
+    for (var i = 0; i < series.length; i += 1) {
+      var s = series[i];
+      if (!s) continue;
+      // 特效散点默认渲染即持续涟漪，改为仅悬停时出现
+      if (s.type === 'effectScatter') s.showEffectOn = 'emphasis';
+      // 飞线效果层会一直流动，直接去掉
+      if (s.type === 'lines') delete s.effect;
+    }
+    return option;
   }
 
   window.__SCREEN_ERRORS__ = window.__SCREEN_ERRORS__ || [];
@@ -110,6 +221,7 @@ function bootScreen(options) {
   chartList.forEach(function (item) {
     baseCharts[item.el] = item.option;
     if (item.drill) chartDrill[item.el] = item.drill;
+    if (item.stateAxis) chartStateAxis[item.el] = item.stateAxis;
   });
 
   function optionFor(stateKey, elId) {
@@ -210,14 +322,35 @@ function bootScreen(options) {
     });
   }
 
+  function bindChartState(elId, inst) {
+    var axisName = chartStateAxis[elId];
+    if (!axisName || !inst || !payload || inst.__stateClickBound) return;
+    if (!axisByName[axisName]) return;
+    inst.__stateClickBound = true;
+    inst.on('click', function (params) {
+      var axis = axisByName[axisName];
+      if (!axis) return;
+      var value = axisValueOf(axis, params && params.name);
+      if (value === null) return;
+      // 再次点击当前类目回到聚合态（全部）
+      if (String(values[axisName]) === String(value)) setAxis(axisName, aggregateOf(axis));
+      else setAxis(axisName, value);
+    });
+  }
+
   function initChart(elId, stateKey, presetOption) {
     var el = doc.getElementById(elId);
     if (!el || !echarts) return null;
     try {
       var inst = echarts.init(el, null, { renderer: 'canvas' });
-      inst.setOption(presetOption !== undefined ? presetOption : optionFor(stateKey, elId));
+      var option = presetOption !== undefined ? presetOption : optionFor(stateKey, elId);
+      quiesceOption(option);
+      installMapTooltip(option);
+      inst.setOption(option);
+      startCarousel(elId, inst, option);
       charts[elId] = inst;
       bindChartDrill(elId, inst);
+      bindChartState(elId, inst);
       return inst;
     }
     catch (err) {
@@ -233,6 +366,7 @@ function bootScreen(options) {
     Object.keys(charts).forEach(function (id) {
       var el = doc.getElementById(id);
       if (el && root.contains(el)) {
+        stopCarousel(id);
         try { charts[id].dispose(); } catch (err) { /* ignore */ }
         delete charts[id];
       }
@@ -276,6 +410,151 @@ function bootScreen(options) {
     }
   });
 
+  /* ---------------- 表格导出 / 行详情抽屉 ---------------- */
+
+  var drawerEl = doc.getElementById('screen-drawer');
+  var drawerTitle = doc.getElementById('drawer-title');
+  var drawerBody = doc.getElementById('drawer-body');
+  var drawerCopyText = '';
+
+  function closeDrawer() {
+    if (!drawerEl || drawerEl.hidden) return false;
+    drawerEl.hidden = true;
+    if (drawerBody) drawerBody.innerHTML = '';
+    drawerCopyText = '';
+    return true;
+  }
+
+  function tableDataOf(node) {
+    if (!node || !node.querySelector) return null;
+    var script = node.querySelector('script.tbl-data');
+    if (!script) return null;
+    try { return JSON.parse(script.textContent || script.innerHTML || 'null'); }
+    catch (err) { return null; }
+  }
+
+  function contextText() {
+    if (!payload || !values) return '';
+    var parts = [];
+    payload.axes.forEach(function (axis) {
+      var value = values[axis.name];
+      if (value === undefined || value === null) return;
+      var label = axis.labels && axis.labels[String(value)];
+      parts.push(String(axis.label) + '：' + (label === undefined ? String(value) : label));
+    });
+    return parts.join(' · ');
+  }
+
+  function drawerLines(data, row) {
+    var columns = data.columns || [];
+    var seen = {};
+    var lines = [];
+    columns.forEach(function (col) {
+      if (!Object.prototype.hasOwnProperty.call(row, col.key)) return;
+      seen[col.key] = true;
+      lines.push({ label: col.label || col.key, value: row[col.key] });
+    });
+    Object.keys(row).forEach(function (key) {
+      if (seen[key] || key === '__proto__') return;
+      lines.push({ label: key, value: row[key] });
+    });
+    return lines;
+  }
+
+  function openDrawer(data, index) {
+    if (!drawerEl || !drawerBody || !data || !Array.isArray(data.rows)) return;
+    var row = data.rows[index];
+    if (!row || typeof row !== 'object') return;
+    var detail = data.detail && typeof data.detail === 'object' ? data.detail : {};
+    var title = detail.title || data.name || '详情';
+    var context = [detail.subtitle || '', contextText()].filter(Boolean).join(' · ');
+    var lines = drawerLines(data, row);
+    if (drawerTitle) drawerTitle.textContent = title;
+    var html = '';
+    if (context) html += '<p class="drawer-context">' + escapeHtml(context) + '</p>';
+    html += '<dl class="drawer-grid">' + lines.map(function (item) {
+      return '<div><dt>' + escapeHtml(item.label) + '</dt><dd>'
+        + escapeHtml(item.value == null ? '' : item.value) + '</dd></div>';
+    }).join('') + '</dl>';
+    if (detail.note) html += '<p class="drawer-note">' + escapeHtml(detail.note) + '</p>';
+    html += '<div class="drawer-actions"><button type="button" class="drawer-copy" data-drawer-copy>复制口径</button></div>';
+    drawerBody.innerHTML = html;
+    drawerCopyText = title + (context ? '\\n' + context : '')
+      + '\\n' + lines.map(function (item) {
+        return item.label + '：' + (item.value == null ? '' : item.value);
+      }).join('\\n')
+      + (detail.note ? '\\n' + detail.note : '');
+    drawerEl.hidden = false;
+  }
+
+  function fallbackCopy(text) {
+    var area = doc.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    doc.body.appendChild(area);
+    area.select();
+    try { doc.execCommand('copy'); } catch (err) { /* ignore */ }
+    doc.body.removeChild(area);
+  }
+
+  function copyText(text) {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(null, function () { fallbackCopy(text); });
+      return;
+    }
+    fallbackCopy(text);
+  }
+
+  function csvCell(value) {
+    var text = value == null ? '' : String(value);
+    if (/[",\\n\\r]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function downloadCsv(data) {
+    var columns = data.columns || [];
+    var lines = [columns.map(function (col) { return csvCell(col.label || col.key); }).join(',')];
+    (data.rows || []).forEach(function (row) {
+      lines.push(columns.map(function (col) { return csvCell(row[col.key]); }).join(','));
+    });
+    var blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var link = doc.createElement('a');
+    link.href = url;
+    link.download = String(data.name || 'table').replace(/[\\/:*?"<>|]/g, '_') + '.csv';
+    doc.body.appendChild(link);
+    link.click();
+    doc.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  add(doc, 'click', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('[data-drawer-close]')) { closeDrawer(); return; }
+    if (target.closest('[data-drawer-copy]')) { copyText(drawerCopyText); return; }
+    var exportBtn = target.closest('[data-export]');
+    if (exportBtn) {
+      var data = tableDataOf(exportBtn.closest('[data-id]'));
+      if (data) downloadCsv(data);
+      return;
+    }
+    var rowEl = target.closest('.tbl-row[data-row]');
+    if (!rowEl || !rowEl.closest('.tbl[data-row-click]')) return;
+    var owner = rowEl.closest('[data-id]');
+    var rowData = tableDataOf(owner);
+    var index = parseInt(rowEl.getAttribute('data-row'), 10);
+    if (rowData && isFinite(index)) openDrawer(rowData, index);
+  });
+
+  add(doc, 'keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    if (closeDrawer()) event.stopImmediatePropagation();
+  });
+
   /* ---------------- 无状态：直接初始化 ---------------- */
 
   if (!payload) {
@@ -285,6 +564,7 @@ function bootScreen(options) {
       listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
       cleanupTasks.forEach(function (fn) { fn(); });
       Object.keys(charts).forEach(function (id) {
+        stopCarousel(id);
         try { charts[id].dispose(); } catch (err) { /* ignore */ }
       });
       charts = {};
@@ -319,6 +599,8 @@ function bootScreen(options) {
     if (raw === undefined || raw === null) return null;
     var text = String(raw);
     if (axis.valueSet[text]) return text;
+    // 图表点击回传的是类目名（label），按 label→value 反查
+    if (axis.labelToValue && axis.labelToValue[text] !== undefined) return String(axis.labelToValue[text]);
     if (axis.fulls && axis.fulls[text]) return axis.fulls[text];
     var short = text.replace(/(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|自治州|地区|盟|省|市)$/, '');
     if (axis.valueSet[short]) return short;
@@ -428,6 +710,7 @@ function bootScreen(options) {
     var host = doc.getElementById('screen-widgets');
     if (!host) return;
     Object.keys(charts).forEach(function (id) {
+      stopCarousel(id);
       try { charts[id].dispose(); } catch (err) { /* ignore */ }
     });
     charts = {};
@@ -452,6 +735,7 @@ function bootScreen(options) {
     var opts2 = options || {};
     // 首屏之后不再重放入场动画：切状态时每个面板重新 rise 一次会拖到 1 秒以上
     if (opts2.initial !== true && stage) stage.classList.add('is-live');
+    if (opts2.initial !== true) closeDrawer();
     if (!payload.states[key]) key = payload.base;
     var state = payload.states[key] || {};
     currentKey = key;
@@ -529,6 +813,8 @@ function bootScreen(options) {
             for (var qk in option) quick[qk] = option[qk];
             quick.animationDuration = 420;
             quick.animationDurationUpdate = 420;
+            quiesceOption(quick);
+            installMapTooltip(quick);
             inst.setOption(quick, true);
           }
           catch (err) { fail(elId, err); }
@@ -675,6 +961,7 @@ function bootScreen(options) {
     listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
     cleanupTasks.forEach(function (fn) { fn(); });
     Object.keys(charts).forEach(function (id) {
+      stopCarousel(id);
       try { charts[id].dispose(); } catch (err) { /* ignore */ }
     });
     charts = {};

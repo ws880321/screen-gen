@@ -19,7 +19,9 @@ import { expandRecords, ingestText, listFields, parseMarkdownTables } from './li
 import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { parseNumber } from './lib/numbers.mjs'
 import { evaluateRequirements } from './lib/requirements.mjs'
+import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
+import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
@@ -96,6 +98,207 @@ test('所有主题可解析', () => {
   }
 })
 
+console.log('\n效果档位（fx）')
+test('fx：主题默认档位与显式覆盖', () => {
+  for (const [id, fx] of Object.entries(FX_DEFAULTS)) {
+    assert.equal(resolveFx({}, resolveTheme(id)), fx, `${id} 默认档位应为 ${fx}`)
+  }
+  assert.equal(resolveDocTheme({ theme: 'deep-space' }).fx, 'intense')
+  assert.equal(resolveDocTheme({ theme: 'light-business' }).fx, 'calm')
+  assert.equal(resolveFx({ fx: 'off' }, resolveTheme('deep-space')), 'off')
+  assert.equal(resolveFx({ fx: 'standard' }, resolveTheme('light-business')), 'standard')
+  assert.ok(!('fx' in resolveTheme('deep-space')), '主题对象本身不带 fx')
+})
+
+test('fx：发光倍数与运行时开关随档位降级', () => {
+  assert.equal(fxGlowScale('intense'), 1)
+  assert.ok(fxGlowScale('standard') < 1 && fxGlowScale('standard') > 0)
+  assert.ok(fxGlowScale('calm') < fxGlowScale('standard'))
+  assert.equal(fxGlowScale('off'), 0)
+  assert.deepEqual(fxConfig('intense'), { level: 'intense', carouselMs: 2600, countUp: true })
+  assert.equal(fxConfig('calm').carouselMs, 0)
+  assert.equal(fxConfig('off').countUp, false)
+})
+
+test('fx：写入舞台、运行时开关与图表 option', () => {
+  const chart = {
+    type: 'chart', id: 'c-fx', title: '档位', kind: 'bar',
+    categories: ['A', 'B'], series: [{ name: '数量', data: [1, 2] }],
+  }
+  const spec = fx => ({ title: '效果档位', fx, layout: { type: 'row', children: [chart] } })
+  const intense = renderHtml(spec('intense'))
+  assert.ok(intense.html.includes('data-fx="intense"'))
+  assert.ok(intense.html.includes('"carouselMs":2600'))
+  assert.equal(intense.charts[0].option.series[0].itemStyle.shadowBlur, 14)
+
+  const calm = renderHtml(spec('calm'))
+  assert.ok(calm.html.includes('data-fx="calm"'))
+  assert.ok(calm.html.includes('"carouselMs":0'))
+  assert.equal(calm.charts[0].option.series[0].itemStyle.shadowBlur, 6.3)
+
+  const off = renderHtml(spec('off'))
+  assert.ok(off.html.includes('data-fx="off"'))
+  assert.ok(off.html.includes('"countUp":false'))
+  assert.equal(off.charts[0].option.animation, false)
+  assert.equal(off.charts[0].option.series[0].itemStyle.shadowBlur, 0)
+})
+
+test('fx：非法档位报错', () => {
+  const spec = { title: 'x', fx: 'turbo', layout: { type: 'row', children: [{ type: 'kpi', value: 1 }] } }
+  assert.ok(validateSpec(spec).errors.some(e => e.includes('fx 只能是')))
+})
+
+test('theme.chrome：默认 classic，hud 写入舞台并校验', () => {
+  assert.equal(resolveTheme('deep-space').chrome, 'classic')
+  assert.equal(resolveTheme({ preset: 'deep-space', chrome: 'hud' }).chrome, 'hud')
+  assert.equal(resolveTheme({ preset: 'deep-space', chrome: 'bogus' }).chrome, 'classic')
+  const chart = { type: 'chart', id: 'c-hud', title: 'HUD', kind: 'bar', categories: ['A'], series: [{ name: '数量', data: [1] }] }
+  const spec = theme => ({ title: 'HUD 视觉', theme, layout: { type: 'row', children: [chart] } })
+  assert.ok(renderHtml(spec('deep-space')).html.includes('data-chrome="classic"'))
+  assert.ok(renderHtml(spec({ preset: 'deep-space', chrome: 'hud' })).html.includes('data-chrome="hud"'))
+  const bad = { title: 'x', theme: { preset: 'deep-space', chrome: 'bogus' }, layout: { type: 'row', children: [{ type: 'kpi', value: 1 }] } }
+  assert.ok(validateSpec(bad).errors.some(e => e.includes('theme.chrome 只能是')))
+
+  // 按状态只换主题时保留 chrome
+  const stateSpec = {
+    title: 'HUD 状态',
+    theme: { preset: 'deep-space', chrome: 'hud' },
+    state: { axes: { system: { control: 'segment', options: [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B', theme: 'gov-steady' },
+      { value: 'c', label: 'C', theme: { preset: 'carbon-green-energy', accent: '#3ddc97' } },
+    ] } } },
+    layout: { type: 'row', children: [chart] },
+  }
+  const analysis = analyzeState(stateSpec)
+  assert.deepEqual(analysis.errors, [])
+  assert.equal(resolveStateDoc(stateSpec, analysis, { system: 'b' }).theme.chrome, 'hud')
+  assert.equal(resolveStateDoc(stateSpec, analysis, { system: 'c' }).theme.chrome, 'hud')
+})
+
+test('面板图标：icon 生成六边形铭牌，未知名称报错', () => {
+  const spec = icon => ({
+    title: '图标',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'c-icon', title: '告警', icon, kind: 'bar', categories: ['A'], series: [{ name: '数量', data: [1] }] }] },
+  })
+  const html = renderHtml(spec('alert')).html
+  assert.ok(html.includes('class="w-ic"'))
+  assert.ok(html.includes('stroke-width="1.6"'))
+  const bad = { title: 'x', layout: { type: 'row', children: [{ type: 'chart', id: 'c', title: 'x', icon: 'rocket', kind: 'bar', categories: ['A'], series: [{ name: 'x', data: [1] }] }] } }
+  assert.ok(validateSpec(bad).errors.some(e => e.includes('未知图标')))
+})
+
+test('标题栏 trend / chip：涨跌三角标与状态胶囊', () => {
+  const widget = extra => ({ type: 'chart', id: 'c-trend', title: '告警趋势', kind: 'bar', categories: ['A'], series: [{ name: '数量', data: [1] }], ...extra })
+  const spec = extra => ({ title: 't', layout: { type: 'row', children: [widget(extra)] } })
+
+  const up = renderHtml(spec({ trend: { value: 12.4, label: '较昨日' }, chip: '实时' })).html
+  assert.ok(up.includes('class="w-tools"'))
+  assert.ok(up.includes('w-trend is-good'))
+  assert.ok(up.includes('▲ 12.4 较昨日'))
+  assert.ok(up.includes('w-chip is-accent'))
+
+  // good:false 时上涨应判为坏
+  const flipped = renderHtml(spec({ trend: { value: 3, good: false }, chip: '异常', chipTone: 'bad' })).html
+  assert.ok(flipped.includes('w-trend is-bad'))
+  assert.ok(flipped.includes('▲ 3'))
+  assert.ok(flipped.includes('w-chip is-bad'))
+
+  // 负数用 ▼
+  const down = renderHtml(spec({ trend: { value: -6.2 } })).html
+  assert.ok(down.includes('▼ 6.2'))
+
+  // unit 紧跟在数字后、说明之前
+  const withUnit = renderHtml(spec({ trend: { value: 8, unit: '%', label: '较上周' } })).html
+  assert.ok(withUnit.includes('▲ 8% 较上周'), 'trend.unit 应插在数值与说明之间')
+
+  const badTrend = validateSpec(spec({ trend: { value: 'up' } }))
+  assert.ok(badTrend.errors.some(e => e.includes('trend.value 必须是数字')))
+  const badChip = validateSpec(spec({ chip: '   ' }))
+  assert.ok(badChip.errors.some(e => e.includes('chip 必须是非空字符串')))
+  const badTone = validateSpec(spec({ chip: 'x', chipTone: 'danger' }))
+  assert.ok(badTone.errors.some(e => e.includes('chipTone 只能是')))
+})
+
+test('图表轴：legend:false 不留图例留白，xName / yName 落到坐标轴', () => {
+  const theme = resolveTheme('deep-space')
+  const base = {
+    type: 'chart', id: 'c-axis', title: 't', kind: 'bar',
+    categories: ['A', 'B'], series: [{ name: '甲', data: [1, 2] }, { name: '乙', data: [2, 3] }],
+  }
+  const opt = buildChartOption({ ...base, legend: false, xName: '月份', yName: '数量' }, theme)
+  assert.equal(opt.legend.show, false)
+  assert.equal(opt.grid.top, 14, 'legend:false 时图顶不该仍留 32px 图例空间')
+  assert.equal(opt.xAxis.name, '月份')
+  assert.equal(opt.yAxis.name, '数量')
+
+  // 横向条形图：x 轴是数值、y 轴是类目，名字仍按 x / y 字面落位
+  const h = buildChartOption({ ...base, kind: 'horizontalBar', xName: '数量', yName: '地区' }, theme)
+  assert.equal(h.xAxis.name, '数量')
+  assert.equal(h.yAxis.name, '地区')
+})
+
+test('图表轴标题字段误用给出警告（不静默忽略）', () => {
+  const base = { type: 'chart', id: 'c-axis2', title: 't', kind: 'bar', categories: ['A'], series: [{ name: '甲', data: [1] }] }
+  const spec = extra => ({ title: 't', layout: { type: 'row', children: [{ ...base, ...extra }] } })
+  const onBar = validateSpec(spec({ axisName: ['左', '右'] }))
+  assert.ok(onBar.warnings.some(w => w.includes('axisName 仅 combo')), 'bar 上写 axisName 应提示忽略')
+  const onRadar = validateSpec({ title: 't', layout: { type: 'row', children: [{ type: 'chart', id: 'c-r', title: 't', kind: 'radar', indicators: [{ name: '性能', max: 100 }], series: [{ name: '本期', data: [80] }], xName: 'x' }] } })
+  assert.ok(onRadar.warnings.some(w => w.includes('xName / yName 仅 line')), 'radar 上写 xName 应提示忽略')
+})
+
+test('主题色板不足时提示溢出的系列颜色会复用', () => {
+  const series = Array.from({ length: 7 }, (_, i) => ({ name: `S${i}`, data: [i] }))
+  const spec = extra => ({
+    title: 't',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'c-pal', title: 't', kind: 'line', categories: ['A'], series, ...extra }] },
+  })
+  const warnOut = validateSpec(spec({}))
+  assert.ok(warnOut.warnings.some(w => w.includes('超过主题色板')), '7 条系列超过 6 色应提示')
+  // 显式给每条系列指定 color 后不再提示
+  const colored = series.map((s, i) => ({ ...s, color: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6'][i] }))
+  const quiet = validateSpec(spec({ series: colored }))
+  assert.ok(!quiet.warnings.some(w => w.includes('超过主题色板')), '系列自带 color 时不该提示色板溢出')
+})
+
+test('排行数值统一千分位（与流程图一致）', () => {
+  const spec = {
+    title: 't',
+    layout: { type: 'row', children: [{ type: 'rank', id: 'r', title: '排行', items: [{ name: '甲', value: 12345 }, { name: '乙', value: 6789 }] }] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('12,345'), 'rank 数字应加千分位')
+  assert.ok(html.includes('6,789'))
+})
+
+test('静态 / fx=off 下关闭面板磨砂与氛围层（性能）', () => {
+  const spec = { title: 't', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: 'K', value: 1 }] } }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('html.is-still .w{'), '静态模式应去掉面板 backdrop-filter')
+  assert.ok(html.includes('#stage[data-fx="off"] .stage-fx{display:none}'), 'fx=off 应隐藏氛围层')
+  assert.ok(html.includes('prefers-reduced-motion'), '应保留减少动效媒体查询')
+})
+
+test('组件 chrome=false 去掉描边流光/扫光，保留面板', () => {
+  const spec = {
+    title: 'chrome',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'chart', id: 'c-chrome', title: '无装饰面板', chrome: false, kind: 'bar',
+        categories: ['A'], series: [{ name: '数量', data: [1] }],
+      }],
+    },
+  }
+  const html = renderHtml(spec).html
+  const start = html.indexOf('class="w no-chrome')
+  assert.ok(start >= 0, '应带 no-chrome 类')
+  const section = html.slice(start, html.indexOf('</section>', start))
+  assert.ok(!section.includes('w-edge'), 'chrome=false 不应有 w-edge')
+  assert.ok(!section.includes('w-sheen'), 'chrome=false 不应有 w-sheen')
+  assert.ok(section.includes('w-title'), 'chrome=false 仍保留标题栏')
+})
+
 test('头部：日期与天气开关/覆盖', () => {
   const base = { title: '头部测试', layout: { type: 'row', children: [{ type: 'kpi', value: 1 }] } }
   const on = renderHtml(base).html
@@ -163,6 +366,7 @@ test('类目轴显示全部标签，长名拥挤时旋转', () => {
   const bar = buildChartOption({ kind: 'bar', categories: teams, series: [{ name: '请假', data: [15, 4, 1, 0] }] }, theme)
   assert.equal(bar.xAxis.axisLabel.interval, 0, '不允许 ECharts 自动隐藏类目标签')
   assert.equal(bar.xAxis.axisLabel.rotate, 30, '长团队名应旋转')
+  assert.equal(bar.textStyle.fontFamily, theme.font, '图表文字应继承主题字体')
 
   const months = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
   const line = buildChartOption({ kind: 'line', categories: months, series: [{ name: '出勤', data: months.map((_, i) => i) }] }, theme)
@@ -496,6 +700,77 @@ test('gauge：half 画半圆，默认保留 210° 开口', () => {
   assert.equal(full.endAngle, -30)
 })
 
+test('ring：整圆环仪表，中心数值 + 单位，缺数据补演示值', () => {
+  const theme = resolveTheme('deep-space')
+  const ring = buildChartOption({ kind: 'ring', value: 72, max: 100, unit: '%', hint: '水位' }, theme).series[0]
+  assert.equal(ring.startAngle, 90)
+  assert.equal(ring.endAngle, -270)
+  assert.equal(ring.detail.formatter, '{value}%')
+  assert.equal(ring.title.show, true)
+  assert.equal(ring.data[0].name, '水位')
+  // 未填 value 时由 chart 注册表补演示值，而不是画出空环
+  const html = renderHtml({
+    title: '环',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'r1', title: '水位', kind: 'ring' }] },
+  }).html
+  assert.ok(html.includes('data-id="r1"'))
+})
+
+test('mirrorBar：双网格共享绝对刻度，左男右女', () => {
+  const theme = resolveTheme('light-business')
+  const option = buildChartOption({
+    kind: 'mirrorBar',
+    categories: ['0–2', '3–5'],
+    series: [{ name: '男性', data: [3, 4] }, { name: '女性', data: [2, 5] }],
+  }, theme)
+  assert.equal(option.grid.length, 2)
+  assert.equal(option.xAxis[0].inverse, true, '左侧男性轴应反向')
+  assert.equal(option.xAxis[0].max, 5)
+  assert.equal(option.xAxis[1].max, 5, '两侧共用同一绝对刻度')
+  assert.equal(option.series[0].xAxisIndex, 0)
+  assert.equal(option.series[1].xAxisIndex, 1)
+  assert.deepEqual(option.legend.data, ['男性', '女性'])
+  assert.doesNotThrow(() => JSON.stringify(option), 'option 必须可序列化')
+})
+
+test('stackedHorizontalBar：percent 归一化到 100，末段补齐舍入', () => {
+  const theme = resolveTheme('light-business')
+  const option = buildChartOption({
+    kind: 'stackedHorizontalBar',
+    percent: true,
+    categories: ['新城区', '老城区'],
+    series: [
+      { name: '0–17', data: [1, 1] },
+      { name: '18–59', data: [2, 2] },
+      { name: '60+', data: [1, 2] },
+    ],
+  }, theme)
+  assert.equal(option.xAxis.max, 100)
+  assert.equal(option.xAxis.axisLabel.formatter, '{value}%')
+  const sums = [0, 1].map(i => option.series.reduce((sum, s) => sum + s.data[i], 0))
+  assert.deepEqual(sums, [100, 100])
+  assert.equal(option.series[2].label.position, 'insideRight')
+  assert.doesNotThrow(() => JSON.stringify(option), 'option 必须可序列化')
+})
+
+test('waterfall：首尾全高、中间浮在累计值上，坐标轴按增量收窄', () => {
+  const theme = resolveTheme('light-business')
+  const option = buildChartOption({
+    kind: 'waterfall',
+    categories: ['期初', '出生', '死亡', '期末'],
+    series: [{ name: '人口变动', data: [100, 20, -10, 110] }],
+  }, theme)
+  const [base, inc, dec, tot] = option.series
+  assert.deepEqual(base.data, [0, 100, 110, 0])
+  assert.deepEqual(inc.data, [null, 20, null, null])
+  assert.deepEqual(dec.data, [null, null, 10, null])
+  assert.deepEqual(tot.data, [100, null, null, 110])
+  assert.equal(inc.label.formatter, '+{c}')
+  assert.equal(dec.label.formatter, '-{c}')
+  assert.ok(option.yAxis.min < 100, '轴下限应低于期初值，否则增量看不见')
+  assert.doesNotThrow(() => JSON.stringify(option), 'option 必须可序列化')
+})
+
 test('flow：横向/纵向渲染状态与数值，未知方向报错', () => {
   const spec = {
     title: '流程',
@@ -547,8 +822,112 @@ test('map：labelTop 只标注权重最高的点', () => {
   const scatter = option.series.find(item => item.type === 'effectScatter')
   const labeled = scatter.data.filter(point => point.label?.show).map(point => point.name)
   assert.deepEqual(labeled.sort(), ['上海', '广州'])
-  assert.equal(scatter.rippleEffect.scale, 4)
+  assert.equal(scatter.rippleEffect.scale, 5.6)
   assert.ok(option.visualMap.inRange.color.length >= 4, '色阶应更细腻')
+
+  const light = buildMapOption({ regions: [{ name: '广东', value: 10 }] }, resolveTheme('light-business'))
+  assert.ok(light.visualMap.inRange.color.every(c => !c.toLowerCase().includes('dbeafe')), '浅色地图色阶应跟随主题主色，不能写死蓝色')
+})
+
+test('map：tooltip.fields 构建期生成 __tip，缺字段显示占位', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    regions: [
+      { name: '广东', value: 160, fields: { users: 16, mau: 12.5 } },
+      { name: '江苏', value: 40 },
+    ],
+    tooltip: {
+      fields: [
+        { key: 'value', label: 'Token 用量', unit: '万' },
+        { key: 'users', label: '累计用户', unit: '万', digits: 1 },
+        { key: 'mau', label: 'MAU', unit: '万', digits: 0 },
+      ],
+    },
+  }, theme)
+  const data = option.series[0].data
+  const guangdong = data.find(item => item.name === '广东省')
+  assert.deepEqual(guangdong.__tip, ['Token 用量：160.0 万', '累计用户：16.0 万', 'MAU：13 万'])
+  const jiangsu = data.find(item => item.name === '江苏省')
+  assert.deepEqual(jiangsu.__tip, ['Token 用量：40.0 万', '累计用户：—', 'MAU：—'])
+  assert.equal(option.tooltip.formatter, undefined, '函数 formatter 会被序列化丢弃，不应写进 option')
+})
+
+test('map：无 tooltip.fields 时不生成 __tip，保留默认悬浮窗', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({ regions: [{ name: '广东', value: 160 }] }, theme)
+  assert.ok(!option.series[0].data.some(item => item.__tip))
+})
+
+test('map：routes 生成飞线系列，城市名解析为坐标', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    regions: [{ name: '北京', value: 90 }],
+    routes: [
+      { from: '北京', to: '上海' },
+      { from: [113.26, 23.13], to: '成都', value: 2 },
+      { from: '火星城', to: '上海' },
+    ],
+  }, theme)
+  const lines = option.series.find(item => item.type === 'lines')
+  assert.ok(lines, '应生成 lines 系列')
+  assert.equal(lines.data.length, 2, '无法解析的端点被丢弃')
+  assert.deepEqual(lines.data[0].coords[1], [121.47, 31.23])
+  assert.equal(lines.data[1].lineStyle.width, 2)
+  assert.ok(option.geo, '没有光斑时飞线也需要 geo 坐标系')
+})
+
+test('map：下钻后不显示飞线', () => {
+  const option = buildMapOption({
+    regions: [{ name: '广州', value: 10 }],
+    routes: [{ from: '北京', to: '上海' }],
+  }, resolveTheme('deep-space'), { focusValue: '广东' })
+  assert.ok(!option.series.some(item => item.type === 'lines'))
+})
+
+test('map：routes 端点无法解析时告警', () => {
+  const bad = validateSpec({
+    title: '地图',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '地图',
+        regions: [{ name: '广东', value: 1 }],
+        routes: [{ from: '火星城', to: '上海' }],
+      }],
+    },
+  })
+  assert.ok(bad.warnings.some(w => w.includes('routes[0].from')), bad.warnings.join(';'))
+})
+
+test('map tooltip：渲染产物内联 __tip 并注入运行时 formatter', () => {
+  const { html } = renderHtml({
+    title: '地图',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map',
+        id: 'm1',
+        title: '区域',
+        regions: [{ name: '广东', value: 160, fields: { users: 16 } }],
+        tooltip: {
+          fields: [
+            { key: 'value', label: 'Token 用量', unit: '万' },
+            { key: 'users', label: '用户数', unit: '万' },
+          ],
+        },
+      }],
+    },
+  }, { demo: false })
+  assert.ok(html.includes('__tip'))
+  assert.ok(html.includes('installMapTooltip'))
+})
+
+test('tooltip 只允许出现在 map 组件', () => {
+  const bad = validateSpec({
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'c1', title: '趋势', kind: 'line', tooltip: { fields: [] } }] },
+  })
+  assert.ok(bad.errors.some(e => e.includes('tooltip')), bad.errors.join(';'))
 })
 
 console.log('\n数据安全与契约')
@@ -1194,6 +1573,91 @@ test('地图下钻在组件重建后仍重新绑定 click', () => {
   assert.ok(html.includes('drill.bound === inst'), '地图下钻未按实例重新绑定')
 })
 
+test('chart 轴：类目点击切换状态并按状态过滤 derive', () => {
+  const spec = {
+    title: '阶段切换',
+    datasets: {
+      rows: [
+        { stage_id: 'ST01', stage: '0–2岁', n: 2 },
+        { stage_id: 'ST02', stage: '3–5岁', n: 3 },
+      ],
+    },
+    derive: {
+      byStage: {
+        source: 'rows',
+        filter: { stage_id: '{stage}' },
+        groupBy: 'stage',
+        sum: { n: 'n' },
+        select: { 阶段: 'stage', 数量: 'n' },
+      },
+    },
+    state: {
+      axes: {
+        stage: {
+          control: 'chart',
+          default: 'ALL',
+          allKey: 'ALL',
+          options: [
+            { value: 'ALL', label: '全部阶段' },
+            { value: 'ST01', label: '0–2岁' },
+            { value: 'ST02', label: '3–5岁' },
+          ],
+        },
+      },
+    },
+    layout: {
+      type: 'row',
+      children: [
+        {
+          type: 'chart',
+          id: 'c1',
+          title: '年龄构成',
+          kind: 'bar',
+          stateAxis: 'stage',
+          categories: ['0–2岁', '3–5岁'],
+          series: [{ name: '人口', data: [2, 3] }],
+        },
+        {
+          type: 'table',
+          id: 't1',
+          title: '阶段明细',
+          bind: { rows: 'byStage' },
+          columns: [{ key: '阶段', label: '阶段' }, { key: '数量', label: '数量' }],
+        },
+      ],
+    },
+  }
+  const result = renderHtml(spec)
+  const payload = result.stateData
+  assert.equal(payload.axes[0].control, 'chart')
+  assert.deepEqual(payload.axes[0].labelToValue, { 全部阶段: 'ALL', '0–2岁': 'ST01', '3–5岁': 'ST02' })
+  assert.ok(result.charts.some(c => c.el === 'chart-c1' && c.stateAxis === 'stage'), '图表未带 stateAxis')
+  assert.ok(result.html.includes('bindChartState'), '运行时缺少图表点击绑定')
+
+  const baseHtml = payload.widgetPool[payload.baseWidgets.t1]
+  assert.ok(baseHtml.includes('0–2岁') && baseHtml.includes('3–5岁'), '默认状态应展示全部阶段')
+  const st01Html = payload.widgetPool[payload.states['stage=ST01'].widgets.t1]
+  assert.ok(st01Html.includes('0–2岁') && !st01Html.includes('3–5岁'), 'ST01 应只保留 0–2 岁')
+})
+
+test('stateAxis 必须是 chart 组件且指向 chart 轴', () => {
+  const layout = {
+    type: 'row',
+    children: [
+      { type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '项' },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'bar', stateAxis: 'stage' },
+    ],
+  }
+  const missing = { title: 'x', layout, state: { axes: { stage: { control: 'segment', options: ['ALL'] } } } }
+  assert.ok(validateSpec(missing).errors.some(e => e.includes('control:"chart"')), 'segment 轴做 stateAxis 应报错')
+  const wrongType = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '项', stateAxis: 'stage' }] },
+    state: { axes: { stage: { control: 'chart', options: ['ALL'] } } },
+  }
+  assert.ok(validateSpec(wrongType).errors.some(e => e.includes('只有 chart 组件')), '非 chart 组件不应使用 stateAxis')
+})
+
 test('hidden 组件按状态显隐，并保留 data-id 占位', () => {
   const result = renderHtml({
     title: '隐藏面板',
@@ -1612,7 +2076,7 @@ test('KPI 卡片对齐手写版：卡内标签、涨跌胶囊、无标题栏', (
   assert.ok(html.includes('累计到达用户'))
   assert.ok(!html.includes('class="w-title"'), 'KPI 不应占用面板标题栏')
   assert.ok(!html.includes('class="w-index"'), 'KPI 不应显示编号角标')
-  assert.ok(html.includes('.w-kpi .w-corner{display:none}'), 'KPI 不应显示四角标')
+  assert.ok(html.includes('.w-kpi .w-corner{display:block'), 'KPI 四角标应常显并缩小')
   assert.match(html, /\.kpi-delta\.is-good\{[^}]*background:color-mix/, '涨跌应使用带底色的胶囊')
 })
 
@@ -1687,6 +2151,7 @@ test('主题语义色通过 CSS 变量注入', () => {
   assert.ok(vars.includes('--ok:#047857'))
   assert.ok(vars.includes('--bad:#dc2626'))
   assert.ok(vars.includes('--warn:#b45309'))
+  assert.ok(vars.includes('--on-accent:'), '缺少强调色上的文字色变量')
   const { html } = renderHtml(loadExample('city-operations'))
   assert.ok(html.includes('--ok:#047857'), 'HTML 未注入语义色变量')
   assert.ok(!html.includes('color:#f87171'), '样式仍在使用硬编码语义色')
@@ -2464,6 +2929,59 @@ test('tree：全国 → 省 → 市三层，份额与全称别名齐全', () => 
   assert.deepEqual(tree.nation.全部.regions.map(row => row.name), ['广东省', '江苏省'])
 })
 
+test('tree：carry 把汇总字段带进 regions[].fields', () => {
+  const records = [
+    { 省份: '广东', 城市: '广州', token: 100, users: 10, mau: 8 },
+    { 省份: '广东', 城市: '深圳', token: 60, users: 6, mau: 5 },
+    { 省份: '江苏', 城市: '南京', token: 40, users: 4, mau: 3 },
+  ]
+  const doc = {
+    datasets: { records },
+    derive: {
+      region: {
+        source: 'records',
+        groupBy: ['省份', '城市'],
+        sum: { token: 'token', users: 'users', mau: 'mau' },
+        shape: 'tree',
+        provinceField: '省份',
+        cityField: '城市',
+        allKey: '全部',
+        carry: ['users', 'mau'],
+        sort: { by: 'token', dir: 'desc' },
+      },
+    },
+  }
+  const errors = []
+  applyDerives(doc, { errors })
+  assert.deepEqual(errors, [])
+  const tree = doc.datasets.region
+  const province = tree.nation.全部.regions.find(row => row.name === '广东省')
+  assert.deepEqual(province.fields, { users: 16, mau: 13 })
+  const city = tree['广东'].全部.regions.find(row => row.name === '广州市')
+  assert.deepEqual(city.fields, { users: 10, mau: 8 })
+  assert.equal(tree['广东']['韶关'].fields, undefined, '补零行没有可携带字段')
+})
+
+test('tree：carry 不是数组时报错', () => {
+  const doc = {
+    datasets: { records: TREE_RECORDS.slice() },
+    derive: {
+      region: {
+        source: 'records',
+        groupBy: ['省份', '城市'],
+        sum: { token: 'token' },
+        shape: 'tree',
+        provinceField: '省份',
+        cityField: '城市',
+        carry: 'token',
+      },
+    },
+  }
+  const errors = []
+  applyDerives(doc, { errors })
+  assert.ok(errors.some(e => e.includes('carry')), errors.join(';'))
+})
+
 test('tree：缺少省份/城市字段时报错', () => {
   const doc = {
     datasets: { records: TREE_RECORDS.slice() },
@@ -2499,6 +3017,7 @@ test('走马灯渲染全量数据并复制一份做无缝循环', () => {
   const html = renderHtml(tableSpec(MANY_ROWS), { demo: false }).html
   for (let i = 1; i <= 40; i += 1) assert.ok(html.includes(`员工${i}<`), `缺少第 ${i} 行`)
   assert.equal(countRows(html), 80, '内容溢出时应复制整份数据')
+  assert.ok(html.includes('class="tbl-copy" aria-hidden="true"'), '循环副本应单独成层并标记 aria-hidden，动效关闭时可隐藏')
 })
 
 test('scroll=none 只显示 pageSize 条', () => {
@@ -2528,8 +3047,57 @@ test('groupBy 插入组标题，highlight 按规则着色，sort 生效', () => 
   }), { demo: false }).html
   assert.equal((html.match(/class="tbl-group"/g) || []).length, 2)
   assert.ok(html.includes('hl-bad'), '>=5 的行应标红')
+  assert.ok(html.includes('<span class="v-hide">异常：</span>'), '高亮行应有不依赖颜色的严重度文字')
   assert.ok(html.indexOf('员工') === -1)
   assert.ok(html.indexOf('>a</span>') < html.indexOf('>c</span>'), 'sort desc 时 8 应排在 3 前面')
+})
+
+test('列表 / 时间轴：隐藏严重度文字，未知状态给出警告', () => {
+  const html = renderHtml({
+    title: 'x',
+    theme: 'deep-space',
+    layout: {
+      type: 'col',
+      children: [
+        { type: 'list', id: 'l1', title: '告警', items: [{ level: 'critical', time: '09:00', text: '超时' }] },
+        { type: 'timeline', id: 't1', title: '进度', items: [{ status: 'active', time: '09:00', text: '执行中' }] },
+        { type: 'status', id: 's1', title: '状态', items: [{ name: '订单', status: 'warning', detail: '队列积压' }] },
+      ],
+    },
+  }, { demo: false }).html
+  assert.ok(html.includes('<span class="v-hide">严重：</span>'), '告警级别应有隐藏文字')
+  assert.ok(html.includes('<span class="v-hide">进行中：</span>'), '时间轴状态应有隐藏文字')
+
+  const bad = validateSpec({
+    title: 'x',
+    layout: {
+      type: 'col',
+      children: [
+        { type: 'timeline', id: 't1', items: [{ status: 'bogus', text: 'x' }] },
+        { type: 'status', id: 's1', items: [{ status: 'bogus' }] },
+      ],
+    },
+  })
+  assert.ok(bad.warnings.some(w => w.includes('不在 done / active / pending / error 内')), bad.warnings.join(';'))
+  assert.ok(bad.warnings.some(w => w.includes('不在 online')), bad.warnings.join(';'))
+})
+
+test('表格导出与行点击：按钮、嵌入数据、抽屉文案', () => {
+  const rows = [{ name: '托育', value: -900 }, { name: '学前', value: 1800 }]
+  const result = renderHtml(tableSpec(rows, {
+    export: '缺口复核',
+    rowClick: { title: '服务缺口详情', note: '只读详情，估算需求需要复核。' },
+    scroll: 'none',
+  }), { demo: false })
+  const html = result.html
+  assert.ok(html.includes('data-export="1"'), '缺少导出按钮')
+  assert.ok(html.includes('w-title has-tools'), '导出按钮应标 has-tools，避免 HUD 刻度轨压住按钮')
+  assert.ok(html.includes('data-row-click="1"'), '缺少行点击标记')
+  assert.ok(html.includes('class="tbl-data"'), '缺少嵌入数据')
+  assert.ok(html.includes('data-row="0"') && html.includes('data-row="1"'), '行缺少索引')
+  assert.ok(html.includes('缺口复核'), '缺少导出文件名')
+  assert.ok(html.includes('复制口径'), '抽屉运行时缺少复制口径')
+  assert.ok(html.includes('只读详情'), '行详情配置未嵌入')
 })
 
 test('pageSize 超过一屏高度时按可视行数截断', () => {

@@ -42,7 +42,8 @@
 | `title` | 是 | 大屏标题，建议 6–16 个汉字 |
 | `subtitle` | 否 | 标题下的副标题，常用英文或拼音 |
 | `titleStyle` | 否 | 面板标题形态：`tick`（默认，渐变竖条）/ `underline`（下划线）/ `capsule`（胶囊） |
-| `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；见 [themes.md](themes.md) |
+| `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；对象可加 `chrome: "classic" \| "hud"` 切换面板视觉语言；见 [themes.md](themes.md) |
+| `fx` | 否 | 效果档位：`off` / `calm` / `standard` / `intense`。省略时深色主题 `intense`、浅色主题 `calm`；见 [效果档位](#效果档位fx) |
 | `size` | 否 | 固定 1920×1080，写其它值会被忽略并警告 |
 | `hud.left` | 否 | 左上角状态文字，默认「实时监控」 |
 | `hud.location` | 否 | 左上角位置文字，可选 |
@@ -57,6 +58,36 @@
 | `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
 | `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
 | `layout` | 是 | 布局树根节点 |
+
+### 效果档位（fx）
+
+`fx` 只控制动效强度，不改变配色。主题给默认档位，spec 里可以覆盖：
+
+| 档位 | 适用场景 | 表现 |
+|------|----------|------|
+| `intense` | 值班室、监控大屏（深色主题默认） | 描边流光、扫光、星点、光晕、外框呼吸全开；环形图/地图点位自动轮播 |
+| `standard` | 平衡性能与观感（其它深色主题兜底） | 动效放慢、发光收至 70% |
+| `calm` | 会议室、政务汇报（浅色主题默认） | 极慢环境光、弱辉光；关闭高频小动效与轮播 |
+| `off` | 截图、打印、低端设备 | 关闭装饰动效、图表补间与数字滚动，只保留静态高亮 |
+
+- 同一份 spec 加 URL 参数 `?still`（或 `?static`）仍可临时冻结全部装饰动效，不受 `fx` 影响。
+- 描边转速、扫光周期、星点/光晕/外框透明度都由 CSS 变量 `--fx-*` 驱动；图表外发光按档位统一缩放（`intense` 1 / `standard` 0.7 / `calm` 0.45 / `off` 0），不需要逐个组件调。
+- `intense` 且组件超过 18 个时，`check` 会给性能提示；低端设备建议降一档，而不是删数据。
+
+### 视觉语言（theme.chrome）
+
+主题对象可以再选一套面板骨架，只改装饰，不动配色和布局：
+
+```json
+{ "theme": { "preset": "deep-space", "chrome": "hud" } }
+```
+
+| chrome | 表现 |
+|--------|------|
+| `classic`（默认） | 圆角玻璃面板、顶部扫光、四角标只在主面板出现 |
+| `hud` | 顶部斜切翼板、中央梯形光台；面板切角 + 四角括号、斜切编号铭牌、菱形标题锚点 + 右侧刻度轨；KPI 底部光台基座 + 顶部菱形刻度 |
+
+`hud` 仍走主题色变量与 `fx` 档位，浅色主题会自动降低装饰强度；装饰全部由 CSS 伪元素实现，不增加 DOM，也不影响容量与点击区域。非法值会被 `check` 报错；省略时为 `classic`。
 
 ## 布局节点
 
@@ -151,9 +182,13 @@
 - `type` 必须是 [组件字段](#组件字段) 里列出的类型。
 - `id` 全屏唯一；建议显式写，`--data` 靠它定位。缺省会自动生成但无法被数据覆盖。
 - `title` 面板标题，图表/表格/列表类建议必填，建议 ≤ 12 字。
+- `icon` 标题前的六边形图标铭牌，可选：`alert` / `shield` / `server` / `chart` / `map` / `users` / `database` / `cpu` / `network` / `clock` / `target` / `gauge`；未知名称报错。
+- `trend` 标题栏右侧涨跌三角标：`{ "value": -8.6, "unit": "%", "label": "较昨日", "good": true }`。正数显示 ▲、负数 ▼；默认上涨为好，`good: false` 时下跌显示绿色；`unit` 紧跟在数值后（如 `%`），`label` 再接在后面，≤ 12 字。
+- `chip` / `chipTone` 标题栏右侧状态胶囊：`"chip": "实时"`，`chipTone` 取 `accent`（默认）/ `ok` / `warn` / `bad`。适合标记实时性、异常数、口径等短状态；和 `trend` 同时写时先涨跌标后胶囊。
 - `weight` 只在父容器内生效。
 - `bind` 引用 `datasets` 里的数据，见 [数据集与绑定](#数据集与绑定)。
 - `hidden` 为 `true` 时当前状态不渲染该组件（保留占位，状态覆盖里可以切回来）。
+- `chrome` 为 `false` 时保留面板底色与标题，去掉描边流光、扫光和四角标；适合数据表格墙、打印或需要极致简洁的面板。`bare` 比它更彻底，会连外框一起去掉。
 - `drill` 绑定一个 `control: "drill"` 的状态轴：地图省份、排行条目被点击时切到对应值，见 [交互状态](#交互状态)。
 
 ## 组件字段
@@ -219,6 +254,9 @@
 | `bar3d` | 同上 | 伪 3D 柱（渐变柱体 + 顶盖），适合需要体量感的对比 |
 | `horizontalBar` | 同上 | 横向条形，适合排行 |
 | `stackedBar` | 同上 | 堆叠柱状 |
+| `stackedHorizontalBar` | 同上 | 横向堆叠条，`percent: true` 时按类目归一化到 100%（构成对比） |
+| `mirrorBar` | 同上，恰好两条系列 | 镜像/人口金字塔：左列系列向左、右列系列向右，中间共用类目轴 |
+| `waterfall` | `series[0].data` + `categories` | 瀑布图：首项为起点、末项为终点，中间项为正负增量 |
 | `pie` | `items` | 饼图 |
 | `donut` | `items` | 环形图 |
 | `radar` | `indicators` + `series` | 雷达图 |
@@ -234,8 +272,12 @@
 - `items`: `[{ "name": "数据库", "value": 38 }]`
 - `total`: 分项合计的期望值，仅供 `audit` 核对，不参与渲染。
 - `indicators`: `[{ "name": "性能", "max": 100 }]`
-- `xName` / `yName`: 散点轴名称。
+- `xName` / `yName`: 单一坐标轴标题，`xName` 写 x 轴、`yName` 写 y 轴。支持 `line` / `area` / `bar` / `stackedBar` / `bar3d` / `horizontalBar` / `stackedHorizontalBar` / `scatter`；写在其它图型（含 `combo`）上会告警并忽略。双轴标题改用下面的 `axisName`。
 - `half`: `gauge` 专用，`true` 画半圆仪表盘（180°→0°），矮面板更透气。
+- `ring`: 整圆环仪表，`value` + `max`（默认 100）+ `unit`（默认 `%`），`hint` 显示在数字下方；适合并排多项水位。
+- `percent`: `stackedHorizontalBar` 专用，`true` 把每个类目归一化到 100%，条内标注末段占比。
+- `mirrorBar`: 两条系列分别画在左右两个坐标区（第一条向左、第二条向右），类目名在两区之间右对齐；适合人口金字塔、男女/收支对冲对比。
+- `waterfall`: `series[0].data` 按「起点, +增量, -减量, …, 终点」给出；`categories` 与之等长。渲染器自动累加并画透明底座，增量为正显示 `+{c}`、为负显示 `-{c}`，首尾项画通顶柱。
 - 单系列颜色可写 `series[i].color`。
 
 **`combo` 系列字段**（每个系列自己声明画法，全部 JSON 可序列化）：
@@ -258,7 +300,9 @@
 | `axis` | `0` / `1` | `0` | 指定右轴时才生成第二条 Y 轴 |
 | `stack` | 非空字符串 | 无 | 同组名系列堆叠 |
 | `area` / `smooth` | 布尔 | `false` | 折线平滑 / 面积（`type: "area"` 亦可） |
-| `axisName` | `[左轴名, 右轴名]` | 无 | 写了右轴名但没有 `axis:1` 系列会告警 |
+| `axisName` | `[左轴名, 右轴名]` | 无 | 仅 `combo` 生效；写了右轴名但没有 `axis:1` 系列会告警，其它图型上写会告警并忽略 |
+
+- `stateAxis`: 图表类目点击轴名。点击类目后把轴切到对应值，再点一次回到 `allKey`；轴必须声明 `control: "chart"`，见 [图表点击轴](#图表点击轴)。配合 `derive.filter` 的 `{轴名}` 插值即可联动过滤表格 / KPI。
 
 **尺寸**：普通图表 ≥ 260×160；地图 ≥ 380×280。雷达/仪表/漏斗在 400×200 以下会很挤。
 
@@ -277,6 +321,22 @@
 ```
 
 - 支持**省级行政区**；`广东` 会自动归一为 `广东省`。地市边界内置 33 份省级文件，城市名写简称（`广州`）或全称（`广州市`）都能匹配。
+- `routes` 叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
+  ```json
+  "routes": [
+    { "from": "北京", "to": "深圳", "value": 1.8 },
+    { "from": "上海", "to": "成都" }
+  ]
+  ```
+  `value` 可选，控制线宽（1–2.4）。端点解析不到时 `check` 会告警并丢弃该条。
+- `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
+  ```json
+  "tooltip": { "fields": [
+    { "key": "value", "label": "Token 用量", "unit": "万" },
+    { "key": "mau", "label": "MAU", "unit": "万", "digits": 1 }
+  ] }
+  ```
+  `key: "value"` 取区块数值，其它 key 从 `regions[].fields` 读取（`regions` 可以直接写 `fields`，也可以用 `derive` 的 `carry` 自动带出）；缺值显示「—」。`tooltip` 只对 `map` 生效。
 - `min` / `max` 控制色阶；不写则按数据自动。
 - `labels: true` 显示省份名称。
 - `legend: false` 隐藏左下角色阶。
@@ -336,8 +396,10 @@
 - `groupBy`: 按字段插入组标题行，组名和条数会自动显示。
 - `sort`: `{ "key": "output", "dir": "desc" }`，也支持数组做多级排序。
 - `highlight`: `{ "field": "status", "op": "eq", "value": "故障", "tone": "bad" }`，`op` 支持 `eq/ne/gt/gte/lt/lte/contains/exists`，`tone` 为 `bad/warn/ok`；可传数组。
+- `export`: `true` 或文件名（可带中文）。标题栏右上出现「导出」按钮，把当前状态下的表格行下载为 CSV（带 BOM，Excel 直接打开不乱码）。
+- `rowClick`: `true` 或 `{ "title": "...", "subtitle": "...", "note": "..." }`。点击行打开只读详情抽屉，列出该行全部字段、当前筛选上下文，并提供「复制口径」。
 
-行数超出可视区时默认滚动；`scroll: "none"` 只显示前 `pageSize` 条，校验会提示有多少条看不到。
+行数超出可视区时默认滚动；`scroll: "none"` 只显示前 `pageSize` 条，校验会提示有多少条看不到。导出与抽屉使用渲染期嵌入的行数据，和当前状态筛选后的表格一致；产物仍然离线，不发起网络请求。
 
 ### progress — 进度 / 水位
 
@@ -581,7 +643,7 @@
 | `key` | `shape: "map"` / `"scope"` 的键字段，如 `省份` |
 | `national` | `shape: "scope"` 的全国汇总数据集名，必须是 `shape: "object"` 的结果 |
 | `scale` | `shape: "scope"` 要按份额缩放的字段；默认取全国汇总里的全部数值字段 |
-| `carry` | `shape: "scope"` 从当前行原样带出的字段（如峰值，不做缩放） |
+| `carry` | 原样带出的字段：`shape: "scope"` 从当前行带出；`shape: "tree"` 挂到 `regions[].fields`，供地图 Tooltip 使用 |
 | `shareBy` | `shape: "scope"` / `"tree"` 计算份额与排序的数值字段 |
 | `round` | 保留小数位，默认 2 |
 | `provinceField` / `cityField` | `shape: "tree"` 的省 / 市字段，省略时取 `groupBy[0]` / `groupBy[1]` |
@@ -729,10 +791,49 @@
 - 组合按树展开，不做「父 × 子全量笛卡尔积」：白名单外的省不会生成城市状态。
 - 地图写 `"drill": "province"`，KPI / 图表 / 排行用 `{province}` / `{city}` 插值绑定树状派生，切换市时一起过滤。
 
+### 图表点击轴
+
+`control: "chart"` 的轴不生成顶部按钮，而是由图表类目点击驱动。适合「点年龄阶段/业务类型，下方表格跟着过滤」这类联动：
+
+```json
+{
+  "state": {
+    "axes": {
+      "stage": {
+        "control": "chart",
+        "label": "年龄段",
+        "default": "ALL",
+        "allKey": "ALL",
+        "options": [
+          { "value": "ALL", "label": "全部" },
+          { "value": "ST01", "label": "0–2岁" },
+          { "value": "ST02", "label": "3–5岁" }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "chart", "id": "chart-pyramid", "kind": "mirrorBar",
+    "stateAxis": "stage",
+    "bind": { "categories": "life.categories", "series": "life.series" }
+  }
+}
+```
+
+- 图表写 `"stateAxis": "stage"`；只有 `chart` 组件支持该字段，且轴必须是 `control: "chart"`。
+- 点击类目写入轴值；再次点击当前类目回到 `allKey`（缺省回 `default`）。类目名与选项 `label` 对应，`value` 不必等于类目名。
+- 类目本身不需要随轴变化（上图点击后图表仍显示全部年龄段），过滤落到 `derive` 上：
+
+```json
+{ "source": "service", "filter": { "stage_id": "{stage}" }, "groupBy": "service_name" }
+```
+
+`{stage}` 等于 `allKey` 或 `*` 时该过滤条件会被丢弃，所以聚合态不需要另写一套 derive。
+
 | 字段 | 说明 |
 |------|------|
 | `axes` | 状态轴对象，键是轴名（bind 里的 `{轴名}` 就用它） |
-| `axes.<name>.control` | `segment`（顶部按钮组，默认）或 `drill`（地图/排行点击）。drill 轴可以多层，用 `parent` 串起来 |
+| `axes.<name>.control` | `segment`（顶部按钮组，默认）、`drill`（地图/排行点击）或 `chart`（图表类目点击）。drill 轴可以多层，用 `parent` 串起来 |
 | `axes.<name>.default` | 默认值，必须在 options 里；省略取第一个选项 |
 | `axes.<name>.label` | 按钮文案 / 范围标签，默认轴名 |
 | `axes.<name>.allKey` | 聚合态取值（省级通常是 `全国`，市级是 `全部`）；不写时 drill 轴默认用 `default` 作为聚合态 |
@@ -758,7 +859,7 @@
 
 运行时行为：
 
-- 点顶部 `segment` 按钮切轴；`rank` 条目和地图点击切 `drill` 轴；名称按简称归一（`广东省` → `广东`、`广州市` → `广州`）。
+- 点顶部 `segment` 按钮切轴；`rank` 条目和地图点击切 `drill` 轴；图表类目点击切 `stateAxis` 指向的 `chart` 轴；名称按简称归一（`广东省` → `广东`、`广州市` → `广州`）。
 - 切换 `segment` 轴会把 `drill` 轴复位到默认值。`Esc` 或返回按钮按层级栈回退：市 → 省 → 全国。
 - 地址栏 hash 同步当前状态（`#period=月&province=广东&city=广州市`），带 hash 打开页面会直接进入该状态；非法的省 / 市值会被忽略。
 - 排行带 `data-drill-axis` / `data-drill-value` 的条目支持键盘 Enter / 空格触发下钻，`tabindex` 与 `role="button"` 由渲染器补上。

@@ -147,12 +147,40 @@ export default {
         }
       })
     }
-    if (node.points === undefined) return
-    if (!Array.isArray(node.points)) {
-      warn(`${label}: points 必须是数组，点位将被忽略`)
-      return
+    if (node.tooltip !== undefined) {
+      const fields = node.tooltip?.fields
+      if (!Array.isArray(fields) || !fields.length) {
+        warn(`${label}: tooltip.fields 为空，地图仍显示「名称 + 数值」`)
+      }
+      else {
+        const seen = new Set()
+        fields.forEach((field, i) => {
+          if (!field || typeof field !== 'object' || !field.key || !field.label) {
+            warn(`${label}: tooltip.fields[${i}] 需要 key 与 label，该项将被忽略`)
+            return
+          }
+          if (seen.has(field.key)) warn(`${label}: tooltip.fields 里 key「${field.key}」重复`)
+          seen.add(field.key)
+        })
+        const extraKeys = fields
+          .map(field => field?.key)
+          .filter(key => key && key !== 'value')
+        // 绑定来的 regions 在无地市明细的省份会退回演示数据，静态校验看不全；
+        // 只在手写 regions 时核对字段来源，绑定数据由运行时兜底。
+        if (extraKeys.length && !node.bind?.regions && Array.isArray(node.regions) && node.regions.length) {
+          const missing = extraKeys.filter(key => !node.regions.some(region => region?.fields
+            && Object.prototype.hasOwnProperty.call(region.fields, key)))
+          if (missing.length) {
+            warn(`${label}: tooltip 字段 ${missing.join('、')} 在 regions[].fields 中不存在；用 derive 的 carry 带出这些字段`)
+          }
+        }
+      }
     }
-    node.points.forEach((point, i) => {
+    if (node.points !== undefined && !Array.isArray(node.points)) {
+      warn(`${label}: points 必须是数组，点位将被忽略`)
+    }
+    if (Array.isArray(node.points)) {
+      node.points.forEach((point, i) => {
       if (!point || typeof point.name !== 'string' || !point.name.trim()) {
         warn(`${label}: points[${i}] 缺少 name，点位将被忽略`)
         return
@@ -170,12 +198,43 @@ export default {
         warn(`${label}: points[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重]`)
       }
     })
+    }
+    if (node.routes === undefined) return
+    if (!Array.isArray(node.routes)) {
+      warn(`${label}: routes 必须是数组，飞线将被忽略`)
+      return
+    }
+    const endpointOk = (endpoint) => {
+      if (Array.isArray(endpoint)) {
+        return endpoint.length >= 2 && endpoint.slice(0, 2).every(n => Number.isFinite(Number(n)))
+      }
+      if (typeof endpoint === 'string') return !!findCityPoint(endpoint)
+      return !!(endpoint && typeof endpoint === 'object' && findCityPoint(endpoint.name, endpoint.province))
+    }
+    node.routes.forEach((route, i) => {
+      if (!route || route.from === undefined || route.to === undefined) {
+        warn(`${label}: routes[${i}] 需要 from 与 to，飞线将被忽略`)
+        return
+      }
+      if (!endpointOk(route.from)) {
+        warn(`${label}: routes[${i}].from「${JSON.stringify(route.from)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
+      }
+      if (!endpointOk(route.to)) {
+        warn(`${label}: routes[${i}].to「${JSON.stringify(route.to)}」解析不到坐标，请改用内置城市名或 [经度, 纬度]`)
+      }
+    })
   },
   numbers(node, id) {
     const out = []
     for (const r of node.regions || []) {
       const item = numberItem(id, `regions[${r.name || ''}]`, r.value)
       if (item) out.push(item)
+      if (r?.fields && typeof r.fields === 'object') {
+        for (const [key, raw] of Object.entries(r.fields)) {
+          const fieldItem = numberItem(id, `regions[${r.name || ''}].fields.${key}`, raw)
+          if (fieldItem) out.push(fieldItem)
+        }
+      }
     }
     for (const [i, point] of (node.points || []).entries()) {
       const raw = Array.isArray(point?.value) ? point.value[2] : point?.value

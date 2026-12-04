@@ -2,13 +2,16 @@ import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
 import { esc, panel } from './shared.mjs'
 
+const LEVEL_TEXT = { critical: '严重', major: '重要', minor: '次要', info: '提示' }
+const LEVELS = new Set(Object.keys(LEVEL_TEXT))
+
 function List(node, rect, ctx) {
   const items = (node.items || []).slice(0, Math.max(1, Math.floor((rect.h - 50) / 44)))
   const rows = items.map((item) => {
     const level = item.level || 'info'
     return `<div class="list-item ${esc(level)}">`
       + `<span class="t">${esc(item.time || '')}</span>`
-      + `<span class="x">${esc(item.text || '')}</span>`
+      + `<span class="x"><span class="v-hide">${LEVEL_TEXT[level] || level}：</span>${esc(item.text || '')}</span>`
       + '</div>'
   }).join('')
   return panel(node, rect, `<div class="list">${rows}</div>`, ctx, { className: 'w-list' })
@@ -38,6 +41,19 @@ export default {
         time: `09:${String(int(rand, 0, 59)).padStart(2, '0')}:${String(int(rand, 0, 59)).padStart(2, '0')}`,
         text,
       }))
+    }
+  },
+  validate(node, label, { err, warn }) {
+    if (node.items !== undefined && !Array.isArray(node.items)) err(`${label}: items 必须是数组`)
+    for (const [i, item] of (node.items || []).entries()) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        err(`${label}: items[${i}] 必须是 { level, time, text }`)
+        continue
+      }
+      if (item.level !== undefined && !LEVELS.has(item.level)) {
+        warn(`${label}: items[${i}].level "${item.level}" 不在 critical / major / minor / info 内`)
+      }
+      if (item.text !== undefined && typeof item.text !== 'string') err(`${label}: items[${i}].text 必须是字符串`)
     }
   },
   numbers(node, id) {

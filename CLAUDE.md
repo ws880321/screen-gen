@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Canonical entry: `node bin/screen-gen.mjs <cmd>`.
 
 ```bash
-node scripts/test.mjs                                  # full self-test (~191 checks); the only test runner
+node scripts/test.mjs                                  # full self-test (~222 checks); the only test runner
 node bin/screen-gen.mjs check examples/alarm-center.json
 node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
@@ -56,6 +56,9 @@ node bin/screen-gen.mjs serve dist --port 8080
 - `datasets` + `bind`: named top-level data; path resolution rejects `__proto__`/`prototype`/`constructor`. Precedence: inline field → `bind` → `--data.datasets` → `--data` widget patches. Bind failures raise `E_BINDING`, never silently fall back to demo data.
 - `lib/audit.mjs`: checks every rendered number against `--audit-source`; derive-produced numbers are auto-allowed, hand-written numbers must be traceable.
 
+### Effects (`fx`)
+`lib/effects.mjs` is the single knob for visual intensity: `off` / `calm` / `standard` / `intense`, theme-based defaults, `resolveDocTheme` (attaches `theme.fx`), chart glow multiplier, and the runtime config. `styles.mjs` consumes `--fx-*` tokens scoped by `#stage[data-fx=...]`; `chart.mjs` scales every `shadowBlur` and disables animation for `off`; `runtime.mjs` reads `payload.fxConfig` / `window.__SCREEN_FX__` to gate count-up and pie/map carousel. Widgets can opt out of decorative panel markup with `chrome: false`. When adding new animated effects, add a `--fx-*` token and a level override rather than hardcoding duration/opacity.
+
 ### Widget registry
 - Each type lives in `lib/widgets/<type>.mjs` exporting a def (`type/aliases/minSize/needsTitle/dataWidget/render/hasData/demo/validate/numbers`), registered in `lib/widgets/index.mjs` `DEFS`. Render/demo/validate/audit all read this registry — there are no per-stage switches.
 - `scripts/lib/widgets.mjs` is a thin compatibility re-export of `widgets/index.mjs`.
@@ -76,5 +79,5 @@ node bin/screen-gen.mjs serve dist --port 8080
 ## Where to look
 - `SKILL.md` — agent workflow and hard constraints
 - `references/spec.md`, `widgets.md`, `layouts.md`, `themes.md`, `data.md`, `quality.md`
-- `examples/*.json` (8) and `templates/*.json` (3)
+- `examples/*.json` (9) and `templates/*.json` (3)
 - `schemas/screen.schema.json` — field whitelist / editor completion

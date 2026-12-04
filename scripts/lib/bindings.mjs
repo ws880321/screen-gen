@@ -355,7 +355,14 @@ export function prepareDoc(spec, data = null, options = {}) {
   }
   // --data.datasets 是显式覆盖：同名派生数据集以数据文件为准
   const overrides = datasets ? new Set(Object.keys(datasets)) : new Set()
-  const derived = applyDerives(doc, { errors, warnings, overrides })
+  // derive.filter 可写 {轴名}，在有状态构建时按当前状态值过滤（allKey 表示不过滤）
+  const derived = applyDerives(doc, {
+    errors,
+    warnings,
+    overrides,
+    stateValues: options.stateValues,
+    axisByName: options.axisByName,
+  })
   const bound = resolveBindings(doc, {
     stateValues: options.stateValues,
     axisByName: options.axisByName,

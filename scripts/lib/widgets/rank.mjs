@@ -2,7 +2,7 @@ import { numberItem } from '../collect-shared.mjs'
 import { ZONES, int } from '../demo-shared.mjs'
 import { normalizeProvince } from '../map-names.mjs'
 import { isNumericLike } from '../numbers.mjs'
-import { esc, panel } from './shared.mjs'
+import { esc, formatNum, panel } from './shared.mjs'
 
 /** 当前状态下真正能下钻的名字集合：轴自己的选项 + 子轴选项 */
 function drillTargets(ctx, axisName) {
@@ -39,11 +39,11 @@ function Rank(node, rect, ctx) {
       ? ` data-drill-axis="${esc(node.drill)}" data-drill-value="${esc(item.name)}" tabindex="0" role="button" aria-label="下钻到 ${esc(item.name)}"`
       : ''
     return `<div class="rank-row"${drill}>`
-      + `<span class="rank-no${i < 3 ? ' top' : ''}">${i + 1}</span>`
+      + `<span class="rank-no">${i + 1}</span>`
       // 名称列窄时会省略号截断，title 让悬停仍能看到全名
       + `<span class="rank-name" title="${esc(item.name)}">${esc(item.name)}</span>`
       + `<span class="rank-bar"><i style="width:${pct.toFixed(1)}%;animation-delay:${i * 60}ms"></i></span>`
-      + `<span class="rank-val">${esc(item.value)}</span>`
+      + `<span class="rank-val">${esc(formatNum(item.value))}</span>`
       + '</div>'
   }).join('')
   return panel(node, rect, `<div class="rank">${rows}</div>`, ctx, { className: 'w-rank' })

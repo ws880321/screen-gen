@@ -124,6 +124,9 @@ export const THEME_ALIASES = {
   'emerald': 'carbon-green-energy',
 }
 
+/** 面板视觉语言：classic 保持圆角玻璃面板，hud 切到切角铭牌/括号角/刻度轨 */
+export const CHROME_MODES = ['classic', 'hud']
+
 /** 产物可写的主题 id（新 id） */
 export const THEME_IDS = Object.keys(THEMES)
 
@@ -145,18 +148,19 @@ export function isLightTheme(theme) {
 }
 
 export function resolveTheme(value) {
-  if (!value) return THEMES['deep-space']
+  if (!value) return { ...THEMES['deep-space'], chrome: 'classic' }
   if (typeof value === 'string') {
     const preset = presetFor(value)
     if (!preset) throw new Error(`未知主题 "${value}"，可选：${THEME_ID_ALIASES.join(', ')}`)
-    return preset
+    return { ...preset, chrome: 'classic' }
   }
   if (typeof value === 'object') {
     const base = presetFor(value.preset) || THEMES['deep-space']
     // 未显式指定 preset/mode 时，按 bg 亮度推断深浅，避免自定义浅底套上深色语义色
     const inferred = !value.preset && !value.mode && value.bg ? (isLightColor(value.bg) ? 'light' : 'dark') : null
     const mode = value.mode === 'light' || value.mode === 'dark' ? value.mode : (inferred || base.mode)
-    const resolved = { ...base, ...value, id: value.id || base.id, label: value.label || base.label, mode }
+    const chrome = CHROME_MODES.includes(value.chrome) ? value.chrome : 'classic'
+    const resolved = { ...base, ...value, id: value.id || base.id, label: value.label || base.label, mode, chrome }
     // 只改背景、没写语义色时，继承来的默认色可能和新底色不匹配
     const defaults = mode === 'light' ? LIGHT_SEMANTICS : DARK_SEMANTICS
     for (const key of Object.keys(DARK_SEMANTICS)) {
@@ -187,6 +191,8 @@ export function themeCssVars(t) {
     '--warn': t.warn || DARK_SEMANTICS.warn,
     '--bad-soft': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.08),
     '--bad-glow': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.7),
+    // 强调色渐变上的文字色：亮强调色配深字，深强调色配白字
+    '--on-accent': onAccentColor(t.accent),
     '--font': t.font,
     '--font-serif': FONT_SERIF,
     '--font-num': FONT_NUM,
@@ -197,6 +203,22 @@ export function themeCssVars(t) {
     vars[`--c${i + 1}`] = color
   })
   return Object.entries(vars).map(([k, v]) => `${k}:${v};`).join('')
+}
+
+/** 强调色上的可读文字色，供 CSS 变量与图表内标签共用 */
+export function onAccentColor(color) {
+  return isLightColor(color) ? '#06131f' : '#ffffff'
+}
+
+/** 按比例混合两色（t=0 取 a，t=1 取 b），用于浅色主题从主色派生色阶 */
+export function mixColor(a, b, t) {
+  const ca = parseColor(a)
+  const cb = parseColor(b)
+  if (!ca || !cb) return a
+  const mix = key => Math.round(ca[key] + (cb[key] - ca[key]) * t)
+  const alpha = Math.round((ca.a + (cb.a - ca.a) * t) * 1000) / 1000
+  const rgb = `${mix('r')},${mix('g')},${mix('b')}`
+  return alpha >= 1 ? `rgb(${rgb})` : `rgba(${rgb},${alpha})`
 }
 
 /** hex / rgb / rgba / 具名色统一转成带透明度的 rgba，供图表和边框使用 */

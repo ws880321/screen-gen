@@ -15,31 +15,95 @@ body{font-family:var(--font);color:var(--text);-webkit-font-smoothing:antialiase
     linear-gradient(150deg, var(--bg) 0%, var(--bg-2) 48%, var(--bg) 100%)}
 #stage::before{content:"";position:absolute;inset:0;pointer-events:none;
   background-image:
+    radial-gradient(circle, rgba(165,230,255,.5) 0 .6px, transparent 1.4px),
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px),
     repeating-linear-gradient(0deg, rgba(160,220,255,.022) 0 1px, transparent 1px 4px);
-  background-size:56px 56px, 56px 56px, auto;
+  background-size:150px 150px, 56px 56px, 56px 56px, auto;
+  opacity:var(--fx-star-opacity);
+  animation:starDrift var(--fx-star-dur) linear infinite;
   -webkit-mask-image:radial-gradient(ellipse at 50% 42%, #000 24%, transparent 82%);
   mask-image:radial-gradient(ellipse at 50% 42%, #000 24%, transparent 82%)}
 #stage::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(0,0,0,.42) 100%)}
 body[data-mode="light"] #viewport{background:#dbe6f3}
 body[data-mode="light"] #stage::after{background:none}
-body[data-mode="light"] #stage::before{background-image:
+body[data-mode="light"] #stage::before{animation:none;background-image:
   linear-gradient(var(--grid) 1px, transparent 1px),
-  linear-gradient(90deg, var(--grid) 1px, transparent 1px)}
+  linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:56px 56px, 56px 56px}
+/* ---------- 效果档位 token：所有装饰动效的强度与节奏都在这里调 ---------- */
+:root,#stage[data-fx="intense"]{
+  --fx-glow:1;
+  --fx-spin-dur:40s;
+  --fx-scan-dur:6.4s;
+  --fx-scan-opacity:1;
+  --fx-star-dur:90s;
+  --fx-star-opacity:1;
+  --fx-orb-dur:18s;
+  --fx-orb-opacity:1;
+  --fx-frame-opacity:1;
+  --fx-frame-dur:6s;
+  --fx-edge-dur:7.5s;
+  --fx-edge-opacity:1;
+  --fx-sheen-dur:9s;
+  --fx-title-dur:6.5s;
+  --fx-band-dur:6.5s}
+#stage[data-fx="standard"]{
+  --fx-glow:.78;--fx-spin-dur:56s;--fx-scan-dur:8s;--fx-scan-opacity:.6;
+  --fx-star-dur:110s;--fx-star-opacity:.8;--fx-orb-dur:22s;--fx-orb-opacity:.7;
+  --fx-frame-opacity:.8;--fx-frame-dur:7.5s;--fx-edge-dur:9.5s;--fx-edge-opacity:.9;
+  --fx-sheen-dur:11s;--fx-title-dur:8s;--fx-band-dur:8s}
+#stage[data-fx="calm"]{
+  --fx-glow:.5;--fx-spin-dur:84s;--fx-scan-dur:11s;--fx-scan-opacity:.18;
+  --fx-star-dur:150s;--fx-star-opacity:.55;--fx-orb-dur:30s;--fx-orb-opacity:.45;
+  --fx-frame-opacity:.55;--fx-frame-dur:12s;--fx-edge-dur:16s;--fx-edge-opacity:.7;
+  --fx-sheen-dur:18s;--fx-title-dur:12s;--fx-band-dur:12s}
+#stage[data-fx="off"]{
+  --fx-glow:0;--fx-scan-opacity:0;--fx-star-opacity:0;--fx-orb-opacity:0;
+  --fx-frame-opacity:0;--fx-edge-opacity:0}
+#stage[data-fx="off"] *,#stage[data-fx="off"] *::before,#stage[data-fx="off"] *::after,
+#stage[data-fx="off"]::before,#stage[data-fx="off"]::after{
+  animation:none!important}
+/* fx=off 直接去掉氛围层与面板磨砂，低端设备省下合成开销 */
+#stage[data-fx="off"] .stage-fx{display:none}
+#stage[data-fx="off"] .w{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* calm 档关掉高频小动效，保留缓慢的环境光，会议室投屏不抢注意力 */
+#stage[data-fx="calm"] .kpi::after,#stage[data-fx="calm"] .rank-bar i::after,
+#stage[data-fx="calm"] .progress-bar i::after,#stage[data-fx="calm"] .tbl-scroll::after{
+  animation:none!important}
 /* 状态切换可以整块换布局，组件统一挂在这一层里；尺寸与舞台一致，绝对坐标不变 */
 .screen-widgets{position:absolute;inset:0}
+/* 氛围层：缓慢旋转的辉光 + 周期扫描带；?still 与 reduced-motion 会自动停 */
+.stage-fx{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.stage-fx::before{content:"";position:absolute;left:50%;top:50%;width:1600px;height:1600px;margin:-800px 0 0 -800px;
+  background:conic-gradient(from 0deg, transparent 0 64%, var(--glow) 74%, transparent 86%);
+  opacity:calc(.48 * var(--fx-glow));filter:blur(64px);animation:fxSpin var(--fx-spin-dur) linear infinite}
+.stage-fx::after{content:"";position:absolute;left:0;right:0;top:-260px;height:260px;
+  background:linear-gradient(180deg, transparent, rgba(120,215,255,.13) 55%, transparent);
+  opacity:var(--fx-scan-opacity);animation:fxScan var(--fx-scan-dur) linear infinite}
+/* 两团缓慢漂移的光晕，和旋转锥形光互补，避免画面只有一个方向的动 */
+.stage-fx .fx-orb{position:absolute;border-radius:50%;filter:blur(72px);opacity:calc(.4 * var(--fx-orb-opacity));
+  mix-blend-mode:screen;animation:fxFloat var(--fx-orb-dur) ease-in-out infinite}
+.stage-fx .fx-orb.a{left:-9%;top:58%;width:540px;height:540px;
+  background:radial-gradient(circle, var(--glow), transparent 68%)}
+.stage-fx .fx-orb.b{right:-7%;top:6%;width:620px;height:620px;opacity:calc(.2 * var(--fx-orb-opacity));animation-duration:calc(var(--fx-orb-dur) * 1.33);animation-direction:reverse;
+  background:radial-gradient(circle, var(--accent-2), transparent 68%)}
+body[data-mode="light"] .stage-fx::before{opacity:calc(.14 * var(--fx-glow))}
+body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity));mix-blend-mode:multiply}
 
 /* ---------- 顶部 ---------- */
 .screen-header{position:absolute;left:24px;right:24px;top:14px;height:80px;z-index:3}
 .title-wrap{position:absolute;left:50%;top:0;width:920px;transform:translateX(-50%);text-align:center}
 .title-wrap h1{margin:0;font-family:var(--font-serif);font-size:42px;line-height:1.05;font-weight:700;letter-spacing:6px;
-  background:linear-gradient(180deg, #ffffff 8%, var(--accent) 92%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px var(--glow))}
+  background:linear-gradient(100deg, #ffffff 0%, var(--accent) 26%, #ffffff 42%, var(--accent) 64%, #ffffff 100%);
+  background-size:240% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 18px var(--glow));animation:titleShimmer var(--fx-title-dur) linear infinite}
 .title-wrap p{margin:8px 0 0;font-size:13px;letter-spacing:5px;color:var(--text-2);opacity:.9}
 .title-wrap::after{content:"";display:block;margin:10px auto 0;width:520px;height:1px;
-  background:linear-gradient(90deg, transparent, var(--accent), transparent);opacity:.8}
+  background:linear-gradient(90deg, transparent 0 32%, var(--accent) 50%, transparent 68% 100%);
+  background-size:200% 100%;opacity:.85;animation:titleLine var(--fx-scan-dur) linear infinite}
+@keyframes titleLine{0%{background-position:200% 0}100%{background-position:-20% 0}}
 .hud{position:absolute;top:9px;display:flex;align-items:center;gap:10px;max-width:440px;font-size:13px;
   letter-spacing:1px;color:var(--text-2);white-space:nowrap;overflow:hidden}
 .hud-left{left:6px}
@@ -49,10 +113,18 @@ body[data-mode="light"] #stage::before{background-image:
 #hud-left,#hud-location,#hud-right,#hud-weather{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .hud .sep{width:1px;height:12px;flex:none;background:var(--border)}
 .hud b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+#clock{color:var(--accent);text-shadow:0 0 12px var(--glow);animation:clockPulse 2.4s ease-in-out infinite}
 .header-band{position:absolute;left:24px;right:24px;top:98px;height:1px;
   background:linear-gradient(90deg, transparent, var(--border) 14%, var(--accent) 50%, var(--border) 86%, transparent);opacity:.85}
 .header-band::before{content:"";position:absolute;left:50%;top:-1px;transform:translateX(-50%);width:460px;height:3px;
-  background:linear-gradient(90deg, transparent, var(--accent), transparent);filter:blur(1px);opacity:.9}
+  background:linear-gradient(90deg, transparent, var(--accent), transparent);filter:blur(1px);opacity:.9;
+  animation:bandPulse var(--fx-band-dur) ease-in-out infinite}
+/* 横贯全屏的分隔线上有一道循环流动的光束 */
+.header-band::after{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;pointer-events:none;
+  background:linear-gradient(90deg, transparent 0 38%, var(--accent) 50%, transparent 62% 100%);
+  background-size:55% 100%;background-repeat:no-repeat;filter:blur(.5px);opacity:.85;
+  animation:beamSweep var(--fx-band-dur) linear infinite}
+@keyframes beamSweep{0%{background-position:-60% 0}100%{background-position:170% 0}}
 
 /* ---------- 状态控件 ---------- */
 [hidden]{display:none!important}
@@ -63,7 +135,7 @@ body[data-mode="light"] #stage::before{background-image:
   font-family:inherit;font-size:12px;letter-spacing:.4px;cursor:pointer;white-space:nowrap;
   transition:color .2s ease, background .2s ease, box-shadow .2s ease}
 .seg-btn:hover{color:var(--text)}
-.seg-btn.is-active{color:#06131f;font-weight:700;background:linear-gradient(135deg, var(--accent), var(--accent-2));
+.seg-btn.is-active{color:var(--on-accent);font-weight:700;background:linear-gradient(135deg, var(--accent), var(--accent-2));
   box-shadow:0 0 16px var(--glow)}
 .scope-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:1px solid var(--border);
   border-radius:999px;color:var(--accent);font-size:12px;letter-spacing:.4px;background:rgba(255,255,255,.04);white-space:nowrap}
@@ -79,7 +151,7 @@ body[data-mode="light"] #stage::before{background-image:
 .seg-btn:focus-visible,.state-back:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .w-map.is-drillable canvas{cursor:pointer}
 body[data-mode="light"] .seg{background:rgba(15,23,42,.03)}
-body[data-mode="light"] .seg-btn.is-active{color:#fff}
+body[data-mode="light"] .seg-btn.is-active{color:var(--on-accent)}
 body[data-mode="light"] .scope-chip,
 body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
 
@@ -102,8 +174,9 @@ body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
   0 8px 24px rgba(0,0,0,.22)}
 .w::before{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg, var(--glow), transparent 34%);opacity:.35}
-.w::after{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;pointer-events:none;
-  background:linear-gradient(90deg, transparent, var(--accent), transparent);opacity:.32}
+.w::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg, transparent 0 32%, var(--accent) 50%, transparent 68% 100%);
+  background-size:240% 100%;opacity:.42;animation:edgeSweep 7s linear infinite}
 .w-title{position:absolute;left:0;right:0;top:0;height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;
   font-family:var(--font-serif);font-size:15px;font-weight:600;letter-spacing:1.2px;color:var(--text);
   border-bottom:1px solid var(--border);
@@ -119,15 +192,32 @@ body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
 .w-index{flex:none;font-family:var(--font-num);font-style:normal;font-size:10px;font-weight:600;
   letter-spacing:1px;color:var(--muted);padding:1px 5px;border:1px solid var(--border);border-radius:2px;
   background:rgba(255,255,255,.035);font-variant-numeric:tabular-nums}
+/* 面板标题图标：六边形铭牌，只有组件写了 icon 才出现 */
+.w-ic{flex:none;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--text);filter:drop-shadow(0 0 6px var(--glow));
+  background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 10%, transparent));
+  clip-path:polygon(50% 0,100% 26%,100% 74%,50% 100%,0 74%,0 26%)}
+.w-ic svg{width:12px;height:12px;display:block}
+#stage[data-chrome="hud"] .w-ic{width:22px;height:22px}
 .w-body{position:absolute;left:10px;right:10px;top:46px;bottom:8px;overflow:hidden}
 .w.no-title .w-body{top:10px}
 .w.bare{background:none;border:0;box-shadow:none}
-.w.bare::before,.w.bare .w-corner{display:none}
+.w.bare::before,.w.bare::after,.w.bare .w-corner{display:none}
 .w-corner{display:none;position:absolute;width:12px;height:12px;border:1px solid var(--accent);opacity:.9;pointer-events:none;z-index:2}
 .w-corner.tl{left:0;top:0;border-right:0;border-bottom:0}
 .w-corner.tr{right:0;top:0;border-left:0;border-bottom:0}
 .w-corner.bl{left:0;bottom:0;border-right:0;border-top:0}
 .w-corner.br{right:0;bottom:0;border-left:0;border-top:0}
+/* 主面板（面积最大）启用角标：四角错峰呼吸，作为全屏视觉锚点 */
+.w.is-hero .w-corner{display:block;animation:cornerBreath 3.6s ease-in-out infinite}
+.w.is-hero .w-corner.tr{animation-delay:.9s}
+.w.is-hero .w-corner.br{animation-delay:1.8s}
+.w.is-hero .w-corner.bl{animation-delay:2.7s}
+.w.is-hero{box-shadow:
+  inset 0 1px 0 rgba(170,230,255,.14),
+  inset 0 0 46px rgba(0,0,0,.16),
+  0 0 26px var(--glow),
+  0 8px 24px rgba(0,0,0,.2)}
 .echart{width:100%;height:100%}
 .pie-wrap{height:100%;display:flex;align-items:center;gap:6px}
 .pie-wrap .echart{flex:1;min-width:0;height:100%}
@@ -156,15 +246,16 @@ body[data-mode="light"] .w-kpi:hover{background:linear-gradient(150deg, color-mi
 body[data-mode="light"] .rank-row[data-drill-value]:hover{background:rgba(15,23,42,.05)}
 body[data-mode="light"] .rank-row[data-drill-value]:focus-visible{background:rgba(15,23,42,.06)}
 body[data-mode="light"] .w-title{background:linear-gradient(90deg, rgba(37,99,235,.07), transparent 60%)}
-body[data-mode="light"] .title-wrap h1{filter:none;background:linear-gradient(180deg, #0f172a 10%, var(--accent) 96%);
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-body[data-mode="light"] .kpi-value b{text-shadow:none}
+body[data-mode="light"] .title-wrap h1{filter:none;
+  background:linear-gradient(100deg, #0f172a 0%, var(--accent) 30%, #0f172a 46%, var(--accent) 68%, #0f172a 100%);
+  background-size:240% auto;-webkit-background-clip:text;background-clip:text;color:transparent}
+body[data-mode="light"] .kpi-value b{text-shadow:none;animation:none}
 body[data-mode="light"] .kpi-delta.is-good{color:#059669}
 body[data-mode="light"] .kpi-delta.is-bad{color:#dc2626}
 body[data-mode="light"] .kpi.tone-danger .kpi-value b{color:#dc2626}
 body[data-mode="light"] .kpi.tone-warning .kpi-value b{color:#d97706}
 body[data-mode="light"] .kpi.tone-success .kpi-value b{color:#059669}
-body[data-mode="light"] .rank-row:nth-child(1) .rank-no{color:#fff}
+body[data-mode="light"] .rank-row:nth-child(1) .rank-no{color:var(--on-accent)}
 body[data-mode="light"] .rank-row:nth-child(2) .rank-no,
 body[data-mode="light"] .rank-row:nth-child(3) .rank-no{background:rgba(15,23,42,.06)}
 body[data-mode="light"] .tl-time{background:rgba(15,23,42,.05)}
@@ -183,7 +274,6 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
   transition:border-color .25s ease, box-shadow .25s ease, background .25s ease}
 .w-kpi:hover{border-color:color-mix(in srgb, var(--accent) 45%, transparent);
   background:linear-gradient(150deg, color-mix(in srgb, var(--accent) 13%, transparent), rgba(255,255,255,.02))}
-.w-kpi .w-corner{display:none}
 .w-kpi .w-body{left:0;right:0;top:0;bottom:0}
 .kpi{position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;gap:7px;
   padding:12px 16px 11px 20px}
@@ -194,7 +284,8 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
   overflow:hidden;text-overflow:ellipsis}
 .kpi-value{display:flex;align-items:baseline;gap:6px;line-height:1;margin-top:1px}
 .kpi-value b{font-family:var(--font-num);font-size:38px;font-weight:700;letter-spacing:.5px;color:var(--text);
-  font-variant-numeric:tabular-nums;text-shadow:0 0 22px color-mix(in srgb, var(--accent) 25%, transparent)}
+  font-variant-numeric:tabular-nums;text-shadow:0 0 22px color-mix(in srgb, var(--accent) 25%, transparent);
+  animation:kpiGlow 4.6s ease-in-out infinite}
 .kpi-unit{font-size:11.5px;color:var(--muted);letter-spacing:.4px}
 .kpi-meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);line-height:16px}
 .kpi-delta{padding:1px 6px;border-radius:3px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.3px}
@@ -220,7 +311,7 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
   flex:1 1 auto;min-height:24px;max-height:52px}
 .rank-no{width:20px;height:20px;line-height:20px;text-align:center;border-radius:4px;font-size:11px;font-weight:700;
   color:var(--text-2);background:rgba(255,255,255,.06);font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.rank-row:nth-child(1) .rank-no{color:#06131f;background:linear-gradient(135deg, var(--accent), var(--accent-2));
+.rank-row:nth-child(1) .rank-no{color:var(--on-accent);background:linear-gradient(135deg, var(--accent), var(--accent-2));
   box-shadow:0 0 12px var(--glow)}
 .rank-row:nth-child(2) .rank-no,.rank-row:nth-child(3) .rank-no{color:var(--text);background:rgba(255,255,255,.08);
   border:1px solid var(--border)}
@@ -238,6 +329,9 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .tbl-cell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbl-cell.is-num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .tbl-scroll{flex:1;overflow:hidden;position:relative}
+/* 色觉障碍/读屏用：隐藏但保留在无障碍树里 */
+.v-hide{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .tbl-track{animation:scrollUp var(--dur, 12s) linear infinite}
 .tbl-row{height:30px;border-bottom:1px solid rgba(255,255,255,.045);color:var(--text)}
 .tbl-row:nth-child(odd){background:rgba(255,255,255,.015)}
@@ -246,8 +340,63 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
   color:var(--accent);font-size:12px;letter-spacing:.5px;background:rgba(255,255,255,.035)}
 .tbl-group i{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
 .tbl-row.hl-bad{background:var(--bad-soft);box-shadow:inset 2px 0 0 var(--bad)}
-.tbl-row.hl-warn{background:rgba(251,191,36,.08);box-shadow:inset 2px 0 0 var(--warn)}
-.tbl-row.hl-ok{background:rgba(52,211,153,.08);box-shadow:inset 2px 0 0 var(--ok)}
+.tbl-row.hl-warn{background:color-mix(in srgb, var(--warn) 8%, transparent);box-shadow:inset 2px 0 0 var(--warn)}
+.tbl-row.hl-ok{background:color-mix(in srgb, var(--ok) 8%, transparent);box-shadow:inset 2px 0 0 var(--ok)}
+.tbl-row.is-clickable{cursor:pointer}
+.tbl-row.is-clickable:hover{background:rgba(255,255,255,.07)}
+body[data-mode="light"] .tbl-row.is-clickable:hover{background:rgba(15,23,42,.05)}
+.tbl-data{display:none}
+
+/* ---------- 面板标题涨跌标 / 状态胶囊 ---------- */
+.w-tools{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+.w-tools + .w-actions{margin-left:8px}
+.w-trend{font-family:var(--font-num);font-size:11.5px;font-weight:600;line-height:1;white-space:nowrap;letter-spacing:.2px}
+.w-trend.is-good{color:var(--ok)}
+.w-trend.is-bad{color:var(--bad)}
+.w-chip{font-style:normal;font-size:10.5px;line-height:1;padding:3px 7px;border-radius:999px;white-space:nowrap;
+  border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);color:var(--accent);
+  background:color-mix(in srgb, var(--accent) 12%, transparent);letter-spacing:.4px}
+.w-chip.is-ok{border-color:color-mix(in srgb, var(--ok) 45%, transparent);color:var(--ok);background:color-mix(in srgb, var(--ok) 12%, transparent)}
+.w-chip.is-warn{border-color:color-mix(in srgb, var(--warn) 45%, transparent);color:var(--warn);background:color-mix(in srgb, var(--warn) 12%, transparent)}
+.w-chip.is-bad{border-color:color-mix(in srgb, var(--bad) 45%, transparent);color:var(--bad);background:color-mix(in srgb, var(--bad) 12%, transparent)}
+#stage[data-chrome="hud"] .w-title.has-tools::after{display:none}
+
+/* ---------- 面板标题动作（表格导出） ---------- */
+.w-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
+.w-action{border:1px solid var(--border);background:rgba(255,255,255,.05);color:var(--text-2);
+  font:inherit;font-size:11px;line-height:1;padding:5px 9px;border-radius:6px;cursor:pointer;
+  letter-spacing:.5px;transition:background .15s,color .15s,border-color .15s}
+.w-action:hover{border-color:var(--accent);color:var(--text);background:rgba(255,255,255,.1)}
+
+/* ---------- 行详情抽屉 ---------- */
+.screen-drawer{position:absolute;inset:0;z-index:60;display:flex;justify-content:flex-end}
+.screen-drawer[hidden]{display:none}
+.drawer-mask{position:absolute;inset:0;background:rgba(2,6,14,.58);backdrop-filter:blur(2px)}
+body[data-mode="light"] .drawer-mask{background:rgba(15,23,42,.3)}
+.drawer-panel{position:relative;width:480px;height:100%;display:flex;flex-direction:column;
+  background:var(--bg-2);border-left:1px solid var(--border);
+  box-shadow:-30px 0 80px rgba(0,0,0,.35);animation:drawerIn .28s cubic-bezier(.16,1,.3,1) both}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:18px 22px;border-bottom:1px solid var(--border)}
+.drawer-head h2{margin:0;font-size:17px;font-weight:600;color:var(--text);letter-spacing:.5px}
+.drawer-close{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;
+  cursor:pointer;padding:2px 6px;border-radius:6px}
+.drawer-close:hover{color:var(--text);background:rgba(255,255,255,.08)}
+.drawer-body{padding:18px 22px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.drawer-context{margin:0;font-size:12px;color:var(--muted);letter-spacing:.4px}
+.drawer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:0}
+.drawer-grid > div{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;
+  background:rgba(255,255,255,.035);border:1px solid var(--border)}
+body[data-mode="light"] .drawer-grid > div{background:rgba(15,23,42,.02)}
+.drawer-grid dt{font-size:11px;color:var(--muted);letter-spacing:.4px}
+.drawer-grid dd{margin:0;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums;word-break:break-all}
+.drawer-note{margin:0;font-size:12px;line-height:1.6;color:var(--text-2);padding:10px 12px;
+  border-left:2px solid var(--accent);background:rgba(255,255,255,.03)}
+.drawer-actions{margin-top:auto;display:flex;justify-content:flex-end}
+.drawer-copy{border:1px solid var(--border);background:rgba(255,255,255,.05);color:var(--text);
+  font:inherit;font-size:12px;padding:8px 14px;border-radius:8px;cursor:pointer}
+.drawer-copy:hover{border-color:var(--accent);background:rgba(255,255,255,.1)}
+@keyframes drawerIn{from{transform:translateX(28px);opacity:0}to{transform:translateX(0);opacity:1}}
 
 /* ---------- 进度 ---------- */
 .progress{height:100%;display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:2px 2px 0}
@@ -288,7 +437,7 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .s-running{--state-color:var(--accent)}
 .s-warning{--state-color:var(--warn)}
 .s-error{--state-color:var(--bad)}
-.s-offline,.s-idle{--state-color:#64748b}
+.s-offline,.s-idle{--state-color:var(--muted)}
 
 /* ---------- 列表 ---------- */
 .list{height:100%;overflow:hidden;display:flex;flex-direction:column;gap:8px}
@@ -298,7 +447,8 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .list-item .t{color:var(--text-2);font-size:11px;font-variant-numeric:tabular-nums}
 .list-item .x{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list-item.critical{border-left-color:var(--bad);background:var(--bad-soft)}
-.list-item.major{border-left-color:#fb923c;background:rgba(251,146,60,.07)}
+.list-item.major{border-left-color:color-mix(in srgb, var(--warn) 60%, var(--bad));
+  background:color-mix(in srgb, var(--warn) 8%, transparent)}
 .list-item.minor{border-left-color:var(--warn)}
 .list-item.info{border-left-color:var(--accent)}
 
@@ -361,16 +511,205 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 #stage.is-live .rank-bar i,#stage.is-live .progress-bar i{animation:none!important;transform:none!important}
 
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes starDrift{to{background-position:150px 150px, 0 0, 0 0, 0 0}}
+@keyframes fxSpin{to{transform:rotate(360deg)}}
+@keyframes fxScan{0%{transform:translateY(0)}100%{transform:translateY(1520px)}}
+@keyframes fxFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(60px,-40px,0) scale(1.12)}}
+@keyframes cornerBreath{0%,100%{opacity:.22}50%{opacity:.9}}
+@keyframes titleShimmer{0%{background-position:0% center}100%{background-position:240% center}}
+@keyframes bandPulse{0%,100%{opacity:.55;transform:translateX(-50%) scaleX(.82)}50%{opacity:1;transform:translateX(-50%) scaleX(1.12)}}
+@keyframes clockPulse{0%,100%{text-shadow:0 0 10px var(--glow)}50%{text-shadow:0 0 20px var(--accent)}}
+@keyframes edgeSweep{0%{background-position:220% 0}100%{background-position:-20% 0}}
+@keyframes kpiGlow{0%,100%{text-shadow:0 0 16px color-mix(in srgb, var(--accent) 20%, transparent)}
+  50%{text-shadow:0 0 30px color-mix(in srgb, var(--accent) 58%, transparent)}}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes scrollUp{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 
+/* ---------- 整屏驾驶舱外框：角标与侧轨只落在面板外的边距里 ---------- */
+.stage-frame{position:absolute;inset:6px 10px 18px;pointer-events:none;z-index:0}
+.stage-frame .corner{position:absolute;width:46px;height:46px;opacity:calc(.4 * var(--fx-frame-opacity));
+  border:1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  filter:drop-shadow(0 0 8px var(--glow));animation:frameBreath var(--fx-frame-dur) ease-in-out infinite}
+.stage-frame .corner.tl{left:0;top:0;border-right:0;border-bottom:0}
+.stage-frame .corner.tr{right:0;top:0;border-left:0;border-bottom:0;animation-delay:1.5s}
+.stage-frame .corner.bl{left:0;bottom:0;border-right:0;border-top:0;animation-delay:3s}
+.stage-frame .corner.br{right:0;bottom:0;border-left:0;border-top:0;animation-delay:4.5s}
+.stage-frame .rail{position:absolute;top:70px;bottom:40px;width:1px;opacity:calc(.3 * var(--fx-frame-opacity));
+  background:linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 40%, transparent) 18%,
+    color-mix(in srgb, var(--accent) 40%, transparent) 82%, transparent)}
+.stage-frame .rail.l{left:0}
+.stage-frame .rail.r{right:0}
+@keyframes frameBreath{0%,100%{opacity:.22}50%{opacity:.62}}
+body[data-mode="light"] .stage-frame .corner,body[data-mode="light"] .stage-frame .rail{opacity:calc(.28 * var(--fx-frame-opacity))}
+
+/* ---------- HUD 2.0：面板描边流光 / 四角标 / 扫光 / 组件辉光 ---------- */
+@property --w-edge-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
+.w{animation-fill-mode:backwards;border-color:color-mix(in srgb, var(--accent) 18%, var(--border));
+  transition:border-color .25s ease, box-shadow .3s ease, transform .35s cubic-bezier(.16,1,.3,1)}
+.w:hover{border-color:color-mix(in srgb, var(--accent) 55%, var(--border));transform:translateY(-2px)}
+.w:not(.w-kpi):not(.bare){background-image:
+  radial-gradient(120% 90% at 15% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
+  linear-gradient(160deg, var(--panel), var(--panel-2))}
+/* 环形渐变描边，绕面板转一圈的高光 */
+.w-edge{position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;opacity:calc(.9 * var(--fx-edge-opacity));
+  background:conic-gradient(from var(--w-edge-angle), transparent 0 60%, var(--accent) 74%, var(--accent-2) 82%, transparent 92% 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  animation:wEdgeSpin var(--fx-edge-dur) linear infinite}
+.w:nth-child(2n) .w-edge{animation-duration:calc(var(--fx-edge-dur) * 1.27);animation-delay:-2.2s}
+.w:nth-child(3n) .w-edge{animation-duration:calc(var(--fx-edge-dur) * 1.53);animation-delay:-5s}
+.w:nth-child(4n+1) .w-edge{animation-delay:-1.4s}
+@keyframes wEdgeSpin{to{--w-edge-angle:360deg}}
+/* 四角标改为所有面板常显，悬停点亮 */
+.w .w-corner{display:block;opacity:.5;transition:opacity .3s ease, box-shadow .3s ease}
+.w:hover .w-corner{opacity:1;box-shadow:0 0 10px var(--glow)}
+.w-kpi .w-corner{display:block;width:9px;height:9px;opacity:.45;
+  border-color:color-mix(in srgb, var(--accent) 75%, transparent)}
+.w.is-hero .w-corner{opacity:.9}
+/* 面板内斜向扫光，间隔几秒掠过一次 */
+.w-sheen{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:2}
+.w-sheen::before{content:"";position:absolute;top:-70%;left:0;width:24%;height:240%;opacity:0;
+  background:linear-gradient(90deg, transparent, rgba(160,230,255,.16), transparent);
+  transform:rotate(16deg) translate3d(-320%,0,0);animation:wSheen var(--fx-sheen-dur) ease-in-out infinite}
+.w:nth-child(2n) .w-sheen::before{animation-delay:-4.5s}
+.w:nth-child(3n) .w-sheen::before{animation-delay:-7s}
+@keyframes wSheen{0%,74%{transform:rotate(16deg) translate3d(-320%,0,0);opacity:0}
+  79%{opacity:calc(.9 * var(--fx-glow))}96%,100%{transform:rotate(16deg) translate3d(2400%,0,0);opacity:0}}
+/* 内嵌细框：在面板里再收一圈，形成双层科技边框 */
+.w-sheen::after{content:"";position:absolute;inset:5px;border-radius:8px;pointer-events:none;
+  border:1px solid color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow:inset 0 0 20px -10px var(--glow)}
+.w-kpi .w-sheen::after,.w.no-title .w-sheen::after{display:none}
+/* 标题栏：渐变底 + 文字辉光 + 底部扫描光 */
+.w-title{border-bottom-color:color-mix(in srgb, var(--accent) 22%, var(--border));
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), rgba(255,255,255,.02) 46%, transparent 70%)}
+.w-title span{text-shadow:0 0 14px color-mix(in srgb, var(--accent) 45%, transparent)}
+.w-title::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg, transparent 0 20%, var(--accent) 45%, var(--accent-2) 55%, transparent 80%);
+  background-size:220% 100%;opacity:.8;animation:wTitleScan var(--fx-scan-dur) linear infinite}
+@keyframes wTitleScan{0%{background-position:200% 0}100%{background-position:-20% 0}}
+.w-index{color:var(--accent);border-color:color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow:0 0 10px -2px var(--glow)}
+/* KPI 卡：描边更亮，右上角加一段光条 */
+.w-kpi{border-color:color-mix(in srgb, var(--accent) 26%, var(--border));
+  box-shadow:inset 0 1px 0 rgba(170,230,255,.12), inset 0 0 40px rgba(0,0,0,.16),
+    0 0 22px -12px var(--glow), 0 8px 24px rgba(0,0,0,.18)}
+.w-kpi:hover{box-shadow:inset 0 1px 0 rgba(170,230,255,.16), inset 0 0 40px rgba(0,0,0,.12),
+    0 0 30px -10px var(--glow), 0 10px 26px rgba(0,0,0,.2)}
+.kpi::after{content:"";position:absolute;right:12px;top:10px;width:30px;height:2px;pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--accent));opacity:.55;
+  transform-origin:right center;animation:kpiAccent 3.6s ease-in-out infinite}
+@keyframes kpiAccent{0%,100%{opacity:.3;transform:scaleX(.65)}50%{opacity:.9;transform:scaleX(1)}}
+/* 排行 / 进度条：流动高光 + 冠军辉光 */
+.rank-bar i,.progress-bar i{position:relative;overflow:hidden}
+.rank-bar i::after,.progress-bar i::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg, transparent 34%, rgba(255,255,255,.55) 50%, transparent 66%);
+  transform:translateX(-130%);animation:barShine 3.6s ease-in-out infinite}
+@keyframes barShine{0%,55%{transform:translateX(-130%)}88%,100%{transform:translateX(130%)}}
+.rank-row:nth-child(1) .rank-bar i{box-shadow:0 0 14px var(--glow)}
+/* 状态卡：悬停按状态色发光，在线点脉冲 */
+.status-card{transition:border-color .25s ease, box-shadow .25s ease}
+.status-card:hover{border-color:color-mix(in srgb, var(--state-color) 55%, transparent);
+  box-shadow:0 0 20px -10px var(--state-color)}
+.s-online .dot,.s-running .dot,.s-warning .dot,.s-error .dot{animation:dotPulse 2.2s ease-in-out infinite}
+@keyframes dotPulse{0%,100%{opacity:.7;transform:scale(.9)}50%{opacity:1;transform:scale(1.25)}}
+/* 告警列表：严重条目边缘呼吸 */
+.list-item{transition:background .25s ease, box-shadow .25s ease}
+.list-item:hover{background:rgba(255,255,255,.06)}
+.list-item.critical{animation:critPulse 2.6s ease-in-out infinite}
+@keyframes critPulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 18px -8px var(--bad-glow)}}
+/* 表格：表头点亮 + 数据区下移扫描光 */
+.tbl-head{color:var(--text);text-shadow:0 0 10px color-mix(in srgb, var(--accent) 30%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%)}
+.tbl-scroll::after{content:"";position:absolute;left:0;right:0;top:0;height:42%;pointer-events:none;
+  background:linear-gradient(180deg, transparent, rgba(140,220,255,.06) 78%, rgba(140,220,255,.14) 100%);
+  animation:tblScan 5.5s linear infinite}
+@keyframes tblScan{0%{transform:translateY(-100%)}100%{transform:translateY(340%)}}
+/* 时间轴激活节点 / 流程当前节点：脉冲光晕 */
+.tl-item.active::before{animation:nodePulse 2.2s ease-in-out infinite}
+@keyframes nodePulse{0%,100%{box-shadow:0 0 0 3px rgba(255,255,255,.05),0 0 10px var(--accent-2)}
+  50%{box-shadow:0 0 0 7px rgba(255,255,255,0),0 0 18px var(--accent-2)}}
+.flow-node.s-active{animation:flowPulse 3s ease-in-out infinite}
+@keyframes flowPulse{0%,100%{box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),0 0 16px -10px var(--accent)}
+  50%{box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent),0 0 30px -8px var(--accent)}}
+/* ---------- HUD 视觉语言（theme.chrome = "hud"） ---------- */
+/* 顶部：两侧斜切翼板 + 中央梯形光台；全部用伪元素实现，不增加 DOM */
+#stage[data-chrome="hud"] .screen-header::before,
+#stage[data-chrome="hud"] .screen-header::after{content:"";position:absolute;top:22px;width:calc(50% - 440px);height:34px;
+  pointer-events:none;opacity:.9}
+#stage[data-chrome="hud"] .screen-header::before{left:0;
+  background:
+    linear-gradient(180deg, var(--accent) 0 1px, transparent 1px),
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 18%, transparent) 62%, color-mix(in srgb, var(--accent) 44%, transparent));
+  clip-path:polygon(0 22%,100% 0,100% 56%,0 100%)}
+#stage[data-chrome="hud"] .screen-header::after{right:0;
+  background:
+    linear-gradient(180deg, var(--accent) 0 1px, transparent 1px),
+    linear-gradient(270deg, transparent, color-mix(in srgb, var(--accent) 18%, transparent) 62%, color-mix(in srgb, var(--accent) 44%, transparent));
+  clip-path:polygon(0 0,100% 22%,100% 100%,0 56%)}
+#stage[data-chrome="hud"] .title-wrap::before{content:"";position:absolute;left:50%;top:-14px;width:780px;height:104px;
+  transform:translateX(-50%);pointer-events:none;z-index:-1;opacity:.9;
+  background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 74%);
+  clip-path:polygon(12% 0,88% 0,100% 100%,0 100%)}
+/* 左侧信息改成带切角的铭牌 */
+#stage[data-chrome="hud"] .hud-left{top:10px;height:28px;padding:0 18px 0 14px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 13%, transparent), transparent 88%);
+  border-left:2px solid var(--accent);
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+/* 面板：切角边框 + 四角括号 + 斜切编号铭牌 + 菱形标题锚点 + 右侧刻度轨 */
+#stage[data-chrome="hud"] .w{border-radius:2px}
+#stage[data-chrome="hud"] .w:not(.bare):not(.w-kpi) .w-corner{display:block;opacity:.6}
+#stage[data-chrome="hud"] .w-corner{width:10px;height:10px}
+#stage[data-chrome="hud"] .w-index{border:0;border-radius:0;padding:2px 9px;color:var(--text);
+  background:color-mix(in srgb, var(--accent) 20%, transparent);
+  clip-path:polygon(18% 0,100% 0,82% 100%,0 100%);letter-spacing:1.4px}
+#stage[data-chrome="hud"] .w-title{border-bottom-color:color-mix(in srgb, var(--accent) 32%, var(--border))}
+#stage[data-chrome="hud"] .w-title::before{width:9px;height:9px;border:1px solid var(--accent);border-radius:0;
+  background:transparent;transform:rotate(45deg);box-shadow:0 0 8px color-mix(in srgb, var(--accent) 55%, transparent)}
+#stage[data-chrome="hud"] .w-title::after{left:auto;right:14px;bottom:50%;width:58px;height:6px;margin-bottom:-3px;
+  background:repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 5px);
+  background-size:auto;opacity:.55;animation:none}
+/* KPI：底部光台基座 + 顶部菱形刻度，数字区域不变 */
+#stage[data-chrome="hud"] .w-kpi{border-radius:2px;
+  background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%, color-mix(in srgb, var(--accent) 5%, transparent))}
+#stage[data-chrome="hud"] .w-kpi::before{inset:auto 8% 5px 8%;height:22px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 76%);
+  opacity:calc(.9 * var(--fx-glow, 1));filter:blur(1px)}
+#stage[data-chrome="hud"] .w-kpi::after{top:8px;left:50%;right:auto;width:7px;height:7px;margin-left:-3.5px;
+  border:0;transform:rotate(45deg);background:var(--accent);box-shadow:0 0 10px var(--accent);opacity:.85;animation:none}
+body[data-mode="light"] #stage[data-chrome="hud"] .w:not(.w-kpi) .w-corner{opacity:.4}
+body[data-mode="light"] #stage[data-chrome="hud"] .w-index{background:color-mix(in srgb, var(--accent) 12%, #fff)}
+body[data-mode="light"] #stage[data-chrome="hud"] .w-kpi::before{opacity:calc(.55 * var(--fx-glow, 1))}
+
+/* 浅色主题降噪 */
+body[data-mode="light"] .w{border-color:color-mix(in srgb, var(--accent) 16%, rgba(15,23,42,.14))}
+body[data-mode="light"] .w:hover{border-color:color-mix(in srgb, var(--accent) 42%, transparent)}
+body[data-mode="light"] .w-edge{opacity:calc(.4 * var(--fx-edge-opacity))}
+body[data-mode="light"] .w-sheen::before{background:linear-gradient(90deg, transparent, rgba(37,99,235,.09), transparent)}
+body[data-mode="light"] .w-title span,body[data-mode="light"] .tbl-head{text-shadow:none}
+body[data-mode="light"] .w-kpi{box-shadow:inset 0 1px 0 rgba(255,255,255,.85), 0 10px 26px -18px rgba(15,23,42,.3)}
+
 /* 截图/低端设备：URL 加 ?still（或 ?static）关闭全部装饰动效，保证可复现 */
 html.is-still *,html.is-still *::before,html.is-still *::after{
   animation:none!important;transition:none!important}
+/* 静态模式去掉氛围层与磨砂合成，截图更干净、也更快 */
+html.is-still .stage-fx{display:none}
+html.is-still .w{-webkit-backdrop-filter:none;backdrop-filter:none}
 html.is-still .tbl-track,html.is-still .tbl-track:hover{animation:none!important}
+/* 动效关了以后表格改为可手动滚动，重复副本只保留第一份 */
+html.is-still .tbl-scroll,
+html.is-still .tbl-scroll .tbl-paged{overflow-y:auto}
+html.is-still .tbl-copy[aria-hidden="true"]{display:none}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
     transition-duration:.001ms!important;scroll-behavior:auto!important}
+  .tbl-track{animation:none!important}
+  .tbl-scroll,.tbl-scroll .tbl-paged{overflow-y:auto}
+  .tbl-copy[aria-hidden="true"]{display:none}
+  .stage-fx{display:none}
+  .w{-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 `

@@ -10,11 +10,13 @@
 
 import { checkTheme } from './a11y.mjs'
 import { prepareDoc } from './bindings.mjs'
+import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
 import { CONTAINER_KEYS, SPEC_KEYS, WIDGET_KEYS } from './schema.mjs'
 import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, flattenWidgets, isContainer } from './layout.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
-import { THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
+import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
+import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
 
 export { isKnownWidgetField } from './schema.mjs'
 
@@ -51,6 +53,10 @@ export function validateSpec(spec, options = {}) {
     err(`titleStyle 只能是 tick / underline / capsule，当前 "${spec.titleStyle}"`)
   }
 
+  if (spec.fx !== undefined && !FX_LEVELS.includes(spec.fx)) {
+    err(`fx 只能是 ${FX_LEVELS.map(level => `${level}（${FX_LABELS[level]}）`).join(' / ')}，当前 "${spec.fx}"`)
+  }
+
   let themeInfo = null
   let themeValid = !(typeof spec.theme === 'string' && spec.theme && !isKnownTheme(spec.theme))
   if (themeValid && spec.theme != null && typeof spec.theme !== 'string' && typeof spec.theme !== 'object') {
@@ -59,6 +65,9 @@ export function validateSpec(spec, options = {}) {
   }
   if (spec.theme && typeof spec.theme === 'string' && !isKnownTheme(spec.theme)) {
     err(`未知主题 "${spec.theme}"，可选：${THEME_ID_ALIASES.join(', ')}`)
+  }
+  if (spec.theme && typeof spec.theme === 'object' && spec.theme.chrome !== undefined && !CHROME_MODES.includes(spec.theme.chrome)) {
+    err(`theme.chrome 只能是 ${CHROME_MODES.join(' / ')}，当前 "${spec.theme.chrome}"`)
   }
 
   if (spec.size) {
@@ -166,6 +175,35 @@ export function validateSpec(spec, options = {}) {
     if (!CONTAINER_TYPES.has(node.type) && node.type !== 'text' && getWidgetDef(node.type)?.needsTitle && !node.title) {
       warn(`${label}: ${node.type} 建议设置 title（面板标题）`)
     }
+    if (node.icon !== undefined && !isKnownIcon(node.icon)) {
+      err(`${label}: 未知图标 "${node.icon}"，可用：${ICON_NAMES.join(', ')}`)
+    }
+    if (node.trend !== undefined) {
+      const trend = node.trend
+      if (!trend || typeof trend !== 'object' || Array.isArray(trend)) {
+        err(`${label}: trend 必须是对象 { value, unit?, label?, good? }`)
+      }
+      else {
+        for (const key of Object.keys(trend)) {
+          if (!['value', 'unit', 'label', 'good'].includes(key)) err(`${label}: trend 不支持字段 "${key}"（可用：value, unit, label, good）`)
+        }
+        if (!Number.isFinite(trend.value)) err(`${label}: trend.value 必须是数字`)
+        if (trend.unit !== undefined && typeof trend.unit !== 'string') err(`${label}: trend.unit 必须是字符串`)
+        if (trend.label !== undefined && typeof trend.label !== 'string') err(`${label}: trend.label 必须是字符串`)
+        if (trend.good !== undefined && typeof trend.good !== 'boolean') err(`${label}: trend.good 必须是布尔值`)
+        if (typeof trend.label === 'string' && trend.label.length > 12) warn(`${label}: trend.label 过长（${trend.label.length} 字），标题栏会挤`)
+      }
+    }
+    if (node.chip !== undefined) {
+      if (typeof node.chip !== 'string' || !node.chip.trim()) err(`${label}: chip 必须是非空字符串`)
+      else if (node.chip.length > 12) warn(`${label}: chip 过长（${node.chip.length} 字），标题栏会挤`)
+    }
+    if (node.chipTone !== undefined && !['accent', 'ok', 'warn', 'bad'].includes(node.chipTone)) {
+      err(`${label}: chipTone 只能是 accent / ok / warn / bad，当前 "${node.chipTone}"`)
+    }
+    if (node.tooltip !== undefined && node.type !== 'map') {
+      err(`${label}: tooltip 仅支持 map 组件（${node.type} 不渲染地图悬浮窗）`)
+    }
     if (node.title && String(node.title).length > 24) {
       warn(`${label}: title 过长（${String(node.title).length} 字）`)
     }
@@ -193,6 +231,20 @@ export function validateSpec(spec, options = {}) {
       warnings.push(...a11y.warnings)
       infos.push(...a11y.infos)
       themeInfo = { id: theme.id, label: theme.label, ...a11y.metrics }
+      // 主题色板固定 6 色，超出后 palette() 会从头复用，相邻系列容易撞色
+      const paletteSize = (theme.colors || []).length
+      if (paletteSize > 0) {
+        for (const widget of flattenWidgets(doc.layout)) {
+          if (widget.type !== 'chart') continue
+          const need = Math.max(
+            Array.isArray(widget.series) ? widget.series.filter(s => s && s.color === undefined).length : 0,
+            Array.isArray(widget.items) ? widget.items.filter(it => it && it.color === undefined).length : 0,
+          )
+          if (need > paletteSize) {
+            warn(`${widget.id || widget.title || 'chart'}: ${need} 个系列/条目超过主题色板 ${paletteSize} 色，第 ${paletteSize + 1} 项起会循环复用颜色；可给元素写 color 或减少分类`)
+          }
+        }
+      }
     }
     catch (e) {
       err(`主题解析失败：${e.message}`)
@@ -202,6 +254,16 @@ export function validateSpec(spec, options = {}) {
   if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，大屏建议 8–20 个`)
   else if (widgetCount > 26) warn(`组件数量 ${widgetCount} 个，可能过密（建议 ≤ 20）`)
   else if (widgetCount < 6 || widgetCount > 24) infos.push(`组件数量 ${widgetCount}，常见区间 8–20`)
+
+  // 效果档位是性能旋钮：intense 下每个面板都有描边流光+扫光，面板太多会明显掉帧
+  let effectiveFx = spec.fx
+  try {
+    effectiveFx = resolveFx({ fx: spec.fx }, resolveTheme(spec.theme))
+  }
+  catch { /* 主题错误前面已经报过 */ }
+  if (effectiveFx === 'intense' && widgetCount > 18) {
+    warn(`fx=intense 且组件 ${widgetCount} 个，描边流光与扫光开销较大；低端设备建议加 "fx": "standard"`)
+  }
 
   const widgets = flattenWidgets(doc.layout)
   const types = new Set(widgets.map(w => w.type))

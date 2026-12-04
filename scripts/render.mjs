@@ -24,13 +24,14 @@ import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
-import { COUNTUP_FN, RUNTIME_FN } from './lib/runtime.mjs'
+import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN } from './lib/runtime.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
+import { fxConfig, resolveDocTheme } from './lib/effects.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
-import { resolveTheme, themeCssVars } from './lib/themes.mjs'
+import { themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
@@ -203,10 +204,32 @@ function renderFooter(spec, stats = {}) {
     + `<span id="footer-right">${escapeHtml(footerRightText(spec))}</span></footer>`
 }
 
+/** 行点击详情抽屉的壳；内容由 runtime 按表格行数据填充。 */
+function renderDrawer() {
+  return `<div class="screen-drawer" id="screen-drawer" hidden>`
+    + '<div class="drawer-mask" data-drawer-close></div>'
+    + '<aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">'
+    + '<header class="drawer-head"><h2 id="drawer-title">详情</h2>'
+    + '<button type="button" class="drawer-close" data-drawer-close aria-label="关闭">&#215;</button></header>'
+    + '<div class="drawer-body" id="drawer-body"></div>'
+    + '</aside></div>'
+}
+
+/** 面积最大的有标题面板作为视觉锚点，启用角标呼吸。 */
+function pickHeroId(resolved) {
+  let best = null
+  for (const { node, rect } of resolved || []) {
+    if (!node || node.hidden) continue
+    const area = (rect.w || 0) * (rect.h || 0)
+    if (!best || area > best.area) best = { id: node.id, area }
+  }
+  return best ? best.id : null
+}
+
 function renderStageBody(doc, options = {}) {
-  const theme = resolveTheme(doc.theme)
+  const theme = resolveDocTheme(doc)
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved) }
   const widgets = resolved
     .map(({ node, rect }) => renderWidget(node, rect, ctx))
     .join('\n')
@@ -227,6 +250,7 @@ function deepEqual(a, b) {
 function normalizeChartEntry(entry) {
   const out = { el: entry.el, option: jsonClone(entry.option) }
   if (entry.drill) out.drill = entry.drill
+  if (entry.stateAxis) out.stateAxis = entry.stateAxis
   return out
 }
 
@@ -432,6 +456,7 @@ function renderStaticHtml(spec, options = {}) {
     : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
+  const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(theme.fx))};</script>`
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -447,15 +472,19 @@ ${SCREEN_CSS}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${widgetsHtml}
 ${renderFooter(mergeResult.doc, footerStats)}
+${renderDrawer()}
 </div></div>
 ${echartsTag}
 ${geoTag}
 ${chartsTag}
+${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen();</script>
 </body>
@@ -590,13 +619,14 @@ function renderStatefulHtml(spec, options, state) {
   }
 
   const baseWidgets = {}
-  const baseTheme = resolveTheme(base.doc.theme)
+  const baseTheme = resolveDocTheme(base.doc)
   const baseSummary = docSummary(base.doc, footerStats)
   const states = {}
   const stateCharts = new Map()
   const chartOrder = []
   const baseChartOption = {}
   const chartDrill = {}
+  const chartStateAxis = {}
   const seenCharts = new Set()
   const rectIssues = []
   const seenRectIssues = new Set()
@@ -634,7 +664,7 @@ function renderStatefulHtml(spec, options, state) {
 
     let theme = baseTheme
     try {
-      theme = resolveTheme(item.doc.theme)
+      theme = resolveDocTheme(item.doc)
     }
     catch {
       // 主题错误已在 analyzeState / validateSpec 报过，--force 时退回基线主题
@@ -655,6 +685,7 @@ function renderStatefulHtml(spec, options, state) {
       seq: 0,
       allowHtml,
       motion: item.doc.motion,
+      heroId: pickHeroId(resolved),
       axisByName: state.axisByName,
       stateValues: item.values,
       stateFocus: stateFocus(state, item.values),
@@ -700,6 +731,7 @@ function renderStatefulHtml(spec, options, state) {
         chartOrder.push(normalized.el)
         baseChartOption[normalized.el] = normalized.option
         if (normalized.drill) chartDrill[normalized.el] = normalized.drill
+        if (normalized.stateAxis) chartStateAxis[normalized.el] = normalized.stateAxis
       }
     }
     stateCharts.set(item.key, charts)
@@ -740,6 +772,7 @@ function renderStatefulHtml(spec, options, state) {
   const chartEntries = chartOrder.map(el => {
     const entry = { el, option: baseChartOption[el] }
     if (chartDrill[el]) entry.drill = chartDrill[el]
+    if (chartStateAxis[el]) entry.stateAxis = chartStateAxis[el]
     return entry
   })
 
@@ -759,6 +792,8 @@ function renderStatefulHtml(spec, options, state) {
       allKey: axis.allKey === undefined ? null : axis.allKey,
       values: axis.options.map(option => option.value),
       labels: Object.fromEntries(axis.options.map(option => [String(option.value), option.label])),
+      // 图表点击给的是类目名（label），需要反查到轴取值
+      labelToValue: Object.fromEntries(axis.options.map(option => [String(option.label), option.value])),
       fulls: Object.fromEntries(axis.options.filter(option => option.full).map(option => [String(option.full), option.value])),
       optionsByParent: axis.optionsByParent
         ? Object.fromEntries([...axis.optionsByParent.entries()].map(([key, list]) => [key, list.map(option => option.value)]))
@@ -768,6 +803,7 @@ function renderStatefulHtml(spec, options, state) {
     base: defaultKey,
     doc: baseSummary,
     theme: { vars: themeCssVars(baseTheme), id: baseTheme.id, mode: baseTheme.mode, light: baseTheme.mode === 'light' },
+    fxConfig: fxConfig(baseTheme.fx),
     geo: {
       mode: assetMode === 'shared' ? 'shared' : 'inline',
       assetBase,
@@ -836,6 +872,7 @@ function renderStatefulHtml(spec, options, state) {
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
   const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
+  const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(baseTheme.fx))};</script>`
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -851,18 +888,22 @@ ${SCREEN_CSS}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-chrome="${baseTheme.chrome || 'classic'}">
 ${headerHtml}
 <div class="header-band"></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 <div class="screen-widgets" id="screen-widgets">
 ${widgetsHtml}
 </div>
 ${footerHtml}
+${renderDrawer()}
 </div></div>
 ${echartsTag}
 ${geoTag}
 ${chartsTag}
 ${stateTag}
+${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
 </body>
@@ -913,11 +954,14 @@ export function renderVue(spec, options = {}) {
   if (result.stateData) return renderStatefulVue(result)
   const { doc, charts, theme, hasMap } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)}>
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${renderHeader(doc)}
 <div class="header-band"></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderStageHtmlOnly(doc, theme, { allowHtml: options.allowHtml })}
 ${renderFooter(doc, result.footerStats)}
+${renderDrawer()}
   </div></div>
 </template>`
 
@@ -928,6 +972,7 @@ import * as echarts from 'echarts'
 ${hasMap ? 'import chinaGeo from \'./china.json\'' : ''}
 
 ${COUNTUP_FN}
+${MAP_TOOLTIP_FN}
 
 const charts = ${chartJson}
 let instances = []
@@ -936,13 +981,14 @@ let clockTimer = null
 
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []
+  window.__SCREEN_FX__ = ${safeJson(fxConfig(theme.fx))}
 ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
   for (const item of charts) {
     try {
       const el = document.getElementById(item.el)
       if (!el) throw new Error('找不到图表容器 ' + item.el)
       const chart = echarts.init(el, null, { renderer: 'canvas' })
-      chart.setOption(item.option)
+      chart.setOption(installMapTooltip(item.option))
       instances.push(chart)
     }
     catch (err) {
@@ -994,13 +1040,16 @@ ${SCREEN_CSS}
 function renderStatefulVue(result) {
   const { doc, theme, hasMap } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)}>
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${result.headerHtml}
 <div class="header-band"></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 <div class="screen-widgets" id="screen-widgets">
 ${result.baseWidgetsHtml}
 </div>
 ${result.footerHtml}
+${renderDrawer()}
   </div></div>
 </template>`
 
@@ -1018,6 +1067,7 @@ ${RUNTIME_FN}
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []
   window.__SCREEN_CHARTS__ = charts
+  window.__SCREEN_FX__ = ${safeJson(fxConfig(theme.fx))}
 ${hasMap ? '  window.__CHINA_GEO__ = chinaGeo' : ''}
 ${result.provinceGeo ? `  window.__GEO_PROVINCES__ = ${safeJson(result.provinceGeo)}` : ''}
   cleanup = bootScreen({ payload, echarts })
@@ -1039,7 +1089,7 @@ ${SCREEN_CSS}
 
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved) }
   return resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
 }
 

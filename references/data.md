@@ -89,6 +89,7 @@ node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
 - 完整字段（`filter` / `count` / `avg` / `distinct` / `select` / `pluck` / `limit` / `shape`）见 [spec.md](spec.md#派生数据集-derive)。
 - `sort.by` 可以写源字段，也可以写 `select` / `compute` 的输出字段：排行榜惯用的 `"select": { "name": "团队", "value": "出勤率" }` + `"sort": { "by": "value", "dir": "desc" }` 会先投影再排序；`limit` 永远在排序之后取前 N。
 - 顺序是 `filter → 聚合 → select → compute → sort`。`compute` 引用了不存在的字段、或整列结果都是 null 时会给出警告，不要忽略——那通常意味着字段名写错。`compute` 里写 `select` 之后的字段名（`总驻地出勤天数` 改名成 `驻地出勤` 后写 `{驻地出勤}`），没选中的源字段也能读，算出来的列不会被 select 丢掉。
+- `filter` 的值可以写状态轴占位：`"filter": { "stage_id": "{stage}" }`。每个状态各算一份派生；轴值等于 `allKey`（或 `*`）时该条件自动丢弃，聚合态不用另写一份 derive。屏幕没有 `state` 却写了 `{轴名}` 会报错，不会静默当字面量。支持复合写法如 `"area-{province}"`，只有恰好是 `{轴名}` 时才走聚合态丢弃逻辑。
 - 表达式只支持四则运算、括号、`{字段}` 和 `round/abs/min/max`，不执行任意代码。
 - **不再需要手工把派生值列进 `--audit-allow`**：derive 算出的值会被审计自动放行，手写数字仍逐个核对。
 - 需要「全国汇总 + 各省份额」时用 `"shape": "scope"`：以 `national`（`shape: "object"` 的结果）为基数，按 `shareBy` 字段的占比缩放 `scale` 字段，`carry` 字段原样带出，结果额外包含 `nation` 键。配合 `state` 的 `{轴名}` 插值，KPI 可以随省分切换（见 [spec.md](spec.md#交互状态) 和 `examples/state-operations.json`）。
@@ -128,6 +129,7 @@ node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
 - 每层带 `sharePct`（占全国）与 `shareOfProvincePct`（占本省），KPI 可直接绑百分数。
 - `regions` / `rank` 的 `name` 是地图 / 排行的全称（`广州市`），`short` 是轴值（`广州`）。
 - 有地市边界但数据没覆盖的城市补零行，避免切到该市时绑定失败；`regions` 仍只含有数据的城市。
+- 地图 Tooltip 要多显示几项指标时，给 tree 节点加 `"carry": ["users", "mau"]`，这些字段会原样挂到 `regions[].fields`；组件上再用 `tooltip.fields` 引用（见 [widgets.md](widgets.md#map)）。
 - 只做省级下钻、没有 `city` 轴时，地图的 `regions` 可以绑聚合路径 `"region.{province}.全部.regions"`：选中省份后渲染器会自动换成该省的地市列表并切省图；数据只有「全省」聚合行时保持全国底图并聚焦该省。
 - 完整示例：[examples/city-drill.json](../examples/city-drill.json)。
 

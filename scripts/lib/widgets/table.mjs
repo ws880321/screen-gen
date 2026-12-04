@@ -5,6 +5,12 @@ import { esc, panel } from './shared.mjs'
 
 const ROW_H = 30
 const SCROLL_MODES = new Set(['marquee', 'paged', 'none'])
+const TONE_TEXT = { bad: '异常', warn: '警示', ok: '正常' }
+
+/** 嵌入 DOM 的 JSON：转义 "<" 防止数据里的 </script> 提前结束脚本块 */
+function jsonForHtml(value) {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
+}
 
 function maxAtOnce(node, rect) {
   const available = rect.h - (node.title ? 46 : 10) - 32
@@ -70,32 +76,34 @@ function rowTone(row, highlight) {
   return null
 }
 
-/** 把数据行展开成“组标题行 + 数据行”的显示序列 */
+/** 把数据行展开成“组标题行 + 数据行”的显示序列；index 指向排序后的原始行 */
 function buildEntries(rows, groupBy) {
-  if (!groupBy) return rows.map(row => ({ kind: 'row', row }))
+  if (!groupBy) return rows.map((row, index) => ({ kind: 'row', row, index }))
   const groups = new Map()
-  for (const row of rows) {
+  rows.forEach((row, index) => {
     const key = row[groupBy] ?? ''
     if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(row)
-  }
+    groups.get(key).push({ row, index })
+  })
   const entries = []
   for (const [key, list] of groups) {
     entries.push({ kind: 'group', name: key, count: list.length })
-    for (const row of list) entries.push({ kind: 'row', row })
+    for (const item of list) entries.push({ kind: 'row', row: item.row, index: item.index })
   }
   return entries
 }
 
-function renderEntries(entries, columns, highlight) {
+function renderEntries(entries, columns, highlight, clickable) {
   return entries.map((entry) => {
     if (entry.kind === 'group') {
       return `<div class="tbl-group"><span>${esc(entry.name || '（空）')}</span><i>${entry.count} 条</i></div>`
     }
     const row = entry.row
     const tone = rowTone(row, highlight)
+    const rowAttr = clickable && entry.index !== undefined ? ` data-row="${entry.index}"` : ''
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}">${columns.map(c => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    // 着色规则同时补一段隐藏文字，色觉障碍 / 读屏用户不依赖颜色也能拿到严重度
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${clickable ? ' is-clickable' : ''}"${rowAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
   }).join('')
 }
 
@@ -110,11 +118,16 @@ function Table(node, rect, ctx) {
   const pageSize = clampPageSize(node, atOnce)
   const entries = buildEntries(rows, node.groupBy)
   const overflow = entries.length > atOnce
+  const clickable = node.rowClick !== undefined && node.rowClick !== false
+  const exportOn = node.export === true || typeof node.export === 'string'
+  const exportName = typeof node.export === 'string' && node.export.trim()
+    ? node.export.trim()
+    : (node.title || 'table')
 
   let body
   if (mode === 'none') {
     const shown = entries.slice(0, pageSize)
-    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight)}</div>`
+    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable)}</div>`
   }
   else if (mode === 'paged' && overflow) {
     const pages = []
@@ -129,21 +142,39 @@ function Table(node, rect, ctx) {
       .tbl-paged-${uid}{position:relative;height:${pageH}px;overflow:hidden}
       .tbl-paged-${uid} .tbl-track{animation:tbl-page-${uid} ${pages.length * 4}s step-end infinite}
       .tbl-paged-${uid} .tbl-page{height:${pageH}px}</style>`
-    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight)}</div>`).join('')
+    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable)}</div>`).join('')
     body = `${style}<div class="tbl-paged tbl-paged-${uid}"><div class="tbl-track">${pageHtml}</div></div>`
   }
   else {
-    // 默认走马灯：复制全量数据做无缝循环，不能只复制可视区（否则后面的行永远看不到）
-    const trackEntries = overflow ? entries.concat(entries) : entries
+    // 默认走马灯：复制全量数据做无缝循环。副本单独包一层，动效关闭时只留第一份并可手动滚动，
+    // 否则仍会看到重复数据、且超出可视区的行永远不可达
     const dur = Math.max(8, (entries.length * 1.2).toFixed(1))
-    body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">${renderEntries(trackEntries, columns, node.highlight)}</div>`
+    const copy = renderEntries(entries, columns, node.highlight, clickable)
+    body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">`
+      + `<div class="tbl-copy">${copy}</div>`
+      + (overflow ? `<div class="tbl-copy" aria-hidden="true">${copy}</div>` : '')
+      + '</div>'
   }
 
-  const html = `<div class="tbl" style="--cols:${cols}">`
+  // 行点击/导出共用一份嵌入数据：与当前状态渲染出的行完全一致
+  const dataTag = clickable || exportOn
+    ? `<script type="application/json" class="tbl-data">${jsonForHtml({
+      name: exportName,
+      columns,
+      rows,
+      detail: clickable && typeof node.rowClick === 'object' ? node.rowClick : undefined,
+    })}</script>`
+    : ''
+  const actions = exportOn
+    ? '<button type="button" class="w-action" data-export="1" title="导出 CSV">导出</button>'
+    : ''
+
+  const html = `<div class="tbl${clickable ? ' is-clickable' : ''}"${clickable ? ' data-row-click="1"' : ''} style="--cols:${cols}">`
     + `<div class="tbl-head">${head}</div>`
     + `<div class="tbl-scroll">${body}</div>`
     + '</div>'
-  return panel(node, rect, html, ctx, { className: 'w-table' })
+    + dataTag
+  return panel(node, rect, html, ctx, { className: 'w-table', actions })
 }
 
 export default {
@@ -192,6 +223,26 @@ export default {
       err(`${label}: pageSize 必须是正整数`)
     }
     if (node.groupBy !== undefined && typeof node.groupBy !== 'string') err(`${label}: groupBy 必须是字段名`)
+    if (node.export !== undefined && node.export !== true && node.export !== false && typeof node.export !== 'string') {
+      err(`${label}: export 只能是 true / false 或导出文件名`)
+    }
+    if (node.highlight !== undefined) {
+      const rules = Array.isArray(node.highlight) ? node.highlight : [node.highlight]
+      for (const [i, rule] of rules.entries()) {
+        if (!rule || typeof rule !== 'object' || !rule.field) {
+          err(`${label}: highlight[${i}] 必须是 { field, op?, value?, tone? }`)
+          continue
+        }
+        if (rule.tone !== undefined && !['ok', 'warn', 'bad'].includes(rule.tone)) {
+          err(`${label}: highlight[${i}].tone 只能是 ok / warn / bad`)
+        }
+      }
+    }
+    if (node.rowClick !== undefined && typeof node.rowClick !== 'boolean') {
+      if (!node.rowClick || typeof node.rowClick !== 'object' || Array.isArray(node.rowClick)) {
+        err(`${label}: rowClick 只能是 true / false 或 { title, subtitle, note }`)
+      }
+    }
     if (node.rows?.length && node.columns?.length) {
       const keys = new Set(node.columns.map(c => c.key))
       if (node.groupBy && !keys.has(node.groupBy)) warn(`${label}: groupBy "${node.groupBy}" 不是任何列的 key`)

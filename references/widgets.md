@@ -12,6 +12,9 @@
 | 需要体量感的对比 | `chart` + `bar3d` |
 | 构成占比 | `chart` + `donut` / `pie` |
 | 两层构成（白班/夜班 × 车间） | `chart` + `stackedBar` |
+| 各分区构成占比对比 | `chart` + `stackedHorizontalBar` + `percent` |
+| 人口金字塔 / 男女、收支对冲 | `chart` + `mirrorBar` |
+| 增减因素拆解（期初 → 期末） | `chart` + `waterfall` |
 | 多维评分 | `chart` + `radar` |
 | 完成度 / 当前水位 | `progress` 或 `chart` + `gauge` |
 | 流程转化 | `chart` + `funnel` |
@@ -23,6 +26,15 @@
 | 工序/链路的分步流转 | `flow` |
 | 需要逐条阅读的告警 | `list` |
 | 说明、口号、注释 | `text` |
+
+## 面板标题工具（所有有标题的组件通用）
+
+标题栏右侧可以挂两样东西，不用为组件加专门字段：
+
+- `trend`：涨跌三角标，`{ "value": -8.6, "unit": "%", "label": "较昨日", "good": true }`。正数 ▲、负数 ▼，`good` 默认「涨为好」，`good: false` 用于「越低越好」的指标；`unit` 紧跟在数值后（如 `%`）。
+- `chip` + `chipTone`：状态胶囊，`"chip": "实时"`，`chipTone` 取 `accent` / `ok` / `warn` / `bad`。适合实时性、待处置数、数据口径这类短状态，控制在 12 字内。
+
+KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`trend` 是给图表、表格、列表、地图等面板标题用的。
 
 ## kpi
 
@@ -57,6 +69,24 @@
 - 类目轴不会自动隐藏标签：名称长或类别多时会旋转 30° 而不是漏掉几个（图表里只有一半类目名通常就是这里出过问题）。
 - 想要更强的体量感用 `bar3d`（渐变柱体 + 顶盖），其余用法与 `bar` 相同；系列仍建议 ≤ 2 条，3D 柱并排多了会糊。
 
+### 构成对比（stackedHorizontalBar）
+
+- 多个对象（区域、渠道）各自拆成同样的构成时用它，一行一类目。
+- 写 `"percent": true` 归一化到 100%，条尾标注末段占比；不写则显示绝对量堆叠。
+- 类目 ≤ 6 个、每类 2–4 段；段太多会挤到看不清。
+
+### 镜像（mirrorBar）
+
+- 恰好两条系列：第一条画在左侧、第二条画在右侧，类目名居中右对齐。
+- 典型是人口金字塔（男/女 × 年龄段）和收支对冲；类目 5–9 个。
+- 两组量纲要一致；名称差异大时用 `legend` 之外的标题说明左右含义。
+
+### 瀑布（waterfall）
+
+- `series[0].data` 按「起点, +增量, -减量, …, 终点」写，`categories` 等长。
+- 首项和末项自动画通顶柱，中间项按正负着色；适合人口增减、收入拆解、预算差异。
+- 至少 3 项、最多 8 项；每段都要有明确业务含义。
+
 ### 构成（donut / pie）
 
 - **优先 donut**，中间留白更透气。
@@ -75,6 +105,13 @@
 - 只表达一个 0–100 的完成度或负载。
 - 面板矮（< 220px）时写 `"half": true` 画半圆，读数和圆弧都更从容。
 - 不要放两个仪表并排；一个足够。
+- 需要并排展示多项水位（CPU / 内存 / 带宽）时用 `kind: "ring"` 整圆环，`value` + `max` + 单位，矮宽面板也成立；薄环不抢 KPI 的注意力。
+
+### 环仪表（ring）
+
+- 360° 细环 + 中心数值，适合一行 3–4 个并排的资源水位。
+- 写 `value`、`max`（默认 100）、`unit`（默认 `%`）；`hint` 显示在数字下方。
+- 环数不要超过 6 个；颜色留给 `color`，其余走主题色。
 
 ### 漏斗（funnel）
 
@@ -98,9 +135,19 @@
 - 地图旁边配一个 `rank` 或 `list` 解释「哪里最严重」。
 - 要突出重点城市/节点时加 `points`：`{ "name": "深圳", "value": 86 }` 会自动查内置城市坐标，表里没有的再写 `[经度, 纬度, 数值]`；别手画散点图。
 - 点位默认只标权重最高的 3 个名称，避免密集处糊成一片；用 `labelTop` 改数量（`0` 关闭），下钻到省份时会全标。
+- 需要流光飞线时写 `routes`（仅全国视图显示，下钻后自动隐藏）：`{ "from": "北京", "to": "深圳", "value": 1.8 }`，端点写城市名或 `[经度, 纬度]`；`value` 可选，控制线宽 1–2.4。
 - 需要下钻到省分时，地图和排行都写 `"drill": "province"`（轴名对应 `state.axes`），并在 `state` 里声明 `control: "drill"` 的轴。树状数据里有该省地市时，进入省后地图自动换省图；`regions` 还绑在 `nation.全部` 聚合路径上时，会跟着当前省份换到该省的地市列表。
 - 需要省 → 市二级下钻时，`state` 里再加一个 `parent: "province"`、`fromGeo: true` 的 `city` 轴；地图会自动切底图并按所选地市聚焦，其余地市压暗。数据用 `derive` 的 `shape: "tree"`，`regions` / KPI / 排行统一按 `{province}` / `{city}` 绑定。完整示例见 `examples/city-drill.json`。
 - 只有省级汇总（城市列写成「全省」）时不会切成省图，会退回全国底图并聚焦该省。
+- 悬浮窗需要显示多项指标时写 `tooltip.fields`，每项 `{ "key": "mau", "label": "MAU", "unit": "万", "digits": 1 }`；`key: "value"` 取区块数值，其余从 `regions[].fields` 读取。`regions[].fields` 用 `derive` 的 `carry` 从源数据带出，不要手抄：
+  ```json
+  { "type": "map", "id": "map-main", "drill": "province",
+    "bind": { "regions": "region.{province}.{city}.regions" },
+    "tooltip": { "fields": [
+      { "key": "value", "label": "Token 用量", "unit": "万" },
+      { "key": "mau", "label": "MAU", "unit": "万", "digits": 1 }
+    ] } }
+  ```
 
 ## rank
 
@@ -120,7 +167,9 @@
   - `"paged"`：按 `pageSize` 分页，到页尾停一下再翻页，适合要逐页阅读的明细。
   - `"none"`：不滚动，超出部分不显示（只适合行数确定的短表）。
 - `groupBy` 按字段分组并插入分组标题行；`sort: { "key": "字段", "dir": "asc|desc" }` 在渲染前排序。
-- `highlight` 按规则给单元格着色：`[{ "field": "状态", "op": "eq", "value": "超时", "tone": "bad" }]`，`tone` 取 `good / warn / bad / accent`。
+- `highlight` 按规则给单元格着色：`[{ "field": "状态", "op": "eq", "value": "超时", "tone": "bad" }]`，`tone` 取 `ok / warn / bad`。
+- 需要导出时设 `export: true`（或写文件名）：标题栏出现「导出」，下载当前状态下的全量行 CSV。
+- 需要行详情时设 `rowClick: { "title": "详情", "note": "只读说明" }`：点击行打开抽屉，显示该行字段与筛选上下文，附「复制口径」。
 - 行数超过当前尺寸能显示的数量时，`check` / `verify` 会给出容量提示；`rank`、`list`、`progress` 等没有滚动，只显示前 N 条，放不下就拆成两个组件。
 - 状态列可以用「运行中 / 告警 / 离线」这类短词。
 

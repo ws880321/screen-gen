@@ -172,7 +172,9 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 
 没有写数据的组件会自动补演示数据，所以上面的骨架已经能出图。**但交付前尽量把关键数字换成用户给的真实数据，或在回复里明确说明是演示数据。**
 
-需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+
+表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 
 地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。
 
@@ -297,6 +299,9 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - 中文标题 ≤ 12 字；数字带单位；时间格式全屏统一。
 - 一个主题贯穿全屏；异常红只给异常数据。
 - 浅色主题用于会议室/汇报，深色用于值班室/监控。
+- 动效强度用顶层 `fx`：深色默认 `intense`、浅色默认 `calm`，一般不用写；截图/打印/低端设备写 `off`。不要逐组件手调动画。
+- 想要更强的 HUD/驾驶舱观感时，用 `"theme": { "preset": "deep-space", "chrome": "hud" }`（斜切翼板、括号角、铭牌、刻度轨、KPI 光台）；默认 `classic`，不要手写 CSS。
+- 个别面板嫌装饰多，用组件级 `"chrome": false`，不要为此改主题或删面板。
 
 更细的验收清单见 [references/quality.md](references/quality.md)。
 
@@ -325,6 +330,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - `examples/state-operations.json` — 状态矩阵（系统切换 + 省分下钻 + hash 深链）
 - `examples/system-switch.json` — 同页整块换系统（`layout` 覆盖）+ 城市光斑点位
 - `examples/city-drill.json` — 省市级联下钻（树状派生 + 双 drill 轴）+ 组合图
+- `examples/hud-command.json` — `theme.chrome: "hud"` 视觉语言（翼板 / 括号角 / 铭牌 / 光台）
 
 ---
 
@@ -340,7 +346,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 - ❌ 不在产物或 spec 里写 API Key / Token / 密码。
 - ❌ 不手写地图下钻 / 底图切换逻辑：用 `state` 的 `drill` 轴 + `fromGeo`，由渲染器接管。
 - ✅ 地图内置 33 份省级地市边界，支持省 → 市二级下钻；台湾暂无地市边界，直辖市第二级是区。
-- ❌ 不做编辑、导入、导出、截图等平台能力；只生产屏幕代码。
+- ❌ 不做编辑、导入、截图等平台能力；表格 CSV 导出用 `table.export`，不要手写下载脚本。只生产屏幕代码。
 - ❌ 生成过程中不截图、不读图片、不读生成的 `index.html`、不跑外部调色板校验；只有用户点名「截图 / 视觉验收」才截，整次最多 2 张。
 - ❌ 不读 `scripts/` 源码（除非用户要求修改渲染器）。
 - ❌ 不生成 A/B 多套方案，除非用户明确要求对比。

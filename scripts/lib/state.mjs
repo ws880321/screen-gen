@@ -22,7 +22,7 @@ import { normalizeProvince } from './map-names.mjs'
 import { THEME_ID_ALIASES, isKnownTheme } from './themes.mjs'
 
 const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
-const AXIS_CONTROLS = new Set(['segment', 'drill'])
+const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
 const AXIS_KEYS = new Set([
   'control', 'label', 'default', 'backLabel', 'options',
   'parent', 'fromGeo', 'provinces', 'allKey',
@@ -315,7 +315,7 @@ export function analyzeState(spec) {
     }
     const control = axisRaw.control || 'segment'
     if (!AXIS_CONTROLS.has(control)) {
-      errors.push(`state.axes.${name}.control 只能是 segment / drill`)
+      errors.push(`state.axes.${name}.control 只能是 segment / drill / chart`)
     }
     if (axisRaw.parent !== undefined && (typeof axisRaw.parent !== 'string' || !axisRaw.parent)) {
       errors.push(`state.axes.${name}.parent 必须指向另一个 drill 轴的轴名`)
@@ -529,32 +529,58 @@ export function analyzeState(spec) {
       errors.push(`${label}: drill 轴 "${widget.drill}" 必须声明 control:"drill"`)
     }
   }
-  for (const widget of flattenWidgets(spec.layout)) {
-    checkDrill(widget, widget.id || `${widget.type || '组件'}`)
+  // 图表点击轴：只有 chart 组件能通过 stateAxis 响应类目点击
+  const checkChartAxis = (widget, label) => {
+    if (!widget || widget.stateAxis === undefined) return
+    if (typeof widget.stateAxis !== 'string' || !axisMap.has(widget.stateAxis)) {
+      errors.push(`${label}: stateAxis 引用了不存在的状态轴 "${widget.stateAxis}"`)
+      return
+    }
+    if (widget.type !== 'chart') {
+      errors.push(`${label}: 只有 chart 组件可以使用 stateAxis`)
+    }
+    if (axisMap.get(widget.stateAxis).control !== 'chart') {
+      errors.push(`${label}: stateAxis 轴 "${widget.stateAxis}" 必须声明 control:"chart"`)
+    }
+  }
+  const checkWidgetBindings = (widget, label) => {
+    checkDrill(widget, label)
+    checkChartAxis(widget, label)
+  }
+  const mainWidgets = flattenWidgets(spec.layout)
+  for (const widget of mainWidgets) {
+    checkWidgetBindings(widget, widget.id || `${widget.type || '组件'}`)
+  }
+  // 声明了 chart 轴却没有组件响应点击时提示，避免轴只能被 hash/代码手动切换
+  for (const axis of axes) {
+    if (axis.control !== 'chart') continue
+    if (!mainWidgets.some(widget => widget.stateAxis === axis.name)) {
+      warnings.push(`state.axes.${axis.name}: control:"chart" 没有组件通过 stateAxis 响应点击`)
+    }
   }
   for (const axis of axes) {
     for (const option of axis.options) {
       const label = `state.axes.${axis.name}.options["${option.value}"]`
       if (isPlainObject(option.layout)) {
         for (const widget of flattenWidgets(option.layout)) {
-          checkDrill(widget, `${label}.layout.${widget.id || widget.type || '组件'}`)
+          checkWidgetBindings(widget, `${label}.layout.${widget.id || widget.type || '组件'}`)
         }
       }
       if (!isPlainObject(option.widgets)) continue
       for (const [id, patch] of Object.entries(option.widgets)) {
-        checkDrill(patch, `${label}.widgets.${id}`)
+        checkWidgetBindings(patch, `${label}.widgets.${id}`)
       }
     }
   }
   for (const scene of scenes) {
     if (isPlainObject(scene.layout)) {
       for (const widget of flattenWidgets(scene.layout)) {
-        checkDrill(widget, `${scene.id || 'scene'}.layout.${widget.id || widget.type || '组件'}`)
+        checkWidgetBindings(widget, `${scene.id || 'scene'}.layout.${widget.id || widget.type || '组件'}`)
       }
     }
     if (!isPlainObject(scene.widgets)) continue
     for (const [id, patch] of Object.entries(scene.widgets)) {
-      checkDrill(patch, `${scene.id || 'scene'}.widgets.${id}`)
+      checkWidgetBindings(patch, `${scene.id || 'scene'}.widgets.${id}`)
     }
   }
 
@@ -590,8 +616,15 @@ function matchScene(when, values) {
 }
 
 function applyOverride(doc, override, label) {
-  for (const key of ['title', 'subtitle', 'footer', 'footerRight', 'theme']) {
+  for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
     if (override[key] !== undefined) doc[key] = override[key]
+  }
+  // chrome 是整屏的视觉语言，按状态只换配色时不应退回 classic
+  if (override.theme !== undefined) {
+    const baseChrome = doc.theme && typeof doc.theme === 'object' ? doc.theme.chrome : undefined
+    if (!baseChrome) doc.theme = override.theme
+    else if (typeof override.theme === 'string') doc.theme = { preset: override.theme, chrome: baseChrome }
+    else doc.theme = { ...override.theme, chrome: override.theme.chrome || baseChrome }
   }
   if (override.hud) doc.hud = { ...(doc.hud || {}), ...override.hud }
   if (override.datasets) {

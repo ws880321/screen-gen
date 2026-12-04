@@ -1,6 +1,6 @@
 import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
-import { esc, panel } from './shared.mjs'
+import { esc, formatNum, panel } from './shared.mjs'
 
 const FLOW_TONES = {
   done: 'ok', success: 'ok', ok: 'ok', online: 'ok', normal: 'ok',
@@ -30,10 +30,7 @@ function formatValue(item) {
   const value = item.value
   if (value === undefined || value === null || value === '') return ''
   const unit = item.unit ? String(item.unit) : ''
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return `${value.toLocaleString('en-US')}${unit}`
-  }
-  return `${esc(value)}${esc(unit)}`
+  return `${esc(formatNum(value))}${esc(unit)}`
 }
 
 function visibleCount(node, rect) {

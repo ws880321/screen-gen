@@ -87,6 +87,8 @@ node scripts/serve.mjs dist
 - 不需要联网、不需要安装依赖、不需要构建。
 - 图表数量对性能影响很小；避免单个页面超过 30 个 canvas。
 - 动画只使用 `transform` / `opacity`；表格滚动用 CSS animation。
+- 效果强度用顶层 `fx` 控制（`off` / `calm` / `standard` / `intense`）。深色主题默认 `intense`，浅色默认 `calm`；`intense` 且组件超过 18 个时 `check` 会提示掉帧风险，优先降档而不是删数据。
+- 个别面板嫌装饰多，用组件级 `"chrome": false` 去掉描边流光/扫光/角标，保留面板底色与标题。
 
 ## 8. 安全
 
@@ -121,7 +123,7 @@ node scripts/serve.mjs dist
 - 一行 4 个面板是上限；同时要地图 + 4 个高密度面板时删一个。
 - donut/pie 面板宽度 ≥ 380px、类别名 ≤ 4 字，否则图例被截断。
 - 声明 `state` 分段轴时，底部切换条会占用画布最下沿的空间；底行别放关键信息。
-- 每轮迭代保留「修复前 / 修复后」两张截图，修改迭代维度才不封顶。
+- 默认不截图；只有用户点名「截图 / 视觉验收」时才截，整次最多 2 张，改动后优先靠 `check` 的容量提示和文本核对。
 - 5 套预设都支持浅/深模式；`light-business` 是唯一浅底预设。旧 id（`tech-blue`/`navy-gold` 等）作为别名接受，但新 spec 直接用 themes.md 里的 5 个 id。
 - 告警类用 `deep-space` + 红色只点缀Ⅰ级/异常，不要整屏红。
 - table 的数据集必须是 `{ "rows": [...] }`；写 `{ "items": [...] }` 会被忽略并回退演示数据（伴随 `rows 中的字段 name、value、time 没有对应 column` 告警）。rank/status/donut/map 才用 `items`。

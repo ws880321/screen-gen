@@ -6,9 +6,10 @@
  */
 
 import { findCityPoint } from './city-points.mjs'
+import { fxGlowScale } from './effects.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { parseNumber } from './numbers.mjs'
-import { withAlpha } from './themes.mjs'
+import { mixColor, onAccentColor, withAlpha } from './themes.mjs'
 
 export const CHART_KINDS = [
   'line',
@@ -17,16 +18,23 @@ export const CHART_KINDS = [
   'bar3d',
   'horizontalBar',
   'stackedBar',
+  'stackedHorizontalBar',
+  'mirrorBar',
+  'waterfall',
   'pie',
   'donut',
   'radar',
   'gauge',
+  'ring',
   'scatter',
   'funnel',
   'combo',
 ]
 
-const AXIS_KINDS = new Set(['line', 'area', 'bar', 'bar3d', 'horizontalBar', 'stackedBar', 'combo'])
+const AXIS_KINDS = new Set([
+  'line', 'area', 'bar', 'bar3d', 'horizontalBar', 'stackedBar',
+  'stackedHorizontalBar', 'mirrorBar', 'waterfall', 'combo',
+])
 
 export function isAxisChart(kind) {
   return AXIS_KINDS.has(kind)
@@ -38,7 +46,13 @@ function palette(theme, i) {
 }
 
 function baseText(theme) {
-  return { color: theme.text2, fontSize: 10.5 }
+  return { color: theme.text2, fontSize: 10.5, fontFamily: theme.font }
+}
+
+/** 图表底层文字继承主题字体：canvas 默认 sans-serif 与面板黑体/数字字体脱节 */
+function withThemeFont(option, theme) {
+  if (!option || !theme?.font) return option
+  return { ...option, textStyle: { ...option.textStyle, fontFamily: theme.font } }
 }
 
 /** 玻璃卡 tooltip：半透明面板 + 细描边 + 投影，深浅主题都成立 */
@@ -50,7 +64,7 @@ function tooltip(theme) {
     borderColor: theme.border,
     borderWidth: 1,
     padding: [7, 11],
-    textStyle: { color: theme.text, fontSize: 12 },
+    textStyle: { color: theme.text, fontSize: 12, fontFamily: theme.font },
     extraCssText: `border-radius:10px;box-shadow:0 12px 32px ${shadow};-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);`,
   }
 }
@@ -64,7 +78,7 @@ function legend(theme, show) {
     itemWidth: 8,
     itemHeight: 8,
     itemGap: 12,
-    textStyle: { color: theme.text2, fontSize: 10.5 },
+    textStyle: { color: theme.text2, fontSize: 10.5, fontFamily: theme.font },
   }
 }
 
@@ -79,6 +93,13 @@ function axisCommon(theme) {
     axisTick: { show: false },
     splitLine: { lineStyle: { color: withAlpha(theme.accent, 0.075) } },
   }
+}
+
+/** 单轴标题：xName 固定写 x 轴、yName 写 y 轴；未设置时不产生多余字段 */
+function axisTitle(widget, theme, which) {
+  const name = which === 'x' ? widget.xName : widget.yName
+  if (name === undefined || name === '') return {}
+  return { name, nameTextStyle: { color: theme.text2, fontSize: 11 } }
 }
 
 /** 柱体渐变：顶部亮、底部收暗，比纯色更有体积感 */
@@ -98,7 +119,7 @@ function barGradient(color, horizontal = false) {
 
 /** 折线外发光；细线在深底上更容易看清 */
 function lineGlow(color) {
-  return { width: 2, color, shadowBlur: 7, shadowColor: withAlpha(color, 0.45), shadowOffsetY: 2 }
+  return { width: 2.2, color, shadowBlur: 12, shadowColor: withAlpha(color, 0.6), shadowOffsetY: 2 }
 }
 
 function textWidth(value) {
@@ -156,6 +177,75 @@ function areaGradient(color) {
 }
 
 export function buildChartOption(widget, theme, size = {}) {
+  return withThemeFont(buildChartOptionBody(widget, theme, size), theme)
+}
+
+function buildChartOptionBody(widget, theme, size = {}) {
+  return enhanceChartOption(buildChartOptionByKind(widget, theme, size), theme)
+}
+
+// 地图/飞线/特效散点做形变会糊成一团，只让数据类系列参与过渡
+const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap'])
+
+/**
+ * 统一动效：入场补间更长、切状态走缓入缓出，数据系列开 universalTransition。
+ * 这些都是纯 JSON，能安全序列化进无状态/有状态产物。
+ */
+function enhanceChartOption(option, theme = {}) {
+  if (!option || typeof option !== 'object') return option
+  if (option.animation === false) return option
+  option.animationDuration = Math.max(Number(option.animationDuration) || 0, 1100)
+  option.animationEasing = option.animationEasing || 'cubicOut'
+  option.animationDurationUpdate = Math.max(Number(option.animationDurationUpdate) || 0, 800)
+  option.animationEasingUpdate = 'cubicInOut'
+  const glow = withAlpha(theme.accent || '#4fd8ff', 0.3)
+  const glow2 = withAlpha(theme.accent2 || theme.accent || '#3cf2c8', 0.42)
+  if (Array.isArray(option.series)) {
+    option.series = option.series.map(series => {
+      if (!series) return series
+      let out = series
+      if (!NO_MORPH.has(series.type)) {
+        out = { ...out, universalTransition: { enabled: true, divideShape: 'clone' } }
+      }
+      // 数据类系列统一加外发光，深底上更有霓虹感
+      if (series.type === 'bar' && series.itemStyle) {
+        out = { ...out, itemStyle: { ...out.itemStyle, shadowBlur: 14, shadowColor: glow, shadowOffsetY: 3 } }
+      } else if (series.type === 'pie' || series.type === 'funnel') {
+        out = { ...out, itemStyle: { ...(out.itemStyle || {}), shadowBlur: 18, shadowColor: glow2 } }
+      } else if (series.type === 'radar') {
+        out = { ...out, lineStyle: { ...(out.lineStyle || {}), shadowBlur: 12, shadowColor: glow2 } }
+      }
+      return out
+    })
+  }
+  // fx 档位统一缩放所有外发光（含地图/飞线），off 档连图表补间一起停掉
+  if (theme.fx === 'off') {
+    option.animation = false
+    option.animationDuration = 0
+    option.animationDurationUpdate = 0
+  }
+  const scale = theme.fx ? fxGlowScale(theme.fx) : 1
+  return scale === 1 ? option : scaleShadows(option, scale)
+}
+
+/** 递归缩放 option 里的 shadowBlur；只处理我们自己加的外发光，不碰其它字段 */
+function scaleShadows(value, scale) {
+  if (!value || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(item => scaleShadows(item, scale))
+  const out = {}
+  for (const key of Object.keys(value)) {
+    const item = value[key]
+    if (key === 'shadowBlur' && typeof item === 'number') {
+      out[key] = Math.round(item * scale * 10) / 10
+    }
+    else {
+      out[key] = scaleShadows(item, scale)
+    }
+  }
+  return out
+}
+
+function buildChartOptionByKind(widget, theme, size = {}) {
   const kind = widget.kind || widget.chart || 'line'
   const withLegend = widget.legend !== false && (widget.series?.length || 0) > 1
   switch (kind) {
@@ -170,6 +260,12 @@ export function buildChartOption(widget, theme, size = {}) {
       return barOption(widget, theme, true)
     case 'horizontalBar':
       return horizontalBarOption(widget, theme)
+    case 'stackedHorizontalBar':
+      return stackedHorizontalBarOption(widget, theme)
+    case 'mirrorBar':
+      return mirrorBarOption(widget, theme)
+    case 'waterfall':
+      return waterfallOption(widget, theme)
     case 'pie':
     case 'donut':
       return pieOption(widget, theme, kind === 'donut', size)
@@ -177,6 +273,8 @@ export function buildChartOption(widget, theme, size = {}) {
       return radarOption(widget, theme)
     case 'gauge':
       return gaugeOption(widget, theme)
+    case 'ring':
+      return ringOption(widget, theme)
     case 'scatter':
       return scatterOption(widget, theme)
     case 'funnel':
@@ -275,11 +373,11 @@ function comboOption(widget, theme, size = {}) {
   const graphic = []
   if (headerNames) {
     if (names[0]) {
-      graphic.push({ type: 'text', left: 2, top: 2, style: { text: names[0], fill: theme.text2, font: '11px sans-serif' } })
+      graphic.push({ type: 'text', left: 2, top: 2, style: { text: names[0], fill: theme.text2, font: `11px ${theme.font}` } })
     }
     if (rightUsed && names[1]) {
       // right 定位不会自动右对齐，文字会从右边缘继续往右画而裁掉
-      graphic.push({ type: 'text', right: 2, top: 2, style: { text: names[1], fill: theme.text2, font: '11px sans-serif', textAlign: 'right' } })
+      graphic.push({ type: 'text', right: 2, top: 2, style: { text: names[1], fill: theme.text2, font: `11px ${theme.font}`, textAlign: 'right' } })
     }
   }
   return {
@@ -319,11 +417,12 @@ function lineOption(widget, theme, area) {
       data: s.data || [],
     }
   })
+  const showLegend = widget.legend !== false && series.length > 1
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
-    legend: legendFor(theme, series, widget.legend !== false && series.length > 1),
-    grid: grid(series.length > 1),
+    legend: legendFor(theme, series, showLegend),
+    grid: grid(showLegend),
     xAxis: {
       type: 'category',
       boundaryGap: false,
@@ -331,8 +430,9 @@ function lineOption(widget, theme, area) {
       ...axisCommon(theme),
       axisLabel: categoryAxisLabel(theme, categories),
       splitLine: { show: false },
+      ...axisTitle(widget, theme, 'x'),
     },
-    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
+    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
     series,
   }
 }
@@ -352,19 +452,21 @@ function barOption(widget, theme, stacked) {
     emphasis: { focus: 'series' },
     data: s.data || [],
   }))
+  const showLegend = widget.legend !== false && series.length > 1
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
-    legend: legendFor(theme, series, widget.legend !== false && series.length > 1),
-    grid: grid(series.length > 1),
+    legend: legendFor(theme, series, showLegend),
+    grid: grid(showLegend),
     xAxis: {
       type: 'category',
       data: categories,
       ...axisCommon(theme),
       axisLabel: categoryAxisLabel(theme, categories),
       splitLine: { show: false },
+      ...axisTitle(widget, theme, 'x'),
     },
-    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
+    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
     series,
   }
 }
@@ -428,16 +530,17 @@ function bar3dOption(widget, theme) {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
     // 图例只列真实系列，顶盖不进去
-    legend: { ...legend(theme, specs.length > 1), data: names },
-    grid: grid(specs.length > 1),
+    legend: { ...legend(theme, widget.legend !== false && specs.length > 1), data: names },
+    grid: grid(widget.legend !== false && specs.length > 1),
     xAxis: {
       type: 'category',
       data: categories,
       ...axisCommon(theme),
       axisLabel: categoryAxisLabel(theme, categories),
       splitLine: { show: false },
+      ...axisTitle(widget, theme, 'x'),
     },
-    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
+    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
     series: [...bars, ...caps],
   }
 }
@@ -460,7 +563,7 @@ function horizontalBarOption(widget, theme) {
     tooltip: { ...tooltip(theme), trigger: 'axis' },
     legend: legendFor(theme, series, widget.legend !== false && series.length > 1),
     grid: { left: 8, right: 26, top: series.length > 1 ? 32 : 12, bottom: 6, containLabel: true },
-    xAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
+    xAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'x') },
     yAxis: {
       type: 'category',
       inverse: true,
@@ -469,8 +572,283 @@ function horizontalBarOption(widget, theme) {
       // 横向条形图的类目在纵轴，逐行堆叠不会互相压住，但默认同样会隐藏多余标签
       axisLabel: categoryAxisLabelPlain(theme, categories),
       splitLine: { show: false },
+      ...axisTitle(widget, theme, 'y'),
     },
     series,
+  }
+}
+
+/**
+ * 横向 100% 堆叠条：C05 区域年龄结构这类「同一条里看构成」的场景。
+ * percent:true 时按类目归一化到 100；最后一段用 100 减去前几段，保证合计正好 100。
+ */
+function stackedHorizontalBarOption(widget, theme) {
+  const categories = widget.categories || []
+  const specs = widget.series || []
+  const percent = widget.percent === true
+  const totals = categories.map((_, idx) => specs.reduce(
+    (sum, s) => sum + (Number(s.data?.[idx]) || 0),
+    0,
+  ))
+  const series = specs.map((s, si) => {
+    const color = s.color || palette(theme, si)
+    const last = si === specs.length - 1
+    const data = (s.data || []).map((value, idx) => {
+      const raw = Number(value)
+      if (!Number.isFinite(raw)) return null
+      if (!percent) return raw
+      if (!totals[idx]) return null
+      if (last) {
+        const prev = specs.slice(0, -1).reduce((sum, sp) => {
+          const v = Number(sp.data?.[idx])
+          return sum + (Number.isFinite(v) ? Math.round((v / totals[idx]) * 10000) / 100 : 0)
+        }, 0)
+        return Math.round((100 - prev) * 100) / 100
+      }
+      return Math.round((raw / totals[idx]) * 10000) / 100
+    })
+    return {
+      name: s.name || `系列${si + 1}`,
+      type: 'bar',
+      stack: 'total',
+      barMaxWidth: 18,
+      itemStyle: {
+        borderRadius: si === 0 ? [3, 0, 0, 3] : last ? [0, 3, 3, 0] : 0,
+        color: barGradient(color, true),
+        borderColor: withAlpha(theme.bg, 0.9),
+        borderWidth: 1,
+      },
+      label: last && percent
+        ? { show: true, position: 'insideRight', formatter: '{c}%', color: onAccentColor(color), fontSize: 10.5, fontWeight: 700 }
+        : undefined,
+      emphasis: { focus: 'series' },
+      data,
+    }
+  })
+  const showLegend = widget.legend !== false && series.length > 1
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    legend: legendFor(theme, series, showLegend),
+    grid: { left: 8, right: 26, top: showLegend ? 32 : 12, bottom: 6, containLabel: true },
+    xAxis: {
+      type: 'value',
+      min: 0,
+      ...(percent ? { max: 100 } : {}),
+      ...axisCommon(theme),
+      axisLine: { show: false },
+      ...(percent ? { axisLabel: { ...baseText(theme), formatter: '{value}%' } } : {}),
+      ...axisTitle(widget, theme, 'x'),
+    },
+    yAxis: {
+      type: 'category',
+      inverse: true,
+      data: categories,
+      ...axisCommon(theme),
+      axisLabel: categoryAxisLabelPlain(theme, categories),
+      axisLine: { show: false },
+      splitLine: { show: false },
+      ...axisTitle(widget, theme, 'y'),
+    },
+    series,
+  }
+}
+
+/**
+ * 镜像人口谱：左侧男性、右侧女性，共用绝对刻度。
+ * 用两个相邻 grid 各自承载一个 value 轴，避免把男性数据写成负数后
+ * 让坐标轴出现 -50000 这类误导性刻度（轴标签无法用纯 JSON 取绝对值）。
+ */
+function mirrorBarOption(widget, theme) {
+  const categories = widget.categories || []
+  const specs = widget.series || []
+  const male = specs[0] || { name: '男性', data: [] }
+  const female = specs[1] || { name: '女性', data: [] }
+  const values = [...(male.data || []), ...(female.data || [])]
+    .map(Number)
+    .filter(value => Number.isFinite(value))
+  const max = Number.isFinite(widget.max) ? widget.max : Math.max(1, ...values)
+  const colors = theme.colors || []
+  const maleColor = male.color || colors[1] || palette(theme, 0)
+  const femaleColor = female.color || colors[2] || palette(theme, 1)
+  const showLegend = widget.legend !== false
+  const valueAxis = {
+    type: 'value',
+    min: 0,
+    max,
+    ...axisCommon(theme),
+    axisLine: { show: false },
+    splitNumber: 3,
+  }
+  const categoryAxis = {
+    type: 'category',
+    inverse: true,
+    data: categories,
+    axisLine: { show: false },
+    axisTick: { show: false },
+    splitLine: { show: false },
+  }
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    legend: showLegend
+      ? { ...legend(theme, true), data: [male.name || '男性', female.name || '女性'] }
+      : { show: false },
+    // 中间留一条窄槽放类目名：标签不压在从中心往外伸的条形上
+    grid: [
+      { left: 6, right: '46%', top: showLegend ? 30 : 8, bottom: 6, containLabel: true },
+      { left: '54%', right: 16, top: showLegend ? 30 : 8, bottom: 6, containLabel: true },
+    ],
+    xAxis: [
+      { ...valueAxis, gridIndex: 0, inverse: true },
+      { ...valueAxis, gridIndex: 1, splitLine: { show: false } },
+    ],
+    yAxis: [
+      {
+        ...categoryAxis,
+        gridIndex: 0,
+        position: 'right',
+        axisLabel: {
+          ...baseText(theme),
+          interval: 0,
+          inside: false,
+          align: 'left',
+          margin: 3,
+          color: theme.text,
+          fontSize: 11.5,
+        },
+      },
+      { ...categoryAxis, gridIndex: 1, axisLabel: { show: false } },
+    ],
+    series: [
+      {
+        name: male.name || '男性',
+        type: 'bar',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        barMaxWidth: 16,
+        itemStyle: { borderRadius: [4, 0, 0, 4], color: barGradient(maleColor, true) },
+        emphasis: { focus: 'series' },
+        data: male.data || [],
+      },
+      {
+        name: female.name || '女性',
+        type: 'bar',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        barMaxWidth: 16,
+        itemStyle: { borderRadius: [0, 4, 4, 0], color: barGradient(femaleColor, true) },
+        emphasis: { focus: 'series' },
+        data: female.data || [],
+      },
+    ],
+  }
+}
+
+/**
+ * 瀑布图：第一条系列的数据是 [期初, +出生, -死亡, ... , 期末]。
+ * 首尾视为存量（从 0 画全高），中间视为有符号增量，用透明底座浮在累计值上。
+ * 人口动辄百万，坐标轴按累计值的范围收窄，否则几百人的增减在高柱上看不见。
+ */
+function waterfallOption(widget, theme) {
+  const categories = widget.categories || []
+  const raw = (widget.series?.[0]?.data || []).map(Number)
+  const n = Math.min(categories.length || raw.length, raw.length)
+  const cats = categories.slice(0, n)
+  const data = raw.slice(0, n)
+  const base = []
+  const inc = []
+  const dec = []
+  const tot = []
+  let running = 0
+  let minRunning = Infinity
+  let maxRunning = -Infinity
+  for (let i = 0; i < n; i += 1) {
+    if (i === 0 || i === n - 1) {
+      running = data[i]
+      base.push(0)
+      tot.push(data[i])
+      inc.push(null)
+      dec.push(null)
+    }
+    else if (data[i] >= 0) {
+      base.push(running)
+      inc.push(data[i])
+      dec.push(null)
+      tot.push(null)
+      running += data[i]
+    }
+    else {
+      const next = running + data[i]
+      base.push(next)
+      inc.push(null)
+      dec.push(Math.abs(data[i]))
+      tot.push(null)
+      running = next
+    }
+    if (Number.isFinite(running)) {
+      minRunning = Math.min(minRunning, running)
+      maxRunning = Math.max(maxRunning, running)
+    }
+  }
+  const span = Math.max(1, maxRunning - minRunning)
+  const pad = Math.max(span * 0.35, Math.abs(maxRunning) * 0.0004)
+  const min = Math.max(0, (Number.isFinite(minRunning) ? minRunning : 0) - pad)
+  const max = (Number.isFinite(maxRunning) ? maxRunning : 100) + pad
+  const stack = { type: 'bar', stack: 'wf', barMaxWidth: 22, emphasis: { focus: 'series' } }
+  const label = { show: true, fontSize: 10.5, fontWeight: 700 }
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    legend: { show: false },
+    grid: { left: 10, right: 16, top: 18, bottom: 6, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: cats,
+      ...axisCommon(theme),
+      axisLabel: categoryAxisLabel(theme, cats),
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      min,
+      max,
+      ...axisCommon(theme),
+      axisLine: { show: false },
+      axisLabel: { show: false },
+      splitNumber: 3,
+    },
+    series: [
+      {
+        ...stack,
+        name: '__wf-base',
+        silent: true,
+        tooltip: { show: false },
+        itemStyle: { color: 'transparent' },
+        data: base,
+      },
+      {
+        ...stack,
+        name: '增加',
+        itemStyle: { borderRadius: [3, 3, 0, 0], color: barGradient(theme.ok, false) },
+        label: { ...label, position: 'top', formatter: '+{c}', color: theme.ok },
+        data: inc,
+      },
+      {
+        ...stack,
+        name: '减少',
+        itemStyle: { borderRadius: [0, 0, 3, 3], color: barGradient(theme.bad, false) },
+        label: { ...label, position: 'bottom', formatter: '-{c}', color: theme.bad },
+        data: dec,
+      },
+      {
+        ...stack,
+        name: '合计',
+        itemStyle: { borderRadius: [3, 3, 0, 0], color: barGradient(theme.accent, false) },
+        label: { ...label, position: 'top', formatter: '{c}', color: theme.text2 },
+        data: tot,
+      },
+    ],
   }
 }
 
@@ -594,6 +972,63 @@ function gaugeOption(widget, theme) {
   }
 }
 
+/** 整圆环仪表：细环 + 中心数值，比 240° gauge 更适合并排展示多项水位 */
+function ringOption(widget, theme) {
+  const max = parseNumber(widget.max) ?? 100
+  const value = parseNumber(widget.value) ?? 0
+  const unit = widget.unit || ''
+  const color = widget.color || theme.accent
+  const arcColor = {
+    type: 'linear',
+    x: 0,
+    y: 0,
+    x2: 1,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color: withAlpha(color, 0.6) },
+      { offset: 1, color },
+    ],
+  }
+  return {
+    animationDuration: 1000,
+    series: [
+      {
+        type: 'gauge',
+        startAngle: 90,
+        endAngle: -270,
+        min: 0,
+        max,
+        radius: '70%',
+        center: ['50%', '50%'],
+        progress: {
+          show: true,
+          width: 8,
+          roundCap: true,
+          itemStyle: { color: arcColor, shadowBlur: 12, shadowColor: withAlpha(color, 0.5) },
+        },
+        axisLine: { roundCap: true, lineStyle: { width: 8, color: [[1, withAlpha(theme.accent, 0.1)]] } },
+        pointer: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false },
+        anchor: { show: false },
+        title: widget.hint
+          ? { show: true, offsetCenter: [0, '34%'], fontSize: 11, color: theme.text2 }
+          : { show: false },
+        detail: {
+          valueAnimation: true,
+          offsetCenter: [0, '2%'],
+          fontSize: 34,
+          fontWeight: 700,
+          color: theme.text,
+          formatter: `{value}${unit}`,
+        },
+        data: [{ value, name: widget.hint || '' }],
+      },
+    ],
+  }
+}
+
 function scatterOption(widget, theme) {
   const series = (widget.series || []).map((s, i) => {
     const color = s.color || palette(theme, i)
@@ -605,23 +1040,22 @@ function scatterOption(widget, theme) {
       data: s.data || [],
     }
   })
+  const showLegend = widget.legend !== false && series.length > 1
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'item' },
-    legend: legendFor(theme, series, series.length > 1),
-    grid: grid(series.length > 1),
+    legend: legendFor(theme, series, showLegend),
+    grid: grid(showLegend),
     xAxis: {
       type: 'value',
-      name: widget.xName || '',
-      nameTextStyle: { color: theme.text2, fontSize: 11 },
       ...axisCommon(theme),
+      ...axisTitle(widget, theme, 'x'),
     },
     yAxis: {
       type: 'value',
-      name: widget.yName || '',
-      nameTextStyle: { color: theme.text2, fontSize: 11 },
       ...axisCommon(theme),
       axisLine: { show: false },
+      ...axisTitle(widget, theme, 'y'),
     },
     series,
   }
@@ -676,6 +1110,10 @@ function funnelOption(widget, theme) {
 
 /** KPI 卡片里的迷你趋势线 */
 export function buildSparklineOption(values = [], theme, color) {
+  return withThemeFont(buildSparklineOptionBody(values, theme, color), theme)
+}
+
+function buildSparklineOptionBody(values = [], theme, color) {
   const stroke = color || theme.accent
   return {
     animation: false,
@@ -719,6 +1157,14 @@ function normalizePoint(point, focusValue) {
  * options.focus: { center, zoom } 下钻视角
  */
 export function buildMapOption(widget, theme, options = {}) {
+  return withThemeFont(buildMapOptionBody(widget, theme, options), theme)
+}
+
+function buildMapOptionBody(widget, theme, options = {}) {
+  return enhanceChartOption(buildMapOptionBase(widget, theme, options), theme)
+}
+
+function buildMapOptionBase(widget, theme, options = {}) {
   const mapName = options.mapName || 'china'
   const focus = options.focus || null
   const focusValue = options.focusValue || null
@@ -729,9 +1175,34 @@ export function buildMapOption(widget, theme, options = {}) {
   const focusName = options.focusName != null
     ? String(options.focusName)
     : focusValue ? nameOf(focusValue) : null
+  const tipFields = Array.isArray(widget.tooltip?.fields) ? widget.tooltip.fields : []
+  const tipText = (raw, field) => {
+    if (raw === null || raw === undefined || raw === '') return '—'
+    const num = Number(raw)
+    if (!Number.isFinite(num)) return String(raw)
+    const digits = Number.isInteger(field.digits) ? Math.max(0, Math.min(6, field.digits)) : 1
+    const text = num.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    if (!field.unit) return text
+    return field.unit === '%' ? `${text}%` : `${text} ${field.unit}`
+  }
+  const regionTip = region => {
+    if (!tipFields.length) return undefined
+    const lines = tipFields.map(field => {
+      if (!field || typeof field !== 'object' || !field.label) return ''
+      const raw = field.key === 'value'
+        ? region.value
+        : (region.fields && Object.prototype.hasOwnProperty.call(region.fields, field.key)
+            ? region.fields[field.key]
+            : region[field.key])
+      return `${field.label}：${tipText(raw, field)}`
+    }).filter(Boolean)
+    return lines.length ? lines : undefined
+  }
   const regions = (widget.regions || []).map(r => {
     const name = nameOf(r.name)
     const item = { name, value: Number(r.value) || 0 }
+    const tip = regionTip(r)
+    if (tip) item.__tip = tip
     if (focusName && name !== focusName) item.itemStyle = { opacity: 0.2 }
     return item
   })
@@ -741,10 +1212,11 @@ export function buildMapOption(widget, theme, options = {}) {
   const accent = theme.accent
   const accent2 = theme.accent2
   const isLight = theme.mode === 'light'
-  const mapBase = isLight ? '#e8f0fb' : withAlpha(accent, 0.1)
-  const mapBorder = isLight ? '#93c5fd' : withAlpha(accent, 0.45)
+  // 浅色主题也从主色派生色阶，换主题时地图不会永远是蓝色
+  const mapBase = isLight ? mixColor(accent, '#ffffff', 0.9) : withAlpha(accent, 0.1)
+  const mapBorder = isLight ? mixColor(accent, '#ffffff', 0.55) : withAlpha(accent, 0.6)
   const mapRange = isLight
-    ? ['#dbeafe', '#93c5fd', '#3b82f6', '#1d4ed8']
+    ? [mixColor(accent, '#ffffff', 0.82), mixColor(accent, '#ffffff', 0.6), mixColor(accent, '#ffffff', 0.34), accent]
     : [withAlpha(accent, 0.1), withAlpha(accent, 0.38), withAlpha(accent2, 0.72), accent2]
   // option 会被序列化进 HTML，函数没法保留（会被 JSON.stringify 丢掉）；
   // 所以光斑大小在构建期按权重算好，作为每个数据点的 symbolSize。
@@ -787,7 +1259,31 @@ export function buildMapOption(widget, theme, options = {}) {
     }
     return point
   })
-  const useGeo = points.length > 0 || !!(focus && focus.center)
+  // 飞线：routes 里的城市名在构建期解析成经纬度，只在全国视图显示；
+  // 下钻到省后端点会落在省界外，飞线看起来像飘在空中。
+  const routePoint = (spec) => {
+    if (Array.isArray(spec) && spec.length >= 2) {
+      const lng = Number(spec[0])
+      const lat = Number(spec[1])
+      return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+    }
+    const name = typeof spec === 'string' ? spec : spec && spec.name
+    if (!name) return null
+    const hit = findCityPoint(name, typeof spec === 'object' ? spec.province : undefined)
+    return hit ? [hit.lng, hit.lat] : null
+  }
+  const routeData = !focusValue && Array.isArray(widget.routes)
+    ? widget.routes.map((route) => {
+      const from = routePoint(route?.from)
+      const to = routePoint(route?.to)
+      if (!from || !to) return null
+      const item = { coords: [from, to] }
+      const width = Number(route.value)
+      if (Number.isFinite(width)) item.lineStyle = { width: Math.max(1, Math.min(2.4, width)) }
+      return item
+    }).filter(Boolean)
+    : []
+  const useGeo = points.length > 0 || routeData.length > 0 || !!(focus && focus.center)
   const series = [
     {
       type: 'map',
@@ -815,13 +1311,21 @@ export function buildMapOption(widget, theme, options = {}) {
         : {
             areaColor: mapBase,
             borderColor: mapBorder,
-            borderWidth: 1,
+            borderWidth: 1.1,
+            shadowBlur: 7,
+            shadowColor: withAlpha(accent, 0.18),
           },
       emphasis: aggregateOnly
         ? { disabled: true }
         : {
             label: { show: true, color: theme.text, fontSize: 11 },
-            itemStyle: { areaColor: withAlpha(accent, 0.45) },
+            itemStyle: {
+              areaColor: withAlpha(accent, 0.5),
+              borderColor: accent2,
+              borderWidth: 1.4,
+              shadowBlur: 22,
+              shadowColor: withAlpha(accent2, 0.65),
+            },
           },
       select: { disabled: true },
       data: regions,
@@ -834,15 +1338,39 @@ export function buildMapOption(widget, theme, options = {}) {
       coordinateSystem: 'geo',
       zlevel: 3,
       // 描边涟漪比实心波纹更轻盈，点数多时也不会盖住底图
-      rippleEffect: { brushType: 'stroke', scale: 4, period: 4, number: 3 },
+      rippleEffect: { brushType: 'stroke', scale: 5.6, period: 2.8, number: 4 },
       itemStyle: {
         color: accent2,
-        shadowBlur: 14,
-        shadowColor: withAlpha(accent2, 0.8),
+        shadowBlur: 22,
+        shadowColor: withAlpha(accent2, 0.95),
       },
       // 名称标签按点逐个开（见上方 labeled），系列级默认关闭
       label: { show: false },
       data: points,
+    })
+  }
+  if (routeData.length) {
+    series.push({
+      name: '流向',
+      type: 'lines',
+      coordinateSystem: 'geo',
+      zlevel: 2,
+      silent: true,
+      effect: {
+        show: true,
+        period: 3.2,
+        trailLength: 0.32,
+        symbol: 'circle',
+        symbolSize: 4.2,
+        color: accent2,
+      },
+      lineStyle: {
+        color: withAlpha(accent, 0.46),
+        width: 1.1,
+        opacity: 0.9,
+        curveness: 0.3,
+      },
+      data: routeData,
     })
   }
   const option = {
@@ -852,12 +1380,8 @@ export function buildMapOption(widget, theme, options = {}) {
       // 省域汇总视图没有地市数值，悬停弹出空值反而误导
       show: !aggregateOnly,
       trigger: 'item',
-      formatter: params => {
-        if (params.seriesType === 'effectScatter') {
-          return `${params.name}<br/>${params.value?.[2] ?? ''}`
-        }
-        return `${params.name}<br/>${params.value ?? ''}`
-      },
+      // 富文本 formatter 是函数，会被 JSON.stringify 丢掉；多字段 tooltip 在
+      // 构建期预格式化成 data[].__tip，由 runtime 的 installMapTooltip 注入 formatter。
     },
     visualMap: {
       show: widget.legend !== false && !focusValue,
@@ -887,7 +1411,9 @@ export function buildMapOption(widget, theme, options = {}) {
       label: { show: false },
       itemStyle: {
         areaColor: 'transparent',
-        borderColor: withAlpha(accent, 0.28),
+        borderColor: withAlpha(accent, 0.42),
+        shadowBlur: 6,
+        shadowColor: withAlpha(accent, 0.22),
       },
       emphasis: { disabled: true },
     }
@@ -902,7 +1428,7 @@ export function buildMapOption(widget, theme, options = {}) {
       style: {
         text: `${options.summary.name}${value == null || value === '' ? '' : ` · ${value}`}`,
         fill: theme.text2,
-        font: '12px sans-serif',
+        font: `12px ${theme.font}`,
       },
     }]
   }

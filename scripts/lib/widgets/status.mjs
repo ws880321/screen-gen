@@ -48,6 +48,22 @@ export default {
       }))
     }
   },
+  validate(node, label, { err, warn }) {
+    if (node.items !== undefined && !Array.isArray(node.items)) err(`${label}: items 必须是数组`)
+    if (node.columns !== undefined && (!Number.isInteger(node.columns) || node.columns < 1 || node.columns > 6)) {
+      warn(`${label}: columns 建议为 1–6 的整数，当前 ${node.columns}`)
+    }
+    for (const [i, item] of (node.items || []).entries()) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        err(`${label}: items[${i}] 必须是 { name, status, detail }`)
+        continue
+      }
+      if (item.status !== undefined && !STATUS_TEXT[item.status]) {
+        warn(`${label}: items[${i}].status "${item.status}" 不在 ${Object.keys(STATUS_TEXT).join(' / ')} 内`)
+      }
+      if (!item.name) warn(`${label}: items[${i}] 缺少 name`)
+    }
+  },
   numbers(node, id) {
     const out = []
     for (const it of node.items || []) {

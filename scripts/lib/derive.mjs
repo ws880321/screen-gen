@@ -111,6 +111,69 @@ function normalizeFilter(filter) {
   return rules
 }
 
+/**
+ * 过滤值里的状态变量。
+ *
+ *   filter: { stage_id: "{stage}" }
+ *
+ * 轴当前值等于 allKey（或 "*"）时整条规则被丢弃，表示「全部」不过滤；
+ * 其余情况把 {轴名} 换成当前值。没有 state 的屏幕写 {轴名} 直接报错，
+ * 避免拿字面量 "{stage}" 去匹配数据而静默筛空。
+ */
+function resolveStateValue(raw, stateValues, axisByName, errors, label) {
+  if (typeof raw !== 'string' || !raw.includes('{')) {
+    return raw === '*' ? { drop: true } : { drop: false, value: raw }
+  }
+  if (!axisByName) {
+    errors.push(`derive.${label}.filter: 过滤值 "${raw}" 使用了状态变量，但屏幕没有定义 state`)
+    return null
+  }
+  const exact = raw.match(/^\{([^{}]+)\}$/)
+  if (exact) {
+    const name = exact[1].trim()
+    const axis = axisByName.get(name)
+    if (!axis) {
+      errors.push(`derive.${label}.filter: 未知状态轴 "${name}"`)
+      return null
+    }
+    if (!stateValues || stateValues[name] === undefined) {
+      errors.push(`derive.${label}.filter: 状态轴 "${name}" 没有值`)
+      return null
+    }
+    const value = stateValues[name]
+    if (value === '*' || (axis.allKey !== null && axis.allKey !== undefined && String(value) === String(axis.allKey))) {
+      return { drop: true }
+    }
+    return { drop: false, value }
+  }
+  const missing = []
+  const text = raw.replace(/\{([^{}]+)\}/g, (match, name) => {
+    const key = name.trim()
+    const axis = axisByName.get(key)
+    if (!axis || !stateValues || stateValues[key] === undefined) {
+      missing.push(key)
+      return match
+    }
+    return String(stateValues[key])
+  })
+  if (missing.length) {
+    errors.push(`derive.${label}.filter: 未知状态轴 "${missing.join(', ')}"`)
+    return null
+  }
+  return { drop: false, value: text }
+}
+
+function resolveStateFilter(rules, stateValues, axisByName, errors, label) {
+  if (!axisByName) return rules
+  const out = []
+  for (const rule of rules) {
+    const resolved = resolveStateValue(rule.value, stateValues, axisByName, errors, label)
+    if (!resolved || resolved.drop) continue
+    out.push({ ...rule, value: resolved.value })
+  }
+  return out
+}
+
 function matches(row, rules, errors, label) {
   for (const rule of rules) {
     if (!OPS.has(rule.op)) {
@@ -420,7 +483,7 @@ function resolveSource(name, datasets, derived) {
   return undefined
 }
 
-function evaluateNode(name, node, datasets, derived, errors, warnings) {
+function evaluateNode(name, node, datasets, derived, errors, warnings, stateContext = {}) {
   if (!isPlainObject(node)) throw new Error('配置必须是对象')
   const sourceName = node.source || 'records'
   const source = resolveSource(sourceName, datasets, derived)
@@ -436,7 +499,13 @@ function evaluateNode(name, node, datasets, derived, errors, warnings) {
   }
 
   const inputRows = Array.isArray(source) ? source : [source]
-  const rules = normalizeFilter(node.filter)
+  const rules = resolveStateFilter(
+    normalizeFilter(node.filter),
+    stateContext.stateValues,
+    stateContext.axisByName,
+    errors,
+    name,
+  )
   const rows = inputRows.filter(row => matches(row, rules, errors, name))
 
   const groupBy = Array.isArray(node.groupBy) ? node.groupBy : node.groupBy ? [node.groupBy] : []
@@ -719,6 +788,21 @@ function evaluateNode(name, node, datasets, derived, errors, warnings) {
       const factor = 10 ** digits
       return Number.isFinite(value) ? Math.round(value * factor) / factor : value
     }
+    // regions 默认只带 name/value；地图 Tooltip 需要多字段时用 carry 把
+    // 聚合结果挂到 regions[].fields，避免为了一个悬浮窗再派生一份平行数组。
+    const carryFields = Array.isArray(node.carry) ? node.carry.filter(field => typeof field === 'string') : []
+    if (node.carry !== undefined && !Array.isArray(node.carry)) {
+      errors.push(`derive.${name}.carry 必须是字段名数组`)
+    }
+    const carryOf = row => {
+      if (!carryFields.length) return undefined
+      const fields = {}
+      for (const field of carryFields) {
+        const value = readField(row, field)
+        if (value !== undefined) fields[field] = value
+      }
+      return Object.keys(fields).length ? fields : undefined
+    }
 
     const aggregate = subset => {
       const row = aggregateRows(subset, node, name, errors)
@@ -777,21 +861,29 @@ function evaluateNode(name, node, datasets, derived, errors, warnings) {
         if (va === vb) return 0
         return (va > vb ? 1 : -1) * sortDir
       })
-      return list.slice(0, limit).map(({ city, row, value }) => ({
-        name: fullNames ? fullCityName(city, province) : city,
-        short: city,
-        value: roundTo(value),
-      }))
+      return list.slice(0, limit).map(({ city, row, value }) => {
+        const entry = {
+          name: fullNames ? fullCityName(city, province) : city,
+          short: city,
+          value: roundTo(value),
+        }
+        const fields = carryOf(row)
+        if (fields) entry.fields = fields
+        return entry
+      })
     }
 
     const out = { nation: {} }
     const provinceEntries = [...provinceGroups].map(([province, group]) => {
       const row = aggregate(group.rows)
-      return {
+      const entry = {
         name: normalizeProvince(province),
         short: province,
         value: roundTo(valueOf(row) ?? 0),
       }
+      const fields = carryOf(row)
+      if (fields) entry.fields = fields
+      return entry
     })
     provinceEntries.sort((a, b) => (a.value === b.value ? 0 : (a.value > b.value ? 1 : -1)) * sortDir)
     const pctOf = ratio => roundTo(ratio * 100)
@@ -903,7 +995,13 @@ function collectNumbers(value, out = []) {
  *
  * @returns {{names:string[], numbers:number[]}}
  */
-export function applyDerives(doc, { errors = [], warnings = [], overrides = new Set() } = {}) {
+export function applyDerives(doc, {
+  errors = [],
+  warnings = [],
+  overrides = new Set(),
+  stateValues = null,
+  axisByName = null,
+} = {}) {
   const config = doc?.derive
   if (config === undefined) return { names: [], numbers: [] }
   if (!isPlainObject(config)) {
@@ -925,7 +1023,10 @@ export function applyDerives(doc, { errors = [], warnings = [], overrides = new 
       continue
     }
     try {
-      const value = evaluateNode(name, node, datasets, derived, errors, warnings)
+      const value = evaluateNode(name, node, datasets, derived, errors, warnings, {
+        stateValues,
+        axisByName,
+      })
       derived.set(name, value)
       datasets[name] = value
       names.push(name)
