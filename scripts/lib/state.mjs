@@ -702,6 +702,41 @@ function applyOverride(doc, override, label) {
  * 把状态值合并进一份完整 doc（不改输入）。
  * 轴选项覆盖按轴声明顺序应用，scenes 随后按数组顺序应用，后者覆盖前者。
  */
+function axisDisplayMap(analysis, values) {
+  const out = {}
+  for (const axis of analysis.axes || []) {
+    const option = (axis.options || []).find(o => stateValueKey(o.value) === stateValueKey(values[axis.name]))
+    out[axis.name] = option?.label ?? values[axis.name]
+  }
+  return out
+}
+
+function interpolateStateText(doc, analysis, values) {
+  const labels = axisDisplayMap(analysis, values)
+  const replace = value => {
+    if (typeof value !== 'string' || !value.includes('{')) return value
+    return value.replace(/\{([^{}]+)\}/g, (match, name) => (
+      Object.prototype.hasOwnProperty.call(labels, name) ? String(labels[name]) : match
+    ))
+  }
+  const walk = node => {
+    if (!node || typeof node !== 'object') return
+    for (const key of ['title', 'subtitle', 'hint']) {
+      if (node[key] !== undefined) node[key] = replace(node[key])
+    }
+    for (const child of node.children || []) walk(child)
+  }
+  walk(doc.layout)
+  for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
+    if (doc[key] !== undefined) doc[key] = replace(doc[key])
+  }
+  if (doc.hud) {
+    for (const key of ['left', 'location', 'right']) {
+      if (doc.hud[key] !== undefined) doc.hud[key] = replace(doc.hud[key])
+    }
+  }
+}
+
 export function resolveStateDoc(spec, analysis, values) {
   const doc = JSON.parse(JSON.stringify(spec))
   for (const axis of analysis.axes) {
@@ -713,6 +748,7 @@ export function resolveStateDoc(spec, analysis, values) {
       applyOverride(doc, scene, scene.id || 'scene')
     }
   }
+  interpolateStateText(doc, analysis, values)
   return doc
 }
 

@@ -66,6 +66,24 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 
 ---
 
+
+## 契约模式（重复交付 / 多智能体对齐）
+
+需要同一份需求在不同 agent 间保持结构、文案、槽位一致时，不要直接写 `screen.json`：
+
+```bash
+node bin/screen-gen.mjs brief brief.json --out screen.json --requirements requirements.json
+node bin/screen-gen.mjs check screen.json --data data.json --requirements requirements.json
+```
+
+- `brief.json` 固定 template + slots（KPI / main.left / main.center / main.right / bottom），组件 id 稳定生成；
+- 标题原文进 brief，状态标题用 `{axis}`；
+- `dataStatus` 写截至时间、版本、来源；
+- `--requirements` 自动生成 `textExact / slot / boundTitle / source` 检查；
+- 特殊结构用 `template:"custom"` + `brief.layout`，或继续用 Free 模式直接写 `screen.json`。
+
+示例：`briefs/operations.example.json`，说明：`references/brief.md`。
+
 ## 30 秒上手
 
 ```bash

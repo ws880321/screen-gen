@@ -44,6 +44,10 @@ export function validateSpec(spec, options = {}) {
     return { errors: ['spec 不是对象'], warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
   }
 
+  if (spec.mode !== undefined && !['contract', 'guided', 'free'].includes(spec.mode)) {
+    err('mode 只能是 contract / guided / free')
+  }
+
   // 自动布局先展开，后面的字段与组件校验看到的是真实布局树
   try {
     expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe })

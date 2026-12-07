@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "mode": "contract",
+  "template": "operations",
+  "title": "运营监控中心",
+  "subtitle": "OPERATIONS COMMAND",
+  "theme": "deep-space",
+  "dataStatus": {
+    "asOf": "2026-12-02 08:15",
+    "version": "mock",
+    "versionLabel": "模拟数据",
+    "sources": [{ "name": "mock", "latency": "静态" }]
+  },
+  "state": {
+    "axes": {
+      "system": {
+        "control": "segment",
+        "label": "系统",
+        "default": "maas",
+        "options": [
+          { "value": "maas", "label": "MaaS" },
+          { "value": "ai", "label": "AI 平台" }
+        ]
+      }
+    }
+  },
+  "slots": {
+    "kpi": [
+      { "type": "kpi", "title": "累计到达用户数", "unit": "万户", "value": 1280 },
+      { "type": "kpi", "title": "月活跃用户数", "unit": "户", "value": 83635 }
+    ],
+    "main.center": [
+      { "type": "chart", "title": "{system} 用户发展态势", "kind": "line", "categories": ["1月", "2月", "3月"], "series": [{ "name": "用户", "data": [820, 910, 1040] }] }
+    ],
+    "main.right": [
+      { "type": "rank", "title": "模型用量排行", "items": [{ "name": "DeepSeek", "value": 120 }, { "name": "Qwen", "value": 96 }] }
+    ]
+  }
+}

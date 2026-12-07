@@ -348,6 +348,15 @@
       },
       "additionalProperties": false,
       "description": "数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "contract",
+        "guided",
+        "free"
+      ],
+      "description": "工作模式：contract 固定槽位/模板；guided 自定义槽位；free 直接 screen.json"
     }
   },
   "additionalProperties": false,

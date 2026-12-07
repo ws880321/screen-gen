@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { flattenWidgets } from './layout.mjs'
 
-const CHECK_TYPES = ['component', 'field', 'text', 'state', 'manual']
+const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual']
 
 export function loadRequirements(file) {
   try {
@@ -53,6 +53,10 @@ function collectWidgets(spec) {
   }
   for (const scene of spec?.state?.scenes || []) add(scene.layout)
   return out
+}
+
+function normalizeText(value) {
+  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').trim()
 }
 
 function hasAxis(spec, axis) {
@@ -107,6 +111,15 @@ function lintRequirements(requirements) {
           warnings.push(`${label}: checks[${j}] ${type} 缺少 terms，无法判定`)
         }
       }
+      else if (type === 'textExact' && !check.widgetId) {
+        warnings.push(`${label}: checks[${j}] textExact 缺少 widgetId`)
+      }
+      else if (type === 'slot' && !check.slot) {
+        warnings.push(`${label}: checks[${j}] slot 缺少 slot`)
+      }
+      else if (type === 'boundTitle' && (!check.widgetId || !check.axis)) {
+        warnings.push(`${label}: checks[${j}] boundTitle 缺少 widgetId/axis`)
+      }
       else if (type === 'state' && !check.axis) {
         warnings.push(`${label}: checks[${j}] state 缺少 axis`)
       }
@@ -157,6 +170,45 @@ function runCheck(check, ctx) {
       pass,
       detail: `命中 ${hits.length ? hits.join('、') : '无'}；缺失 ${missing.length ? missing.join('、') : '无'}`,
     }
+  }
+
+  if (type === 'textExact') {
+    const target = check.widgetId || check.id
+    const widget = target ? ctx.widgets.find(w => w.id === target) : null
+    if (!widget) return { pass: false, detail: `找不到组件 ${target || '（未指定 widgetId）'}` }
+    const expected = check.text ?? check.value
+    const actual = widget[check.field || 'title']
+    const pass = normalizeText(actual) === normalizeText(expected)
+    return { pass, detail: pass ? `「${expected}」精确匹配` : `实际「${actual ?? ''}」≠ 期望「${expected ?? ''}」` }
+  }
+
+  if (type === 'slot') {
+    const slot = String(check.slot || '')
+    const types = check.types || []
+    const minimum = Number(check.min) || 1
+    const matched = ctx.widgets.filter(w => w.slot === slot && (!types.length || types.includes(w.type)))
+    return { pass: matched.length >= minimum, detail: `槽位 ${slot || '（未指定）'} 命中 ${matched.length} 个` }
+  }
+
+  if (type === 'boundTitle') {
+    const widget = ctx.widgets.find(w => w.id === check.widgetId)
+    if (!widget) return { pass: false, detail: `找不到组件 ${check.widgetId}` }
+    const axis = String(check.axis || '')
+    if (axis && String(widget.title || '').includes(`{${axis}}`)) {
+      return { pass: true, detail: `标题已绑定 {${axis}}` }
+    }
+    const options = ctx.spec?.state?.axes?.[axis]?.options || []
+    const covered = options.length > 0 && options.every(option => (
+      option && typeof option === 'object' && option.widgets?.[check.widgetId]?.title !== undefined
+    ))
+    return { pass: covered, detail: covered ? `每个「${axis}」状态都有标题覆盖` : `标题未绑定 {${axis}}，且状态选项没有逐个覆盖` }
+  }
+
+  if (type === 'source') {
+    const meta = ctx.spec?.dataStatus || {}
+    const requires = check.requires || check.require || ['asOf', 'version']
+    const missing = requires.filter(key => meta[key] === undefined || meta[key] === '')
+    return { pass: missing.length === 0, detail: missing.length ? `缺少 dataStatus.${missing.join('、')}` : '数据口径字段完整' }
   }
 
   if (type === 'state') {

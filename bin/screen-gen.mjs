@@ -29,6 +29,7 @@ const SCRIPTS = {
   diff: 'scripts/diff.mjs',
   deliver: 'scripts/deliver.mjs',
   dev: 'scripts/dev.mjs',
+  brief: 'scripts/brief.mjs',
   data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
   showcase: 'scripts/showcase.mjs',
@@ -44,6 +45,7 @@ function usage() {
 用法:
   screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
   screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
+  screen-gen brief <brief.json> --out screen.json [--requirements requirements.json]
   screen-gen describe [type] [--json] [--out catalog.json]
   screen-gen docs [--out docs/dsl.md] [--stdout]
   screen-gen fmt <screen.json> [--check] [--out <file>]
@@ -52,6 +54,7 @@ function usage() {
   screen-gen diff <old.json> <new.json> [--json]
   screen-gen deliver <screen.json> --out dist [--data data.json] [--gzip] [--pages] [--zip] [--check] [--json]
   screen-gen dev <screen.json> [--out dist] [--port 8080]
+  screen-gen brief brief.json --out screen.json --requirements requirements.json
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]

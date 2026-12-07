@@ -53,8 +53,33 @@ export function compileBrief(brief) {
   if (!brief || typeof brief !== 'object' || Array.isArray(brief)) throw new Error('brief 必须是对象')
   if (!brief.title) throw new Error('brief.title 必填')
   const template = brief.template || 'operations'
+  const mode = brief.mode || (template === 'custom' ? 'guided' : 'contract')
+  if (!['contract', 'guided'].includes(mode)) throw new Error('brief.mode 只能是 contract / guided；Free 模式请直接写 screen.json')
   const tpl = TEMPLATES[template]
   if (!tpl) throw new Error(`未知 template "${template}"，可选：${Object.keys(TEMPLATES).join(' / ')}`)
+
+  if (template === 'custom') {
+    if (!brief.layout || typeof brief.layout !== 'object') throw new Error('template:"custom" 时 brief.layout 必填')
+    const spec = {
+      version: brief.version || '1.0',
+      mode,
+      title: brief.title,
+      ...(brief.subtitle ? { subtitle: brief.subtitle } : {}),
+      ...(brief.theme ? { theme: clone(brief.theme) } : {}),
+      ...(brief.stage ? { stage: clone(brief.stage) } : {}),
+      ...(brief.hud ? { hud: clone(brief.hud) } : {}),
+      ...(brief.footer ? { footer: brief.footer } : {}),
+      ...(brief.footerRight ? { footerRight: brief.footerRight } : {}),
+      ...(brief.dataStatus ? { dataStatus: clone(brief.dataStatus) } : {}),
+      ...(brief.datasets ? { datasets: clone(brief.datasets) } : {}),
+      ...(brief.derive ? { derive: clone(brief.derive) } : {}),
+      ...(brief.state ? { state: clone(brief.state) } : {}),
+      ...(brief.motion ? { motion: clone(brief.motion) } : {}),
+      ...(brief.audit ? { audit: clone(brief.audit) } : {}),
+      layout: clone(brief.layout),
+    }
+    return spec
+  }
 
   const kpi = slotWidgets(brief, 'kpi')
   const bottom = slotWidgets(brief, 'bottom')
@@ -66,6 +91,7 @@ export function compileBrief(brief) {
 
   const root = {
     version: brief.version || '1.0',
+    mode,
     title: brief.title,
     ...(brief.subtitle ? { subtitle: brief.subtitle } : {}),
     ...(brief.theme ? { theme: clone(brief.theme) } : {}),
@@ -100,11 +126,61 @@ export function compileBrief(brief) {
   return root
 }
 
+
+/** 从 brief 生成 screen-gen gate 清单：文案、槽位、状态标题、数据口径。 */
+export function buildBriefRequirements(brief, spec) {
+  const requirements = []
+  const slots = brief.slots || {}
+  for (const [slot, list] of Object.entries(slots)) {
+    if (!Array.isArray(list) || !list.length) continue
+    const widgets = spec.layout && slot === 'kpi'
+      ? (spec.layout.children?.[0]?.children || [])
+      : (spec.layout?.children || []).flatMap(row => row.children || []).flatMap(col => col.children || [])
+    const ids = widgets.filter(w => w.slot === slot).map(w => w.id)
+    requirements.push({
+      id: `S-${slot}`,
+      must: true,
+      text: `槽位 ${slot} 至少 ${list.length} 个组件`,
+      checks: [{ type: 'slot', slot, min: list.length }],
+    })
+    for (const id of ids) {
+      const widget = widgets.find(w => w.id === id)
+      if (widget?.title) {
+        requirements.push({
+          id: `T-${id}`,
+          must: true,
+          text: `组件 ${id} 标题原文`,
+          checks: [{ type: 'textExact', widgetId: id, field: 'title', text: widget.title }],
+        })
+      }
+      if (brief.state?.axes && widget?.title && /\{[^{}]+\}/.test(widget.title)) {
+        const axis = widget.title.match(/\{([^{}]+)\}/)?.[1]
+        if (axis) requirements.push({
+          id: `B-${id}`,
+          must: true,
+          text: `组件 ${id} 标题随 ${axis} 切换`,
+          checks: [{ type: 'boundTitle', widgetId: id, axis }],
+        })
+      }
+    }
+  }
+  if (brief.dataStatus) {
+    requirements.push({
+      id: 'SRC',
+      must: true,
+      text: '数据截至/版本/来源',
+      checks: [{ type: 'source', requires: ['asOf', 'version'] }],
+    })
+  }
+  return { id: brief.id || 'contract-brief', title: brief.title, requirements }
+}
+
 function parseArgs(argv) {
-  const opts = { input: null, out: null }
+  const opts = { input: null, out: null, requirements: null }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') opts.out = argv[++i]
+    else if (arg === '--requirements') opts.requirements = argv[++i]
     else if (!arg.startsWith('-')) opts.input = arg
     else {
       console.error(`未知选项：${arg}`)
@@ -124,6 +200,9 @@ function main() {
   const spec = compileBrief(brief)
   fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true })
   fs.writeFileSync(path.resolve(opts.out), `${JSON.stringify(spec, null, 2)}\n`, 'utf8')
+  if (opts.requirements) {
+    fs.writeFileSync(path.resolve(opts.requirements), `${JSON.stringify(buildBriefRequirements(brief, spec), null, 2)}\n`, 'utf8')
+  }
   const widgets = (spec.layout.children || []).reduce((n, row) => n + (row.children || []).reduce((m, c) => m + (c.children?.length || 1), 0), 0)
   console.log(`✓ ${path.relative(process.cwd(), path.resolve(opts.out))}（${widgets} 个组件，template=${brief.template || 'operations'}）`)
 }

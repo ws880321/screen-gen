@@ -27,6 +27,7 @@ import { buildDslDocs } from './lib/docs.mjs'
 import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { fillDemo } from './lib/demo.mjs'
+import { buildBriefRequirements, compileBrief } from './brief.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
@@ -4357,6 +4358,34 @@ test('视觉门禁：主次数据面板面积比不足时告警', () => {
     { node: { id: 'fourth', type: 'table' }, rect: { x: 0, y: 0, w: 380, h: 240 } },
   ])
   assert.ok(issues.some(i => i.type === 'layout' && i.message.includes('主次面板面积比')), JSON.stringify(issues))
+})
+
+test('brief：固定槽位编译、精确文案/槽位/状态标题门禁与标题插值', () => {
+  const brief = {
+    version: '1.0', mode: 'contract', template: 'operations', title: '契约屏',
+    dataStatus: { asOf: '2026-12-02 08:15', version: 'mock', versionLabel: '模拟数据' },
+    state: { axes: { system: { control: 'segment', label: '系统', default: 'maas', options: [
+      { value: 'maas', label: 'MaaS' }, { value: 'ai', label: 'AI 平台' },
+    ] } } },
+    slots: {
+      kpi: [{ type: 'kpi', title: '累计到达用户数', value: 1280, unit: '万户' }],
+      'main.center': [{ type: 'chart', title: '{system} 用户发展态势', kind: 'line', categories: ['1月', '2月'], series: [{ name: '用户', data: [1, 2] }] }],
+      'main.right': [{ type: 'rank', title: '模型用量排行', items: [{ name: 'DeepSeek', value: 12 }] }],
+    },
+  }
+  const spec = compileBrief(brief)
+  const widgets = spec.layout.children.flatMap(row => row.children.flatMap(col => col.children || [col]))
+  assert.deepEqual(widgets.map(w => w.id), ['kpi-1', 'center-1', 'right-1'])
+  assert.deepEqual(widgets.map(w => w.slot), ['kpi', 'main.center', 'main.right'])
+  const requirements = buildBriefRequirements(brief, spec)
+  assert.equal(evaluateRequirements(spec, requirements).pass, true)
+  const broken = JSON.parse(JSON.stringify(spec))
+  broken.layout.children[0].children[0].title = '到达用户'
+  const failed = evaluateRequirements(broken, requirements)
+  assert.equal(failed.pass, false, '简写标题必须被 textExact 拦住')
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('MaaS 用户发展态势'))
+  assert.ok(html.includes('AI 平台 用户发展态势'))
 })
 
 test('rowDrill：表格/状态墙行点击写入 drill 轴，且不触发行详情', () => {

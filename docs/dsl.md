@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`981fc824625a7fc79e09dee9f135da07ef4132a9f99a5af225ca9a0311ccbf40`
+> DSL 版本：`1.0` · schema sha256：`51660617eba46ed6123ff2322c0f33740c6cba0b740e2bce445f688e9629f8e6`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -49,6 +49,7 @@
 | `stage` | 否 | `object` | 原生分辨率与设计基准：output 决定清晰度，design 决定信息容量 |
 | `layouts` | 否 | `object` | 按 stage.profile 选择的备选布局树，用于异形屏/多宽高比 |
 | `dataStatus` | 否 | `object` | 数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖 |
+| `mode` | 否 | `contract` / `guided` / `free` | 工作模式：contract 固定槽位/模板；guided 自定义槽位；free 直接 screen.json |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 

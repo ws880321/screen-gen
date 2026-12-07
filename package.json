@@ -25,7 +25,8 @@
     "serve": "node scripts/serve.mjs",
     "test": "node scripts/test.mjs",
     "verify": "node scripts/verify.mjs",
-    "visual": "node scripts/visual-check.mjs"
+    "visual": "node scripts/visual-check.mjs",
+    "brief": "node scripts/brief.mjs"
   },
   "engines": {
     "node": ">=18"

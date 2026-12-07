@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:screen-gen:brief:1",
+  "title": "screen-gen brief.json",
+  "type": "object",
+  "required": [
+    "version",
+    "title",
+    "template"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "contract",
+        "guided"
+      ]
+    },
+    "template": {
+      "type": "string",
+      "enum": [
+        "operations",
+        "map-center",
+        "comparison",
+        "detail",
+        "custom"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "theme": {
+      "type": [
+        "string",
+        "object"
+      ]
+    },
+    "stage": {
+      "type": "object"
+    },
+    "hud": {
+      "type": "object"
+    },
+    "footer": {
+      "type": "string"
+    },
+    "footerRight": {
+      "type": "string"
+    },
+    "dataStatus": {
+      "type": "object"
+    },
+    "datasets": {
+      "type": "object"
+    },
+    "derive": {
+      "type": "object"
+    },
+    "state": {
+      "type": "object"
+    },
+    "motion": {
+      "type": "object"
+    },
+    "audit": {
+      "type": "object"
+    },
+    "layout": {
+      "type": "object"
+    },
+    "slots": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
