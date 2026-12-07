@@ -169,7 +169,7 @@ export function buildBriefRequirements(brief, spec) {
       id: 'SRC',
       must: true,
       text: '数据截至/版本/来源',
-      checks: [{ type: 'source', requires: ['asOf', 'version'] }],
+      checks: [{ type: 'source', requires: ['asOf', 'version', ...(brief.dataStatus.sources?.length ? ['sources'] : [])] }],
     })
   }
   return { id: brief.id || 'contract-brief', title: brief.title, requirements }

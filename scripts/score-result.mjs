@@ -59,6 +59,7 @@ function componentOf(node, rect) {
       ...(node.kind ? { kind: node.kind } : {}),
       ...(node.drill ? { drill: node.drill } : {}),
       ...(node.stateAxis ? { stateAxis: node.stateAxis } : {}),
+      ...(node.slot ? { slot: node.slot } : {}),
     },
   }
 }
