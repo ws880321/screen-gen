@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "4097f123c93e1ebec9d7a3eb078c163809657ec53e43837d9efb0e3f39a9fab0",
+  "schemaSha256": "d167d99b0906419ed26f2118eb329d0287fb11e613c62552241e3b0befb7811d",
   "theme": {
     "canonical": [
       "deep-space",
@@ -197,7 +197,9 @@
         "chip",
         "chipTone",
         "chrome",
+        "colorBy",
         "coord",
+        "deltaGood",
         "density",
         "drill",
         "heatmap",
@@ -223,6 +225,7 @@
         "tiles",
         "title",
         "tooltip",
+        "topChange",
         "trend",
         "type",
         "weight",

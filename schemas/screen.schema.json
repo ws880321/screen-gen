@@ -520,6 +520,9 @@
             "drill": { "type": "string", "description": "点击地图省份时写入的状态轴名" },
             "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
             "coord": { "type": "string", "enum": ["gcj02", "wgs84", "bd09"], "description": "数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系）" },
+            "colorBy": { "type": "string", "enum": ["value", "delta"], "description": "区域着色：value 总量（默认）/ delta 同比变化（发散色阶）" },
+            "deltaGood": { "type": "boolean", "description": "colorBy=delta 时上升是否为好，默认 false（上升标红）" },
+            "topChange": { "type": "integer", "minimum": 0, "maximum": 20, "description": "高亮变化幅度最大的前 N 个区域，默认 0" },
             "basemap": { "type": "string", "enum": ["vector", "none", "tiles"], "description": "底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 本地 XYZ 瓦片（需 --assets shared，单文件降级 vector）" },
             "tiles": { "type": "string", "description": "本地 XYZ 瓦片目录（相对 screen.json），仅 basemap=tiles 且 --assets shared 时使用" },
             "tileZoom": { "type": "number", "minimum": 2, "maximum": 8, "description": "瓦片缩放级别，默认 4" },
@@ -587,6 +590,7 @@
                 "properties": {
                   "name": { "type": "string" },
                   "value": { "type": "number" },
+                  "delta": { "type": "number", "description": "同比/环比变化值，配合 colorBy=delta 使用" },
                   "color": { "type": "string" },
                   "fields": {
                     "type": "object",

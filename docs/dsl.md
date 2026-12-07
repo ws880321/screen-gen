@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`4097f123c93e1ebec9d7a3eb078c163809657ec53e43837d9efb0e3f39a9fab0`
+> DSL 版本：`1.0` · schema sha256：`d167d99b0906419ed26f2118eb329d0287fb11e613c62552241e3b0befb7811d`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -177,6 +177,9 @@
 | `drill` | 否 | `string` | 点击地图省份时写入的状态轴名 |
 | `scope` | 否 | `auto` / `china` / `province` | 地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图 |
 | `coord` | 否 | `gcj02` / `wgs84` / `bd09` | 数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系） |
+| `colorBy` | 否 | `value` / `delta` | 区域着色：value 总量（默认）/ delta 同比变化（发散色阶） |
+| `deltaGood` | 否 | `boolean` | colorBy=delta 时上升是否为好，默认 false（上升标红） |
+| `topChange` | 否 | `integer` | 高亮变化幅度最大的前 N 个区域，默认 0 |
 | `basemap` | 否 | `vector` / `none` / `tiles` | 底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 本地 XYZ 瓦片（需 --assets shared，单文件降级 vector） |
 | `tiles` | 否 | `string` | 本地 XYZ 瓦片目录（相对 screen.json），仅 basemap=tiles 且 --assets shared 时使用 |
 | `tileZoom` | 否 | `number` | 瓦片缩放级别，默认 4 |
@@ -241,6 +244,7 @@
 |------|------|------|------|
 | `name` | 否 | `string` |  |
 | `value` | 否 | `number` |  |
+| `delta` | 否 | `number` | 同比/环比变化值，配合 colorBy=delta 使用 |
 | `color` | 否 | `string` |  |
 | `fields` | 否 | `object` | 地图 Tooltip 的附加字段，由 derive tree 的 carry 带出 |
 

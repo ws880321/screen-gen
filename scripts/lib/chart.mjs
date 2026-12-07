@@ -1203,14 +1203,27 @@ function buildMapOptionBase(widget, theme, options = {}) {
   const regions = (widget.regions || []).map(r => {
     const name = nameOf(r.name)
     const item = { name, value: Number(r.value) || 0 }
+    if (Number.isFinite(Number(r.delta))) item.delta = Number(r.delta)
     const tip = regionTip(r)
     if (tip) item.__tip = tip
     if (focusName && name !== focusName) item.itemStyle = { opacity: 0.2 }
     return item
   })
-  const values = regions.map(r => r.value)
-  const min = Number.isFinite(widget.min) ? widget.min : Math.min(...values, 0)
-  const max = Number.isFinite(widget.max) ? widget.max : Math.max(...values, 1)
+  // colorBy=delta：用同比变化做发散色阶，总量仍保留在 tooltip / 明细里
+  const deltaValues = regions.map(r => r.delta).filter(Number.isFinite)
+  const useDelta = widget.colorBy === 'delta' && deltaValues.length > 0
+  const absMax = Math.max(1, ...deltaValues.map(value => Math.abs(value)))
+  if (useDelta) {
+    for (const item of regions) {
+      if (Number.isFinite(item.delta)) {
+        item.__total = item.value
+        item.value = item.delta
+      }
+    }
+  }
+  const values = regions.map(r => r.value).filter(Number.isFinite)
+  const min = useDelta ? -absMax : (Number.isFinite(widget.min) ? widget.min : Math.min(...values, 0))
+  const max = useDelta ? absMax : (Number.isFinite(widget.max) ? widget.max : Math.max(...values, 1))
   // ECharts 会给全国图叠加「南海诸岛」inset（georoam 下会变成两个矩形框）。
   // 这里同时隐藏 map series 与 geo 的特殊区域；岛礁/九段线由 GeoJSON 原始要素保留。
   if (mapName === 'china') {
@@ -1229,9 +1242,34 @@ function buildMapOptionBase(widget, theme, options = {}) {
   // 浅色主题也从主色派生色阶，换主题时地图不会永远是蓝色
   const mapBase = isLight ? mixColor(accent, '#ffffff', 0.9) : withAlpha(accent, 0.1)
   const mapBorder = isLight ? mixColor(accent, '#ffffff', 0.55) : withAlpha(accent, 0.6)
-  const mapRange = isLight
-    ? [mixColor(accent, '#ffffff', 0.82), mixColor(accent, '#ffffff', 0.6), mixColor(accent, '#ffffff', 0.34), accent]
-    : [withAlpha(accent, 0.1), withAlpha(accent, 0.38), withAlpha(accent2, 0.72), accent2]
+  const mapRange = useDelta
+    ? (widget.deltaGood
+        ? [theme.bad, withAlpha(theme.text2, 0.18), theme.ok]
+        : [theme.ok, withAlpha(theme.text2, 0.18), theme.bad])
+    : (isLight
+        ? [mixColor(accent, '#ffffff', 0.82), mixColor(accent, '#ffffff', 0.6), mixColor(accent, '#ffffff', 0.34), accent]
+        : [withAlpha(accent, 0.1), withAlpha(accent, 0.38), withAlpha(accent2, 0.72), accent2])
+  // 变化幅度最大的前 N 个区域加一圈描边，配合发散色阶形成“重点变化”层
+  const topChange = Number.isInteger(widget.topChange) ? Math.max(0, Math.min(20, widget.topChange)) : 0
+  if (useDelta && topChange > 0) {
+    const topNames = new Set(
+      regions
+        .filter(item => Number.isFinite(item.delta))
+        .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+        .slice(0, topChange)
+        .map(item => item.name),
+    )
+    for (const item of regions) {
+      if (!topNames.has(item.name)) continue
+      item.itemStyle = {
+        ...(item.itemStyle || {}),
+        borderColor: withAlpha(accent2, 0.95),
+        borderWidth: 1.6,
+        shadowBlur: 12,
+        shadowColor: withAlpha(accent2, 0.45),
+      }
+    }
+  }
   // option 会被序列化进 HTML，函数没法保留（会被 JSON.stringify 丢掉）；
   // 所以光斑大小在构建期按权重算好，作为每个数据点的 symbolSize。
   // 点位支持两种写法：[经度, 纬度, 权重]，或 { name, value } 按内置城市坐标解析，
@@ -1376,6 +1414,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
         color: theme.text2,
         fontSize: 10,
       },
+      labelLayout: { hideOverlap: true },
       ...(aggregateOnly ? { silent: true } : {}),
       itemStyle: aggregateOnly
         ? {
@@ -1421,6 +1460,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
       },
       // 名称标签按点逐个开（见上方 labeled），系列级默认关闭
       label: { show: false },
+      labelLayout: { hideOverlap: true },
       data: points,
     })
   }
@@ -1528,7 +1568,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
     orient: 'vertical',
     itemWidth: 9,
     itemHeight: 70,
-    text: ['高', '低'],
+    text: useDelta ? ['增', '降'] : ['高', '低'],
     textStyle: { color: theme.text2, fontSize: 10 },
     inRange: { color: mapRange },
     calculable: false,

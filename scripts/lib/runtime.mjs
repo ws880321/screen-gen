@@ -384,6 +384,34 @@ function bootScreen(options) {
     });
   }
 
+  function shortRegionName(name) {
+    return String(name || '').replace(/(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|自治州|地区|盟|省|市)$/, '')
+  }
+
+  function linkHighlight(name) {
+    var short = shortRegionName(name)
+    var rows = doc.querySelectorAll('[data-drill-value]')
+    for (var i = 0; i < rows.length; i += 1) {
+      var value = rows[i].getAttribute('data-drill-value')
+      rows[i].classList.toggle('is-linked', !!short && shortRegionName(value) === short)
+    }
+  }
+
+  function bindMapHover(inst) {
+    if (!inst || inst.__mapHoverBound) return;
+    inst.__mapHoverBound = true;
+    inst.on('mouseover', function (params) {
+      if (!params || params.seriesType !== 'map' || !params.name) return;
+      linkHighlight(params.name);
+    });
+    inst.on('mouseout', function (params) {
+      if (params && params.seriesType === 'map') linkHighlight('');
+    });
+    if (inst.getZr) {
+      inst.getZr().on('globalout', function () { linkHighlight(''); });
+    }
+  }
+
   function bindChartState(elId, inst) {
     var axisName = chartStateAxis[elId];
     if (!axisName || !inst || !payload || inst.__stateClickBound) return;
@@ -523,6 +551,7 @@ function bootScreen(options) {
       charts[elId] = inst;
       bindChartDrill(elId, inst);
       bindChartState(elId, inst);
+      bindMapHover(inst);
       return inst;
     }
     catch (err) {

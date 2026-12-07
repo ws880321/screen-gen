@@ -218,8 +218,10 @@ export default {
         // 绑定来的 regions 在无地市明细的省份会退回演示数据，静态校验看不全；
         // 只在手写 regions 时核对字段来源，绑定数据由运行时兜底。
         if (extraKeys.length && !node.bind?.regions && Array.isArray(node.regions) && node.regions.length) {
-          const missing = extraKeys.filter(key => !node.regions.some(region => region?.fields
-            && Object.prototype.hasOwnProperty.call(region.fields, key)))
+          const missing = extraKeys.filter(key => !node.regions.some(region => (
+            (region?.fields && Object.prototype.hasOwnProperty.call(region.fields, key))
+            || (region && Object.prototype.hasOwnProperty.call(region, key))
+          )))
           if (missing.length) {
             warn(`${label}: tooltip 字段 ${missing.join('、')} 在 regions[].fields 中不存在；用 derive 的 carry 带出这些字段`)
           }

@@ -150,6 +150,9 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 .rank-row[data-drill-value]{cursor:pointer;border-radius:4px;transition:background .2s ease}
 .rank-row[data-drill-value]:hover{background:rgba(255,255,255,.045)}
 .rank-row[data-drill-value]:hover .rank-name{color:var(--text)}
+.rank-row.is-linked{background:color-mix(in srgb,var(--accent) 14%,transparent);
+  box-shadow:inset 2px 0 0 var(--accent)}
+.rank-row.is-linked .rank-name{color:var(--accent);font-weight:600}
 .rank-row[data-drill-value]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;background:rgba(255,255,255,.055)}
 .seg-btn:focus-visible,.state-back:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .w-map.is-drillable canvas{cursor:pointer}

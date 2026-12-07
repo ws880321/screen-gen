@@ -194,6 +194,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - **热力**：`heatmap: [{ lng, lat, value }]` 叠加在 geo 上，自动生成独立色阶。
 - **常驻标注**：`callout: [{ name, text?, lng?, lat?, dx?, dy? }]` 画锚点、引线与标签；不写经纬度时按城市名解析，`dx` / `dy` 是标签相对锚点的像素偏移。
 - **弧线**：`links` 项可加 `curve`（-1–1），控制飞线弧度。
+- **变化着色**：`regions[].delta` + `colorBy: "delta"` 用发散色阶表达同比增减，`topChange` 给变化最大的前 N 个区域加描边；总量仍保留在 tooltip/明细。地图 hover 会联动高亮排行中的同区域。
 - **缩放/平移**：`roam: true | "move" | "scale"`，配合 `zoom` / `center` / `minZoom` / `maxZoom`；地图右下角自动出现 + / − / 复位按钮。
 - **坐标系**：`coord: "gcj02" | "wgs84" | "bd09"`，渲染前统一转成内置边界的 GCJ-02。
 - **底图**：`basemap: "vector"`（默认）/ `"none"`（只画点线热力）/ `"tiles"`（本地 XYZ 瓦片）。

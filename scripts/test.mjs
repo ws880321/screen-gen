@@ -1209,6 +1209,40 @@ test('map.source：records 字段映射到点位 / 热力 / 区域', () => {
   assert.ok(regionsMap.regions.some(item => item.name === '广东' && item.value === 10))
 })
 
+test('map colorBy=delta：发散色阶与 Top 变化描边', () => {
+  const option = buildMapOption({
+    colorBy: 'delta', deltaGood: false, topChange: 1,
+    regions: [
+      { name: '广东', value: 100, delta: 4 },
+      { name: '江苏', value: 80, delta: -3 },
+    ],
+  }, resolveTheme('carbon-green-energy'))
+  const map = option.series.find(item => item.type === 'map')
+  const gd = map.data.find(item => item.name === '广东省')
+  assert.equal(gd.value, 4, 'delta 模式用变化值着色')
+  assert.equal(gd.__total, 100, '总量仍保留')
+  assert.equal(option.visualMap.min, -4)
+  assert.equal(option.visualMap.max, 4)
+  assert.deepEqual(option.visualMap.text, ['增', '降'])
+  assert.equal(gd.itemStyle.borderWidth, 1.6, 'Top 变化区域应有描边')
+})
+
+test('map tooltip 可直接读取 region 字段', () => {
+  const result = validateSpec({
+    version: '1.0',
+    title: '地图 tooltip',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '地图',
+        regions: [{ name: '广东', value: 100, delta: 4 }],
+        tooltip: { fields: [{ key: 'delta', label: '同比', unit: '%' }] },
+      }],
+    },
+  })
+  assert.ok(!result.warnings.some(line => line.includes('tooltip 字段 delta')), result.warnings.join('; '))
+})
+
 test('全国地图隐藏 ECharts「南海诸岛」inset 矩形', () => {
   const option = buildMapOption({
     regions: [{ name: '广东', value: 10 }],
