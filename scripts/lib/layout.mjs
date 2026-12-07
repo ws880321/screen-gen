@@ -554,5 +554,6 @@ export function applyLayoutProfile(spec) {
   if (!profile || profile === 'default') return spec
   const tree = spec?.layouts?.[profile]
   if (!tree) return spec
-  return { ...spec, layout: tree }
+  // 标记为已应用：后续 prepare/validate 不应再用未绑定的 layouts 覆盖已解析 layout
+  return { ...spec, layout: tree, layouts: undefined, stage: spec.stage ? { ...spec.stage, profile: undefined } : spec.stage }
 }

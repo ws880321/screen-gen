@@ -271,7 +271,7 @@ export function validateSpec(spec, options = {}) {
         for (const key of ['center', 'ring', 'startAngle']) {
           if (node[key] !== undefined) err(`${path}: 只有 orbit 容器支持 "${key}"`)
         }
-        if (node.children.length > 6) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
+        if (node.children.length > 6 && resolveStage(spec).width < 2400) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
       }
       node.children.forEach((child, i) => walk(child, `${path}.children[${i}]`, depth + 1))
       return

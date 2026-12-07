@@ -231,7 +231,7 @@ export default {
         if (!Array.isArray(node.axisName) || node.axisName.length > 2) {
           err(`${label}: axisName 必须是 [左轴名, 右轴名] 形式的数组`)
         }
-        else if (!node.series?.some(s => s && s.axis === 1) && node.axisName[1]) {
+        else if (!node.bind && !node.series?.some(s => s && s.axis === 1) && node.axisName[1]) {
           warn(`${label}: 写了右轴名 axisName[1]，但没有 axis:1 的系列，右轴不会出现`)
         }
       }
