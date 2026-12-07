@@ -20,7 +20,7 @@
 - 组合图 `kind: "combo"`：系列自声明 `type: bar|line|area`、`axis: 0|1`、`stack`、`smooth`，柱 + 双轴折线、堆叠柱 + 总量折线都写同一份 JSON。
 - 更多表达：伪 3D 柱 `kind: "bar3d"`、横向 100% 堆叠 `stackedHorizontalBar`、人口金字塔 `mirrorBar`、增减瀑布 `waterfall`、半圆仪表盘 `"half": true`、整圆环仪表 `ring`、标题栏涨跌标 / 状态胶囊、流程流转 `flow` 组件（横向/纵向、状态色与流转量）、地图点位按权重标 Top-N 名称。
 - 设计系统：宋体标题、等宽窄体数字、手写版 KPI 卡片（标签置顶 + 大号数字 + 涨跌胶囊 + 左侧强调条 + 火花线）、面板编号与四角标、hover / 焦点态、入场动效；`prefers-reduced-motion` 自动降级。
-- 效果档位 `fx`：`off` / `calm` / `standard` / `intense` 统一控制描边流光、扫光、星点、光晕、外框与图表发光；深色默认 `intense`、浅色默认 `calm`，`?still` 仍可临时冻结。个别面板用 `"chrome": false` 去掉装饰但保留面板与标题。
+- 效果档位 `fx`：`off` / `calm` / `standard` / `intense` 统一控制描边流光、星点、光晕、外框与图表发光；深色默认 `intense`、浅色默认 `calm`，`?still` 仍可临时冻结。个别面板用 `"chrome": false` 去掉装饰但保留面板与标题。
 - 视觉语言 `theme.chrome`：`classic`（默认圆角玻璃）或 `hud`（斜切翼板、梯形光台、面板切角与四角括号、斜切编号铭牌、刻度轨、KPI 光台基座）；只改装饰，不动配色与布局，全部 CSS 伪元素实现。
 - 地图点位：`{ "name": "深圳", "value": 86 }` 自动查内置城市坐标，省分视角下显示城市光斑与标签；告警热点用 `pulse`（主题异常色 + 更快涟漪，独立系列），城市间流光用 `links`。
 - GIS 增强：`roam` 缩放平移（右下角控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`points[].category` 分类配色、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 多层 geo 伪 3D 拉伸；`source` 可直接把 records 字段映射成点位/热力/区域；`basemap: "tiles"` 支持本地 XYZ 瓦片（render 需 `--assets shared`，deliver 自动打包，单文件降级 vector）。

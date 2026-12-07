@@ -364,7 +364,7 @@ test('静态 / fx=off 下关闭面板磨砂与氛围层（性能）', () => {
   assert.ok(html.includes('prefers-reduced-motion'), '应保留减少动效媒体查询')
 })
 
-test('组件 chrome=false 去掉描边流光/扫光，保留面板', () => {
+test('组件 chrome=false 去掉描边流光/内框装饰，保留面板', () => {
   const spec = {
     title: 'chrome',
     layout: {

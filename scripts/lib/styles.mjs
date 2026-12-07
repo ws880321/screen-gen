@@ -46,19 +46,18 @@ body[data-mode="light"] #stage::before{animation:none;background-image:
   --fx-frame-dur:6s;
   --fx-edge-dur:7.5s;
   --fx-edge-opacity:1;
-  --fx-sheen-dur:9s;
   --fx-title-dur:6.5s;
   --fx-band-dur:6.5s}
 #stage[data-fx="standard"]{
   --fx-glow:.78;--fx-spin-dur:56s;--fx-scan-dur:8s;--fx-scan-opacity:.6;
   --fx-star-dur:110s;--fx-star-opacity:.8;--fx-orb-dur:22s;--fx-orb-opacity:.7;
   --fx-frame-opacity:.8;--fx-frame-dur:7.5s;--fx-edge-dur:9.5s;--fx-edge-opacity:.9;
-  --fx-sheen-dur:11s;--fx-title-dur:8s;--fx-band-dur:8s}
+--fx-title-dur:8s;--fx-band-dur:8s}
 #stage[data-fx="calm"]{
   --fx-glow:.5;--fx-spin-dur:84s;--fx-scan-dur:11s;--fx-scan-opacity:.18;
   --fx-star-dur:150s;--fx-star-opacity:.55;--fx-orb-dur:30s;--fx-orb-opacity:.45;
   --fx-frame-opacity:.55;--fx-frame-dur:12s;--fx-edge-dur:16s;--fx-edge-opacity:.7;
-  --fx-sheen-dur:18s;--fx-title-dur:12s;--fx-band-dur:12s}
+--fx-title-dur:12s;--fx-band-dur:12s}
 #stage[data-fx="off"]{
   --fx-glow:0;--fx-scan-opacity:0;--fx-star-opacity:0;--fx-orb-opacity:0;
   --fx-frame-opacity:0;--fx-edge-opacity:0}
@@ -623,15 +622,8 @@ body[data-mode="light"] .stage-frame .corner,body[data-mode="light"] .stage-fram
 .w-kpi .w-corner{display:block;width:9px;height:9px;opacity:.45;
   border-color:color-mix(in srgb, var(--accent) 75%, transparent)}
 .w.is-hero .w-corner{opacity:.9}
-/* 面板内斜向扫光，间隔几秒掠过一次 */
+/* 面板内只保留静态内框；斜向扫光已移除（视觉太乱） */
 .w-sheen{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:2}
-.w-sheen::before{content:"";position:absolute;top:-70%;left:0;width:24%;height:240%;opacity:0;
-  background:linear-gradient(90deg, transparent, rgba(160,230,255,.16), transparent);
-  transform:rotate(16deg) translate3d(-320%,0,0);animation:wSheen var(--fx-sheen-dur) ease-in-out infinite}
-.w:nth-child(2n) .w-sheen::before{animation-delay:-4.5s}
-.w:nth-child(3n) .w-sheen::before{animation-delay:-7s}
-@keyframes wSheen{0%,74%{transform:rotate(16deg) translate3d(-320%,0,0);opacity:0}
-  79%{opacity:calc(.9 * var(--fx-glow))}96%,100%{transform:rotate(16deg) translate3d(2400%,0,0);opacity:0}}
 /* 内嵌细框：在面板里再收一圈，形成双层科技边框 */
 .w-sheen::after{content:"";position:absolute;inset:5px;border-radius:8px;pointer-events:none;
   border:1px solid color-mix(in srgb, var(--accent) 15%, transparent);
@@ -643,8 +635,8 @@ body[data-mode="light"] .stage-frame .corner,body[data-mode="light"] .stage-fram
 .w-title span{text-shadow:0 0 14px color-mix(in srgb, var(--accent) 45%, transparent)}
 .w-title::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:1px;pointer-events:none;
   background:linear-gradient(90deg, transparent 0 20%, var(--accent) 45%, var(--accent-2) 55%, transparent 80%);
-  background-size:220% 100%;opacity:.8;animation:wTitleScan var(--fx-scan-dur) linear infinite}
-@keyframes wTitleScan{0%{background-position:200% 0}100%{background-position:-20% 0}}
+  opacity:.75}
+
 .w-index{color:var(--accent);border-color:color-mix(in srgb, var(--accent) 40%, transparent);
   box-shadow:0 0 10px -2px var(--glow)}
 /* KPI 卡：描边更亮，右上角加一段光条 */
@@ -742,7 +734,6 @@ body[data-mode="light"] #stage[data-chrome="hud"] .w-kpi::before{opacity:calc(.5
 body[data-mode="light"] .w{border-color:color-mix(in srgb, var(--accent) 16%, rgba(15,23,42,.14))}
 body[data-mode="light"] .w:hover{border-color:color-mix(in srgb, var(--accent) 42%, transparent)}
 body[data-mode="light"] .w-edge{opacity:calc(.4 * var(--fx-edge-opacity))}
-body[data-mode="light"] .w-sheen::before{background:linear-gradient(90deg, transparent, rgba(37,99,235,.09), transparent)}
 body[data-mode="light"] .w-title span,body[data-mode="light"] .tbl-head{text-shadow:none}
 body[data-mode="light"] .w-kpi{box-shadow:inset 0 1px 0 rgba(255,255,255,.85), 0 10px 26px -18px rgba(15,23,42,.3)}
 

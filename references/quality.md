@@ -88,7 +88,7 @@ node scripts/serve.mjs dist
 - 图表数量对性能影响很小；避免单个页面超过 30 个 canvas。
 - 动画只使用 `transform` / `opacity`；表格滚动用 CSS animation。
 - 效果强度用顶层 `fx` 控制（`off` / `calm` / `standard` / `intense`）。深色主题默认 `intense`，浅色默认 `calm`；`intense` 且组件超过 18 个时 `check` 会提示掉帧风险，优先降档而不是删数据。
-- 个别面板嫌装饰多，用组件级 `"chrome": false` 去掉描边流光/扫光/角标，保留面板底色与标题。
+- 个别面板嫌装饰多，用组件级 `"chrome": false` 去掉描边流光/角标，保留面板底色与标题。
 
 ## 8. 安全
 
