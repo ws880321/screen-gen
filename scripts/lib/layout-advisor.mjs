@@ -10,7 +10,7 @@
  * - 放不下的组件进底部补充区并告警，绝不静默丢弃。
  */
 
-import { flattenWidgets, resolveLayout } from './layout.mjs'
+import { flattenWidgets, resolveLayout, resolveStage } from './layout.mjs'
 import { extractSignals, pickRecipe, categorize, RECIPE_IDS } from './recipes.mjs'
 import { getWidgetDef } from './widgets/index.mjs'
 
@@ -42,10 +42,10 @@ function describeSignals(signals) {
 }
 
 /** 求解后仍低于组件最小尺寸的节点（用于一次拟合） */
-function undersized(tree) {
+function undersized(tree, stage) {
   let resolved
   try {
-    resolved = resolveLayout(tree)
+    resolved = resolveLayout(tree, null, stage)
   }
   catch {
     return []
@@ -69,7 +69,7 @@ function finalize(tree, extras) {
 }
 
 /** 评估一次“主树 + 补充区”的候选方案 */
-function candidate(tree, widgets, smallSet) {
+function candidate(tree, widgets, smallSet, stage) {
   const used = new Set(flattenWidgets(tree))
   const extras = widgets.filter(widget => !used.has(widget))
   const finalTree = finalize(tree, extras)
@@ -77,7 +77,7 @@ function candidate(tree, widgets, smallSet) {
     tree: finalTree,
     extras,
     smallSet,
-    count: undersized(finalTree).length,
+    count: undersized(finalTree, stage).length,
   }
 }
 
@@ -94,6 +94,7 @@ export function expandAutoLayout(spec, options = {}) {
   const widgets = Array.isArray(spec.widgets) ? spec.widgets.filter(Boolean) : []
   if (!widgets.length) return null
 
+  const stage = resolveStage(spec)
   const signals = extractSignals(spec, widgets)
   const choice = pickRecipe(signals, options.layoutRecipe)
   if (!choice.recipe) {
@@ -113,8 +114,8 @@ export function expandAutoLayout(spec, options = {}) {
 
   resetWeights()
   const originalTree = choice.recipe.build(signals, categorize(widgets))
-  const originalSmall = new Set(undersized(originalTree))
-  let best = candidate(originalTree, widgets, new Set())
+  const originalSmall = new Set(undersized(originalTree, stage))
+  let best = candidate(originalTree, widgets, new Set(), stage)
 
   // 一次拟合：把主槽位里尺寸不达标的组件移到底部补充区后重建一次；
   // 只有确实减少尺寸问题才采用，避免“拟合反而更糟”。
@@ -124,7 +125,7 @@ export function expandAutoLayout(spec, options = {}) {
       resetWeights()
       const nextSignals = extractSignals(spec, kept)
       const adjustedTree = choice.recipe.build(nextSignals, categorize(kept))
-      const adjusted = candidate(adjustedTree, widgets, originalSmall)
+      const adjusted = candidate(adjustedTree, widgets, originalSmall, stage)
       if (adjusted.count < best.count) best = adjusted
     }
   }

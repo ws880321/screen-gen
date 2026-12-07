@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`d167d99b0906419ed26f2118eb329d0287fb11e613c62552241e3b0befb7811d`
+> DSL 版本：`1.0` · schema sha256：`d80caa086364e31c231276c675758f68e1b73bc18e183b13b50fc995c52403e2`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -35,7 +35,7 @@
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
 | `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
-| `size` | 否 | `object` | 固定 1920×1080，其它值会被忽略 |
+| `size` | 否 | `object` | 旧字段，等价于 stage.output 但保留兼容；建议使用 stage |
 | `hud` | 否 | `hud` |  |
 | `footer` | 否 | `string` | 左下角说明 |
 | `footerRight` | 否 | `string` | 右下角说明 |
@@ -46,6 +46,8 @@
 | `audit` | 否 | `object` |  |
 | `layout` | 否 | `layoutNode` \| `"auto"` | 显式布局树；写 "auto" 或省略时由顶层 widgets 驱动自动选型 |
 | `widgets` | 否 | array<`widget`> | 自动布局的组件池：配合 "layout": "auto"（或省略 layout），由选型引擎生成布局树 |
+| `stage` | 否 | `object` | 原生分辨率与设计基准：output 决定清晰度，design 决定信息容量 |
+| `layouts` | 否 | `object` | 按 stage.profile 选择的备选布局树，用于异形屏/多宽高比 |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 
@@ -518,6 +520,29 @@
 | `source` | 否 | `string` | 原始数据文件路径（相对 screen.json） |
 | `allow` | 否 | array<number \| string> | 允许的派生值 |
 | `allowFile` | 否 | `string` | 允许值清单文件（空白/逗号分隔） |
+
+### stage
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `output` | 否 | array<—> \| `object` | 输出画布，如 [3840,2160] |
+| `design` | 否 | array<—> \| `object` | 布局求解使用的设计坐标；省略时按 density 从 output 反推 |
+| `density` | 否 | `comfortable` / `compact` / `dense` | 设计密度：comfortable 1920 基准，compact 2560 基准，dense 3072 基准（未显式写 design 时生效） |
+| `profile` | 否 | `string` | 选择 layouts 中的布局 profile；默认 default |
+
+#### stage.output
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `width` | 否 | `number` |  |
+| `height` | 否 | `number` |  |
+
+#### stage.design
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `width` | 否 | `number` |  |
+| `height` | 否 | `number` |  |
 
 ### hud
 

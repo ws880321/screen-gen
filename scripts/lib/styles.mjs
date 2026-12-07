@@ -1,6 +1,7 @@
 /**
  * 大屏样式。所有颜色走 CSS 变量，由主题注入到 :root。
- * 尺寸全部按 1920×1080 的舞台坐标写死，外部只做整体缩放。
+ * 尺寸按设计舞台坐标写；默认 1920×1080，stage.design 可放大设计基准，
+ * 输出分辨率由 stage.output 控制，外部只按视口整体缩放。
  */
 
 export const SCREEN_CSS = `
@@ -8,7 +9,7 @@ export const SCREEN_CSS = `
 html,body{margin:0;width:100%;height:100%;background:#02060e;overflow:hidden}
 body{font-family:var(--font);color:var(--text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 #viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 120% at 50% 0%, #071223 0%, #02060e 60%)}
-#stage{position:relative;flex:none;width:1920px;height:1080px;transform-origin:center center;overflow:hidden;
+#stage{position:relative;flex:none;width:var(--stage-w,1920px);height:var(--stage-h,1080px);transform-origin:center center;overflow:hidden;
   background:
     radial-gradient(1100px 620px at 50% -8%, var(--glow), transparent 62%),
     radial-gradient(900px 600px at 8% 110%, var(--glow), transparent 55%),

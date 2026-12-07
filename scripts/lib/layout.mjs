@@ -1,5 +1,5 @@
 /**
- * 1920×1080 舞台的布局求解。
+ * 设计舞台的布局求解；默认 1920×1080，stage.design 可切换 2K/4K 信息容量。
  *
  * spec 里的 layout 只描述结构与权重，渲染器负责算出每个组件的绝对矩形。
  * 弹性容器：{ type: 'row' | 'col', gap?, weight?, children: [] }
@@ -8,13 +8,72 @@
  * 组件：    { type: 'kpi' | 'chart' | ..., weight? }
  */
 
-export const STAGE = { width: 1920, height: 1080 }
+export const STAGE = { width: 1920, height: 1080, outputWidth: 1920, outputHeight: 1080, scale: 1, density: 'comfortable' }
 
-export const FRAME = {
-  padding: 24,
-  header: { x: 24, y: 16, w: 1872, h: 78 },
-  body: { x: 24, y: 104, w: 1872, h: 938 },
-  footer: { x: 24, y: 1052, w: 1872, h: 16 },
+function stagePair(value, fallback) {
+  if (Array.isArray(value) && value.length >= 2) {
+    const width = Number(value[0])
+    const height = Number(value[1])
+    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) return { width, height }
+  }
+  if (value && typeof value === 'object') {
+    const width = Number(value.width)
+    const height = Number(value.height)
+    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) return { width, height }
+  }
+  return fallback
+}
+
+/**
+ * 设计舞台与输出分辨率。
+ *
+ * stage.output : 输出画布（默认等同 design）
+ * stage.design : 布局求解使用的设计坐标（默认 1920×1080）
+ * stage.density: comfortable / compact / dense；未写 design 时按档位从输出宽度反推
+ *
+ * 例：output 3840×2160 + density compact → design 2560×1440，UI 实际放大 1.5×。
+ */
+export function resolveStage(spec = {}) {
+  const cfg = spec?.stage && typeof spec.stage === 'object' ? spec.stage : {}
+  const density = ['comfortable', 'compact', 'dense'].includes(cfg.density) ? cfg.density : 'comfortable'
+  const outputInput = cfg.output ?? cfg.size ?? (cfg.width && cfg.height ? { width: cfg.width, height: cfg.height } : null)
+  const explicitOutput = outputInput ? stagePair(outputInput, null) : null
+  let design = cfg.design ? stagePair(cfg.design, null) : null
+  if (!design && explicitOutput) {
+    const baseWidth = density === 'dense' ? 3072 : density === 'compact' ? 2560 : 1920
+    const width = Math.min(baseWidth, explicitOutput.width)
+    design = { width, height: Math.round(width * explicitOutput.height / explicitOutput.width) }
+  }
+  if (!design) design = { width: 1920, height: 1080 }
+  const output = explicitOutput || { width: design.width, height: design.height }
+  return {
+    ...design,
+    outputWidth: output.width,
+    outputHeight: output.height,
+    scale: output.width / design.width,
+    density,
+  }
+}
+
+export function frameFor(stage = STAGE) {
+  const padding = 24
+  return {
+    padding,
+    header: { x: padding, y: 16, w: stage.width - padding * 2, h: 78 },
+    body: { x: padding, y: 104, w: stage.width - padding * 2, h: stage.height - 142 },
+    footer: { x: padding, y: stage.height - 28, w: stage.width - padding * 2, h: 16 },
+  }
+}
+
+export function stageCssVars(stage = STAGE) {
+  return `--stage-w:${stage.width}px;--stage-h:${stage.height}px;--stage-scale:${stage.scale};`
+}
+
+export const FRAME = frameFor(STAGE)
+
+export function resolveDocLayout(doc) {
+  const stage = resolveStage(doc)
+  return resolveLayout(doc.layout, frameFor(stage).body, stage)
 }
 
 export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage'])
@@ -340,10 +399,10 @@ function walkOrbit(node, rect, out, depth, meta) {
  * 求解结果的 connectors / notes 是附加属性：connectors 供环绕连接线使用，
  * notes 记录 orbit 退化等需要在 check 里提示的情况。
  */
-export function resolveLayout(root, rect = FRAME.body) {
+export function resolveLayout(root, rect = null, stage = STAGE) {
   const out = []
-  const meta = { connectors: [], notes: [] }
-  walk(root, rect, out, 1, meta)
+  const meta = { connectors: [], notes: [], stage }
+  walk(root, rect || frameFor(stage).body, out, 1, meta)
   out.connectors = meta.connectors
   out.notes = meta.notes
   return out
@@ -408,15 +467,16 @@ function walkStage(node, rect, out, depth, meta) {
   for (const item of overlays) {
     const spec = item.rect
     if (!spec) throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 缺少 rect`)
-    const x = stageLength(spec.x, STAGE.width)
-    const y = stageLength(spec.y, STAGE.height)
-    const w = stageLength(spec.w, STAGE.width)
-    const h = stageLength(spec.h, STAGE.height)
+    const stage = meta.stage || STAGE
+    const x = stageLength(spec.x, stage.width)
+    const y = stageLength(spec.y, stage.height)
+    const w = stageLength(spec.w, stage.width)
+    const h = stageLength(spec.h, stage.height)
     if ([x, y, w, h].some(value => !Number.isFinite(value))) {
       throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 的 rect 含非法数值`)
     }
-    if (x < 0 || y < 0 || x + w > STAGE.width || y + h > STAGE.height) {
-      meta.notes.push(`stage 浮层 "${item.id || item.type || '未命名'}" 超出 1920×1080 舞台`)
+    if (x < 0 || y < 0 || x + w > stage.width || y + h > stage.height) {
+      meta.notes.push(`stage 浮层 "${item.id || item.type || '未命名'}" 超出 ${stage.width}×${stage.height} 舞台`)
     }
     walk(item, { x, y, w, h }, out, depth + 1, meta)
   }
@@ -485,4 +545,14 @@ export function assignIds(spec) {
     }
   }
   return spec
+}
+
+
+/** 按 stage.profile 选择 layouts 中的布局树；未配置时沿用 layout。 */
+export function applyLayoutProfile(spec) {
+  const profile = spec?.stage?.profile
+  if (!profile || profile === 'default') return spec
+  const tree = spec?.layouts?.[profile]
+  if (!tree) return spec
+  return { ...spec, layout: tree }
 }

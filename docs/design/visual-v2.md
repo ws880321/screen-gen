@@ -69,3 +69,16 @@ for d in demo/rounds/*/; do node bin/screen-gen.mjs check "$d/screen.json" --dat
 ```
 
 并重跑 `verify --screenshot` 与 `generation_gate.py`，确认无容量告警、无门禁回退。
+
+## 7. 原生分辨率与设计密度（stage）
+
+```json
+"stage": { "output": [3840, 2160], "design": [2560, 1440], "density": "compact" }
+```
+
+- `output` 是输出画布；`design` 是布局求解坐标。两者同宽高比。
+- 输出 / 设计 = UI 缩放：`3840/2560 = 1.5`。字号按设计 px 写，最终放大 1.5 倍。
+- `density` 在未写 `design` 时反推设计宽度：comfortable 1920 / compact 2560 / dense 3072。
+- 运行时按 `#stage.offsetWidth/Height` 适配缩放；ECharts `devicePixelRatio` 取输出倍率，图表按原生分辨率绘制。
+- `verify --screenshot` 的截图窗口使用 `output` 尺寸。
+- 异形屏（32:9 / 竖屏）用 `stage.profile` + 顶层 `layouts` 选择另一棵布局树；`check`、`verify`、截图和视觉门禁都作用在被选中的 profile 上。

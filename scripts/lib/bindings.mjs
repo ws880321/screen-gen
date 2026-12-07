@@ -17,7 +17,7 @@
 
 import { applyDerives } from './derive.mjs'
 import { isCityOf, shortProvinceName } from './geo-index.mjs'
-import { flattenWidgets } from './layout.mjs'
+import { applyLayoutProfile, flattenWidgets } from './layout.mjs'
 import { resolveMapSources } from './map-source.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { BIND_FORBIDDEN_FIELDS, WIDGET_KEYS } from './schema.mjs'
@@ -361,7 +361,7 @@ export function applyWidgetPatches(doc, data) {
  * derive 写在 bind 之前，派生数据集才能被组件直接引用。
  */
 export function prepareDoc(spec, data = null, options = {}) {
-  const doc = JSON.parse(JSON.stringify(spec))
+  const doc = applyLayoutProfile(JSON.parse(JSON.stringify(spec)))
   const errors = []
   const warnings = []
   const datasets = extractDatasets(data)

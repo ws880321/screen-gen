@@ -13,7 +13,7 @@ import { prepareDoc } from './bindings.mjs'
 import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { CONTAINER_KEYS, DSL_VERSION, SPEC_KEYS, WIDGET_KEYS, WIDGET_KEYS_BY_TYPE, nearestField } from './schema.mjs'
-import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, analyzeOrbit, flattenWidgets, isContainer } from './layout.mjs'
+import { CONTAINER_TYPES, MAX_DEPTH, applyLayoutProfile, analyzeGrid, analyzeOrbit, flattenWidgets, isContainer, resolveStage } from './layout.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
@@ -32,6 +32,7 @@ function usedColorCount(doc) {
 }
 
 export function validateSpec(spec, options = {}) {
+  spec = applyLayoutProfile(spec)
   const resolve = options.resolve !== false
   const errors = []
   const warnings = []
@@ -124,11 +125,31 @@ export function validateSpec(spec, options = {}) {
     err(`theme.chrome 只能是 ${CHROME_MODES.join(' / ')}，当前 "${spec.theme.chrome}"`)
   }
 
-  if (spec.size) {
-    const { width, height } = spec.size
-    if (width !== 1920 || height !== 1080) {
-      warn(`size 固定为 1920×1080，当前 ${width}×${height} 会被忽略`)
+  if (spec.stage !== undefined) {
+    if (!spec.stage || typeof spec.stage !== 'object' || Array.isArray(spec.stage)) {
+      err('stage 必须是对象：{ output: [宽, 高], design: [宽, 高], density }')
     }
+    else {
+      const stage = resolveStage(spec)
+      const outputAspect = stage.outputWidth / stage.outputHeight
+      const designAspect = stage.width / stage.height
+      if (Math.abs(outputAspect - designAspect) > 0.01) {
+        err(`stage 的 output 与 design 宽高比不一致：${stage.outputWidth}×${stage.outputHeight} vs ${stage.width}×${stage.height}；异形屏需要 layout profile`)
+      }
+      if (stage.outputWidth < stage.width || stage.outputHeight < stage.height) {
+        warn(`stage 输出 ${stage.outputWidth}×${stage.outputHeight} 小于设计 ${stage.width}×${stage.height}，会缩小输出`)
+      }
+      const profile = spec.stage.profile
+      if (profile && profile !== 'default' && (!spec.layouts || !spec.layouts[profile])) {
+        err(`stage.profile "${profile}" 在 layouts 中没有对应布局树`)
+      }
+      if (stage.width !== 1920 && stage.width < 1280) {
+        warn(`stage 设计宽度 ${stage.width} 偏小，可能放不下现有组件`)
+      }
+    }
+  }
+  if (spec.size && !spec.stage) {
+    warn('size 已弃用；请使用 stage.output / stage.design')
   }
 
   if (spec.datasets !== undefined) {

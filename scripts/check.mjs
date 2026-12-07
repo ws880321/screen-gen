@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
-import { resolveLayout } from './lib/layout.mjs'
+import { resolveDocLayout } from './lib/layout.mjs'
 import {
   evaluateRequirements,
   formatRequirementsGate,
@@ -135,7 +135,7 @@ function main() {
   spec = layoutDoc
   if (!opts.json) {
     try {
-      const resolved = resolveLayout(spec.layout)
+      const resolved = resolveDocLayout(spec)
       console.log(`\n组件布局（${resolved.length} 个）：`)
       for (const { node, rect } of resolved) {
         console.log(

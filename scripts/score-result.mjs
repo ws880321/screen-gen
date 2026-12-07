@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { flattenWidgets, resolveDocLayout, resolveLayout } from './lib/layout.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 
 const VIEW_BY_TYPE = {
@@ -75,7 +75,7 @@ export function buildScoreResult(spec, data = null) {
   const doc = checked.layoutDoc
   let resolved = []
   try {
-    resolved = resolveLayout(doc.layout)
+    resolved = resolveDocLayout(doc)
   }
   catch {
     resolved = flattenWidgets(doc.layout).map((node, index) => ({
@@ -135,7 +135,9 @@ export function buildCoverageSpec(spec) {
       widgets.push(widget)
     }
   }
-  push(spec.layout)
+  const profile = spec?.stage?.profile
+  if (profile && spec?.layouts?.[profile]) push(spec.layouts[profile])
+  else push(spec.layout)
   for (const [, axis] of Object.entries(spec?.state?.axes || {})) {
     for (const option of axis.options || []) {
       if (option && typeof option === 'object' && option.layout) push(option.layout)

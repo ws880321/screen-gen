@@ -539,7 +539,9 @@ function bootScreen(options) {
     var el = doc.getElementById(elId);
     if (!el || !echarts) return null;
     try {
-      var inst = echarts.init(el, null, { renderer: 'canvas' });
+      var stageMeta = window.__SCREEN_STAGE__ || {};
+      var dpr = Math.min(3, Math.max(window.devicePixelRatio || 1, (stageMeta.scale || 1) * (window.devicePixelRatio || 1)));
+      var inst = echarts.init(el, null, { renderer: 'canvas', devicePixelRatio: dpr });
       var option = presetOption !== undefined ? presetOption : optionFor(stateKey, elId);
       var tileConfig = option && option.__tiles;
       if (option && option.__tiles) delete option.__tiles;
@@ -579,7 +581,9 @@ function bootScreen(options) {
 
   function fitStage() {
     if (!stage) return;
-    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    var stageW = stage.offsetWidth || 1920;
+    var stageH = stage.offsetHeight || 1080;
+    var scale = Math.min(window.innerWidth / stageW, window.innerHeight / stageH);
     stage.style.transform = 'scale(' + scale + ')';
   }
   add(window, 'resize', fitStage);

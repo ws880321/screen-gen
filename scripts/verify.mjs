@@ -191,7 +191,9 @@ function findChromes() {
   return list
 }
 
-export function takeScreenshot(htmlPath, target) {
+export function takeScreenshot(htmlPath, target, size = null) {
+  const width = Number(size?.outputWidth) || Number(size?.width) || 1920
+  const height = Number(size?.outputHeight) || Number(size?.height) || 1080
   const chromes = findChromes()
   if (!chromes.length) {
     return { ok: false, error: '没有找到 Chrome/Chromium，可用 CHROME_PATH 指定可执行文件' }
@@ -208,7 +210,7 @@ export function takeScreenshot(htmlPath, target) {
     '--run-all-compositor-stages-before-draw',
     '--disable-background-timer-throttling',
     '--force-device-scale-factor=1',
-    '--window-size=1920,1080',
+    `--window-size=${width},${height}`,
     '--virtual-time-budget=6000',
     `--screenshot=${target}`,
     url,
@@ -353,7 +355,7 @@ function main() {
 
   let screenshot = null
   if (screenshotTarget && renderResult) {
-    screenshot = takeScreenshot(htmlPath, screenshotTarget)
+    screenshot = takeScreenshot(htmlPath, screenshotTarget, renderResult.stage)
     if (!screenshot.ok && !errors.length) warnings.push(screenshot.error)
   }
 

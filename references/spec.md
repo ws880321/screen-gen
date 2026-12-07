@@ -17,8 +17,9 @@
 
 ## 坐标系统
 
-- 舞台固定 **1920 × 1080**，浏览器自动等比缩放，不用考虑响应式。
-- 内容区（去掉顶部标题和底部页脚）为 **1872 × 938**，起点 `(24, 104)`。
+- 默认舞台是 **1920 × 1080**，浏览器自动等比缩放。
+- `stage` 可以声明原生输出与设计基准：`output` 决定清晰度，`design` 决定信息容量；默认两者都是 1920×1080。
+- 内容区（去掉顶部标题和底部页脚）默认为 **1872 × 938**，起点 `(24, 104)`；设计尺寸变化时按同一套 24px 页边距重算。
 - 你只写比例权重，像素由渲染器计算。
 
 ## 顶层字段
@@ -29,7 +30,7 @@
   "title": "智能运维告警中心",
   "subtitle": "ALARM OPERATIONS CENTER",
   "theme": "deep-space",
-  "size": { "width": 1920, "height": 1080 },
+  "stage": { "output": [3840, 2160], "design": [2560, 1440], "density": "compact" },
   "hud": { "left": "实时监控", "location": "华东 · 上海", "right": "生产环境" },
   "footer": "数据更新：2026-11-02 09:30:00",
   "footerRight": "SCREEN-GEN · 1920×1080",
@@ -47,7 +48,8 @@
 | `decor` | 否 | `auto`（默认）/ `none` / `grid` / `star` 舞台装饰档位 |
 | `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；对象可加 `chrome: "classic" \| "hud"` 切换面板视觉语言；见 [themes.md](themes.md) |
 | `fx` | 否 | 效果档位：`off` / `calm` / `standard` / `intense`。省略时深色主题 `intense`、浅色主题 `calm`；见 [效果档位](#效果档位fx) |
-| `size` | 否 | 固定 1920×1080，写其它值会被忽略并警告 |
+| `stage` | 否 | 原生分辨率与设计基准：`{ output: [宽,高], design: [宽,高], density }`；缺省 1920×1080 |
+| `size` | 否 | 旧字段，等价于 `stage.output` 但已弃用；建议使用 `stage` |
 | `hud.left` | 否 | 左上角状态文字，默认「实时监控」 |
 | `hud.location` | 否 | 左上角位置文字，可选 |
 | `hud.right` | 否 | 右上角文字，时间会自动显示在它右侧 |
@@ -66,6 +68,27 @@
 
 \* 用自动布局时 `layout` 可省略或写 `"auto"`，此时由 `widgets` 决定布局；显式 `layout` 与 `widgets` 不能同时使用。
 
+
+### 舞台尺寸与密度
+
+```json
+{
+  "stage": {
+    "output": [3840, 2160],
+    "design": [2560, 1440],
+    "density": "compact"
+  }
+}
+```
+
+- `output`：实际输出画布，决定图表和截图的物理像素。
+- `design`：布局求解使用的设计坐标，决定能放多少信息；省略时按 `density` 从 `output` 反推：
+  - `comfortable` → 1920 宽
+  - `compact` → 2560 宽
+  - `dense` → 3072 宽
+- `output` 与 `design` 必须同宽高比；异形屏（32:9 / 竖屏）需要 layout profile，不在本字段内解决。
+- 4K 原生示例：`output: [3840,2160], design: [2560,1440]`，UI 实际放大 1.5×，比 1920 基准多约 1.78 倍面积。
+- 4K 远看、不改版：`output: [3840,2160]` + `density: "comfortable"`，信息量与 1920 相同，但图表原生清晰。
 ### 自动布局（layout: "auto"）
 
 把组件平铺进顶层 `widgets`，渲染器按组件集合推断最合适的布局配方：

@@ -25,7 +25,7 @@ import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
-import { STAGE, assignIds, flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { STAGE, applyLayoutProfile, assignIds, flattenWidgets, frameFor, resolveDocLayout, resolveLayout, resolveStage, stageCssVars } from './lib/layout.mjs'
 import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
@@ -320,7 +320,8 @@ function footerText(spec, stats = {}) {
 }
 
 function footerRightText(spec) {
-  return spec.footerRight || 'SCREEN-GEN · 1920×1080'
+  const stage = resolveStage(spec)
+  return spec.footerRight || `SCREEN-GEN · ${stage.outputWidth}×${stage.outputHeight}`
 }
 
 function stageTitleAttr(doc) {
@@ -361,12 +362,12 @@ function pickHeroId(resolved) {
 }
 
 /** 环绕连接线：用与舞台同坐标系的 SVG，线在面板下方 */
-function renderOrbitLinks(connectors) {
+function renderOrbitLinks(connectors, stage = STAGE) {
   if (!Array.isArray(connectors) || !connectors.length) return ''
   const lines = connectors
     .map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`)
     .join('')
-  return `<svg class="orbit-links" id="orbit-links" viewBox="0 0 ${STAGE.width} ${STAGE.height}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`
+  return `<svg class="orbit-links" id="orbit-links" viewBox="0 0 ${stage.width} ${stage.height}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`
 }
 
 function stageNotes(validation, resolved) {
@@ -377,7 +378,8 @@ function stageNotes(validation, resolved) {
 
 function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
-  const resolved = resolveLayout(doc.layout)
+  const stage = resolveStage(doc)
+  const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
   const ctx = {
     theme,
     charts: [],
@@ -394,7 +396,7 @@ function renderStageBody(doc, options = {}) {
   const widgets = resolved
     .map(({ node, rect }) => renderWithCache(cache, node, rect, ctx, renderWidget))
     .join('\n')
-  return { html: widgets, charts: ctx.charts, resolved, theme, links: renderOrbitLinks(resolved.connectors) }
+  return { html: widgets, charts: ctx.charts, resolved, theme, stage, links: renderOrbitLinks(resolved.connectors, stage) }
 }
 
 /* ---------------- 状态矩阵辅助 ---------------- */
@@ -472,7 +474,7 @@ function diffSummary(base, next) {
 export function renderHtml(spec, options = {}) {
   const timing = timingFrom(options.timing)
   const renderOptions = timing.enabled ? { ...options, timing } : options
-  const work = jsonClone(spec)
+  const work = applyLayoutProfile(jsonClone(spec))
   const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe })
   timing.add('layout-plan')
   assignIds(work)
@@ -609,7 +611,7 @@ function renderStaticHtml(spec, options = {}) {
     baseDir,
     warnings: validation.warnings,
   })
-  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, {
+  const { html: widgetsHtml, charts, resolved, theme, stage, links: orbitLinks } = renderStageBody(mergeResult.doc, {
     allowHtml,
     cache,
     assetMode,
@@ -692,6 +694,7 @@ function renderStaticHtml(spec, options = {}) {
     : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
+  const stageTag = `<script>window.__SCREEN_STAGE__=${safeJson({ width: stage.width, height: stage.height, outputWidth: stage.outputWidth, outputHeight: stage.outputHeight, scale: stage.scale })};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(theme.fx))};</script>`
   timing?.add('assets')
 
@@ -704,7 +707,7 @@ function renderStaticHtml(spec, options = {}) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
-:root{${themeCssVars(theme)}}
+:root{${themeCssVars(theme)}${stageCssVars(stage)}}
 ${SCREEN_CSS}
 </style>
 </head>
@@ -722,6 +725,7 @@ ${renderDrawer()}
 ${echartsTag}
 ${geoTag}
 ${chartsTag}
+${stageTag}
 ${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen();</script>
@@ -736,6 +740,7 @@ ${fxTag}
     doc: mergeResult.doc,
     charts,
     theme,
+    stage,
     validation,
     rectIssues,
     applied: mergeResult.applied,
@@ -884,6 +889,7 @@ function renderStatefulHtml(spec, options, state) {
 
   const baseWidgets = {}
   const baseTheme = resolveDocTheme(base.doc)
+  const baseStage = resolveStage(base.doc)
   const baseSummary = docSummary(base.doc, footerStats)
   const states = {}
   const stateCharts = new Map()
@@ -915,7 +921,7 @@ function renderStatefulHtml(spec, options, state) {
 
     let resolved = null
     try {
-      resolved = resolveLayout(item.doc.layout)
+      resolved = resolveLayout(item.doc.layout, frameFor(baseStage).body, baseStage)
       for (const note of resolved.notes || []) add(warnings, seenWarnings, note)
       for (const issue of checkRects(resolved)) {
         const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
@@ -1113,12 +1119,13 @@ function renderStatefulHtml(spec, options, state) {
     baseWidgets,
     baseConnectors,
     states,
+    stage: baseStage,
   }
 
   const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
   const hasConnectors = baseConnectors.length > 0
     || Object.values(states).some(entry => entry.connectors && entry.connectors.length)
-  const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors) : ''
+  const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors, baseStage) : ''
   const themePanelHtml = panelConfig ? renderThemePanel(spec, state, base.doc, baseTheme) : ''
   const headerHtml = renderHeader(base.doc, state, panelConfig ? [panelConfig.axis] : [])
   const footerHtml = renderFooter(base.doc, footerStats)
@@ -1176,6 +1183,7 @@ function renderStatefulHtml(spec, options, state) {
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
   const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
+  const stageTag = `<script>window.__SCREEN_STAGE__=${safeJson({ width: baseStage.width, height: baseStage.height, outputWidth: baseStage.outputWidth, outputHeight: baseStage.outputHeight, scale: baseStage.scale })};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(baseTheme.fx))};</script>`
   timing?.add('assets')
 
@@ -1188,7 +1196,7 @@ function renderStatefulHtml(spec, options, state) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
 <title>${escapeHtml(base.doc.title || '数据大屏')}</title>
 <style>
-:root{${themeCssVars(baseTheme)}}
+:root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}}
 ${SCREEN_CSS}
 </style>
 </head>
@@ -1210,6 +1218,7 @@ ${echartsTag}
 ${geoTag}
 ${chartsTag}
 ${stateTag}
+${stageTag}
 ${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
@@ -1234,6 +1243,7 @@ ${fxTag}
     doc: base.doc,
     charts: chartEntries,
     theme: baseTheme,
+    stage: baseStage,
     validation,
     rectIssues,
     applied: base.patch.applied,
@@ -1263,7 +1273,7 @@ ${fxTag}
 export function renderVue(spec, options = {}) {
   const result = renderHtml(spec, options)
   if (result.stateData) return renderStatefulVue(result)
-  const { doc, charts, theme, hasMap, provinceGeo } = result
+  const { doc, charts, theme, hasMap, provinceGeo, stage } = result
   const template = `<template>
   <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${renderHeader(doc)}
@@ -1293,6 +1303,7 @@ let clockTimer = null
 
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []
+  window.__SCREEN_STAGE__ = ${safeJson({ width: stage.width, height: stage.height, outputWidth: stage.outputWidth, outputHeight: stage.outputHeight, scale: stage.scale })}
   window.__SCREEN_FX__ = ${safeJson(fxConfig(theme.fx))}
 ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
   for (const adcode of Object.keys(PROVINCE_MAPS)) {
@@ -1345,7 +1356,7 @@ onBeforeUnmount(() => {
 </script>`
 
   const style = `<style>
-:root{${themeCssVars(theme)}}
+:root{${themeCssVars(theme)}${stageCssVars(stage)}}
 ${SCREEN_CSS}
 </style>`
 
@@ -1354,14 +1365,14 @@ ${SCREEN_CSS}
 
 /** 有 state 的 Vue 产物：模板放默认状态，运行时接管状态切换 */
 function renderStatefulVue(result) {
-  const { doc, theme, hasMap } = result
+  const { doc, theme, hasMap, stage } = result
   const template = `<template>
   <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
 ${result.headerHtml}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
-${renderOrbitLinks(result.baseConnectors)}
+${renderOrbitLinks(result.baseConnectors, result.stage)}
 <div class="screen-widgets" id="screen-widgets">
 ${result.baseWidgetsHtml}
 </div>
@@ -1384,6 +1395,7 @@ ${RUNTIME_FN}
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []
   window.__SCREEN_CHARTS__ = charts
+  window.__SCREEN_STAGE__ = ${safeJson({ width: stage.width, height: stage.height, outputWidth: stage.outputWidth, outputHeight: stage.outputHeight, scale: stage.scale })}
   window.__SCREEN_FX__ = ${safeJson(fxConfig(theme.fx))}
 ${hasMap ? '  window.__CHINA_GEO__ = chinaGeo' : ''}
 ${result.provinceGeo ? `  window.__GEO_PROVINCES__ = ${safeJson(result.provinceGeo)}` : ''}
@@ -1397,7 +1409,7 @@ onBeforeUnmount(() => {
 </script>`
 
   const style = `<style>
-:root{${themeCssVars(theme)}}
+:root{${themeCssVars(theme)}${stageCssVars(stage)}}
 ${SCREEN_CSS}
 </style>`
 
@@ -1405,9 +1417,10 @@ ${SCREEN_CSS}
 }
 
 function renderStageHtmlOnly(doc, theme, options = {}) {
-  const resolved = resolveLayout(doc.layout)
+  const stage = resolveStage(doc)
+  const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
   const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
-  const links = renderOrbitLinks(resolved.connectors)
+  const links = renderOrbitLinks(resolved.connectors, stage)
   const widgets = resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
   return links ? `${links}\n${widgets}` : widgets
 }

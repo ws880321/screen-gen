@@ -30,7 +30,7 @@ import { fillDemo } from './lib/demo.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
-import { FRAME, flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { FRAME, flattenWidgets, resolveLayout, resolveStage } from './lib/layout.mjs'
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
@@ -4357,6 +4357,47 @@ test('视觉门禁：主次数据面板面积比不足时告警', () => {
     { node: { id: 'fourth', type: 'table' }, rect: { x: 0, y: 0, w: 380, h: 240 } },
   ])
   assert.ok(issues.some(i => i.type === 'layout' && i.message.includes('主次面板面积比')), JSON.stringify(issues))
+})
+
+test('stage.profile：layouts 中的异形布局可被选择', () => {
+  const spec = {
+    version: '1.0', title: '异形',
+    stage: { output: [3840, 1080], design: [3840, 1080], profile: 'ultrawide' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'default-kpi', title: '默认', value: 1 }] },
+    layouts: {
+      ultrawide: { type: 'row', children: [
+        { type: 'kpi', id: 'wide-kpi', title: '超宽', value: 2 },
+        { type: 'table', id: 'wide-table', title: '明细', columns: [{ label: '名称', key: 'name' }], rows: [{ name: 'A' }] },
+      ] },
+    },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('data-id="wide-kpi"') && html.includes('data-id="wide-table"'))
+  assert.ok(!html.includes('data-id="default-kpi"'))
+  const bad = validateSpec({ ...spec, stage: { ...spec.stage, profile: 'missing' } })
+  assert.ok(bad.errors.some(line => line.includes('layouts 中没有对应布局树')), bad.errors.join('; '))
+})
+
+test('stage：4K 输出按 design 求解，布局门与页面元信息同步', () => {
+  const stage = resolveStage({ stage: { output: [3840, 2160], density: 'compact' } })
+  assert.deepEqual([stage.width, stage.height, stage.outputWidth, stage.outputHeight, stage.scale], [2560, 1440, 3840, 2160, 1.5])
+  const resolved = resolveLayout({
+    type: 'row',
+    children: [
+      { type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '个' },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'line', categories: ['A', 'B'], series: [{ data: [1, 2] }] },
+    ],
+  }, null, stage)
+  assert.equal(Math.round(resolved[0].rect.y), 104, '4K design 仍使用同一套页边距')
+  const { html } = renderHtml({
+    version: '1.0', title: '4K', stage: { output: [3840, 2160], density: 'compact' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+  })
+  assert.ok(html.includes('--stage-w:2560px;--stage-h:1440px;--stage-scale:1.5;'))
+  assert.ok(html.includes('window.__SCREEN_STAGE__=') && html.includes('"outputWidth":3840'))
+  assert.ok(html.includes('SCREEN-GEN · 3840×2160'))
+  const bad = validateSpec({ version: '1.0', title: '异形', stage: { output: [3840, 1080], design: [2560, 1080] }, layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] } })
+  assert.ok(bad.errors.some(line => line.includes('宽高比不一致')), bad.errors.join('; '))
 })
 
 test('维度集合是子集时给出筛选提示', () => {

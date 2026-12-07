@@ -7,7 +7,7 @@
 
 import { applyWidgetPatches, prepareDoc } from './bindings.mjs'
 import { fillDemo } from './demo.mjs'
-import { assignIds, resolveLayout } from './layout.mjs'
+import { assignIds, resolveDocLayout } from './layout.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { applySpecPatch } from './spec-patch.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
@@ -159,7 +159,7 @@ export function prepareForCheck(spec, data, options = {}) {
         result.infos.push(line)
       }
       try {
-        const resolved = resolveLayout(item.doc.layout)
+        const resolved = resolveDocLayout(item.doc)
         for (const note of resolved.notes || []) {
           if (seenWarnings.has(note)) continue
           seenWarnings.add(note)
@@ -195,7 +195,7 @@ export function prepareForCheck(spec, data, options = {}) {
   result.errors = [...prepared.errors, ...result.validation.errors, ...dataErrors]
   result.derived = prepared.derived?.names || []
   try {
-    const resolved = resolveLayout(result.layoutDoc.layout)
+    const resolved = resolveDocLayout(result.layoutDoc)
     result.rectIssues = checkRects(resolved)
     for (const note of resolved.notes || []) {
       if (!result.warnings.includes(note)) result.warnings.push(note)
