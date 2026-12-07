@@ -1209,6 +1209,18 @@ test('map.source：records 字段映射到点位 / 热力 / 区域', () => {
   assert.ok(regionsMap.regions.some(item => item.name === '广东' && item.value === 10))
 })
 
+test('全国地图隐藏 ECharts「南海诸岛」inset 矩形', () => {
+  const option = buildMapOption({
+    regions: [{ name: '广东', value: 10 }],
+    points: [{ name: '北京', value: 1 }],
+  }, resolveTheme('carbon-green-energy'))
+  const map = option.series.find(item => item.type === 'map')
+  const hidden = map.data.find(item => item.name === '南海诸岛')
+  assert.ok(hidden, 'map series 缺少南海诸岛隐藏项')
+  assert.equal(hidden.itemStyle.opacity, 0)
+  assert.ok(option.geo.regions.some(item => item.name === '南海诸岛' && item.itemStyle.opacity === 0), 'geo 缺少南海诸岛隐藏项')
+})
+
 test('map3d extrude：多层 geo 偏移形成伪 3D 厚度', () => {
   const option = buildMapOption({
     regions: [{ name: '广东', value: 96 }, { name: '江苏', value: 82 }],

@@ -1211,6 +1211,18 @@ function buildMapOptionBase(widget, theme, options = {}) {
   const values = regions.map(r => r.value)
   const min = Number.isFinite(widget.min) ? widget.min : Math.min(...values, 0)
   const max = Number.isFinite(widget.max) ? widget.max : Math.max(...values, 1)
+  // ECharts 会给全国图叠加「南海诸岛」inset（georoam 下会变成两个矩形框）。
+  // 这里同时隐藏 map series 与 geo 的特殊区域；岛礁/九段线由 GeoJSON 原始要素保留。
+  if (mapName === 'china') {
+    regions.push({
+      name: '南海诸岛',
+      value: null,
+      silent: true,
+      tooltip: { show: false },
+      emphasis: { disabled: true },
+      itemStyle: { opacity: 0 },
+    })
+  }
   const accent = theme.accent
   const accent2 = theme.accent2
   const isLight = theme.mode === 'light'
@@ -1559,6 +1571,16 @@ function buildMapOptionBase(widget, theme, options = {}) {
       layoutCenter: ['50%', '50%'],
       layoutSize: '98%',
       label: { show: false },
+      ...(mapName === 'china'
+        ? {
+            regions: [{
+              name: '南海诸岛',
+              label: { show: false },
+              emphasis: { disabled: true },
+              itemStyle: { opacity: 0 },
+            }],
+          }
+        : {}),
       itemStyle: {
         areaColor: 'transparent',
         borderColor: withAlpha(accent, 0.42),
