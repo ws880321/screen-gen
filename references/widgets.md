@@ -55,6 +55,26 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   "delta": 12.4, "deltaGood": false, "deltaLabel": "较昨日", "tone": "danger" }
 ```
 
+## metrics
+
+**适合**：一个面板里并排 4–6 个迷你指标（2×3 / 3×2），替代把 `table` 当指标格用。
+
+- `items`：`{ label, value, unit?, delta?, deltaUnit?, deltaGood? }`。
+- `columns`：1–6，默认 2；6 项建议 3 列。
+- 数值与涨跌比 KPI 更紧凑，仍保留语义色；`deltaGood: false` 表示越低越好。
+- 缺数据时补 6 条演示指标。
+
+```json
+{ "type": "metrics", "id": "metrics-1", "title": "运营指标", "columns": 3,
+  "items": [
+    { "label": "处理量", "value": 1280, "unit": "单", "delta": 6.2 },
+    { "label": "完成率", "value": 96.4, "unit": "%", "delta": -1.2 },
+    { "label": "平均时长", "value": 8.6, "unit": "分钟", "delta": -3.1, "deltaGood": false }
+  ] }
+```
+
+整屏或组件级加 `"density": "compact"` 可进一步收紧标题栏、内边距与指标格间距。
+
 ## hero
 
 **适合**：整屏只有一个中心视觉件时（指挥中心、平台总览、发布会大屏），放在 `orbit` 中心或最大面板位置。
@@ -170,6 +190,13 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
       { "key": "mau", "label": "MAU", "unit": "万", "digits": 1 }
     ] } }
   ```
+- **分类点位**：`points` / `pulse` 项可加 `category`，同名分类使用同一主题色。
+- **热力**：`heatmap: [{ lng, lat, value }]` 叠加在 geo 上，自动生成独立色阶。
+- **常驻标注**：`callout: [{ name, text?, lng?, lat?, dx?, dy? }]` 画锚点、引线与标签；不写经纬度时按城市名解析，`dx` / `dy` 是标签相对锚点的像素偏移。
+- **弧线**：`links` 项可加 `curve`（-1–1），控制飞线弧度。
+- **缩放/平移**：`roam: true | "move" | "scale"`，配合 `zoom` / `center` / `minZoom` / `maxZoom`；地图右下角自动出现 + / − / 复位按钮。
+- **坐标系**：`coord: "gcj02" | "wgs84" | "bd09"`，渲染前统一转成内置边界的 GCJ-02。
+- **底图**：`basemap: "vector"`（默认）/ `"none"`（只画点线热力）/ `"tiles"`（仅本地瓦片；单文件降级 vector）。
 
 ## rank
 

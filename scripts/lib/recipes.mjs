@@ -16,7 +16,7 @@ export const RECIPE_IDS = [
   'hero-orbit',
 ]
 
-const KPI_TYPES = new Set(['kpi'])
+const KPI_TYPES = new Set(['kpi', 'metrics'])
 const SMALL_CHART_KINDS = new Set(['pie', 'donut', 'funnel', 'radar', 'gauge', 'ring'])
 const STACKED_KINDS = new Set(['stackedBar', 'stackedHorizontalBar'])
 

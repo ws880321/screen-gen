@@ -324,6 +324,30 @@
 
 ---
 
+## 9. 满屏舞台（stage）
+
+地图/主视觉铺满内容区，其余面板用屏幕坐标压在上面。适合 GIS 一张图、数字孪生、指挥驾驶舱。
+
+```json
+{
+  "layout": {
+    "type": "stage",
+    "base": { "type": "map", "id": "map-main", "title": "区域态势", "bleed": true, "roam": true },
+    "overlay": [
+      { "type": "kpi", "id": "kpi-1", "title": "事件总量", "value": 1286,
+        "rect": { "x": 24, "y": 104, "w": 300, "h": 110 }, "panel": "translucent" },
+      { "type": "rank", "id": "rank-1", "title": "区域排行",
+        "rect": { "x": "76%", "y": "20%", "w": "23%", "h": "30%" }, "panel": "translucent" }
+    ]
+  }
+}
+```
+
+- `rect` 是 1920×1080 屏幕坐标，支持 px 数字或百分比字符串。
+- `panel`：`solid`（默认）/ `translucent`（半透明磨砂）/ `none`（无底板）。
+- `bleed: true` 的底图去掉面板内边距、边框与阴影，图表直接铺满。
+- 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。
+
 ## 选择建议
 
 | 需求信号 | 配方 |

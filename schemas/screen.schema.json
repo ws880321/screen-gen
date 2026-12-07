@@ -10,6 +10,8 @@
     "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "大屏标题" },
     "subtitle": { "type": "string", "description": "副标题，通常是英文" },
     "titleStyle": { "type": "string", "enum": ["tick", "underline", "capsule"], "description": "面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊" },
+    "density": { "type": "string", "enum": ["comfortable", "compact"], "description": "整屏密度：compact 收紧标题栏、内边距与指标格间距" },
+    "decor": { "type": "string", "enum": ["auto", "none", "grid", "star"], "description": "舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / star 星点" },
     "theme": { "$ref": "#/$defs/theme" },
     "fx": {
       "type": "string",
@@ -250,8 +252,46 @@
         { "$ref": "#/$defs/rowCol" },
         { "$ref": "#/$defs/gridContainer" },
         { "$ref": "#/$defs/orbitContainer" },
+        { "$ref": "#/$defs/stageContainer" },
         { "$ref": "#/$defs/widget" }
       ]
+    },
+
+    "rectValue": {
+      "oneOf": [
+        { "type": "number" },
+        { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?%$" }
+      ]
+    },
+
+    "stageRect": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "$ref": "#/$defs/rectValue" },
+        "y": { "$ref": "#/$defs/rectValue" },
+        "w": { "$ref": "#/$defs/rectValue" },
+        "h": { "$ref": "#/$defs/rectValue" }
+      },
+      "additionalProperties": false
+    },
+
+    "stageContainer": {
+      "type": "object",
+      "required": ["type", "base"],
+      "properties": {
+        "type": { "const": "stage" },
+        "id": { "type": "string" },
+        "gap": { "type": "number", "minimum": 0, "maximum": 48 },
+        "base": { "$ref": "#/$defs/layoutNode", "description": "铺满内容区的底图/主组件" },
+        "overlay": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/layoutNode" },
+          "description": "浮层组件；每项用 rect 指定屏幕坐标（px 或 %）"
+        }
+      },
+      "additionalProperties": false
     },
 
     "children": {
@@ -325,7 +365,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["kpi", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "flow", "hero", "text", "custom", "image"]
+          "enum": ["kpi", "chart", "map", "rank", "table", "metrics", "progress", "timeline", "status", "list", "flow", "hero", "text", "custom", "image"]
         },
         "id": { "type": "string", "description": "全屏唯一，--data 靠它定位" },
         "title": { "type": "string", "maxLength": 30 },
@@ -341,6 +381,10 @@
         "bare": { "type": "boolean", "description": "去掉面板外框" },
         "chrome": { "type": "boolean", "description": "false 时保留面板底色与标题，去掉描边流光/扫光/角标等装饰" },
         "hidden": { "type": "boolean", "description": "在当前状态隐藏（状态覆盖里可切换）" },
+        "density": { "type": "string", "enum": ["comfortable", "compact"], "description": "组件级密度；省略时跟随整屏 density" },
+        "rect": { "$ref": "#/$defs/stageRect", "description": "stage 浮层坐标：px 数字或百分比字符串" },
+        "panel": { "type": "string", "enum": ["solid", "translucent", "none"], "description": "stage 浮层底板：实底 / 半透明 / 无" },
+        "bleed": { "type": "boolean", "description": "底图组件铺满内容区，去掉面板内边距与边框" },
         "bind": {
           "oneOf": [
             { "type": "string", "description": "整块绑定：路径指向对象，字段合并进组件" },
@@ -374,6 +418,36 @@
         }
       ],
       "unevaluatedProperties": false
+    },
+
+    "widgetMetrics": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "metrics" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/metricItem" } },
+            "columns": { "type": "number", "minimum": 1, "maximum": 6, "description": "列数；2 列适合 2×3，3 列适合 3×2" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "metricItem": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "description": "指标名" },
+        "name": { "type": "string", "description": "label 的旧写法，二者等价" },
+        "value": { "type": ["number", "string"] },
+        "unit": { "type": "string" },
+        "delta": { "type": "number" },
+        "deltaUnit": { "type": "string" },
+        "deltaGood": { "type": "boolean" },
+        "color": { "type": "string" }
+      },
+      "additionalProperties": false
     },
 
     "widgetChart": {
@@ -435,10 +509,47 @@
             "type": { "const": "map" },
             "drill": { "type": "string", "description": "点击地图省份时写入的状态轴名" },
             "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
+            "coord": { "type": "string", "enum": ["gcj02", "wgs84", "bd09"], "description": "数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系）" },
+            "basemap": { "type": "string", "enum": ["vector", "none", "tiles"], "description": "底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 仅本地瓦片（单文件降级 vector）" },
             "province": { "type": "string", "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧" },
             "points": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表" },
             "pulse": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染" },
             "links": { "type": "array", "items": { "$ref": "#/$defs/link" }, "description": "城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示" },
+            "callout": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "text": { "type": "string" },
+                  "value": { "type": ["number", "string"] },
+                  "lng": { "type": "number" },
+                  "lat": { "type": "number" },
+                  "province": { "type": "string" },
+                  "dx": { "type": "number", "description": "标注相对锚点的像素偏移（横向）" },
+                  "dy": { "type": "number", "description": "标注相对锚点的像素偏移（纵向，负数向上）" },
+                  "color": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              "description": "常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析"
+            },
+            "heatmap": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["lng", "lat", "value"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "lng": { "type": "number" },
+                  "lat": { "type": "number" },
+                  "value": { "type": "number" }
+                },
+                "additionalProperties": false
+              },
+              "description": "热力图点：{ lng, lat, value }，需要地理坐标系"
+            },
             "regions": {
               "type": "array",
               "items": {
@@ -459,6 +570,16 @@
             },
             "labels": { "type": "boolean" },
             "zoom": { "type": "number" },
+            "roam": {
+              "oneOf": [
+                { "type": "boolean" },
+                { "type": "string", "enum": ["move", "scale"] }
+              ],
+              "description": "地图缩放/平移：true 全开，move 只平移，scale 只缩放"
+            },
+            "center": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度] 初始中心" },
+            "minZoom": { "type": "number", "description": "最小缩放倍数" },
+            "maxZoom": { "type": "number", "description": "最大缩放倍数" },
             "labelTop": {
               "type": "integer",
               "minimum": 0,
@@ -701,6 +822,7 @@
         { "$ref": "#/$defs/widgetMap" },
         { "$ref": "#/$defs/widgetRank" },
         { "$ref": "#/$defs/widgetTable" },
+        { "$ref": "#/$defs/widgetMetrics" },
         { "$ref": "#/$defs/widgetProgress" },
         { "$ref": "#/$defs/widgetTimeline" },
         { "$ref": "#/$defs/widgetStatus" },
@@ -744,7 +866,8 @@
           ]
         },
         "province": { "type": "string", "description": "城市名有歧义时指定省份（如「市辖区」）" },
-        "color": { "type": "string" }
+        "color": { "type": "string" },
+        "category": { "type": "string", "description": "点位分类；同名分类使用同一主题色" }
       },
       "additionalProperties": false
     },
@@ -763,7 +886,8 @@
       "properties": {
         "from": { "$ref": "#/$defs/linkEndpoint" },
         "to": { "$ref": "#/$defs/linkEndpoint" },
-        "value": { "type": "number", "description": "线宽权重，1–2.4" }
+        "value": { "type": "number", "description": "线宽权重，1–2.4" },
+        "curve": { "type": "number", "minimum": -1, "maximum": 1, "description": "弧度；正值向一侧弯，0 为直线" }
       }
     },
 

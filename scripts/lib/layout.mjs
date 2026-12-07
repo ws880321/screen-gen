@@ -17,7 +17,7 @@ export const FRAME = {
   footer: { x: 24, y: 1052, w: 1872, h: 16 },
 }
 
-export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit'])
+export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
@@ -371,6 +371,11 @@ function walk(node, rect, out, depth, meta) {
     return
   }
 
+  if (node.type === 'stage') {
+    walkStage(node, rect, out, depth, meta)
+    return
+  }
+
   const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
   if (!children.length) return
 
@@ -395,9 +400,44 @@ function walk(node, rect, out, depth, meta) {
   })
 }
 
+/** 满屏舞台：base 铺满内容区，overlay 用屏幕坐标（px 或 %）压在四周。 */
+function walkStage(node, rect, out, depth, meta) {
+  if (!node.base) throw new Error(`stage "${node.id || '未命名'}" 缺少 base（底图组件）`)
+  walk(node.base, rect, out, depth + 1, meta)
+  const overlays = Array.isArray(node.overlay) ? node.overlay.filter(Boolean) : []
+  for (const item of overlays) {
+    const spec = item.rect
+    if (!spec) throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 缺少 rect`)
+    const x = stageLength(spec.x, STAGE.width)
+    const y = stageLength(spec.y, STAGE.height)
+    const w = stageLength(spec.w, STAGE.width)
+    const h = stageLength(spec.h, STAGE.height)
+    if ([x, y, w, h].some(value => !Number.isFinite(value))) {
+      throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 的 rect 含非法数值`)
+    }
+    if (x < 0 || y < 0 || x + w > STAGE.width || y + h > STAGE.height) {
+      meta.notes.push(`stage 浮层 "${item.id || item.type || '未命名'}" 超出 1920×1080 舞台`)
+    }
+    walk(item, { x, y, w, h }, out, depth + 1, meta)
+  }
+}
+
+function stageLength(value, base) {
+  if (typeof value === 'number') return value
+  if (typeof value === 'string' && value.trim().endsWith('%')) {
+    return (Number.parseFloat(value) / 100) * base
+  }
+  return Number(value)
+}
+
 /** 遍历 spec 中所有组件节点（与布局求解无关，用于校验/补数据） */
 export function flattenWidgets(node, out = []) {
   if (!node || typeof node !== 'object') return out
+  if (node.type === 'stage') {
+    if (node.base) flattenWidgets(node.base, out)
+    for (const item of node.overlay || []) flattenWidgets(item, out)
+    return out
+  }
   if (node.type === 'orbit') {
     const { center, ring } = orbitParts(node)
     if (center) flattenWidgets(center, out)

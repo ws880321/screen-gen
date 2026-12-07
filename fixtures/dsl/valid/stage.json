@@ -1,0 +1,66 @@
+{
+  "version": "1.0",
+  "title": "舞台叠层",
+  "layout": {
+    "type": "stage",
+    "base": {
+      "title": "区域分布",
+      "type": "map",
+      "id": "map-main",
+      "regions": [
+        {
+          "value": 10,
+          "name": "广东"
+        },
+        {
+          "value": 8,
+          "name": "江苏"
+        }
+      ],
+      "bleed": true
+    },
+    "overlay": [
+      {
+        "title": "指标",
+        "type": "kpi",
+        "id": "kpi-overlay",
+        "value": 128,
+        "unit": "项",
+        "panel": "translucent",
+        "rect": {
+          "h": 120,
+          "w": 320,
+          "x": 24,
+          "y": 104
+        }
+      },
+      {
+        "title": "趋势",
+        "type": "chart",
+        "id": "chart-overlay",
+        "kind": "line",
+        "categories": [
+          "1月",
+          "2月",
+          "3月"
+        ],
+        "series": [
+          {
+            "name": "值",
+            "data": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "rect": {
+          "h": "26%",
+          "w": "24%",
+          "x": "72%",
+          "y": "68%"
+        }
+      }
+    ]
+  }
+}

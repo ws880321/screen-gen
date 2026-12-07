@@ -154,6 +154,11 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 .rank-row[data-drill-value]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;background:rgba(255,255,255,.055)}
 .seg-btn:focus-visible,.state-back:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .w-map.is-drillable canvas{cursor:pointer}
+.map-ctl{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;flex-direction:column;gap:4px}
+.map-ctl button{width:24px;height:24px;padding:0;border-radius:5px;border:1px solid var(--border);
+  background:color-mix(in srgb, var(--panel) 70%, transparent);color:var(--text);font-size:14px;
+  line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
+.map-ctl button:hover{border-color:var(--accent);color:var(--accent)}
 body[data-mode="light"] .seg{background:rgba(15,23,42,.03)}
 body[data-mode="light"] .seg-btn.is-active{color:var(--on-accent)}
 body[data-mode="light"] .scope-chip,
@@ -410,6 +415,48 @@ body[data-mode="light"] .drawer-grid > div{background:rgba(15,23,42,.02)}
 .progress-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden}
 .progress-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg, var(--accent), var(--accent-2));
   transform-origin:left center;animation:grow .9s cubic-bezier(.16,1,.3,1) both}
+
+/* ---------- 舞台装饰档位 ---------- */
+#stage[data-decor="none"] .stage-fx,#stage[data-decor="none"] .stage-frame{display:none}
+#stage[data-decor="grid"]{background-image:
+  linear-gradient(var(--grid) 1px, transparent 1px),
+  linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:48px 48px, 48px 48px}
+#stage[data-decor="star"]::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background-image:radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.4px);
+  background-size:97px 83px;opacity:.35}
+
+/* ---------- stage 满屏叠层 ---------- */
+#stage .w.bleed{background:transparent;border:none;box-shadow:none;border-radius:0}
+#stage .w.bleed .w-body{left:0;right:0;top:0;bottom:0}
+#stage .w.bleed .w-title{background:transparent}
+#stage .w.panel-translucent{background:color-mix(in srgb, var(--panel) 42%, transparent);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* ---------- 紧凑密度 ---------- */
+#stage[data-density="compact"] .w-title,.w.is-compact .w-title{height:32px;padding:0 10px;font-size:12px}
+#stage[data-density="compact"] .w-body,.w.is-compact .w-body{top:40px;left:8px;right:8px;bottom:6px}
+#stage[data-density="compact"] .w.no-title .w-body,.w.is-compact.no-title .w-body{top:8px}
+#stage[data-density="compact"] .metrics,.w.is-compact .metrics{gap:5px;padding:0}
+#stage[data-density="compact"] .metric-cell,.w.is-compact .metric-cell{padding:5px 7px}
+#stage[data-density="compact"] .metric-value,.w.is-compact .metric-value{font-size:18px}
+#stage[data-density="compact"] .progress,.w.is-compact .progress{gap:5px}
+#stage[data-density="compact"] .rank-row,.w.is-compact .rank-row{height:26px}
+
+/* ---------- 迷你指标格 ---------- */
+.metrics{height:100%;display:grid;grid-template-columns:repeat(var(--metric-columns,2),minmax(0,1fr));
+  gap:8px;overflow:hidden;padding:2px}
+.metric-cell{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;
+  padding:8px 10px;border-radius:6px;background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.05)}
+.metric-label{font-size:11px;line-height:15px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metric-value{display:flex;align-items:baseline;gap:4px;font-family:var(--font-num);font-size:22px;
+  font-weight:700;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
+.metric-value small{font-size:11px;font-weight:400;color:var(--text-2)}
+.metric-delta{font-size:11px;line-height:15px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.metric-delta.is-ok{color:var(--ok)}
+.metric-delta.is-bad{color:var(--bad)}
+body[data-mode="light"] .metric-cell{background:rgba(15,23,42,.03);border-color:rgba(15,23,42,.06)}
 
 /* ---------- 时间轴 ---------- */
 .timeline{height:100%;overflow:hidden;position:relative;padding-left:15px}

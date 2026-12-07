@@ -1,0 +1,78 @@
+import { numberItem } from '../collect-shared.mjs'
+import { int } from '../demo-shared.mjs'
+import { isNumericLike } from '../numbers.mjs'
+import { esc, panel } from './shared.mjs'
+
+const DEFAULT_LABELS = ['今日处理', '平均时长', '完成率', '异常数', '在线率', '满意度']
+
+function Metrics(node, rect, ctx) {
+  const items = node.items || []
+  const columns = Math.max(1, Math.min(6, node.columns || (items.length > 6 ? 3 : 2)))
+  const cells = items.map(item => {
+    const delta = Number.isFinite(item.delta) ? item.delta : null
+    const good = item.deltaGood === false ? delta < 0 : delta > 0
+    const tone = delta == null || delta === 0 ? 'flat' : good ? 'ok' : 'bad'
+    const arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '·'
+    const deltaHtml = delta == null
+      ? ''
+      : `<div class="metric-delta is-${tone}">${arrow}${Math.abs(delta)}${esc(item.deltaUnit || '%')}</div>`
+    return `<div class="metric-cell">`
+      + `<div class="metric-label">${esc(item.label ?? item.name ?? '')}</div>`
+      + `<div class="metric-value">${esc(item.value ?? '--')}<small>${esc(item.unit || '')}</small></div>`
+      + `${deltaHtml}</div>`
+  }).join('')
+  return panel(node, rect, `<div class="metrics" style="--metric-columns:${columns}">${cells}</div>`, ctx, { className: 'w-metrics' })
+}
+
+export default {
+  type: 'metrics',
+  minSize: [240, 120],
+  needsTitle: true,
+  dataWidget: true,
+  render: Metrics,
+  hasData: node => Array.isArray(node.items) && node.items.length > 0,
+  capacity: (node, rect) => {
+    const columns = Math.max(1, Math.min(6, node.columns || 2))
+    const rows = Math.max(1, Math.floor((rect.h - (node.title ? 54 : 18)) / 74))
+    return { visible: columns * rows, scrolls: false }
+  },
+  demo(w, rand) {
+    if (!w.items?.length) {
+      w.items = DEFAULT_LABELS.map((label, i) => ({
+        label,
+        value: int(rand, 20, 980),
+        unit: i % 2 ? '%' : '项',
+        delta: int(rand, -12, 12),
+      }))
+    }
+  },
+  validate(node, label, { err, info }) {
+    if (node.items !== undefined && !Array.isArray(node.items)) err(`${label}: items 必须是数组`)
+    if (node.columns !== undefined && (!Number.isFinite(node.columns) || node.columns < 1 || node.columns > 6)) {
+      err(`${label}: columns 必须是 1–6 的数字`)
+    }
+    if (!node.items?.length) {
+      info(`${label}: 未提供 items，将使用演示数据`)
+      return
+    }
+    node.items.forEach((item, i) => {
+      if (!item || typeof item !== 'object') {
+        err(`${label}: items[${i}] 必须是对象`)
+        return
+      }
+      if (item.value === undefined) err(`${label}: items[${i}] 缺少 value`)
+      else if (!isNumericLike(item.value)) err(`${label}: items[${i}].value 必须是数字（当前 ${JSON.stringify(item.value)}）`)
+      if (item.delta !== undefined && !Number.isFinite(item.delta)) err(`${label}: items[${i}].delta 必须是数字`)
+    })
+  },
+  numbers(node, id) {
+    const out = []
+    for (const item of node.items || []) {
+      const value = numberItem(id, `items[${item.label || item.name || ''}].value`, item.value)
+      if (value) out.push(value)
+      const delta = numberItem(id, `items[${item.label || item.name || ''}].delta`, item.delta)
+      if (delta) out.push(delta)
+    }
+    return out
+  },
+}

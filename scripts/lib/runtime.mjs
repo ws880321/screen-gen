@@ -598,6 +598,29 @@ function bootScreen(options) {
     if (!target || !target.closest) return;
     if (target.closest('[data-drawer-close]')) { closeDrawer(); return; }
     if (target.closest('[data-drawer-copy]')) { copyText(drawerCopyText); return; }
+    var mapBtn = target.closest('[data-map-action]');
+    if (mapBtn) {
+      var mapWrap = mapBtn.closest('[data-map-for]');
+      var mapId = mapWrap && mapWrap.getAttribute('data-map-for');
+      var mapChart = mapId && charts[mapId];
+      if (mapChart) {
+        try {
+          var mapOption = mapChart.getOption();
+          var geoOption = Array.isArray(mapOption.geo) ? mapOption.geo[0] : mapOption.geo;
+          var baseZoom = parseFloat(mapWrap.getAttribute('data-map-base-zoom')) || 1.04;
+          var zoom = geoOption && typeof geoOption.zoom === 'number' ? geoOption.zoom : baseZoom;
+          var action = mapBtn.getAttribute('data-map-action');
+          if (action === 'in') zoom = Math.min(8, zoom * 1.25);
+          else if (action === 'out') zoom = Math.max(0.5, zoom / 1.25);
+          else zoom = baseZoom;
+          var geoPatch = { zoom: zoom };
+          if (action === 'reset') geoPatch.center = null;
+          mapChart.setOption({ geo: geoPatch });
+        }
+        catch (err) { /* 地图尚未初始化时忽略 */ }
+      }
+      return;
+    }
     var exportBtn = target.closest('[data-export]');
     if (exportBtn) {
       var data = tableDataOf(exportBtn.closest('[data-id]'));

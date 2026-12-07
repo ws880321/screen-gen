@@ -281,7 +281,12 @@ function footerRightText(spec) {
 }
 
 function stageTitleAttr(doc) {
-  return doc.titleStyle && doc.titleStyle !== 'tick' ? ` data-title-style="${escapeHtml(doc.titleStyle)}"` : ''
+  let attrs = doc.titleStyle && doc.titleStyle !== 'tick'
+    ? ` data-title-style="${escapeHtml(doc.titleStyle)}"`
+    : ''
+  if (doc.density === 'compact') attrs += ' data-density="compact"'
+  if (doc.decor && doc.decor !== 'auto') attrs += ` data-decor="${escapeHtml(doc.decor)}"`
+  return attrs
 }
 
 function renderFooter(spec, stats = {}) {

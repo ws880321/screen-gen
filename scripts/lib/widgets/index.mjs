@@ -14,6 +14,7 @@ import image from './image.mjs'
 import kpi from './kpi.mjs'
 import list from './list.mjs'
 import map from './map.mjs'
+import metrics from './metrics.mjs'
 import progress from './progress.mjs'
 import rank from './rank.mjs'
 import status from './status.mjs'
@@ -24,7 +25,7 @@ import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, rank, table, progress, timeline, status, list, flow, hero, text, custom, image]
+const DEFS = [kpi, chart, map, rank, table, metrics, progress, timeline, status, list, flow, hero, text, custom, image]
 
 const BY_TYPE = new Map()
 const TYPES = []

@@ -84,7 +84,7 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
 
-# 组件 / 主题目录（选型参考）：14 类组件 + 7 套主题预览，全部离线
+# 组件 / 主题目录（选型参考）：15 类组件 + 7 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
 
@@ -160,6 +160,8 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
 - 制造/能源/设备 → 产线监控
 - 主图要跨行/跨列、想按名字摆放 → 命名网格（`type: "grid"` + `areas`）
 - 中心主图 + 四周环绕小卡 → 环绕容器（`type: "orbit"` + `center` + `ring`，自动画连接线）
+- 地图/主视觉铺满 + 浮层面板 → 舞台（`type: "stage"` + `base` + `overlay`，`rect` 写 px 或 %）
+- 一个面板里并排多个迷你指标 → `metrics`（`items` + `columns`，2×3 / 3×2）
 
 拿不准、或想让组件集合自己决定排布时，把组件平铺到顶层 `widgets`、写 `"layout": "auto"`（或省略 `layout`），选型引擎会挑配方并展开；输出里的 `layoutPlan` 给出原因，`--layout <id>` 可强制指定。示例见 `examples/auto-layout.json`。
 
@@ -210,7 +212,7 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
 
 表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 
-地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。
+地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。GIS 增强：`roam` 缩放平移（右下角自动出控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层；满屏叠层见 `examples/stage-command.json`。
 
 柱 + 折线这类多轴图用 `kind: "combo"`，每个系列写 `type: "bar" | "line" | "area"` 和 `axis: 0 | 1`，`stack` 同名即堆叠，`axisName: ["左轴", "右轴"]` 写轴标题。KPI 数字默认滚动，需要静止时写 `countUp: false`。
 

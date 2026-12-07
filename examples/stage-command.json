@@ -1,0 +1,180 @@
+{
+  "version": "1.0",
+  "title": "区域态势舞台",
+  "subtitle": "STAGE COMMAND",
+  "theme": "deep-space",
+  "hud": {
+    "left": "实时监控",
+    "location": "中国",
+    "right": "GIS"
+  },
+  "layout": {
+    "type": "stage",
+    "base": {
+      "title": "区域态势",
+      "type": "map",
+      "id": "map-main",
+      "points": [
+        {
+          "value": 42,
+          "category": "重点",
+          "name": "深圳"
+        },
+        {
+          "value": 36,
+          "category": "重点",
+          "name": "杭州"
+        },
+        {
+          "value": 28,
+          "category": "一般",
+          "name": "成都"
+        }
+      ],
+      "regions": [
+        {
+          "value": 96,
+          "name": "广东"
+        },
+        {
+          "value": 82,
+          "name": "江苏"
+        },
+        {
+          "value": 74,
+          "name": "浙江"
+        },
+        {
+          "value": 61,
+          "name": "四川"
+        },
+        {
+          "value": 58,
+          "name": "山东"
+        },
+        {
+          "value": 54,
+          "name": "北京"
+        }
+      ],
+      "labels": true,
+      "bleed": true,
+      "callout": [
+        {
+          "text": "北京 54",
+          "name": "北京",
+          "dx": 34,
+          "dy": -30
+        }
+      ],
+      "heatmap": [
+        {
+          "value": 90,
+          "name": "华南",
+          "lat": 23.1,
+          "lng": 113.3
+        },
+        {
+          "value": 70,
+          "name": "华东",
+          "lat": 30.3,
+          "lng": 120.2
+        }
+      ],
+      "roam": true
+    },
+    "overlay": [
+      {
+        "title": "事件总量",
+        "type": "kpi",
+        "id": "kpi-total",
+        "value": 1286,
+        "unit": "件",
+        "delta": 6.2,
+        "deltaLabel": "较昨日",
+        "panel": "translucent",
+        "rect": {
+          "h": 110,
+          "w": 300,
+          "x": 24,
+          "y": 104
+        }
+      },
+      {
+        "title": "处置中",
+        "type": "kpi",
+        "id": "kpi-active",
+        "value": 86,
+        "unit": "件",
+        "tone": "warning",
+        "panel": "translucent",
+        "rect": {
+          "h": 110,
+          "w": 300,
+          "x": 340,
+          "y": 104
+        }
+      },
+      {
+        "title": "事件趋势",
+        "type": "chart",
+        "id": "chart-trend",
+        "kind": "line",
+        "categories": [
+          "00:00",
+          "06:00",
+          "12:00",
+          "18:00"
+        ],
+        "series": [
+          {
+            "name": "事件",
+            "data": [
+              12,
+              20,
+              16,
+              24
+            ]
+          }
+        ],
+        "panel": "translucent",
+        "rect": {
+          "h": 220,
+          "w": 460,
+          "x": 24,
+          "y": 800
+        }
+      },
+      {
+        "title": "区域排行",
+        "type": "rank",
+        "id": "rank-region",
+        "items": [
+          {
+            "value": 96,
+            "name": "广东"
+          },
+          {
+            "value": 82,
+            "name": "江苏"
+          },
+          {
+            "value": 74,
+            "name": "浙江"
+          },
+          {
+            "value": 61,
+            "name": "四川"
+          }
+        ],
+        "panel": "translucent",
+        "rect": {
+          "h": 320,
+          "w": 440,
+          "x": 1456,
+          "y": 220
+        }
+      }
+    ]
+  }
+}

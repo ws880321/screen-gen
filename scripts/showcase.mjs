@@ -127,6 +127,15 @@ function canvasNode(type) {
           { name: '结果下发', status: 'pending' },
         ],
       }
+    case 'metrics':
+      return {
+        type, id: type, title: '指标格 Metrics', columns: 3,
+        items: [
+          { label: '处理量', value: 1280, unit: '单', delta: 6.2 },
+          { label: '完成率', value: 96.4, unit: '%', delta: -1.2 },
+          { label: '平均时长', value: 8.6, unit: '分钟', delta: -3.1, deltaGood: false },
+        ],
+      }
     case 'hero':
       return { type, id: type, title: '中心件 Hero', variant: 'ring', label: '在线率', value: 99.2, unit: '%', hint: '视觉锚点' }
     case 'text':
@@ -148,18 +157,19 @@ function canvasNode(type) {
   }
 }
 
-/** 组件目录：14 类组件铺进 5×3 命名网格，地图跨两列 */
+/** 组件目录：15 类组件铺进 4×4 命名网格，地图跨两列 */
 export function componentSpec() {
   const types = showcaseTypes()
   // 固定排布，保证类型齐全时布局稳定；缺类型时自动补空位
-  const order = ['kpi', 'chart', 'map', 'rank', 'table', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'image']
+  const order = ['kpi', 'chart', 'map', 'rank', 'table', 'metrics', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'image']
   const present = order.map(type => (types.includes(type) ? type : null)).filter(Boolean)
   const extra = types.filter(type => !order.includes(type))
   const all = [...present, ...extra]
   const areas = [
-    ['kpi', 'chart', 'map', 'map', 'rank'],
-    ['table', 'progress', 'timeline', 'status', 'list'],
-    ['flow', 'hero', 'text', 'custom', 'image'],
+    ['kpi', 'chart', 'map', 'map'],
+    ['rank', 'table', 'metrics', 'progress'],
+    ['timeline', 'status', 'list', 'flow'],
+    ['hero', 'text', 'custom', 'image'],
   ]
   const placed = new Set(areas.flat().filter(name => name !== '.'))
   const children = all.map(type => {
@@ -175,7 +185,7 @@ export function componentSpec() {
     subtitle: 'COMPONENT CATALOG',
     theme: 'deep-space',
     layout: complete
-      ? { type: 'grid', gap: 14, columns: [1, 1, 1, 1, 1], rows: '1fr 1fr 1fr', areas, children }
+      ? { type: 'grid', gap: 14, columns: [1, 1, 1, 1], rows: '1fr 1fr 1fr 1fr', areas, children }
       : { type: 'col', gap: 14, children: [{ type: 'row', gap: 14, children }] },
   }
 }

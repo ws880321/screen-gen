@@ -14,6 +14,7 @@ import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } fro
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { RenderCache } from './lib/cache.mjs'
+import { convertCoord, gcj02ToWgs84, wgs84ToGcj02 } from './lib/coord.mjs'
 import { formatJson } from './lib/canonical.mjs'
 import { buildCatalog, describeWidget } from './lib/catalog.mjs'
 import { checkDelivery } from './deliver.mjs'
@@ -25,7 +26,7 @@ import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
-import { flattenWidgets, resolveLayout } from './lib/layout.mjs'
+import { FRAME, flattenWidgets, resolveLayout } from './lib/layout.mjs'
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
@@ -1051,6 +1052,111 @@ test('CDN 模式仍内联地图数据', () => {
   const result = renderHtml(spec, { assetMode: 'cdn' })
   assert.ok(result.html.includes('cdn.jsdelivr.net/npm/echarts'))
   assert.ok(result.html.includes('window.__CHINA_GEO__='))
+})
+
+test('density：整屏与组件级紧凑模式', () => {
+  const base = {
+    version: '1.0',
+    title: '密度',
+    density: 'compact',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] },
+  }
+  const { html } = renderHtml(base)
+  assert.ok(html.includes('data-density="compact"'), '整屏 compact 应写到舞台')
+  const component = renderHtml({
+    version: '1.0',
+    title: '密度',
+    layout: { type: 'row', children: [{ type: 'metrics', id: 'm1', density: 'compact' }] },
+  })
+  assert.ok(component.html.includes('is-compact'), '组件级 compact 应写到面板类名')
+  const decorated = renderHtml({ ...base, density: undefined, decor: 'star' })
+  assert.ok(decorated.html.includes('data-decor="star"'), '装饰档位应写到舞台')
+})
+
+test('坐标转换：WGS84 ↔ GCJ-02 往返误差 < 1m', () => {
+  const lng = 116.397
+  const lat = 39.909
+  const [gcjLng, gcjLat] = wgs84ToGcj02(lng, lat)
+  const [backLng, backLat] = gcj02ToWgs84(gcjLng, gcjLat)
+  const dx = (backLng - lng) * 111320 * Math.cos((lat * Math.PI) / 180)
+  const dy = (backLat - lat) * 110574
+  assert.ok(Math.hypot(dx, dy) < 1, `往返误差 ${Math.hypot(dx, dy).toFixed(2)}m`)
+  const [bdLng, bdLat] = convertCoord(lng, lat, 'wgs84', 'bd09')
+  const [wLng, wLat] = convertCoord(bdLng, bdLat, 'bd09', 'wgs84')
+  assert.ok(Math.hypot(wLng - lng, wLat - lat) < 1e-5)
+})
+
+test('地图图层：roam / 热力 / 标注引线 / 弧线 / 无底图', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    regions: [{ name: '广东', value: 10 }],
+    points: [{ name: '北京', value: 10, category: 'A' }],
+    links: [{ from: '北京', to: '上海', curve: 0.5 }],
+    heatmap: [{ name: '热点', lng: 116.4, lat: 39.9, value: 10 }],
+    callout: [{ name: '北京', text: '北京 10' }],
+    roam: true,
+    basemap: 'none',
+    coord: 'wgs84',
+  }, theme)
+  assert.equal(option.geo.roam, true)
+  assert.ok(option.series.some(item => item.type === 'heatmap'))
+  assert.ok(option.series.some(item => item.name === '标注'))
+  assert.ok(option.series.some(item => item.name === '标注引线'))
+  const lines = option.series.find(item => item.name === '流向')
+  assert.equal(lines.data[0].lineStyle.curveness, 0.5)
+  const map = option.series[0]
+  assert.equal(map.itemStyle.areaColor, 'transparent', 'basemap none 应隐藏底图')
+  assert.ok(Array.isArray(option.visualMap) && option.visualMap.length === 2, '热力需要独立色阶')
+  const point = option.series.find(item => item.name === '点位')
+  assert.ok(point.data[0].value[0] > 116.4, 'WGS84 点位应转换到 GCJ-02')
+})
+
+test('stage：满屏底图 + 浮层 px/% 坐标', () => {
+  const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'dsl', 'valid', 'stage.json'), 'utf8'))
+  const { errors } = validateSpecRaw(spec)
+  assert.deepEqual(errors, [], errors.join('; '))
+  const resolved = resolveLayout(spec.layout)
+  const base = resolved.find(item => item.node.id === 'map-main')
+  assert.deepEqual(base.rect, FRAME.body, '底图应铺满内容区')
+  const kpi = resolved.find(item => item.node.id === 'kpi-overlay')
+  assert.deepEqual(kpi.rect, { x: 24, y: 104, w: 320, h: 120 })
+  const chart = resolved.find(item => item.node.id === 'chart-overlay')
+  assert.ok(Math.abs(chart.rect.w - 1920 * 0.24) < 0.01, '百分比宽度应按舞台换算')
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes(' is-bleed') || result.html.includes('class="w bleed'), '底图应有 bleed 类')
+  assert.ok(result.html.includes('panel-translucent'), '浮层应有半透明底板')
+})
+
+test('metrics：指标格渲染、单位与涨跌语义色', () => {
+  const spec = {
+    title: '指标格',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'metrics', id: 'm1', title: '运营', columns: 3,
+        items: [
+          { label: '处理量', value: 128, unit: '单', delta: 6.2 },
+          { label: '完成率', value: 96.4, unit: '%', delta: -1.2 },
+          { label: '时长', value: 8.6, unit: '分钟', delta: -3.1, deltaGood: false },
+        ],
+      }],
+    },
+  }
+  const { html, errors } = renderHtml(spec)
+  assert.deepEqual(errors || [], [])
+  assert.ok(html.includes('--metric-columns:3'))
+  assert.ok(html.includes('metric-value') && html.includes('128') && html.includes('单'))
+  assert.ok(html.includes('is-ok') && html.includes('is-bad'), '涨跌应有语义色')
+  const demo = renderHtml({
+    title: '指标格',
+    layout: { type: 'row', children: [{ type: 'metrics', id: 'm2', title: '演示' }] },
+  })
+  assert.ok(demo.html.includes('metric-cell'), '缺数据应补演示指标')
+  const bad = validateSpec({
+    title: '指标格',
+    layout: { type: 'row', children: [{ type: 'metrics', id: 'm3', title: '错', columns: 9 }] },
+  })
+  assert.ok(bad.errors.some(line => line.includes('columns 必须是 1–6')), bad.errors.join('; '))
 })
 
 test('text / custom / image 组件可渲染', () => {

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`87c61a7b5c33e150d01ac0d4dbda2ae0a6c215a813e8fb826180d067f8541ad9`
+> DSL 版本：`1.0` · schema sha256：`64ca4e16c7e005c2f00c9f122df137fe4cbfed4405082e2803be2bfa98454514`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -30,6 +30,8 @@
 | `title` | 是 | `string` | 大屏标题 |
 | `subtitle` | 否 | `string` | 副标题，通常是英文 |
 | `titleStyle` | 否 | `tick` / `underline` / `capsule` | 面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊 |
+| `density` | 否 | `comfortable` / `compact` | 整屏密度：compact 收紧标题栏、内边距与指标格间距 |
+| `decor` | 否 | `auto` / `none` / `grid` / `star` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / star 星点 |
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
 | `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
@@ -92,7 +94,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `progress` / `timeline` / `status` / `list` / `flow` / `hero` / `text` / `custom` / `image` |  |
+| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `hero` / `text` / `custom` / `image` |  |
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
 | `icon` | 否 | `alert` / `shield` / `server` / `chart` / `map` / `users` / `database` / `cpu` / `network` / `clock` / `target` / `gauge` | 标题前的六边形图标铭牌（可选） |
@@ -103,6 +105,10 @@
 | `bare` | 否 | `boolean` | 去掉面板外框 |
 | `chrome` | 否 | `boolean` | false 时保留面板底色与标题，去掉描边流光/扫光/角标等装饰 |
 | `hidden` | 否 | `boolean` | 在当前状态隐藏（状态覆盖里可切换） |
+| `density` | 否 | `comfortable` / `compact` | 组件级密度；省略时跟随整屏 density |
+| `rect` | 否 | `stageRect` | stage 浮层坐标：px 数字或百分比字符串 |
+| `panel` | 否 | `solid` / `translucent` / `none` | stage 浮层底板：实底 / 半透明 / 无 |
+| `bleed` | 否 | `boolean` | 底图组件铺满内容区，去掉面板内边距与边框 |
 | `bind` | 否 | `string` \| `object` | 引用 datasets 中的数据 |
 
 ## 组件类型
@@ -170,15 +176,46 @@
 | `type` | 是 | `"map"` |  |
 | `drill` | 否 | `string` | 点击地图省份时写入的状态轴名 |
 | `scope` | 否 | `auto` / `china` / `province` | 地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图 |
+| `coord` | 否 | `gcj02` / `wgs84` / `bd09` | 数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系） |
+| `basemap` | 否 | `vector` / `none` / `tiles` | 底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 仅本地瓦片（单文件降级 vector） |
 | `province` | 否 | `string` | scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧 |
 | `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表 |
 | `pulse` | 否 | array<`mapPoint`> | 告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染 |
 | `links` | 否 | array<`link`> | 城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示 |
+| `callout` | 否 | array<`object`> | 常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析 |
+| `heatmap` | 否 | array<`object`> | 热力图点：{ lng, lat, value }，需要地理坐标系 |
 | `regions` | 否 | array<`object`> |  |
 | `labels` | 否 | `boolean` |  |
 | `zoom` | 否 | `number` |  |
+| `roam` | 否 | `boolean` \| `move` / `scale` | 地图缩放/平移：true 全开，move 只平移，scale 只缩放 |
+| `center` | 否 | array<`number`> | [经度, 纬度] 初始中心 |
+| `minZoom` | 否 | `number` | 最小缩放倍数 |
+| `maxZoom` | 否 | `number` | 最大缩放倍数 |
 | `labelTop` | 否 | `integer` | 地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标 |
 | `tooltip` | 否 | `mapTooltip` |  |
+
+#### map.callout
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `lng` | 否 | `number` |  |
+| `lat` | 否 | `number` |  |
+| `province` | 否 | `string` |  |
+| `dx` | 否 | `number` | 标注相对锚点的像素偏移（横向） |
+| `dy` | 否 | `number` | 标注相对锚点的像素偏移（纵向，负数向上） |
+| `color` | 否 | `string` |  |
+
+#### map.heatmap
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `lng` | 否 | `number` |  |
+| `lat` | 否 | `number` |  |
+| `value` | 否 | `number` |  |
 
 #### map.regions
 
@@ -224,6 +261,16 @@
 | `title` | 否 | `string` |  |
 | `subtitle` | 否 | `string` |  |
 | `note` | 否 | `string` |  |
+
+### metrics
+
+> 需要标题 · 需要数据 · 最小尺寸 240×120
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"metrics"` |  |
+| `items` | 否 | array<`metricItem`> |  |
+| `columns` | 否 | `number` | 列数；2 列适合 2×3，3 列适合 3×2 |
 
 ### progress
 
@@ -494,6 +541,38 @@
 | `font` | 否 | `string` |  |
 | `colors` | 否 | array<`string`> |  |
 
+### stageRect
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `x` | 是 | `rectValue` |  |
+| `y` | 是 | `rectValue` |  |
+| `w` | 是 | `rectValue` |  |
+| `h` | 是 | `rectValue` |  |
+
+### stageContainer
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"stage"` |  |
+| `id` | 否 | `string` |  |
+| `gap` | 否 | `number` |  |
+| `base` | 是 | `layoutNode` | 铺满内容区的底图/主组件 |
+| `overlay` | 否 | array<`layoutNode`> | 浮层组件；每项用 rect 指定屏幕坐标（px 或 %） |
+
+### metricItem
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` | 指标名 |
+| `name` | 否 | `string` | label 的旧写法，二者等价 |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+| `delta` | 否 | `number` |  |
+| `deltaUnit` | 否 | `string` |  |
+| `deltaGood` | 否 | `boolean` |  |
+| `color` | 否 | `string` |  |
+
 ### trend
 
 | 字段 | 必填 | 类型 | 说明 |
@@ -511,6 +590,7 @@
 | `value` | 是 | array<`number`> \| `number` |  |
 | `province` | 否 | `string` | 城市名有歧义时指定省份（如「市辖区」） |
 | `color` | 否 | `string` |  |
+| `category` | 否 | `string` | 点位分类；同名分类使用同一主题色 |
 
 ### link
 
@@ -519,6 +599,7 @@
 | `from` | 是 | `linkEndpoint` |  |
 | `to` | 是 | `linkEndpoint` |  |
 | `value` | 否 | `number` | 线宽权重，1–2.4 |
+| `curve` | 否 | `number` | 弧度；正值向一侧弯，0 为直线 |
 
 ### mapTooltip
 
@@ -659,4 +740,4 @@ screen-gen deliver --check --out dist
 screen-gen dev screen.json --out dist [--port 8080]
 ```
 
-组件共 14 类；字段以本页与 `schemas/screen.schema.json` 为准。
+组件共 15 类；字段以本页与 `schemas/screen.schema.json` 为准。

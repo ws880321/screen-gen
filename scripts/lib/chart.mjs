@@ -6,6 +6,7 @@
  */
 
 import { findCityPoint } from './city-points.mjs'
+import { toGcj02 } from './coord.mjs'
 import { fxGlowScale } from './effects.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { parseNumber } from './numbers.mjs'
@@ -1134,18 +1135,19 @@ function buildSparklineOptionBody(values = [], theme, color) {
 }
 
 /** 点位归一：数组写法直接取经纬度；{ name, value } 用内置城市坐标补全 */
-function normalizePoint(point, focusValue) {
+function normalizePoint(point, focusValue, coord) {
   if (!point || typeof point !== 'object') return null
   if (Array.isArray(point.value) && point.value.length >= 3) {
-    const [lng, lat, weight] = point.value.map(Number)
-    if (!Number.isFinite(lng) || !Number.isFinite(lat) || !Number.isFinite(weight)) return null
-    return { name: point.name, lng, lat, weight, color: point.color }
+    const [rawLng, rawLat, weight] = point.value.map(Number)
+    if (!Number.isFinite(rawLng) || !Number.isFinite(rawLat) || !Number.isFinite(weight)) return null
+    const [lng, lat] = toGcj02(rawLng, rawLat, coord)
+    return { name: point.name, lng, lat, weight, color: point.color, category: point.category }
   }
   const weight = Number(point.value)
   if (!Number.isFinite(weight)) return null
   const city = findCityPoint(point.name, point.province || focusValue)
   if (!city) return null
-  return { name: point.name, lng: city.lng, lat: city.lat, weight, color: point.color }
+  return { name: point.name, lng: city.lng, lat: city.lat, weight, color: point.color, category: point.category }
 }
 
 /**
@@ -1224,7 +1226,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
   // 后者让省分下钻只写城市名和数值，不用手抄经纬度。
   const pointProvince = options.focusProvince || focusValue
   const rawPoints = (widget.points || [])
-    .map(p => normalizePoint(p, pointProvince))
+    .map(p => normalizePoint(p, pointProvince, widget.coord))
     .filter(Boolean)
   const pointMax = Math.max(1, ...rawPoints.map(p => p.weight))
   // 全国视图下默认只给权重最高的 3 个点贴名字，避免密集点位糊成一片；
@@ -1236,13 +1238,21 @@ function buildMapOptionBase(widget, theme, options = {}) {
     .map((p, i) => ({ i, weight: p.weight }))
     .sort((a, b) => b.weight - a.weight)
   const labeled = new Set(ranked.slice(0, labelTop).map(item => item.i))
+  // 点位分类：同名 category 使用同一主题色，便于在地图上区分类型
+  const categories = [...new Set(rawPoints.map(p => p.category).filter(Boolean))]
+  const categoryColor = category => {
+    const index = categories.indexOf(category)
+    const colors = theme.colors || []
+    return colors.length ? colors[index % colors.length] : theme.accent
+  }
   const points = rawPoints.map((p, i) => {
     const weight = p.weight
+    const color = p.color || (p.category ? categoryColor(p.category) : undefined)
     const point = {
       name: p.name,
       value: [p.lng, p.lat, weight],
       symbolSize: Math.round((6 + (weight / pointMax) * 16) * 10) / 10,
-      itemStyle: p.color ? { color: p.color } : undefined,
+      itemStyle: color ? { color } : undefined,
     }
     if (labeled.has(i)) {
       point.label = {
@@ -1262,7 +1272,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
   // 告警热点：默认主题异常色 + 更快的涟漪，和常规点位分成两个系列，
   // 这样点数多时仍能一眼分出「告警」与「普通分布」。
   const rawPulses = (widget.pulse || [])
-    .map(p => normalizePoint(p, pointProvince))
+    .map(p => normalizePoint(p, pointProvince, widget.coord))
     .filter(Boolean)
   const pulseMax = Math.max(1, ...rawPulses.map(p => p.weight))
   const pulses = rawPulses.map(p => ({
@@ -1278,7 +1288,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
     if (Array.isArray(spec) && spec.length >= 2) {
       const lng = Number(spec[0])
       const lat = Number(spec[1])
-      return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+      return Number.isFinite(lng) && Number.isFinite(lat) ? toGcj02(lng, lat, widget.coord) : null
     }
     const name = typeof spec === 'string' ? spec : spec && spec.name
     if (!name) return null
@@ -1293,10 +1303,45 @@ function buildMapOptionBase(widget, theme, options = {}) {
       const item = { coords: [from, to] }
       const width = Number(route.value)
       if (Number.isFinite(width)) item.lineStyle = { width: Math.max(1, Math.min(2.4, width)) }
+      if (Number.isFinite(Number(route.curve))) {
+        item.lineStyle = { ...(item.lineStyle || {}), curveness: Math.max(-1, Math.min(1, Number(route.curve))) }
+      }
       return item
     }).filter(Boolean)
     : []
-  const useGeo = points.length > 0 || pulses.length > 0 || routeData.length > 0 || !!(focus && focus.center)
+  const heatData = (widget.heatmap || []).map(item => {
+    if (item && typeof item === 'object'
+      && Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))) {
+      const weight = Number(item.value)
+      if (!Number.isFinite(weight)) return null
+      return { name: item.name || '', lng: Number(item.lng), lat: Number(item.lat), weight }
+    }
+    return normalizePoint(item, pointProvince, widget.coord)
+  }).filter(Boolean)
+  const heatMax = Math.max(1, ...heatData.map(item => item.weight))
+  const callouts = (widget.callout || []).map(item => {
+    if (!item || typeof item !== 'object') return null
+    let lng
+    let lat
+    if (Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))) {
+      [lng, lat] = toGcj02(Number(item.lng), Number(item.lat), widget.coord)
+    }
+    else {
+      const city = findCityPoint(item.name, item.province || pointProvince)
+      if (!city) return null
+      lng = city.lng
+      lat = city.lat
+    }
+    const dx = Number(item.dx) || 30
+    const dy = Number(item.dy) || -30
+    const labelLng = lng + dx * 0.018
+    const labelLat = lat - dy * 0.012
+    const text = item.text || (item.value != null ? `${item.name || ''} ${item.value}`.trim() : String(item.name || ''))
+    return { name: item.name, text, lng, lat, labelLng, labelLat, color: item.color }
+  }).filter(Boolean)
+  const roamMode = widget.roam === true ? true : (widget.roam === 'move' || widget.roam === 'scale' ? widget.roam : false)
+  const useGeo = points.length > 0 || pulses.length > 0 || routeData.length > 0 || heatData.length > 0
+    || callouts.length > 0 || !!roamMode || !!(focus && focus.center)
   const series = [
     {
       type: 'map',
@@ -1402,6 +1447,75 @@ function buildMapOptionBase(widget, theme, options = {}) {
       data: routeData,
     })
   }
+  let heatIndex = -1
+  if (heatData.length) {
+    heatIndex = series.length
+    series.push({
+      name: '热力',
+      type: 'heatmap',
+      coordinateSystem: 'geo',
+      zlevel: 1,
+      silent: true,
+      pointSize: 16,
+      blurSize: 26,
+      minOpacity: 0.12,
+      maxOpacity: 0.72,
+      data: heatData.map(item => ({
+        name: item.name,
+        value: [item.lng, item.lat, item.weight],
+      })),
+    })
+  }
+  if (callouts.length) {
+    series.push({
+      name: '标注引线',
+      type: 'lines',
+      coordinateSystem: 'geo',
+      zlevel: 4,
+      silent: true,
+      symbol: 'none',
+      lineStyle: { color: withAlpha(accent2, 0.7), width: 1, type: 'dashed', curveness: 0 },
+      data: callouts.map(item => ({ coords: [[item.lng, item.lat], [item.labelLng, item.labelLat]] })),
+    })
+    series.push({
+      name: '标注',
+      type: 'scatter',
+      coordinateSystem: 'geo',
+      zlevel: 5,
+      silent: true,
+      symbolSize: 3,
+      itemStyle: { color: accent2 },
+      label: {
+        show: true,
+        position: 'right',
+        formatter: '{b}',
+        color: theme.text,
+        fontSize: 11,
+        fontWeight: 600,
+        padding: [3, 6],
+        backgroundColor: withAlpha(theme.bg, 0.72),
+        borderColor: withAlpha(accent2, 0.5),
+        borderWidth: 1,
+        borderRadius: 4,
+      },
+      data: callouts.map(item => ({ name: item.text, value: [item.labelLng, item.labelLat] })),
+    })
+  }
+  const regionVisual = {
+    // 省域汇总视图只有一个值，色阶没有意义
+    show: widget.legend !== false && !focusValue && !aggregateOnly,
+    min,
+    max,
+    left: 12,
+    bottom: 10,
+    orient: 'vertical',
+    itemWidth: 9,
+    itemHeight: 70,
+    text: ['高', '低'],
+    textStyle: { color: theme.text2, fontSize: 10 },
+    inRange: { color: mapRange },
+    calculable: false,
+  }
   const option = {
     animationDuration: 900,
     tooltip: {
@@ -1412,30 +1526,31 @@ function buildMapOptionBase(widget, theme, options = {}) {
       // 富文本 formatter 是函数，会被 JSON.stringify 丢掉；多字段 tooltip 在
       // 构建期预格式化成 data[].__tip，由 runtime 的 installMapTooltip 注入 formatter。
     },
-    visualMap: {
-      // 省域汇总视图只有一个值，色阶没有意义
-      show: widget.legend !== false && !focusValue && !aggregateOnly,
-      min,
-      max,
-      left: 12,
-      bottom: 10,
-      orient: 'vertical',
-      itemWidth: 9,
-      itemHeight: 70,
-      text: ['高', '低'],
-      textStyle: { color: theme.text2, fontSize: 10 },
-      inRange: { color: mapRange },
-      calculable: false,
-    },
+    visualMap: heatIndex >= 0
+      ? [
+          { ...regionVisual, seriesIndex: [0] },
+          {
+            show: false,
+            min: 0,
+            max: heatMax,
+            seriesIndex: [heatIndex],
+            inRange: { color: [withAlpha(accent, 0.02), withAlpha(accent, 0.7)] },
+          },
+        ]
+      : regionVisual,
     series,
   }
   if (useGeo) {
     option.geo = {
       map: mapName,
-      roam: false,
-      silent: true,
+      roam: roamMode,
+      silent: !roamMode,
       zoom: focus?.zoom ?? widget.zoom ?? 1.04,
-      center: focus?.center,
+      center: focus?.center || (Array.isArray(widget.center)
+        ? toGcj02(Number(widget.center[0]), Number(widget.center[1]), widget.coord)
+        : undefined),
+      ...(Number.isFinite(widget.minZoom) ? { minZoom: widget.minZoom } : {}),
+      ...(Number.isFinite(widget.maxZoom) ? { maxZoom: widget.maxZoom } : {}),
       layoutCenter: ['50%', '50%'],
       layoutSize: '98%',
       label: { show: false },
@@ -1447,6 +1562,18 @@ function buildMapOptionBase(widget, theme, options = {}) {
       },
       emphasis: { disabled: true },
     }
+  }
+  // basemap: none 只保留点位/飞线/热力，底图边界透明
+  if (widget.basemap === 'none') {
+    if (series[0]?.type === 'map') {
+      series[0].itemStyle = { areaColor: 'transparent', borderColor: 'transparent' }
+      series[0].label = { show: false }
+    }
+    if (option.geo) {
+      option.geo.itemStyle = { areaColor: 'transparent', borderColor: 'transparent' }
+    }
+    if (Array.isArray(option.visualMap)) option.visualMap[0].show = false
+    else option.visualMap.show = false
   }
   // 只有省级汇总时省图上没有地市色阶，用一行省份汇总顶住视觉重心
   if (options.summary) {

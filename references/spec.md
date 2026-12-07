@@ -43,6 +43,8 @@
 | `title` | 是 | 大屏标题，建议 6–16 个汉字 |
 | `subtitle` | 否 | 标题下的副标题，常用英文或拼音 |
 | `titleStyle` | 否 | 面板标题形态：`tick`（默认，渐变竖条）/ `underline`（下划线）/ `capsule`（胶囊） |
+| `density` | 否 | `comfortable`（默认）/ `compact`；组件级 `density` 可单独覆盖 |
+| `decor` | 否 | `auto`（默认）/ `none` / `grid` / `star` 舞台装饰档位 |
 | `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；对象可加 `chrome: "classic" \| "hud"` 切换面板视觉语言；见 [themes.md](themes.md) |
 | `fx` | 否 | 效果档位：`off` / `calm` / `standard` / `intense`。省略时深色主题 `intense`、浅色主题 `calm`；见 [效果档位](#效果档位fx) |
 | `size` | 否 | 固定 1920×1080，写其它值会被忽略并警告 |

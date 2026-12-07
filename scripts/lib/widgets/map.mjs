@@ -6,7 +6,7 @@ import { allProvinces, fullCityName, provinceEntry, resolveCity } from '../geo-i
 import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-names.mjs'
 import { SCOPE_VALUES, inferMapScope } from '../map-scope.mjs'
 import { isNumericLike } from '../numbers.mjs'
-import { chartEl, panel } from './shared.mjs'
+import { attr, chartEl, panel } from './shared.mjs'
 
 let regionNamesCache = null
 /** 合法区域名：全部省 + 内置地市（简称与全称）。避免市级状态下按省份校验误报 */
@@ -136,7 +136,14 @@ function MapWidget(node, rect, ctx) {
       },
     }
     : undefined
-  return panel(view, rect, chartEl(view, rect, ctx, option, meta), ctx, {
+  const roam = view.roam === true || view.roam === 'move' || view.roam === 'scale'
+  const controls = roam
+    ? `<div class="map-ctl" data-map-for="chart-${attr(view.id)}" data-map-base-zoom="${Number(view.zoom ?? 1.04)}">`
+      + '<button type="button" data-map-action="in" aria-label="放大">+</button>'
+      + '<button type="button" data-map-action="out" aria-label="缩小">−</button>'
+      + '<button type="button" data-map-action="reset" aria-label="复位">⤢</button></div>'
+    : ''
+  return panel(view, rect, chartEl(view, rect, ctx, option, meta) + controls, ctx, {
     className: rootAxis ? 'w-map is-drillable' : 'w-map',
   })
 }
@@ -244,6 +251,49 @@ export default {
     }
     checkPoints(node.points, 'points')
     checkPoints(node.pulse, 'pulse')
+    if (node.roam !== undefined && ![true, false, 'move', 'scale'].includes(node.roam)) {
+      warn(`${label}: roam 只能是 true / false / "move" / "scale"`)
+    }
+    if (node.coord !== undefined && !['gcj02', 'wgs84', 'bd09'].includes(node.coord)) {
+      warn(`${label}: coord 只能是 gcj02 / wgs84 / bd09`)
+    }
+    if (node.callout !== undefined) {
+      if (!Array.isArray(node.callout)) {
+        warn(`${label}: callout 必须是数组，标注将被忽略`)
+      }
+      else {
+        node.callout.forEach((item, i) => {
+          if (!item || typeof item !== 'object') {
+            warn(`${label}: callout[${i}] 必须是对象`)
+            return
+          }
+          const hasCoord = Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))
+          if (!hasCoord && !item.name) warn(`${label}: callout[${i}] 需要 name 或 lng/lat`)
+        })
+      }
+    }
+    if (node.basemap !== undefined && !['vector', 'none', 'tiles'].includes(node.basemap)) {
+      warn(`${label}: basemap 只能是 vector / none / tiles`)
+    }
+    else if (node.basemap === 'tiles') {
+      warn(`${label}: basemap "tiles" 仅支持本地瓦片目录；单文件产物会按 vector 渲染`)
+    }
+    if (node.center !== undefined
+      && (!Array.isArray(node.center) || node.center.length !== 2 || !node.center.every(n => Number.isFinite(Number(n))))) {
+      warn(`${label}: center 必须是 [经度, 纬度]`)
+    }
+    if (node.heatmap !== undefined) {
+      if (!Array.isArray(node.heatmap)) {
+        warn(`${label}: heatmap 必须是数组，热力图将被忽略`)
+      }
+      else {
+        node.heatmap.forEach((item, i) => {
+          if (!item || !Number.isFinite(Number(item.lng)) || !Number.isFinite(Number(item.lat)) || !Number.isFinite(Number(item.value))) {
+            warn(`${label}: heatmap[${i}] 需要数字 lng / lat / value`)
+          }
+        })
+      }
+    }
     const linkField = 'links'
     const links = node.links
     if (links === undefined) return
@@ -289,6 +339,14 @@ export default {
         const item = numberItem(id, `${field}[${point?.name || i}]`, raw)
         if (item) out.push(item)
       }
+    }
+    for (const [i, point] of (node.heatmap || []).entries()) {
+      const item = numberItem(id, `heatmap[${point?.name || i}]`, point?.value)
+      if (item) out.push(item)
+    }
+    for (const [i, callout] of (node.callout || []).entries()) {
+      const item = numberItem(id, `callout[${callout?.name || i}]`, callout?.value)
+      if (item) out.push(item)
     }
     return out
   },

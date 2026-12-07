@@ -1,0 +1,36 @@
+{
+  "version": "1.0",
+  "title": "指标格",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "运营指标",
+        "type": "metrics",
+        "id": "metrics-1",
+        "columns": 3,
+        "items": [
+          {
+            "label": "今日处理",
+            "value": 128,
+            "unit": "单",
+            "delta": 6.2
+          },
+          {
+            "label": "完成率",
+            "value": 96.4,
+            "unit": "%",
+            "delta": -1.2
+          },
+          {
+            "label": "平均时长",
+            "value": 8.6,
+            "unit": "分钟",
+            "delta": -3.1,
+            "deltaGood": false
+          }
+        ]
+      }
+    ]
+  }
+}

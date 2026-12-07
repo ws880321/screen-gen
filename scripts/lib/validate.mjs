@@ -81,6 +81,12 @@ export function validateSpec(spec, options = {}) {
   if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule'].includes(spec.titleStyle)) {
     err(`titleStyle 只能是 tick / underline / capsule，当前 "${spec.titleStyle}"`)
   }
+  if (spec.density !== undefined && !['comfortable', 'compact'].includes(spec.density)) {
+    err(`density 只能是 comfortable / compact，当前 "${spec.density}"`)
+  }
+  if (spec.decor !== undefined && !['auto', 'none', 'grid', 'star'].includes(spec.decor)) {
+    err(`decor 只能是 auto / none / grid / star，当前 "${spec.decor}"`)
+  }
 
   if (spec.fx !== undefined && !FX_LEVELS.includes(spec.fx)) {
     err(`fx 只能是 ${FX_LEVELS.map(level => `${level}（${FX_LABELS[level]}）`).join(' / ')}，当前 "${spec.fx}"`)
@@ -217,6 +223,16 @@ export function validateSpec(spec, options = {}) {
         analysis.ring.forEach((child, i) => walk(child, `${path}.ring[${i}]`, depth + 1))
         return
       }
+      if (node.type === 'stage') {
+        if (!node.base) err(`${path}: stage 缺少 base（铺满内容区的底图组件）`)
+        if (node.overlay !== undefined && !Array.isArray(node.overlay)) err(`${path}: stage.overlay 必须是数组`)
+        if (node.base) walk(node.base, `${path}.base`, depth + 1)
+        ;(node.overlay || []).forEach((item, i) => {
+          if (!item?.rect) err(`${path}.overlay[${i}]: 浮层缺少 rect`)
+          walk(item, `${path}.overlay[${i}]`, depth + 1)
+        })
+        return
+      }
       if (!Array.isArray(node.children) || !node.children.length) {
         err(`${path}（${node.type}）缺少 children`)
         return
@@ -326,6 +342,18 @@ export function validateSpec(spec, options = {}) {
     if (node.chip !== undefined) {
       if (typeof node.chip !== 'string' || !node.chip.trim()) err(`${label}: chip 必须是非空字符串`)
       else if (node.chip.length > 12) warn(`${label}: chip 过长（${node.chip.length} 字），标题栏会挤`)
+    }
+    if (node.density !== undefined && !['comfortable', 'compact'].includes(node.density)) {
+      err(`${label}: density 只能是 comfortable / compact，当前 "${node.density}"`)
+    }
+    if (node.panel !== undefined && !['solid', 'translucent', 'none'].includes(node.panel)) {
+      err(`${label}: panel 只能是 solid / translucent / none，当前 "${node.panel}"`)
+    }
+    if (node.bleed !== undefined && typeof node.bleed !== 'boolean') {
+      err(`${label}: bleed 必须是布尔值`)
+    }
+    if (node.rect !== undefined && (!node.rect || typeof node.rect !== 'object' || Array.isArray(node.rect))) {
+      err(`${label}: rect 必须是 { x, y, w, h } 对象`)
     }
     if (node.chipTone !== undefined && !['accent', 'ok', 'warn', 'bad'].includes(node.chipTone)) {
       err(`${label}: chipTone 只能是 accent / ok / warn / bad，当前 "${node.chipTone}"`)
