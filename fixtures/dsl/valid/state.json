@@ -1,0 +1,27 @@
+{
+  "version": "1.0",
+  "title": "state",
+  "state": {
+    "axes": {
+      "period": {
+        "control": "segment",
+        "default": "年度",
+        "options": [
+          "年度",
+          "季度"
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "指标",
+        "type": "kpi",
+        "id": "k1",
+        "value": 1
+      }
+    ]
+  }
+}

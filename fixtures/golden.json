@@ -1,0 +1,72 @@
+{
+  "alarm-center": {
+    "sha256": "ca351fe0afa644d554f35db380e4b857618062fee8a6fad57f5a779ec16588b0",
+    "bytes": 1746757,
+    "budgetBytes": 2500000
+  },
+  "auto-layout": {
+    "sha256": "51fed52f8c54ba30d96837aaa0c0c950f779adafa38972b0c81e003eeedbae6f",
+    "bytes": 1734473,
+    "budgetBytes": 2500000
+  },
+  "city-drill": {
+    "sha256": "70e6ddbf5db4a91b07475d39bd2bebfd7170abc0218e37244dec4871509eb49a",
+    "bytes": 2826971,
+    "budgetBytes": 3100000
+  },
+  "city-operations": {
+    "sha256": "994fb5b2d594227b6c8edc5d3d0b1e73abd3eaec60be500b4158e776772b12e6",
+    "bytes": 1746069,
+    "budgetBytes": 2500000
+  },
+  "dataset-operations": {
+    "sha256": "217cc98c5d1bbc15d510ad0ea9eb87f286330568da38ffb76022da69b9cb124c",
+    "bytes": 1742066,
+    "budgetBytes": 2500000
+  },
+  "emergency-command": {
+    "sha256": "03c5f0b7f2d3347cdf7020c32e36eab3467c4291d8d297855ce00df35e5ee75c",
+    "bytes": 1742117,
+    "budgetBytes": 2500000
+  },
+  "hero-orbit": {
+    "sha256": "8cc6c0bb4b833e5fd38134fea1c5a376f00dcaa62026ea2bc90a30750c551515",
+    "bytes": 1168504,
+    "budgetBytes": 2000000
+  },
+  "hud-command": {
+    "sha256": "7e3a3f7692c5cd3cd07114d1f329a6b27de2e3efb876e64fee81df9789bff6f3",
+    "bytes": 1748009,
+    "budgetBytes": 2500000
+  },
+  "named-grid": {
+    "sha256": "19807e76c959a962ce2e155bbca44734ca2ce8c6c4ca8133a04dd4e57f89a80e",
+    "bytes": 1738148,
+    "budgetBytes": 2500000
+  },
+  "orbit-command": {
+    "sha256": "5cd5ba61bde98744b4a88ed6af70459bad1a262321b4586bdd5d226d3596e8cd",
+    "bytes": 1731593,
+    "budgetBytes": 2500000
+  },
+  "production-monitor": {
+    "sha256": "eebffd1a2960ad0d15a0042c7bbc31e1dd2134312e88fcad33376be9c9d14a20",
+    "bytes": 1166889,
+    "budgetBytes": 2000000
+  },
+  "state-operations": {
+    "sha256": "5f62922698e1681f24d687781fe3c34a6d75856b7a0cac89b6942d023cac91c5",
+    "bytes": 2561608,
+    "budgetBytes": 3000000
+  },
+  "system-switch": {
+    "sha256": "f471837b36c33bf60111eff19ed44564c5de3989f207246ae1bdca41d1fc02cb",
+    "bytes": 2197403,
+    "budgetBytes": 2500000
+  },
+  "violet-launch": {
+    "sha256": "c4a1085620974410f150e3f08d6716b5f1397ffde54885e561e263d16e797086",
+    "bytes": 1168325,
+    "budgetBytes": 2000000
+  }
+}

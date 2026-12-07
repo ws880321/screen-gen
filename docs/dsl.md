@@ -1,0 +1,641 @@
+# screen-gen DSL
+
+> 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
+> DSL 版本：`1.0` · schema sha256：`87c61a7b5c33e150d01ac0d4dbda2ae0a6c215a813e8fb826180d067f8541ad9`
+
+一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
+
+## 最小示例
+
+```json
+{
+  "version": "1.0",
+  "title": "示例",
+  "theme": "deep-space",
+  "layout": {
+    "type": "row",
+    "children": [
+      { "type": "kpi", "id": "kpi-1", "title": "指标", "value": 128, "unit": "项" },
+      { "type": "chart", "id": "chart-1", "title": "趋势", "kind": "line", "categories": ["1月", "2月"], "series": [{ "name": "数值", "data": [1, 2] }] }
+    ]
+  }
+}
+```
+
+## 顶层字段
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `version` | 是 | `"1.0"` | DSL 版本，当前为字符串 "1.0" |
+| `title` | 是 | `string` | 大屏标题 |
+| `subtitle` | 否 | `string` | 副标题，通常是英文 |
+| `titleStyle` | 否 | `tick` / `underline` / `capsule` | 面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊 |
+| `theme` | 否 | `theme` |  |
+| `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
+| `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
+| `size` | 否 | `object` | 固定 1920×1080，其它值会被忽略 |
+| `hud` | 否 | `hud` |  |
+| `footer` | 否 | `string` | 左下角说明 |
+| `footerRight` | 否 | `string` | 右下角说明 |
+| `motion` | 否 | `object` | 动效开关 |
+| `datasets` | 否 | `object` | 具名数据集，组件用 bind 按路径引用 |
+| `derive` | 否 | `object` | 从 records 或其他数据集计算派生数据集（分组汇总、比率、取列） |
+| `state` | 否 | `object` | 交互状态矩阵：构建期预计算所有轴组合，运行时切换 |
+| `audit` | 否 | `object` |  |
+| `layout` | 否 | `layoutNode` \| `"auto"` | 显式布局树；写 "auto" 或省略时由顶层 widgets 驱动自动选型 |
+| `widgets` | 否 | array<`widget`> | 自动布局的组件池：配合 "layout": "auto"（或省略 layout），由选型引擎生成布局树 |
+
+布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
+
+## 布局容器
+
+### row / col
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `row` / `col` |  |
+| `gap` | 否 | `number` | 子项间距，默认 14 |
+| `weight` | 否 | `number` | 父容器内的比例权重 |
+| `id` | 否 | `string` |  |
+| `children` | 是 | `children` |  |
+
+### grid
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `grid` |  |
+| `gap` | 否 | `number` | 子项间距，默认 14 |
+| `weight` | 否 | `number` | 父容器内的比例权重 |
+| `id` | 否 | `string` | grid 中用于 areas 定位 |
+| `columns` | 否 | `trackList` |  |
+| `rows` | 否 | `trackList` |  |
+| `areas` | 否 | array<array<`string`> \| `string`> | 命名区域矩阵；同名单元格合并，. 表示空格 |
+| `children` | 是 | `children` |  |
+
+### orbit
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `orbit` |  |
+| `gap` | 否 | `number` | 子项间距，默认 14 |
+| `weight` | 否 | `number` | 父容器内的比例权重 |
+| `id` | 否 | `string` |  |
+| `startAngle` | 否 | `number` | 首个环绕项的角度（度），默认 -90（正上方） |
+| `center` | 是 | `layoutNode` | 中心组件：占短边约 44% 的方形区域 |
+| `ring` | 是 | array<`layoutNode`> | 环绕项：按角度均分在中心四周；空间不足时自动退化为栅格 |
+
+`layout` 节点也可以是组件本身；容器通过 `children` / `center` + `ring` 嵌套。
+
+## 组件公共字段
+
+所有组件类型都接受以下字段：
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `progress` / `timeline` / `status` / `list` / `flow` / `hero` / `text` / `custom` / `image` |  |
+| `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
+| `title` | 否 | `string` |  |
+| `icon` | 否 | `alert` / `shield` / `server` / `chart` / `map` / `users` / `database` / `cpu` / `network` / `clock` / `target` / `gauge` | 标题前的六边形图标铭牌（可选） |
+| `trend` | 否 | `trend` |  |
+| `chip` | 否 | `string` | 标题栏右侧状态胶囊文案，如“实时”“异常” |
+| `chipTone` | 否 | `accent` / `ok` / `warn` / `bad` | 状态胶囊语义色，默认 accent |
+| `weight` | 否 | `number` |  |
+| `bare` | 否 | `boolean` | 去掉面板外框 |
+| `chrome` | 否 | `boolean` | false 时保留面板底色与标题，去掉描边流光/扫光/角标等装饰 |
+| `hidden` | 否 | `boolean` | 在当前状态隐藏（状态覆盖里可切换） |
+| `bind` | 否 | `string` \| `object` | 引用 datasets 中的数据 |
+
+## 组件类型
+
+### kpi
+
+> 需要数据 · 最小尺寸 150×100
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"kpi"` |  |
+| `value` | 否 | number \| string |  |
+| `countUp` | 否 | `boolean` | KPI 数字滚动，默认开启 |
+| `unit` | 否 | `string` |  |
+| `delta` | 否 | `number` |  |
+| `deltaUnit` | 否 | `string` |  |
+| `deltaLabel` | 否 | `string` |  |
+| `deltaGood` | 否 | `boolean` |  |
+| `deltaTone` | 否 | `good` / `bad` / `neutral` |  |
+| `tone` | 否 | `danger` / `warning` / `success` |  |
+| `spark` | 否 | array<`number`> |  |
+| `hint` | 否 | `string` |  |
+| `color` | 否 | `string` |  |
+
+### chart
+
+> 需要标题 · 需要数据 · 最小尺寸 240×150
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"chart"` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `combo` |  |
+| `value` | 否 | number \| string | gauge / ring 的单值 |
+| `unit` | 否 | `string` | gauge / ring 单位 |
+| `color` | 否 | `string` | gauge / ring 主色 |
+| `categories` | 否 | array<string \| number> |  |
+| `series` | 否 | array<`series`> |  |
+| `axisName` | 否 | array<`string`> | combo 图的轴标题：[左轴, 右轴] |
+| `items` | 否 | array<`item`> |  |
+| `total` | 否 | `number` | 分项合计的期望值，仅供 audit 核对 |
+| `indicators` | 否 | array<`object`> |  |
+| `legend` | 否 | `boolean` |  |
+| `smooth` | 否 | `boolean` |  |
+| `max` | 否 | `number` |  |
+| `min` | 否 | `number` |  |
+| `xName` | 否 | `string` |  |
+| `yName` | 否 | `string` |  |
+| `half` | 否 | `boolean` | gauge 画半圆（180°→0°），矮面板更透气 |
+| `percent` | 否 | `boolean` | stackedHorizontalBar 按类目归一化到 100% |
+| `stateAxis` | 否 | `string` | chart 专用：点击类目时写入的 control:"chart" 状态轴名 |
+
+#### chart.indicators
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `max` | 否 | `number` |  |
+
+### map
+
+> 需要标题 · 需要数据 · 最小尺寸 380×280
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"map"` |  |
+| `drill` | 否 | `string` | 点击地图省份时写入的状态轴名 |
+| `scope` | 否 | `auto` / `china` / `province` | 地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图 |
+| `province` | 否 | `string` | scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧 |
+| `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表 |
+| `pulse` | 否 | array<`mapPoint`> | 告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染 |
+| `links` | 否 | array<`link`> | 城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示 |
+| `regions` | 否 | array<`object`> |  |
+| `labels` | 否 | `boolean` |  |
+| `zoom` | 否 | `number` |  |
+| `labelTop` | 否 | `integer` | 地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标 |
+| `tooltip` | 否 | `mapTooltip` |  |
+
+#### map.regions
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | `number` |  |
+| `color` | 否 | `string` |  |
+| `fields` | 否 | `object` | 地图 Tooltip 的附加字段，由 derive tree 的 carry 带出 |
+
+### rank
+
+> 需要标题 · 需要数据 · 最小尺寸 260×180
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"rank"` |  |
+| `drill` | 否 | `string` | 点击排行项时写入的状态轴名 |
+| `items` | 否 | array<`item`> |  |
+| `max` | 否 | `number` |  |
+
+### table
+
+> 需要标题 · 需要数据 · 最小尺寸 320×200
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"table"` |  |
+| `columns` | 否 | `tableColumns` |  |
+| `rows` | 否 | array<`object`> |  |
+| `scroll` | 否 | `marquee` / `paged` / `none` | 表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条 |
+| `pageSize` | 否 | `integer` | 每页/当前可见行数 |
+| `groupBy` | 否 | `string` | 按字段分组，插入组标题行 |
+| `export` | 否 | `boolean` \| `string` |  |
+| `rowClick` | 否 | `boolean` \| `object` | 点击表格行打开只读详情抽屉；对象可自定义标题/副标题/说明 |
+| `sort` | 否 | `sortSpec` |  |
+| `highlight` | 否 | `highlightRule` \| array<`highlightRule`> |  |
+
+#### table.rowClick
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `title` | 否 | `string` |  |
+| `subtitle` | 否 | `string` |  |
+| `note` | 否 | `string` |  |
+
+### progress
+
+> 需要标题 · 需要数据 · 最小尺寸 240×150
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"progress"` |  |
+| `items` | 否 | array<`item`> |  |
+
+### timeline
+
+> 需要标题 · 需要数据 · 最小尺寸 240×170
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"timeline"` |  |
+| `items` | 否 | array<`item`> |  |
+
+### status
+
+> 需要标题 · 需要数据 · 最小尺寸 240×150
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"status"` |  |
+| `items` | 否 | array<`item`> |  |
+| `columns` | 否 | `number` |  |
+
+### list
+
+> 需要标题 · 需要数据 · 最小尺寸 280×170
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"list"` |  |
+| `items` | 否 | array<`item`> |  |
+
+### flow
+
+> 需要标题 · 需要数据 · 最小尺寸 300×120
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"flow"` |  |
+| `items` | 否 | array<`item`> |  |
+| `direction` | 否 | `horizontal` / `vertical` | flow 流程方向，默认横向 |
+
+### hero
+
+> 最小尺寸 280×220
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"hero"` |  |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+| `countUp` | 否 | `boolean` |  |
+| `hint` | 否 | `string` |  |
+| `label` | 否 | `string` | hero 中心主标题（value 下方的说明） |
+| `variant` | 否 | `ring` / `orb` / `pedestal` | hero 视觉变体：ring 同心环 / orb 球体辉光 / pedestal 基座悬浮核 |
+| `tabs` | 否 | array<`heroTab`> | hero 下弧排列的切换按钮，点击写入顶层 state 轴 |
+
+### text
+
+> 最小尺寸 100×36
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"text"` |  |
+| `content` | 否 | `string` |  |
+| `size` | 否 | `sm` / `md` / `lg` / `xl` |  |
+| `align` | 否 | `left` / `center` / `right` |  |
+| `color` | 否 | `string` |  |
+
+### custom
+
+> 最小尺寸 100×60
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"custom"` |  |
+| `html` | 否 | `string` |  |
+| `svg` | 否 | `string` |  |
+
+### image
+
+> 最小尺寸 100×60
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"image"` |  |
+| `src` | 否 | `string` |  |
+| `fit` | 否 | `cover` / `contain` |  |
+
+## 交互状态
+
+### state.axes.<name>
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` | 控件分组标题 |
+| `control` | 否 | `segment` / `drill` / `chart` | segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换 |
+| `default` | 否 | string \| number | 默认值，省略时取第一个选项 |
+| `backLabel` | 否 | `string` | 下钻轴的返回按钮文字，默认「返回全国」 |
+| `options` | 是 | array<`string` \| `number` \| `stateOption`> |  |
+
+### state.axes.<name>.options[] 对象形式
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `value` | 是 | string \| number |  |
+| `label` | 否 | `string` |  |
+| `theme` | 否 | `theme` |  |
+| `fx` | 否 | `off` / `calm` / `standard` / `intense` | 该状态的效果档位 |
+| `title` | 否 | `string` |  |
+| `subtitle` | 否 | `string` |  |
+| `footer` | 否 | `string` |  |
+| `footerRight` | 否 | `string` |  |
+| `hud` | 否 | `hud` |  |
+| `datasets` | 否 | `object` |  |
+| `widgets` | 否 | `object` | 按组件 id 覆盖字段 |
+| `layout` | 否 | `layoutNode` | 整块替换布局：同一页切换不同系统/场景 |
+| `focus` | 否 | `object` | 下钻时地图中心与缩放，省略则按省份轮廓自动计算 |
+
+#### stateOption.focus
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `center` | 否 | array<`number`> |  |
+| `zoom` | 否 | `number` |  |
+
+### state.scenes[]
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `id` | 否 | `string` |  |
+| `when` | 是 | `object` | 条件：{ 轴名: 选项值 }，所有条件同时满足时生效 |
+| `theme` | 否 | `theme` |  |
+| `fx` | 否 | `off` / `calm` / `standard` / `intense` | 该场景的效果档位 |
+| `title` | 否 | `string` |  |
+| `subtitle` | 否 | `string` |  |
+| `footer` | 否 | `string` |  |
+| `footerRight` | 否 | `string` |  |
+| `hud` | 否 | `hud` |  |
+| `datasets` | 否 | `object` |  |
+| `widgets` | 否 | `object` |  |
+| `layout` | 否 | `layoutNode` | 整块替换布局：同一页切换不同系统/场景 |
+
+## 数据派生
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `source` | 否 | `string` | records / datasets.xxx / 其他 derive 名称 |
+| `filter` | 否 | object \| array |  |
+| `groupBy` | 否 | `string` \| array<`string`> |  |
+| `sum` | 否 | `object` |  |
+| `count` | 否 | `object` |  |
+| `avg` | 否 | `object` |  |
+| `min` | 否 | `object` |  |
+| `max` | 否 | `object` |  |
+| `distinct` | 否 | `object` |  |
+| `compute` | 否 | `object` |  |
+| `select` | 否 | `object` |  |
+| `pluck` | 否 | `string` |  |
+| `sort` | 否 | `object` \| array<—> |  |
+| `limit` | 否 | `integer` |  |
+| `shape` | 否 | `rows` / `object` / `series` / `map` / `scope` / `tree` |  |
+| `category` | 否 | `string` | shape=series 时的分类字段 |
+| `series` | 否 | `object` | shape=series 时的系列映射：{ 系列名: 字段名 }；省略则自动取数值列 |
+| `key` | 否 | `string` | shape=map/scope/tree 时的键字段（如 省份） |
+| `parent` | 否 | `string` | shape=tree 时的父级字段（如 城市） |
+| `national` | 否 | `string` | shape=scope 时的全国汇总数据集名 |
+| `scale` | 否 | array<`string`> | shape=scope 时按份额缩放的字段；省略则缩放全国行里的全部数值字段 |
+| `carry` | 否 | array<`string`> | shape=scope 时从省份行原样带出的字段；shape=tree 时挂到 regions[].fields，供地图 Tooltip 使用 |
+| `shareBy` | 否 | `string` | shape=scope 时计算份额的字段，默认取 scale 第一项 |
+| `round` | 否 | `integer` | shape=scope 缩放结果保留小数位，默认 2 |
+
+#### deriveNode.sort
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `by` | 否 | `string` |  |
+| `dir` | 否 | `asc` / `desc` |  |
+
+## 嵌套结构与其它字段
+
+### themePanel
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `enabled` | 否 | `boolean` | 默认 true；false 时不渲染面板 |
+| `axis` | 否 | `string` | 要接管的 segment 轴名（通常是 skin），该轴不再显示在顶栏 |
+| `shortcut` | 否 | `string` | 呼出快捷键，如 Shift+T / Ctrl+Shift+L |
+| `title` | 否 | `string` |  |
+| `hint` | 否 | `string` | 面板底部提示，默认按快捷键生成 |
+
+### size
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `width` | 否 | `number` |  |
+| `height` | 否 | `number` |  |
+
+### motion
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `countUp` | 否 | `boolean` | KPI 数字滚动动画，默认开启；prefers-reduced-motion 下自动关闭 |
+
+### state
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `axes` | 否 | `object` | 可交互的状态维度：系统切换、周期切换、地图下钻等 |
+| `scenes` | 否 | array<`stateScene`> | 按条件覆盖标题/主题/组件字段 |
+
+### audit
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `source` | 否 | `string` | 原始数据文件路径（相对 screen.json） |
+| `allow` | 否 | array<number \| string> | 允许的派生值 |
+| `allowFile` | 否 | `string` | 允许值清单文件（空白/逗号分隔） |
+
+### hud
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `left` | 否 | `string` | 左上角状态文字 |
+| `location` | 否 | `string` | 左上角位置文字 |
+| `right` | 否 | `string` | 右上角文字 |
+| `date` | 否 | `boolean` | 左侧日期，默认开启；false 关闭 |
+| `weather` | 否 | `boolean` \| `object` |  |
+
+#### hud.weather
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `city` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `temp` | 否 | string \| number |  |
+
+### theme
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `preset` | 否 | `deep-space` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` |  |
+| `mode` | 否 | `dark` / `light` |  |
+| `chrome` | 否 | `classic` / `hud` | 面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨 |
+| `id` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `bg` | 否 | `string` |  |
+| `bg2` | 否 | `string` |  |
+| `glow` | 否 | `string` |  |
+| `grid` | 否 | `string` |  |
+| `panel` | 否 | `string` |  |
+| `panel2` | 否 | `string` |  |
+| `border` | 否 | `string` |  |
+| `accent` | 否 | `string` |  |
+| `accent2` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `text2` | 否 | `string` |  |
+| `muted` | 否 | `string` |  |
+| `ok` | 否 | `string` | 语义色：正常/上升好 |
+| `bad` | 否 | `string` | 语义色：异常/下降坏 |
+| `warn` | 否 | `string` | 语义色：警告 |
+| `font` | 否 | `string` |  |
+| `colors` | 否 | array<`string`> |  |
+
+### trend
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `value` | 是 | `number` | 涨跌值，正数显示 ▲、负数显示 ▼ |
+| `unit` | 否 | `string` | 数值单位，如 “%”，紧跟在数字后 |
+| `label` | 否 | `string` | 数值后的说明，如“较昨日” |
+| `good` | 否 | `boolean` | 该方向是否为好（默认上涨为好）；false 时下跌显示绿色 |
+
+### mapPoint
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 是 | `string` |  |
+| `value` | 是 | array<`number`> \| `number` |  |
+| `province` | 否 | `string` | 城市名有歧义时指定省份（如「市辖区」） |
+| `color` | 否 | `string` |  |
+
+### link
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `from` | 是 | `linkEndpoint` |  |
+| `to` | 是 | `linkEndpoint` |  |
+| `value` | 否 | `number` | 线宽权重，1–2.4 |
+
+### mapTooltip
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `fields` | 否 | array<`object`> |  |
+
+#### mapTooltip.fields
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `key` | 否 | `string` | 取值字段；value 表示区域数值，其余从 regions[].fields 读取 |
+| `label` | 否 | `string` |  |
+| `unit` | 否 | `string` |  |
+| `digits` | 否 | `integer` |  |
+
+### tableColumns
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `key` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `width` | 否 | `number` |  |
+| `align` | 否 | `left` / `center` / `right` |  |
+
+### sortSpec
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `key` | 否 | `string` |  |
+| `dir` | 否 | `asc` / `desc` |  |
+
+### heroTab
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 是 | `string` |  |
+| `axis` | 是 | `string` | state.axes 里的轴名 |
+| `value` | 是 | string \| number | 该轴上的选项值 |
+
+### highlightRule
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `field` | 是 | `string` |  |
+| `op` | 否 | `eq` / `ne` / `gt` / `gte` / `lt` / `lte` / `contains` / `exists` |  |
+| `value` | 否 | number \| string |  |
+| `tone` | 否 | `bad` / `warn` / `ok` |  |
+
+### series
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `data` | 否 | array<`number` \| `null` \| array<`number`>> |  |
+| `color` | 否 | `string` |  |
+| `size` | 否 | `number` |  |
+| `type` | 否 | `bar` / `line` / `area` | combo 图里该系列的形态，默认 bar |
+| `axis` | 否 | `0` / `1` | 0 = 左轴（默认），1 = 右轴 |
+| `stack` | 否 | `string` | 堆叠组名；同名系列堆叠 |
+| `smooth` | 否 | `boolean` | line/area 是否平滑 |
+
+### item
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | `number` |  |
+| `color` | 否 | `string` |  |
+| `max` | 否 | `number` |  |
+| `unit` | 否 | `string` |  |
+| `time` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `status` | 否 | `string` |  |
+| `level` | 否 | `critical` / `major` / `minor` / `info` |  |
+| `detail` | 否 | `string` |  |
+
+## 主题
+
+规范主题：`deep-space`、`gov-steady`、`light-business`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`
+
+旧 id 仍可解析为别名：
+
+| 旧 id | 规范 id |
+|-------|---------|
+| `tech-blue` | `deep-space` |
+| `ocean` | `deep-space` |
+| `crimson` | `deep-space` |
+| `navy-gold` | `gov-steady` |
+| `light` | `light-business` |
+| `amber` | `industrial-energy` |
+| `graphite` | `industrial-energy` |
+| `emerald` | `carbon-green-energy` |
+
+## 规则码
+
+| 码 | 级别 | 含义 |
+|----|------|------|
+| DSL001 | error | 顶层未知字段 |
+| DSL002 | error | 组件未知字段 / 字段不属于当前组件类型 |
+| DSL003 | error | version 缺失、格式错误或 major 不支持 |
+| DSL010 | error | 组件 id 重复 |
+| DSL011 | warn | id 不符合 kebab-case |
+| DSL020 | warn | 标题超过建议长度 |
+| DSL030 | warn | 手写字面量，建议改用 datasets + bind |
+| DSL040 | info | 组件数量偏离常见区间 |
+| DSL050 | warn | state 组合数偏多 |
+| DSL060 | error | 已移除的旧写法（routes / stat / chart / 整数 version） |
+
+## 命令
+
+```bash
+screen-gen describe [type] [--json] [--out catalog.json]
+screen-gen fmt screen.json [--check]
+screen-gen lint screen.json [--json]
+screen-gen check screen.json
+screen-gen render screen.json --out dist [--timing --json]
+```
+
+组件共 14 类；字段以本页与 `schemas/screen.schema.json` 为准。

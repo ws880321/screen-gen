@@ -40,9 +40,9 @@
     ],
     "children": [
       {
+        "title": "今日入园",
         "type": "kpi",
         "id": "kpi-1",
-        "title": "今日入园",
         "value": 2860,
         "unit": "人次",
         "delta": 12.4,
@@ -50,28 +50,28 @@
         "tone": "success"
       },
       {
+        "title": "在园人数",
         "type": "kpi",
         "id": "kpi-2",
-        "title": "在园人数",
         "value": 1286,
         "unit": "人",
         "delta": 2.1,
         "deltaLabel": "较昨日"
       },
       {
+        "title": "平均停留",
         "type": "kpi",
         "id": "kpi-3",
-        "title": "平均停留",
         "value": 96,
         "unit": "分钟",
         "delta": -6.2,
-        "deltaGood": false,
-        "deltaLabel": "较昨日"
+        "deltaLabel": "较昨日",
+        "deltaGood": false
       },
       {
+        "title": "设备在线率",
         "type": "kpi",
         "id": "kpi-4",
-        "title": "设备在线率",
         "value": 99.2,
         "unit": "%",
         "delta": 0.6,
@@ -79,61 +79,61 @@
         "tone": "success"
       },
       {
+        "title": "实时事件",
         "type": "list",
         "id": "alerts",
-        "title": "实时事件",
         "items": [
           {
-            "level": "critical",
+            "text": "东门人流密度超过阈值",
             "time": "09:28:14",
-            "text": "东门人流密度超过阈值"
+            "level": "critical"
           },
           {
-            "level": "major",
+            "text": "地下车库 B2 区满位",
             "time": "09:27:02",
-            "text": "地下车库 B2 区满位"
+            "level": "major"
           },
           {
-            "level": "minor",
+            "text": "3 号电梯例行保养",
             "time": "09:25:41",
-            "text": "3 号电梯例行保养"
+            "level": "minor"
           },
           {
-            "level": "info",
+            "text": "园区班车准点到达",
             "time": "09:24:10",
-            "text": "园区班车准点到达"
+            "level": "info"
           },
           {
-            "level": "major",
+            "text": "A 栋空调机组告警",
             "time": "09:22:55",
-            "text": "A 栋空调机组告警"
+            "level": "major"
           }
         ]
       },
       {
+        "title": "区域人流分布",
         "type": "map",
         "id": "map",
-        "title": "区域人流分布",
         "regions": [
           {
-            "name": "江苏",
-            "value": 86
+            "value": 86,
+            "name": "江苏"
           },
           {
-            "name": "上海",
-            "value": 72
+            "value": 72,
+            "name": "上海"
           },
           {
-            "name": "浙江",
-            "value": 64
+            "value": 64,
+            "name": "浙江"
           },
           {
-            "name": "安徽",
-            "value": 51
+            "value": 51,
+            "name": "安徽"
           },
           {
-            "name": "山东",
-            "value": 43
+            "value": 43,
+            "name": "山东"
           }
         ]
       },
@@ -143,134 +143,134 @@
         "gap": 14,
         "children": [
           {
+            "title": "事件类型占比",
             "type": "chart",
             "id": "chart-kind",
-            "title": "事件类型占比",
             "kind": "donut",
             "items": [
               {
-                "name": "人流",
-                "value": 38
+                "value": 38,
+                "name": "人流"
               },
               {
-                "name": "设备",
-                "value": 26
+                "value": 26,
+                "name": "设备"
               },
               {
-                "name": "停车",
-                "value": 21
+                "value": 21,
+                "name": "停车"
               },
               {
-                "name": "其他",
-                "value": 15
+                "value": 15,
+                "name": "其他"
               }
             ]
           },
           {
+            "title": "园区资源水位",
             "type": "progress",
             "id": "load-level",
-            "title": "园区资源水位",
             "items": [
               {
-                "name": "车位使用率",
                 "value": 68,
-                "unit": "%"
+                "unit": "%",
+                "name": "车位使用率"
               },
               {
-                "name": "能耗负荷",
                 "value": 74,
-                "unit": "%"
+                "unit": "%",
+                "name": "能耗负荷"
               },
               {
-                "name": "网络带宽",
                 "value": 52,
-                "unit": "%"
+                "unit": "%",
+                "name": "网络带宽"
               }
             ]
           }
         ]
       },
       {
+        "title": "楼栋人流排行",
         "type": "rank",
         "id": "rank",
-        "title": "楼栋人流排行",
         "items": [
           {
-            "name": "A 栋",
-            "value": 860
+            "value": 860,
+            "name": "A 栋"
           },
           {
-            "name": "B 栋",
-            "value": 720
+            "value": 720,
+            "name": "B 栋"
           },
           {
-            "name": "C 栋",
-            "value": 640
+            "value": 640,
+            "name": "C 栋"
           },
           {
-            "name": "D 栋",
-            "value": 510
+            "value": 510,
+            "name": "D 栋"
           },
           {
-            "name": "E 栋",
-            "value": 430
+            "value": 430,
+            "name": "E 栋"
           }
         ]
       },
       {
+        "title": "楼栋运行明细",
         "type": "table",
         "id": "table",
-        "title": "楼栋运行明细",
         "columns": [
           {
-            "key": "building",
-            "label": "楼栋"
+            "label": "楼栋",
+            "key": "building"
           },
           {
-            "key": "people",
             "label": "在楼人数",
-            "align": "right"
+            "align": "right",
+            "key": "people"
           },
           {
-            "key": "energy",
             "label": "能耗(kWh)",
-            "align": "right"
+            "align": "right",
+            "key": "energy"
           },
           {
-            "key": "status",
-            "label": "状态"
+            "label": "状态",
+            "key": "status"
           }
         ],
         "rows": [
           {
+            "status": "正常",
             "building": "A 栋",
-            "people": 860,
             "energy": 1280,
-            "status": "正常"
+            "people": 860
           },
           {
+            "status": "正常",
             "building": "B 栋",
-            "people": 720,
             "energy": 1160,
-            "status": "正常"
+            "people": 720
           },
           {
+            "status": "关注",
             "building": "C 栋",
-            "people": 640,
             "energy": 980,
-            "status": "关注"
+            "people": 640
           },
           {
+            "status": "正常",
             "building": "D 栋",
-            "people": 510,
             "energy": 760,
-            "status": "正常"
+            "people": 510
           },
           {
+            "status": "维护中",
             "building": "E 栋",
-            "people": 430,
             "energy": 620,
-            "status": "维护中"
+            "people": 430
           }
         ]
       }

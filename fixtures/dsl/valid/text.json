@@ -1,0 +1,15 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "size": "md",
+        "type": "text",
+        "id": "text-1",
+        "content": "说明文字"
+      }
+    ]
+  }
+}

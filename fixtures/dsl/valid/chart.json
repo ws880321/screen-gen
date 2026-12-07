@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "趋势",
+        "type": "chart",
+        "id": "chart-1",
+        "kind": "line",
+        "categories": [
+          "1月",
+          "2月",
+          "3月"
+        ],
+        "series": [
+          {
+            "name": "数值",
+            "data": [
+              1,
+              2,
+              3
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -15,37 +15,37 @@
     "children": [
       {
         "type": "row",
-        "gap": 14,
         "weight": 0.8,
+        "gap": 14,
         "children": [
           {
+            "title": "营业收入",
             "type": "kpi",
             "id": "kpi-revenue",
-            "title": "营业收入",
             "value": 8.64,
             "unit": "亿",
             "delta": 15.2
           },
           {
+            "title": "净利润",
             "type": "kpi",
             "id": "kpi-profit",
-            "title": "净利润",
             "value": 1.28,
             "unit": "亿",
             "delta": 9.7
           },
           {
+            "title": "净利率",
             "type": "kpi",
             "id": "kpi-margin",
-            "title": "净利率",
             "value": 14.8,
             "unit": "%",
             "delta": 0.6
           },
           {
+            "title": "成本率",
             "type": "kpi",
             "id": "kpi-cost",
-            "title": "成本率",
             "value": 61.2,
             "unit": "%",
             "delta": -1.8,
@@ -55,47 +55,47 @@
       },
       {
         "type": "row",
-        "gap": 14,
         "weight": 2.3,
+        "gap": 14,
         "children": [
           {
+            "title": "收入与利润趋势",
             "type": "chart",
             "id": "trend",
-            "title": "收入与利润趋势",
-            "kind": "line",
-            "weight": 1.5
+            "weight": 1.5,
+            "kind": "line"
           },
           {
+            "title": "区域对比",
             "type": "chart",
             "id": "compare",
-            "title": "区域对比",
-            "kind": "horizontalBar",
-            "weight": 1
+            "weight": 1,
+            "kind": "horizontalBar"
           }
         ]
       },
       {
         "type": "row",
-        "gap": 14,
         "weight": 1.2,
+        "gap": 14,
         "children": [
           {
+            "title": "业务占比",
             "type": "chart",
             "id": "share",
-            "title": "业务占比",
-            "kind": "donut",
-            "weight": 1
+            "weight": 1,
+            "kind": "donut"
           },
           {
+            "title": "目标达成",
             "type": "progress",
             "id": "targets",
-            "title": "目标达成",
             "weight": 1.2
           },
           {
+            "title": "关键节点",
             "type": "timeline",
             "id": "milestones",
-            "title": "关键节点",
             "weight": 1
           }
         ]

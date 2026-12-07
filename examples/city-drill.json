@@ -323,9 +323,9 @@
         "weight": 0.62,
         "children": [
           {
+            "title": "调用量",
             "type": "kpi",
             "id": "kpi-token",
-            "title": "调用量",
             "unit": "万卡时",
             "bind": {
               "value": "region.{province}.{city}.token",
@@ -333,9 +333,9 @@
             }
           },
           {
+            "title": "活跃用户",
             "type": "kpi",
             "id": "kpi-users",
-            "title": "活跃用户",
             "unit": "万",
             "delta": 4.8,
             "deltaLabel": "较上月",
@@ -344,9 +344,9 @@
             }
           },
           {
+            "title": "全国占比",
             "type": "kpi",
             "id": "kpi-share",
-            "title": "全国占比",
             "unit": "%",
             "hint": "按所选省 / 市过滤",
             "bind": {
@@ -354,12 +354,12 @@
             }
           },
           {
+            "title": "省内占比",
             "type": "kpi",
             "id": "kpi-prov",
-            "title": "省内占比",
             "unit": "%",
-            "hint": "所选地市占本省",
             "tone": "success",
+            "hint": "所选地市占本省",
             "bind": {
               "value": "region.{province}.{city}.shareOfProvincePct"
             }
@@ -371,43 +371,43 @@
         "weight": 1.62,
         "children": [
           {
+            "title": "区域算力分布",
             "type": "map",
             "id": "map-main",
-            "title": "区域算力分布",
-            "drill": "province",
             "weight": 1.5,
             "bind": {
               "regions": "region.{province}.{city}.regions"
-            }
+            },
+            "drill": "province"
           },
           {
             "type": "col",
             "weight": 0.95,
             "children": [
               {
+                "title": "调用趋势",
                 "type": "chart",
                 "id": "chart-trend",
-                "title": "调用趋势",
-                "kind": "combo",
                 "weight": 1.05,
-                "axisName": [
-                  "调用（万卡时）",
-                  "累计（万卡时）"
-                ],
                 "bind": {
                   "categories": "trend-{period}.categories",
                   "series": "trend-{period}.series"
-                }
+                },
+                "kind": "combo",
+                "axisName": [
+                  "调用（万卡时）",
+                  "累计（万卡时）"
+                ]
               },
               {
+                "title": "地市调用排行",
                 "type": "rank",
                 "id": "rank-main",
-                "title": "地市调用排行",
-                "drill": "province",
                 "weight": 1.1,
                 "bind": {
                   "items": "region.{province}.{city}.rank"
-                }
+                },
+                "drill": "province"
               }
             ]
           }
@@ -418,28 +418,28 @@
         "weight": 0.92,
         "children": [
           {
+            "title": "地市调用明细",
             "type": "table",
             "id": "table-city",
-            "title": "地市调用明细",
             "weight": 1.35,
             "columns": [
               {
-                "key": "province",
-                "label": "省分"
+                "label": "省分",
+                "key": "province"
               },
               {
-                "key": "city",
-                "label": "地市"
+                "label": "地市",
+                "key": "city"
               },
               {
-                "key": "token",
                 "label": "调用（万卡时）",
-                "align": "right"
+                "align": "right",
+                "key": "token"
               },
               {
-                "key": "users",
                 "label": "用户（万）",
-                "align": "right"
+                "align": "right",
+                "key": "users"
               }
             ],
             "bind": {
@@ -447,16 +447,16 @@
             }
           },
           {
+            "title": "调度时间线",
             "type": "timeline",
             "id": "timeline-op",
-            "title": "调度时间线",
             "weight": 1,
             "bind": "timeline"
           },
           {
+            "title": "资源水位",
             "type": "progress",
             "id": "progress-load",
-            "title": "资源水位",
             "weight": 0.85,
             "bind": "loads"
           }

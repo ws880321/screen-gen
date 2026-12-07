@@ -23,9 +23,9 @@
         "gap": 14,
         "children": [
           {
+            "title": "今日产量",
             "type": "kpi",
             "id": "kpi-output",
-            "title": "今日产量",
             "value": 12480,
             "unit": "件",
             "delta": 6.8,
@@ -47,9 +47,9 @@
             ]
           },
           {
+            "title": "良品率",
             "type": "kpi",
             "id": "kpi-yield",
-            "title": "良品率",
             "value": 98.6,
             "unit": "%",
             "delta": 0.3,
@@ -71,9 +71,9 @@
             ]
           },
           {
+            "title": "设备稼动率",
             "type": "kpi",
             "id": "kpi-oee",
-            "title": "设备稼动率",
             "value": 92.4,
             "unit": "%",
             "delta": -1.2,
@@ -95,14 +95,14 @@
             ]
           },
           {
+            "title": "单位能耗",
             "type": "kpi",
             "id": "kpi-energy",
-            "title": "单位能耗",
             "value": 3.2,
             "unit": "kWh/件",
             "delta": -4.5,
-            "deltaGood": false,
             "deltaLabel": "较昨日",
+            "deltaGood": false,
             "spark": [
               3.9,
               3.8,
@@ -126,11 +126,11 @@
         "gap": 14,
         "children": [
           {
+            "title": "各车间产量（白班 / 夜班）",
             "type": "chart",
             "id": "chart-shift",
-            "title": "各车间产量（白班 / 夜班）",
-            "kind": "stackedBar",
             "weight": 1.45,
+            "kind": "stackedBar",
             "categories": [
               "冲压",
               "焊装",
@@ -162,33 +162,11 @@
             ]
           },
           {
+            "title": "质量维度评估",
             "type": "chart",
             "id": "chart-quality",
-            "title": "质量维度评估",
-            "kind": "radar",
             "weight": 1,
-            "indicators": [
-              {
-                "name": "尺寸精度",
-                "max": 100
-              },
-              {
-                "name": "表面质量",
-                "max": 100
-              },
-              {
-                "name": "装配一致性",
-                "max": 100
-              },
-              {
-                "name": "材料合格率",
-                "max": 100
-              },
-              {
-                "name": "工艺稳定性",
-                "max": 100
-              }
-            ],
+            "kind": "radar",
             "series": [
               {
                 "name": "本月",
@@ -210,6 +188,28 @@
                   90
                 ]
               }
+            ],
+            "indicators": [
+              {
+                "max": 100,
+                "name": "尺寸精度"
+              },
+              {
+                "max": 100,
+                "name": "表面质量"
+              },
+              {
+                "max": 100,
+                "name": "装配一致性"
+              },
+              {
+                "max": 100,
+                "name": "材料合格率"
+              },
+              {
+                "max": 100,
+                "name": "工艺稳定性"
+              }
             ]
           },
           {
@@ -218,39 +218,39 @@
             "gap": 14,
             "children": [
               {
+                "title": "产线负载",
                 "type": "chart",
                 "id": "chart-load",
-                "title": "产线负载",
-                "kind": "gauge",
                 "value": 78,
-                "max": 100,
-                "unit": "%"
+                "unit": "%",
+                "kind": "gauge",
+                "max": 100
               },
               {
+                "title": "工序良率",
                 "type": "chart",
                 "id": "chart-pass",
-                "title": "工序良率",
                 "kind": "funnel",
                 "items": [
                   {
-                    "name": "投料",
-                    "value": 1200
+                    "value": 1200,
+                    "name": "投料"
                   },
                   {
-                    "name": "冲压",
-                    "value": 1180
+                    "value": 1180,
+                    "name": "冲压"
                   },
                   {
-                    "name": "焊装",
-                    "value": 1152
+                    "value": 1152,
+                    "name": "焊装"
                   },
                   {
-                    "name": "涂装",
-                    "value": 1128
+                    "value": 1128,
+                    "name": "涂装"
                   },
                   {
-                    "name": "总装",
-                    "value": 1104
+                    "value": 1104,
+                    "name": "总装"
                   }
                 ]
               }
@@ -264,92 +264,92 @@
         "gap": 14,
         "children": [
           {
+            "title": "产线运行明细",
             "type": "table",
             "id": "table-lines",
-            "title": "产线运行明细",
             "weight": 1.5,
             "columns": [
               {
-                "key": "line",
-                "label": "产线"
+                "label": "产线",
+                "key": "line"
               },
               {
-                "key": "output",
                 "label": "产量",
-                "align": "right"
+                "align": "right",
+                "key": "output"
               },
               {
-                "key": "yield",
                 "label": "良品率",
-                "align": "right"
+                "align": "right",
+                "key": "yield"
               },
               {
-                "key": "status",
-                "label": "状态"
+                "label": "状态",
+                "key": "status"
               },
               {
-                "key": "owner",
-                "label": "负责人"
+                "label": "负责人",
+                "key": "owner"
               }
             ],
             "rows": [
               {
+                "status": "运行中",
                 "line": "冲压一号线",
                 "output": 1860,
-                "yield": "99.1%",
-                "status": "运行中",
-                "owner": "张工"
+                "owner": "张工",
+                "yield": "99.1%"
               },
               {
+                "status": "运行中",
                 "line": "冲压二号线",
                 "output": 1520,
-                "yield": "98.7%",
-                "status": "运行中",
-                "owner": "李工"
+                "owner": "李工",
+                "yield": "98.7%"
               },
               {
+                "status": "运行中",
                 "line": "焊装一号线",
                 "output": 2140,
-                "yield": "98.9%",
-                "status": "运行中",
-                "owner": "王工"
+                "owner": "王工",
+                "yield": "98.9%"
               },
               {
+                "status": "换型中",
                 "line": "焊装二号线",
                 "output": 1880,
-                "yield": "98.2%",
-                "status": "换型中",
-                "owner": "赵工"
+                "owner": "赵工",
+                "yield": "98.2%"
               },
               {
+                "status": "运行中",
                 "line": "涂装线",
                 "output": 1720,
-                "yield": "97.8%",
-                "status": "运行中",
-                "owner": "陈工"
+                "owner": "陈工",
+                "yield": "97.8%"
               },
               {
+                "status": "运行中",
                 "line": "总装一号线",
                 "output": 2480,
-                "yield": "99.3%",
-                "status": "运行中",
-                "owner": "周工"
+                "owner": "周工",
+                "yield": "99.3%"
               },
               {
+                "status": "维护中",
                 "line": "检测线",
                 "output": 1240,
-                "yield": "99.6%",
-                "status": "维护中",
-                "owner": "吴工"
+                "owner": "吴工",
+                "yield": "99.6%"
               }
             ]
           },
           {
+            "title": "设备故障 TOP5",
             "type": "chart",
             "id": "chart-fault",
-            "title": "设备故障 TOP5",
-            "kind": "horizontalBar",
             "weight": 1.1,
+            "kind": "horizontalBar",
             "categories": [
               "冲压机 A3",
               "焊枪 B7",
@@ -371,9 +371,9 @@
             ]
           },
           {
+            "title": "关键设备状态",
             "type": "status",
             "id": "status-machines",
-            "title": "关键设备状态",
             "weight": 1,
             "columns": 3,
             "items": [

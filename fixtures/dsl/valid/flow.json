@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "流程",
+        "type": "flow",
+        "id": "flow-1",
+        "items": [
+          {
+            "value": 10,
+            "name": "受理"
+          },
+          {
+            "value": 8,
+            "name": "办结"
+          }
+        ]
+      }
+    ]
+  }
+}

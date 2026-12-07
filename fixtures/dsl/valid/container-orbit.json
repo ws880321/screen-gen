@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "title": "orbit",
+  "layout": {
+    "type": "orbit",
+    "center": {
+      "type": "hero",
+      "id": "hero-1",
+      "label": "中心",
+      "value": 1,
+      "variant": "ring"
+    },
+    "ring": [
+      {
+        "title": "A",
+        "type": "kpi",
+        "id": "k1",
+        "value": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "grid",
+    "columns": 2,
+    "areas": [
+      [
+        "k1",
+        "k2"
+      ]
+    ],
+    "children": [
+      {
+        "title": "A",
+        "type": "kpi",
+        "id": "k1",
+        "value": 1
+      },
+      {
+        "title": "B",
+        "type": "kpi",
+        "id": "k2",
+        "value": 2
+      }
+    ]
+  }
+}

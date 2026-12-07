@@ -91,6 +91,11 @@ node bin/screen-gen.mjs serve dist/showcase
 # 字段速查（机器目录）：某类组件接受哪些字段
 node bin/screen-gen.mjs describe chart
 node bin/screen-gen.mjs describe --json --out catalog.json
+
+# 规范格式化 / 规则码检查 / 生成 DSL 文档
+node bin/screen-gen.mjs fmt demo/screen.json --check
+node bin/screen-gen.mjs lint demo/screen.json --json
+node bin/screen-gen.mjs docs --out docs/dsl.md
 ```
 
 产物 `demo/dist/index.html` 是单个自包含文件，可以直接双击打开，不联网也能显示图表和中国地图（ECharts 与地图数据已内联，不需要额外的 JS/CSS 资源）。
@@ -155,7 +160,7 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
 
 ### 3. 写 screen.json
 
-完整字段见 [references/spec.md](references/spec.md)，组件用法见 [references/widgets.md](references/widgets.md)。
+完整字段见 [docs/dsl.md](docs/dsl.md) 与 [references/spec.md](references/spec.md)，组件用法见 [references/widgets.md](references/widgets.md)。
 
 最小可用结构：
 
@@ -211,7 +216,9 @@ node bin/screen-gen.mjs check screen.json
 ```
 
 - `error` 必须修完。
-- `DSL001/DSL002/DSL003/DSL060`：顶层/组件字段拼错或版本不对。`version` 必须是字符串 `"1.0"`；未知字段会给出最近似字段建议。字段白名单用 `screen-gen describe <type>` 查。
+- `--json` 输出的 `errors` 是 `{ code, message, path?, hint? }`；先按 `code`/`path` 定位，再改一处重跑，不要整份重写。
+- `DSL001/DSL002/DSL003/DSL060`：顶层/组件字段拼错或版本不对。`version` 必须是字符串 `"1.0"`；未知字段会给出最近似字段建议。字段白名单用 `screen-gen describe <type>` 查；完整规范见 `docs/dsl.md`。
+- `screen-gen lint <spec> --json` 输出全部规则码（DSL010 重复 id、DSL011 非 kebab-case、DSL020 标题过长、DSL030 手写字面量、DSL040 组件数量、DSL050 state 组合过多）。
 - `尺寸` 警告要当成真问题：内容会被截断。调整 `weight` 或删除组件。
 - `无法匹配的省份/城市` 警告：地图名称用内置边界里的简称（`广东`、`内蒙古`）；市级状态下的城市名写简称或全称均可。
 - `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。

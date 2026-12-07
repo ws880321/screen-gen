@@ -23,14 +23,14 @@
         "gap": 14,
         "children": [
           {
+            "title": "今日事件",
             "type": "kpi",
             "id": "kpi-events",
-            "title": "今日事件",
             "value": 3286,
             "unit": "件",
             "delta": 3.2,
-            "deltaGood": false,
             "deltaLabel": "较昨日",
+            "deltaGood": false,
             "spark": [
               220,
               260,
@@ -47,9 +47,9 @@
             ]
           },
           {
+            "title": "按时办结率",
             "type": "kpi",
             "id": "kpi-done",
-            "title": "按时办结率",
             "value": 96.8,
             "unit": "%",
             "delta": 1.4,
@@ -71,14 +71,14 @@
             ]
           },
           {
+            "title": "平均响应时长",
             "type": "kpi",
             "id": "kpi-response",
-            "title": "平均响应时长",
             "value": 4.2,
             "unit": "分钟",
             "delta": -8.6,
-            "deltaGood": false,
             "deltaLabel": "较上周",
+            "deltaGood": false,
             "spark": [
               6.1,
               5.8,
@@ -95,9 +95,9 @@
             ]
           },
           {
+            "title": "在线网格员",
             "type": "kpi",
             "id": "kpi-grid",
-            "title": "在线网格员",
             "value": 1842,
             "unit": "人",
             "delta": 0.8,
@@ -126,42 +126,42 @@
         "gap": 14,
         "children": [
           {
+            "title": "事件区域分布",
             "type": "map",
             "id": "map-city",
-            "title": "事件区域分布",
             "weight": 1.5,
             "regions": [
               {
-                "name": "上海",
-                "value": 86
+                "value": 86,
+                "name": "上海"
               },
               {
-                "name": "江苏",
-                "value": 62
+                "value": 62,
+                "name": "江苏"
               },
               {
-                "name": "浙江",
-                "value": 58
+                "value": 58,
+                "name": "浙江"
               },
               {
-                "name": "安徽",
-                "value": 41
+                "value": 41,
+                "name": "安徽"
               },
               {
-                "name": "山东",
-                "value": 33
+                "value": 33,
+                "name": "山东"
               },
               {
-                "name": "广东",
-                "value": 29
+                "value": 29,
+                "name": "广东"
               },
               {
-                "name": "北京",
-                "value": 24
+                "value": 24,
+                "name": "北京"
               },
               {
-                "name": "四川",
-                "value": 18
+                "value": 18,
+                "name": "四川"
               }
             ]
           },
@@ -171,11 +171,11 @@
             "gap": 14,
             "children": [
               {
+                "title": "24 小时事件趋势",
                 "type": "chart",
                 "id": "chart-trend-city",
-                "title": "24 小时事件趋势",
-                "kind": "line",
                 "weight": 1,
+                "kind": "line",
                 "categories": [
                   "00:00",
                   "04:00",
@@ -210,31 +210,31 @@
                 ]
               },
               {
+                "title": "事件类型占比",
                 "type": "chart",
                 "id": "chart-type-city",
-                "title": "事件类型占比",
-                "kind": "pie",
                 "weight": 1,
+                "kind": "pie",
                 "items": [
                   {
-                    "name": "市容环境",
-                    "value": 34
+                    "value": 34,
+                    "name": "市容环境"
                   },
                   {
-                    "name": "交通出行",
-                    "value": 28
+                    "value": 28,
+                    "name": "交通出行"
                   },
                   {
-                    "name": "社区治理",
-                    "value": 19
+                    "value": 19,
+                    "name": "社区治理"
                   },
                   {
-                    "name": "公共安全",
-                    "value": 12
+                    "value": 12,
+                    "name": "公共安全"
                   },
                   {
-                    "name": "其他",
-                    "value": 7
+                    "value": 7,
+                    "name": "其他"
                   }
                 ]
               }
@@ -246,37 +246,37 @@
             "gap": 14,
             "children": [
               {
+                "title": "重点指标",
                 "type": "progress",
                 "id": "progress-city",
-                "title": "重点指标",
                 "weight": 1.1,
                 "items": [
                   {
-                    "name": "群众满意度",
                     "value": 97,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "群众满意度"
                   },
                   {
-                    "name": "网格覆盖率",
                     "value": 94,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "网格覆盖率"
                   },
                   {
-                    "name": "设备在线率",
                     "value": 98,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "设备在线率"
                   },
                   {
-                    "name": "工单回访率",
                     "value": 91,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "工单回访率"
                   }
                 ]
               },
               {
+                "title": "区域运行状态",
                 "type": "status",
                 "id": "status-districts",
-                "title": "区域运行状态",
                 "weight": 1,
                 "columns": 3,
                 "items": [
@@ -322,83 +322,83 @@
         "gap": 14,
         "children": [
           {
+            "title": "重点事件处置",
             "type": "table",
             "id": "table-events",
-            "title": "重点事件处置",
             "weight": 1.45,
             "columns": [
               {
-                "key": "time",
-                "label": "时间"
+                "label": "时间",
+                "key": "time"
               },
               {
-                "key": "place",
-                "label": "地点"
+                "label": "地点",
+                "key": "place"
               },
               {
-                "key": "type",
-                "label": "类型"
+                "label": "类型",
+                "key": "type"
               },
               {
-                "key": "status",
-                "label": "状态"
+                "label": "状态",
+                "key": "status"
               },
               {
-                "key": "owner",
-                "label": "负责人"
+                "label": "负责人",
+                "key": "owner"
               }
             ],
             "rows": [
               {
-                "time": "09:24",
-                "place": "世纪大道",
                 "type": "交通拥堵",
+                "time": "09:24",
                 "status": "处置中",
-                "owner": "王磊"
+                "owner": "王磊",
+                "place": "世纪大道"
               },
               {
-                "time": "09:18",
-                "place": "南京西路",
                 "type": "市容环境",
+                "time": "09:18",
                 "status": "已办结",
-                "owner": "陈静"
+                "owner": "陈静",
+                "place": "南京西路"
               },
               {
-                "time": "09:05",
-                "place": "张江园区",
                 "type": "设施故障",
+                "time": "09:05",
                 "status": "已派单",
-                "owner": "李强"
+                "owner": "李强",
+                "place": "张江园区"
               },
               {
-                "time": "08:52",
-                "place": "徐家汇",
                 "type": "交通信号",
+                "time": "08:52",
                 "status": "已办结",
-                "owner": "赵敏"
+                "owner": "赵敏",
+                "place": "徐家汇"
               },
               {
-                "time": "08:40",
-                "place": "五角场",
                 "type": "占道经营",
+                "time": "08:40",
                 "status": "处置中",
-                "owner": "周涛"
+                "owner": "周涛",
+                "place": "五角场"
               },
               {
-                "time": "08:26",
-                "place": "虹桥枢纽",
                 "type": "人流密集",
+                "time": "08:26",
                 "status": "已办结",
-                "owner": "吴倩"
+                "owner": "吴倩",
+                "place": "虹桥枢纽"
               }
             ]
           },
           {
+            "title": "各区事件量",
             "type": "chart",
             "id": "chart-district",
-            "title": "各区事件量",
-            "kind": "bar",
             "weight": 1,
+            "kind": "bar",
             "categories": [
               "浦东",
               "黄浦",
@@ -422,30 +422,30 @@
             ]
           },
           {
+            "title": "热点问题 TOP5",
             "type": "rank",
             "id": "rank-hot",
-            "title": "热点问题 TOP5",
             "weight": 0.9,
             "items": [
               {
-                "name": "交通拥堵",
-                "value": 86
+                "value": 86,
+                "name": "交通拥堵"
               },
               {
-                "name": "垃圾清运",
-                "value": 64
+                "value": 64,
+                "name": "垃圾清运"
               },
               {
-                "name": "共享单车",
-                "value": 52
+                "value": 52,
+                "name": "共享单车"
               },
               {
-                "name": "噪音扰民",
-                "value": 41
+                "value": 41,
+                "name": "噪音扰民"
               },
               {
-                "name": "路灯故障",
-                "value": 33
+                "value": 33,
+                "name": "路灯故障"
               }
             ]
           }

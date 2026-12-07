@@ -15,35 +15,35 @@
     "children": [
       {
         "type": "row",
-        "gap": 14,
         "weight": 0.75,
+        "gap": 14,
         "children": [
           {
+            "title": "待处理",
             "type": "kpi",
             "id": "kpi-pending",
-            "title": "待处理",
             "value": 284,
             "unit": "条"
           },
           {
+            "title": "今日完成",
             "type": "kpi",
             "id": "kpi-done",
-            "title": "今日完成",
             "value": 1632,
             "unit": "条",
             "delta": 6.4
           },
           {
+            "title": "SLA 达成",
             "type": "kpi",
             "id": "kpi-sla",
-            "title": "SLA 达成",
             "value": 98.6,
             "unit": "%"
           },
           {
+            "title": "超时",
             "type": "kpi",
             "id": "kpi-timeout",
-            "title": "超时",
             "value": 12,
             "unit": "条",
             "deltaTone": "bad"
@@ -52,67 +52,67 @@
       },
       {
         "type": "row",
-        "gap": 14,
         "weight": 2.5,
+        "gap": 14,
         "children": [
           {
+            "title": "任务明细",
             "type": "table",
             "id": "detail",
-            "title": "任务明细",
             "weight": 2.2,
-            "scroll": "marquee",
             "columns": [
               {
-                "key": "name",
-                "label": "任务"
+                "label": "任务",
+                "key": "name"
               },
               {
-                "key": "value",
                 "label": "进度",
-                "align": "right"
+                "align": "right",
+                "key": "value"
               },
               {
-                "key": "status",
-                "label": "状态"
+                "label": "状态",
+                "key": "status"
               },
               {
-                "key": "time",
                 "label": "更新时间",
-                "align": "right"
+                "align": "right",
+                "key": "time"
               }
-            ]
+            ],
+            "scroll": "marquee"
           },
           {
+            "title": "健康度",
             "type": "status",
             "id": "health",
-            "title": "健康度",
             "weight": 1
           }
         ]
       },
       {
         "type": "row",
-        "gap": 14,
         "weight": 1.15,
+        "gap": 14,
         "children": [
           {
+            "title": "事件流",
             "type": "timeline",
             "id": "events",
-            "title": "事件流",
             "weight": 1.2
           },
           {
+            "title": "队列水位",
             "type": "progress",
             "id": "queues",
-            "title": "队列水位",
             "weight": 0.9
           },
           {
+            "title": "处理吞吐",
             "type": "chart",
             "id": "throughput",
-            "title": "处理吞吐",
-            "kind": "line",
-            "weight": 1.1
+            "weight": 1.1,
+            "kind": "line"
           }
         ]
       }

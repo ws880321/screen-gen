@@ -3,8 +3,11 @@
   "title": "元景双平台运行中枢",
   "subtitle": "YUANJING DUAL-PLATFORM CORE",
   "theme": "deep-space",
-  "layout": "auto",
-  "hud": { "left": "联合运行监控", "location": "全国", "right": "实时" },
+  "hud": {
+    "left": "联合运行监控",
+    "location": "全国",
+    "right": "实时"
+  },
   "state": {
     "axes": {
       "system": {
@@ -16,23 +19,59 @@
             "value": "employee",
             "label": "数字员工",
             "widgets": {
-              "hero-core": { "label": "数字员工", "value": 12864, "unit": "人", "hint": "全量在线" },
-              "kpi-online": { "value": 12620, "delta": 1.8 },
-              "kpi-tasks": { "value": 286, "unit": "万次", "delta": 6.4 },
+              "hero-core": {
+                "label": "数字员工",
+                "value": 12864,
+                "unit": "人",
+                "hint": "全量在线"
+              },
+              "kpi-online": {
+                "value": 12620,
+                "delta": 1.8
+              },
+              "kpi-tasks": {
+                "value": 286,
+                "unit": "万次",
+                "delta": 6.4
+              },
               "chart-share": {
                 "items": [
-                  { "name": "智能问答", "value": 42 },
-                  { "name": "流程办理", "value": 28 },
-                  { "name": "数据分析", "value": 19 },
-                  { "name": "内容生成", "value": 11 }
+                  {
+                    "name": "智能问答",
+                    "value": 42
+                  },
+                  {
+                    "name": "流程办理",
+                    "value": 28
+                  },
+                  {
+                    "name": "数据分析",
+                    "value": 19
+                  },
+                  {
+                    "name": "内容生成",
+                    "value": 11
+                  }
                 ]
               },
               "rank-team": {
                 "items": [
-                  { "name": "客服中心", "value": 386 },
-                  { "name": "政务热线", "value": 312 },
-                  { "name": "运营支持", "value": 274 },
-                  { "name": "知识运营", "value": 198 }
+                  {
+                    "name": "客服中心",
+                    "value": 386
+                  },
+                  {
+                    "name": "政务热线",
+                    "value": 312
+                  },
+                  {
+                    "name": "运营支持",
+                    "value": 274
+                  },
+                  {
+                    "name": "知识运营",
+                    "value": 198
+                  }
                 ]
               }
             }
@@ -41,23 +80,59 @@
             "value": "maas",
             "label": "MaaS 平台",
             "widgets": {
-              "hero-core": { "label": "MaaS 平台", "value": 1874, "unit": "实例", "hint": "双活运行" },
-              "kpi-online": { "value": 1806, "delta": 3.2 },
-              "kpi-tasks": { "value": 92, "unit": "万次", "delta": 11.7 },
+              "hero-core": {
+                "label": "MaaS 平台",
+                "value": 1874,
+                "unit": "实例",
+                "hint": "双活运行"
+              },
+              "kpi-online": {
+                "value": 1806,
+                "delta": 3.2
+              },
+              "kpi-tasks": {
+                "value": 92,
+                "unit": "万次",
+                "delta": 11.7
+              },
               "chart-share": {
                 "items": [
-                  { "name": "模型推理", "value": 54 },
-                  { "name": "向量检索", "value": 22 },
-                  { "name": "训练任务", "value": 15 },
-                  { "name": "数据处理", "value": 9 }
+                  {
+                    "name": "模型推理",
+                    "value": 54
+                  },
+                  {
+                    "name": "向量检索",
+                    "value": 22
+                  },
+                  {
+                    "name": "训练任务",
+                    "value": 15
+                  },
+                  {
+                    "name": "数据处理",
+                    "value": 9
+                  }
                 ]
               },
               "rank-team": {
                 "items": [
-                  { "name": "华东集群", "value": 412 },
-                  { "name": "华北集群", "value": 356 },
-                  { "name": "华南集群", "value": 298 },
-                  { "name": "西部集群", "value": 174 }
+                  {
+                    "name": "华东集群",
+                    "value": 412
+                  },
+                  {
+                    "name": "华北集群",
+                    "value": 356
+                  },
+                  {
+                    "name": "华南集群",
+                    "value": 298
+                  },
+                  {
+                    "name": "西部集群",
+                    "value": 174
+                  }
                 ]
               }
             }
@@ -66,6 +141,7 @@
       }
     }
   },
+  "layout": "auto",
   "widgets": [
     {
       "type": "hero",
@@ -76,8 +152,16 @@
       "unit": "人",
       "hint": "全量在线",
       "tabs": [
-        { "label": "数字员工", "axis": "system", "value": "employee" },
-        { "label": "MaaS 平台", "axis": "system", "value": "maas" }
+        {
+          "label": "数字员工",
+          "axis": "system",
+          "value": "employee"
+        },
+        {
+          "label": "MaaS 平台",
+          "axis": "system",
+          "value": "maas"
+        }
       ]
     },
     {
@@ -105,10 +189,22 @@
       "title": "能力调用占比",
       "kind": "donut",
       "items": [
-        { "name": "智能问答", "value": 42 },
-        { "name": "流程办理", "value": 28 },
-        { "name": "数据分析", "value": 19 },
-        { "name": "内容生成", "value": 11 }
+        {
+          "name": "智能问答",
+          "value": 42
+        },
+        {
+          "name": "流程办理",
+          "value": 28
+        },
+        {
+          "name": "数据分析",
+          "value": 19
+        },
+        {
+          "name": "内容生成",
+          "value": 11
+        }
       ]
     },
     {
@@ -116,10 +212,22 @@
       "id": "rank-team",
       "title": "团队负载排行",
       "items": [
-        { "name": "客服中心", "value": 386 },
-        { "name": "政务热线", "value": 312 },
-        { "name": "运营支持", "value": 274 },
-        { "name": "知识运营", "value": 198 }
+        {
+          "name": "客服中心",
+          "value": 386
+        },
+        {
+          "name": "政务热线",
+          "value": 312
+        },
+        {
+          "name": "运营支持",
+          "value": 274
+        },
+        {
+          "name": "知识运营",
+          "value": 198
+        }
       ]
     },
     {
@@ -127,9 +235,21 @@
       "id": "progress-load",
       "title": "资源水位",
       "items": [
-        { "name": "算力池", "value": 72, "max": 100 },
-        { "name": "知识库", "value": 58, "max": 100 },
-        { "name": "并发通道", "value": 64, "max": 100 }
+        {
+          "name": "算力池",
+          "value": 72,
+          "max": 100
+        },
+        {
+          "name": "知识库",
+          "value": 58,
+          "max": 100
+        },
+        {
+          "name": "并发通道",
+          "value": 64,
+          "max": 100
+        }
       ]
     },
     {
@@ -137,9 +257,21 @@
       "id": "list-events",
       "title": "运行事件",
       "items": [
-        { "level": "info", "time": "10:12:08", "text": "数字员工集群完成滚动发布" },
-        { "level": "minor", "time": "10:04:41", "text": "知识库索引重建进入收尾" },
-        { "level": "major", "time": "09:46:02", "text": "华东集群排队时长升至 1.2s" }
+        {
+          "level": "info",
+          "time": "10:12:08",
+          "text": "数字员工集群完成滚动发布"
+        },
+        {
+          "level": "minor",
+          "time": "10:04:41",
+          "text": "知识库索引重建进入收尾"
+        },
+        {
+          "level": "major",
+          "time": "09:46:02",
+          "text": "华东集群排队时长升至 1.2s"
+        }
       ]
     }
   ]

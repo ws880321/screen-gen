@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "时间线",
+        "type": "timeline",
+        "id": "timeline-1",
+        "items": [
+          {
+            "text": "开始",
+            "time": "09:00"
+          },
+          {
+            "text": "完成",
+            "time": "10:00"
+          }
+        ]
+      }
+    ]
+  }
+}

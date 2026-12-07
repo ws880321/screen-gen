@@ -22,6 +22,9 @@ const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const SCRIPTS = {
   plan: 'scripts/plan.mjs',
   describe: 'scripts/describe.mjs',
+  docs: 'scripts/docs.mjs',
+  fmt: 'scripts/fmt.mjs',
+  lint: 'scripts/lint.mjs',
   data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
   showcase: 'scripts/showcase.mjs',
@@ -38,6 +41,9 @@ function usage() {
   screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
   screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
   screen-gen describe [type] [--json] [--out catalog.json]
+  screen-gen docs [--out docs/dsl.md] [--stdout]
+  screen-gen fmt <screen.json> [--check] [--out <file>]
+  screen-gen lint <screen.json> [--data data.json] [--json]
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
@@ -52,6 +58,8 @@ function usage() {
   screen-gen plan 需求.md --out docs/plan
   screen-gen describe chart
   screen-gen describe --out catalog.json
+  screen-gen fmt screen.json --check
+  screen-gen lint screen.json --json
   screen-gen data raw.csv --out data.json
   screen-gen init demo --template operations
   screen-gen init demo --example alarm-center

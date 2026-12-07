@@ -1,0 +1,29 @@
+{
+  "expect": "DSL060",
+  "spec": {
+    "version": "1.0",
+    "title": "fixture",
+    "layout": {
+      "type": "row",
+      "children": [
+        {
+          "type": "map",
+          "id": "m1",
+          "title": "地图",
+          "regions": [
+            {
+              "name": "广东",
+              "value": 1
+            }
+          ],
+          "routes": [
+            {
+              "from": "北京",
+              "to": "上海"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

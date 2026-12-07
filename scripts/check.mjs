@@ -17,6 +17,7 @@ import {
   loadRequirements,
   writeRequirementsArtifacts,
 } from './lib/requirements.mjs'
+import { structuredErrors } from './lib/errors.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 
 function parseArgs(argv) {
@@ -132,9 +133,14 @@ function main() {
 
   const result = {
     ok,
-    errors,
+    errors: structuredErrors(errors),
     warnings,
     infos,
+    diagnostics: [
+      ...structuredErrors(errors, 'error'),
+      ...structuredErrors(warnings, 'warn'),
+      ...structuredErrors(infos, 'info'),
+    ],
     rectIssues,
     theme: validation?.theme,
     layoutRecipe: autoLayout?.recipe || null,

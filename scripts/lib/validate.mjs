@@ -243,12 +243,25 @@ export function validateSpec(spec, options = {}) {
     widgetCount += 1
     const label = node.id || path
 
+    if (node.type === 'stat') {
+      err(`DSL060: ${label}: 组件类型 "stat" 已移除，改用 "kpi"`)
+      return
+    }
     if (!WIDGET_TYPES.includes(node.type)) {
       err(`${label}: 未知组件类型 "${node.type}"，可用：${WIDGET_TYPES.join(', ')}`)
       return
     }
     const typeKeys = WIDGET_KEYS_BY_TYPE.get(node.type)
     for (const key of Object.keys(node)) {
+      // DSL060：已移除的旧写法，给比「未知字段」更明确的迁移提示
+      if (key === 'routes') {
+        err(`DSL060: ${label}: 字段 "routes" 已移除，改用 "links"`)
+        continue
+      }
+      if (key === 'chart') {
+        err(`DSL060: ${label}: 字段 "chart" 已移除，改用 "kind"`)
+        continue
+      }
       if (!WIDGET_KEYS.has(key)) {
         const hint = nearestField(key, WIDGET_KEYS)
         err(`DSL002: ${label}: 未知字段 "${key}"（会造成数据被忽略并回退到演示数据${hint ? `；是否想写 "${hint}"` : ''}）`)

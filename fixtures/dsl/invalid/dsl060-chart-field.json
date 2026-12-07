@@ -1,0 +1,30 @@
+{
+  "expect": "DSL060",
+  "spec": {
+    "version": "1.0",
+    "title": "fixture",
+    "layout": {
+      "type": "row",
+      "children": [
+        {
+          "type": "chart",
+          "id": "c1",
+          "title": "趋势",
+          "kind": "line",
+          "chart": "line",
+          "categories": [
+            "A"
+          ],
+          "series": [
+            {
+              "name": "值",
+              "data": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

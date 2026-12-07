@@ -3,8 +3,11 @@
   "title": "新一代智能平台发布",
   "subtitle": "NEXT-GEN INTELLIGENCE LAUNCH",
   "theme": "violet",
-  "layout": "auto",
-  "hud": { "left": "发布会主屏", "location": "云端", "right": "实时" },
+  "hud": {
+    "left": "发布会主屏",
+    "location": "云端",
+    "right": "实时"
+  },
   "state": {
     "axes": {
       "platform": {
@@ -16,23 +19,61 @@
             "value": "agent",
             "label": "智能体",
             "widgets": {
-              "hero-core": { "label": "智能体平台", "value": 9860, "unit": "万次", "hint": "峰值吞吐" },
-              "kpi-calls": { "value": 9860, "unit": "万次", "delta": 18.2 },
-              "kpi-latency": { "value": 86, "unit": "ms", "delta": -12.4, "deltaGood": false },
+              "hero-core": {
+                "label": "智能体平台",
+                "value": 9860,
+                "unit": "万次",
+                "hint": "峰值吞吐"
+              },
+              "kpi-calls": {
+                "value": 9860,
+                "unit": "万次",
+                "delta": 18.2
+              },
+              "kpi-latency": {
+                "value": 86,
+                "unit": "ms",
+                "delta": -12.4,
+                "deltaGood": false
+              },
               "chart-share": {
                 "items": [
-                  { "name": "规划编排", "value": 38 },
-                  { "name": "工具调用", "value": 27 },
-                  { "name": "知识检索", "value": 21 },
-                  { "name": "多轮对话", "value": 14 }
+                  {
+                    "name": "规划编排",
+                    "value": 38
+                  },
+                  {
+                    "name": "工具调用",
+                    "value": 27
+                  },
+                  {
+                    "name": "知识检索",
+                    "value": 21
+                  },
+                  {
+                    "name": "多轮对话",
+                    "value": 14
+                  }
                 ]
               },
               "rank-model": {
                 "items": [
-                  { "name": "推理增强", "value": 412 },
-                  { "name": "长文本", "value": 356 },
-                  { "name": "多模态", "value": 298 },
-                  { "name": "代码生成", "value": 214 }
+                  {
+                    "name": "推理增强",
+                    "value": 412
+                  },
+                  {
+                    "name": "长文本",
+                    "value": 356
+                  },
+                  {
+                    "name": "多模态",
+                    "value": 298
+                  },
+                  {
+                    "name": "代码生成",
+                    "value": 214
+                  }
                 ]
               }
             }
@@ -41,23 +82,61 @@
             "value": "cloud",
             "label": "智算云",
             "widgets": {
-              "hero-core": { "label": "智算云", "value": 32768, "unit": "卡", "hint": "全量就绪" },
-              "kpi-calls": { "value": 32768, "unit": "卡", "delta": 9.6 },
-              "kpi-latency": { "value": 42, "unit": "ms", "delta": -6.8, "deltaGood": false },
+              "hero-core": {
+                "label": "智算云",
+                "value": 32768,
+                "unit": "卡",
+                "hint": "全量就绪"
+              },
+              "kpi-calls": {
+                "value": 32768,
+                "unit": "卡",
+                "delta": 9.6
+              },
+              "kpi-latency": {
+                "value": 42,
+                "unit": "ms",
+                "delta": -6.8,
+                "deltaGood": false
+              },
               "chart-share": {
                 "items": [
-                  { "name": "训练任务", "value": 46 },
-                  { "name": "推理服务", "value": 30 },
-                  { "name": "数据处理", "value": 16 },
-                  { "name": "存储吞吐", "value": 8 }
+                  {
+                    "name": "训练任务",
+                    "value": 46
+                  },
+                  {
+                    "name": "推理服务",
+                    "value": 30
+                  },
+                  {
+                    "name": "数据处理",
+                    "value": 16
+                  },
+                  {
+                    "name": "存储吞吐",
+                    "value": 8
+                  }
                 ]
               },
               "rank-model": {
                 "items": [
-                  { "name": "华东集群", "value": 468 },
-                  { "name": "华北集群", "value": 392 },
-                  { "name": "华南集群", "value": 326 },
-                  { "name": "西部集群", "value": 188 }
+                  {
+                    "name": "华东集群",
+                    "value": 468
+                  },
+                  {
+                    "name": "华北集群",
+                    "value": 392
+                  },
+                  {
+                    "name": "华南集群",
+                    "value": 326
+                  },
+                  {
+                    "name": "西部集群",
+                    "value": 188
+                  }
                 ]
               }
             }
@@ -66,6 +145,7 @@
       }
     }
   },
+  "layout": "auto",
   "widgets": [
     {
       "type": "hero",
@@ -76,8 +156,16 @@
       "unit": "万次",
       "hint": "峰值吞吐",
       "tabs": [
-        { "label": "智能体", "axis": "platform", "value": "agent" },
-        { "label": "智算云", "axis": "platform", "value": "cloud" }
+        {
+          "label": "智能体",
+          "axis": "platform",
+          "value": "agent"
+        },
+        {
+          "label": "智算云",
+          "axis": "platform",
+          "value": "cloud"
+        }
       ]
     },
     {
@@ -106,10 +194,22 @@
       "title": "调用结构",
       "kind": "donut",
       "items": [
-        { "name": "规划编排", "value": 38 },
-        { "name": "工具调用", "value": 27 },
-        { "name": "知识检索", "value": 21 },
-        { "name": "多轮对话", "value": 14 }
+        {
+          "name": "规划编排",
+          "value": 38
+        },
+        {
+          "name": "工具调用",
+          "value": 27
+        },
+        {
+          "name": "知识检索",
+          "value": 21
+        },
+        {
+          "name": "多轮对话",
+          "value": 14
+        }
       ]
     },
     {
@@ -117,10 +217,22 @@
       "id": "rank-model",
       "title": "能力热度",
       "items": [
-        { "name": "推理增强", "value": 412 },
-        { "name": "长文本", "value": 356 },
-        { "name": "多模态", "value": 298 },
-        { "name": "代码生成", "value": 214 }
+        {
+          "name": "推理增强",
+          "value": 412
+        },
+        {
+          "name": "长文本",
+          "value": 356
+        },
+        {
+          "name": "多模态",
+          "value": 298
+        },
+        {
+          "name": "代码生成",
+          "value": 214
+        }
       ]
     },
     {
@@ -128,9 +240,21 @@
       "id": "progress-load",
       "title": "资源水位",
       "items": [
-        { "name": "推理算力", "value": 76, "max": 100 },
-        { "name": "向量库", "value": 62, "max": 100 },
-        { "name": "并发通道", "value": 58, "max": 100 }
+        {
+          "name": "推理算力",
+          "value": 76,
+          "max": 100
+        },
+        {
+          "name": "向量库",
+          "value": 62,
+          "max": 100
+        },
+        {
+          "name": "并发通道",
+          "value": 58,
+          "max": 100
+        }
       ]
     },
     {
@@ -138,9 +262,21 @@
       "id": "list-events",
       "title": "发布事件",
       "items": [
-        { "level": "info", "time": "14:20:00", "text": "智能体平台正式开放全量调用" },
-        { "level": "minor", "time": "14:12:36", "text": "智算云第二批节点完成纳管" },
-        { "level": "info", "time": "13:58:11", "text": "多模态能力灰度范围扩至 12 省" }
+        {
+          "level": "info",
+          "time": "14:20:00",
+          "text": "智能体平台正式开放全量调用"
+        },
+        {
+          "level": "minor",
+          "time": "14:12:36",
+          "text": "智算云第二批节点完成纳管"
+        },
+        {
+          "level": "info",
+          "time": "13:58:11",
+          "text": "多模态能力灰度范围扩至 12 省"
+        }
       ]
     }
   ]

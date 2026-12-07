@@ -1,0 +1,15 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "type": "image",
+        "id": "image-1",
+        "src": "data:image/png;base64,AA==",
+        "fit": "contain"
+      }
+    ]
+  }
+}

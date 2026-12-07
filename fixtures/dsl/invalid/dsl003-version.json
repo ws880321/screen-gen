@@ -1,0 +1,16 @@
+{
+  "expect": "DSL003",
+  "spec": {
+    "title": "no version",
+    "layout": {
+      "type": "row",
+      "children": [
+        {
+          "type": "kpi",
+          "id": "k1",
+          "value": 1
+        }
+      ]
+    }
+  }
+}

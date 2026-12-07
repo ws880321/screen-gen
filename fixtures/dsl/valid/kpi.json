@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "指标",
+        "type": "kpi",
+        "id": "kpi-1",
+        "value": 128,
+        "unit": "项",
+        "delta": 2.4,
+        "deltaLabel": "较昨日"
+      }
+    ]
+  }
+}

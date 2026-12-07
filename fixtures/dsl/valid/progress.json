@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "水位",
+        "type": "progress",
+        "id": "progress-1",
+        "items": [
+          {
+            "value": 60,
+            "max": 100,
+            "name": "CPU"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -3,8 +3,8 @@
   "title": "应急指挥调度中心",
   "subtitle": "EMERGENCY COMMAND CENTER",
   "theme": {
-    "preset": "deep-space",
-    "chrome": "hud"
+    "chrome": "hud",
+    "preset": "deep-space"
   },
   "size": {
     "width": 1920,
@@ -31,14 +31,14 @@
             "gap": 14,
             "children": [
               {
+                "title": "今日告警",
                 "type": "kpi",
                 "id": "kpi-alarm",
-                "title": "今日告警",
                 "value": 286,
                 "unit": "条",
                 "delta": 12.4,
-                "deltaGood": false,
                 "deltaLabel": "较昨日",
+                "deltaGood": false,
                 "tone": "danger",
                 "spark": [
                   42,
@@ -56,14 +56,14 @@
                 ]
               },
               {
+                "title": "平均处置时长",
                 "type": "kpi",
                 "id": "kpi-mttr",
-                "title": "平均处置时长",
                 "value": 8.6,
                 "unit": "分钟",
                 "delta": -6.2,
-                "deltaGood": false,
                 "deltaLabel": "较昨日",
+                "deltaGood": false,
                 "spark": [
                   12,
                   11,
@@ -82,13 +82,18 @@
             ]
           },
           {
+            "title": "24 小时告警趋势",
             "type": "chart",
             "id": "chart-trend",
-            "title": "24 小时告警趋势",
-            "kind": "area",
-            "weight": 2.2,
-            "trend": { "value": -8.6, "label": "较昨日", "good": true },
+            "icon": "chart",
+            "trend": {
+              "label": "较昨日",
+              "value": -8.6,
+              "good": true
+            },
             "chip": "实时",
+            "weight": 2.2,
+            "kind": "area",
             "categories": [
               "00:00",
               "02:00",
@@ -138,8 +143,7 @@
                   24
                 ]
               }
-            ],
-            "icon": "chart"
+            ]
           },
           {
             "type": "col",
@@ -147,9 +151,9 @@
             "gap": 14,
             "children": [
               {
+                "title": "在线设备",
                 "type": "kpi",
                 "id": "kpi-online",
-                "title": "在线设备",
                 "value": 1286,
                 "unit": "台",
                 "delta": 2.1,
@@ -171,9 +175,9 @@
                 ]
               },
               {
+                "title": "SLA 达标率",
                 "type": "kpi",
                 "id": "kpi-sla",
-                "title": "SLA 达标率",
                 "value": 99.2,
                 "unit": "%",
                 "delta": 0.6,
@@ -204,102 +208,102 @@
         "gap": 14,
         "children": [
           {
+            "title": "实时告警",
             "type": "list",
             "id": "alert-list",
-            "title": "实时告警",
-            "weight": 1.15,
+            "icon": "alert",
             "chip": "12 条待处置",
             "chipTone": "warn",
+            "weight": 1.15,
             "items": [
               {
-                "level": "critical",
+                "text": "订单中心数据库连接数超过阈值 95%",
                 "time": "09:28:14",
-                "text": "订单中心数据库连接数超过阈值 95%"
+                "level": "critical"
               },
               {
-                "level": "major",
+                "text": "支付网关 P99 延迟升至 820ms",
                 "time": "09:24:02",
-                "text": "支付网关 P99 延迟升至 820ms"
+                "level": "major"
               },
               {
-                "level": "minor",
+                "text": "日志节点磁盘使用率达到 82%",
                 "time": "09:19:47",
-                "text": "日志节点磁盘使用率达到 82%"
+                "level": "minor"
               },
               {
-                "level": "info",
+                "text": "消息队列积压已回落至 120 条",
                 "time": "09:12:33",
-                "text": "消息队列积压已回落至 120 条"
+                "level": "info"
               },
               {
-                "level": "major",
+                "text": "用户服务实例 3 心跳丢失",
                 "time": "09:05:18",
-                "text": "用户服务实例 3 心跳丢失"
+                "level": "major"
               },
               {
-                "level": "minor",
+                "text": "缓存命中率低于 80%",
                 "time": "08:58:51",
-                "text": "缓存命中率低于 80%"
+                "level": "minor"
               }
-            ],
-            "icon": "alert"
+            ]
           },
           {
+            "title": "区域告警分布",
             "type": "map",
             "id": "map-region",
-            "title": "区域告警分布",
+            "icon": "map",
             "weight": 1.55,
             "regions": [
               {
-                "name": "广东",
-                "value": 86
+                "value": 86,
+                "name": "广东"
               },
               {
-                "name": "江苏",
-                "value": 72
+                "value": 72,
+                "name": "江苏"
               },
               {
-                "name": "浙江",
-                "value": 64
+                "value": 64,
+                "name": "浙江"
               },
               {
-                "name": "山东",
-                "value": 51
+                "value": 51,
+                "name": "山东"
               },
               {
-                "name": "河南",
-                "value": 43
+                "value": 43,
+                "name": "河南"
               },
               {
-                "name": "四川",
-                "value": 38
+                "value": 38,
+                "name": "四川"
               },
               {
-                "name": "湖北",
-                "value": 34
+                "value": 34,
+                "name": "湖北"
               },
               {
-                "name": "湖南",
-                "value": 29
+                "value": 29,
+                "name": "湖南"
               },
               {
-                "name": "福建",
-                "value": 26
+                "value": 26,
+                "name": "福建"
               },
               {
-                "name": "安徽",
-                "value": 22
+                "value": 22,
+                "name": "安徽"
               },
               {
-                "name": "河北",
-                "value": 19
+                "value": 19,
+                "name": "河北"
               },
               {
-                "name": "陕西",
-                "value": 16
+                "value": 16,
+                "name": "陕西"
               }
-            ],
-            "icon": "map"
+            ]
           },
           {
             "type": "col",
@@ -307,58 +311,58 @@
             "gap": 14,
             "children": [
               {
+                "title": "告警类型占比",
                 "type": "chart",
                 "id": "chart-type",
-                "title": "告警类型占比",
+                "icon": "chart",
                 "kind": "donut",
                 "items": [
                   {
-                    "name": "数据库",
-                    "value": 38
+                    "value": 38,
+                    "name": "数据库"
                   },
                   {
-                    "name": "网络",
-                    "value": 26
+                    "value": 26,
+                    "name": "网络"
                   },
                   {
-                    "name": "应用",
-                    "value": 21
+                    "value": 21,
+                    "name": "应用"
                   },
                   {
-                    "name": "主机",
-                    "value": 15
+                    "value": 15,
+                    "name": "主机"
                   }
-                ],
-                "icon": "chart"
+                ]
               },
               {
+                "title": "核心资源水位",
                 "type": "progress",
                 "id": "progress-capacity",
-                "title": "核心资源水位",
+                "icon": "gauge",
                 "weight": 1.15,
                 "items": [
                   {
-                    "name": "CPU 使用率",
                     "value": 68,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "CPU 使用率"
                   },
                   {
-                    "name": "内存使用率",
                     "value": 74,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "内存使用率"
                   },
                   {
-                    "name": "带宽占用",
                     "value": 52,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "带宽占用"
                   },
                   {
-                    "name": "存储使用率",
                     "value": 61,
-                    "unit": "%"
+                    "unit": "%",
+                    "name": "存储使用率"
                   }
-                ],
-                "icon": "gauge"
+                ]
               }
             ]
           }
@@ -370,9 +374,10 @@
         "gap": 14,
         "children": [
           {
+            "title": "系统运行状态",
             "type": "status",
             "id": "status-systems",
-            "title": "系统运行状态",
+            "icon": "server",
             "weight": 1.35,
             "columns": 3,
             "items": [
@@ -406,44 +411,44 @@
                 "status": "running",
                 "detail": "批处理执行中"
               }
-            ],
-            "icon": "server"
+            ]
           },
           {
+            "title": "告警类型排行",
             "type": "rank",
             "id": "rank-types",
-            "title": "告警类型排行",
+            "icon": "target",
             "weight": 1,
             "items": [
               {
-                "name": "连接池耗尽",
-                "value": 86
+                "value": 86,
+                "name": "连接池耗尽"
               },
               {
-                "name": "接口超时",
-                "value": 72
+                "value": 72,
+                "name": "接口超时"
               },
               {
-                "name": "磁盘告警",
-                "value": 58
+                "value": 58,
+                "name": "磁盘告警"
               },
               {
-                "name": "心跳丢失",
-                "value": 44
+                "value": 44,
+                "name": "心跳丢失"
               },
               {
-                "name": "证书过期",
-                "value": 27
+                "value": 27,
+                "name": "证书过期"
               }
-            ],
-            "icon": "target"
+            ]
           },
           {
+            "title": "区域处置效率",
             "type": "chart",
             "id": "chart-zone",
-            "title": "区域处置效率",
-            "kind": "bar",
+            "icon": "chart",
             "weight": 1,
+            "kind": "bar",
             "categories": [
               "华东",
               "华南",
@@ -464,37 +469,36 @@
                   11.4
                 ]
               }
-            ],
-            "icon": "chart"
+            ]
           },
           {
+            "title": "处置时间线",
             "type": "timeline",
             "id": "timeline-handle",
-            "title": "处置时间线",
+            "icon": "clock",
             "weight": 1,
             "items": [
               {
-                "time": "09:28",
                 "text": "告警已派单至值班工程师",
+                "time": "09:28",
                 "status": "done"
               },
               {
-                "time": "09:30",
                 "text": "连接池扩容至 200",
+                "time": "09:30",
                 "status": "active"
               },
               {
-                "time": "09:32",
                 "text": "观察 10 分钟指标回落",
+                "time": "09:32",
                 "status": "pending"
               },
               {
-                "time": "09:42",
                 "text": "复核并关闭告警",
+                "time": "09:42",
                 "status": "pending"
               }
-            ],
-            "icon": "clock"
+            ]
           }
         ]
       }

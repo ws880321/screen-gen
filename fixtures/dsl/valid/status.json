@@ -1,0 +1,20 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "状态",
+        "type": "status",
+        "id": "status-1",
+        "items": [
+          {
+            "name": "服务",
+            "status": "online"
+          }
+        ]
+      }
+    ]
+  }
+}

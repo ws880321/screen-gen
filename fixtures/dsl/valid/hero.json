@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "type": "hero",
+        "id": "hero-1",
+        "label": "平台",
+        "value": 128,
+        "unit": "人",
+        "variant": "ring"
+      }
+    ]
+  }
+}

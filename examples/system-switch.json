@@ -428,27 +428,27 @@
         "weight": 1,
         "children": [
           {
+            "title": "员工规模",
             "type": "kpi",
             "id": "emp-users",
-            "title": "员工规模",
             "value": 1240,
             "unit": "人",
             "delta": 12.4,
             "deltaLabel": "较上月"
           },
           {
+            "title": "今日任务",
             "type": "kpi",
             "id": "emp-tasks",
-            "title": "今日任务",
             "value": "86.4",
             "unit": "万次",
             "delta": 4.8,
             "deltaLabel": "较昨日"
           },
           {
+            "title": "平台营收",
             "type": "kpi",
             "id": "emp-revenue",
-            "title": "平台营收",
             "value": 328,
             "unit": "万元",
             "delta": 7.2,
@@ -461,57 +461,57 @@
         "weight": 4.2,
         "children": [
           {
+            "title": "城市服务热力",
             "type": "map",
             "id": "emp-map",
-            "title": "城市服务热力",
-            "drill": "province",
             "weight": 1.5,
             "bind": {
-              "regions": "regions-employee",
-              "points": "points-employee"
-            }
+              "points": "points-employee",
+              "regions": "regions-employee"
+            },
+            "drill": "province"
           },
           {
             "type": "col",
             "weight": 1,
             "children": [
               {
+                "title": "近 6 月趋势",
                 "type": "chart",
                 "id": "emp-trend",
-                "title": "近 6 月趋势",
-                "kind": "line",
                 "weight": 1.1,
                 "bind": {
                   "categories": "trend-employee.categories",
                   "series": "trend-employee.series"
-                }
+                },
+                "kind": "line"
               },
               {
                 "type": "row",
                 "weight": 1,
                 "children": [
                   {
+                    "title": "省分规模排行",
                     "type": "rank",
                     "id": "emp-rank",
-                    "title": "省分规模排行",
-                    "drill": "province",
                     "bind": {
                       "items": "rank-employee"
-                    }
+                    },
+                    "drill": "province"
                   },
                   {
+                    "title": "省分明细",
                     "type": "table",
                     "id": "emp-table",
-                    "title": "省分明细",
                     "columns": [
                       {
-                        "key": "name",
-                        "label": "省分"
+                        "label": "省分",
+                        "key": "name"
                       },
                       {
-                        "key": "value",
                         "label": "员工数",
-                        "align": "right"
+                        "align": "right",
+                        "key": "value"
                       }
                     ],
                     "bind": {

@@ -528,15 +528,15 @@
     },
     "scenes": [
       {
-        "id": "maas-guangdong",
-        "when": {
-          "system": "maas",
-          "province": "广东"
-        },
         "widgets": {
           "kpi-peak": {
             "hint": "MaaS · 广东峰值"
           }
+        },
+        "id": "maas-guangdong",
+        "when": {
+          "province": "广东",
+          "system": "maas"
         }
       }
     ]
@@ -550,9 +550,9 @@
         "weight": 1.1,
         "children": [
           {
+            "title": "用户规模",
             "type": "kpi",
             "id": "kpi-users",
-            "title": "用户规模",
             "unit": "万",
             "bind": {
               "value": "scope-{system}.{province}.用户",
@@ -560,18 +560,18 @@
             }
           },
           {
+            "title": "Token 消耗",
             "type": "kpi",
             "id": "kpi-token",
-            "title": "Token 消耗",
             "unit": "亿",
             "bind": {
               "value": "scope-{system}.{province}.Token"
             }
           },
           {
+            "title": "调用量",
             "type": "kpi",
             "id": "kpi-request",
-            "title": "调用量",
             "unit": "万次",
             "bind": {
               "value": "scope-{system}.{province}.请求",
@@ -579,9 +579,9 @@
             }
           },
           {
+            "title": "峰值 QPS",
             "type": "kpi",
             "id": "kpi-peak",
-            "title": "峰值 QPS",
             "unit": "次/秒",
             "hint": "全国峰值",
             "bind": {
@@ -595,57 +595,57 @@
         "weight": 6,
         "children": [
           {
+            "title": "全国省分用户分布",
             "type": "map",
             "id": "map-main",
-            "title": "全国省分用户分布",
-            "drill": "province",
             "weight": 1.15,
             "bind": {
-              "regions": "regions-{system}",
-              "points": "points-{system}"
-            }
+              "points": "points-{system}",
+              "regions": "regions-{system}"
+            },
+            "drill": "province"
           },
           {
             "type": "col",
             "weight": 1,
             "children": [
               {
+                "title": "近 6 月趋势",
                 "type": "chart",
                 "id": "chart-trend",
-                "title": "近 6 月趋势",
-                "kind": "line",
                 "weight": 1.15,
                 "bind": {
                   "categories": "trend-{system}.categories",
                   "series": "trend-{system}.series"
-                }
+                },
+                "kind": "line"
               },
               {
                 "type": "row",
                 "weight": 1,
                 "children": [
                   {
+                    "title": "省分用户规模排行",
                     "type": "rank",
                     "id": "rank-main",
-                    "title": "省分用户规模排行",
-                    "drill": "province",
                     "bind": {
                       "items": "rank-{system}"
-                    }
+                    },
+                    "drill": "province"
                   },
                   {
+                    "title": "省分明细",
                     "type": "table",
                     "id": "table-main",
-                    "title": "省分明细",
                     "columns": [
                       {
-                        "key": "name",
-                        "label": "省分"
+                        "label": "省分",
+                        "key": "name"
                       },
                       {
-                        "key": "value",
                         "label": "用户（万）",
-                        "align": "right"
+                        "align": "right",
+                        "key": "value"
                       }
                     ],
                     "bind": {

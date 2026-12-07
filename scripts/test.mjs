@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
+import { formatJson } from './lib/canonical.mjs'
 import { buildCatalog, describeWidget } from './lib/catalog.mjs'
+import { buildDslDocs } from './lib/docs.mjs'
+import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
@@ -110,6 +113,22 @@ test('黄金哈希：关键示例两次渲染 sha256 一致（D4）', () => {
     const one = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
     const two = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
     assert.equal(two, one, `${name} 的 sha256 不稳定`)
+  }
+})
+
+test('黄金哈希与体积预算（E2）', () => {
+  const golden = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'golden.json'), 'utf8'))
+  for (const file of examples) {
+    const name = file.replace(/\.json$/, '')
+    const expected = golden[name]
+    assert.ok(expected, `${name} 缺少黄金哈希，请在 fixtures/golden.json 中补一条`)
+    const html = renderHtml(loadExample(name)).html
+    const sha = crypto.createHash('sha256').update(html).digest('hex')
+    assert.equal(sha, expected.sha256, `${name} 渲染产物变化；确认改动后更新 fixtures/golden.json`)
+    assert.ok(
+      Buffer.byteLength(html) <= expected.budgetBytes,
+      `${name} HTML ${Buffer.byteLength(html)} 字节超过预算 ${expected.budgetBytes}`,
+    )
   }
 })
 
@@ -499,6 +518,129 @@ test('describe CLI 输出 JSON 与 catalog 文件同步', () => {
   const bad = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'describe.mjs'), 'nope'], { encoding: 'utf8' })
   assert.equal(bad.status, 2)
   assert.ok(bad.stderr.includes('未知组件类型'))
+})
+
+test('DSL fixtures：合法用例无 error，非法用例命中预期规则码', () => {
+  const validDir = path.join(ROOT, 'fixtures', 'dsl', 'valid')
+  for (const file of fs.readdirSync(validDir).filter(f => f.endsWith('.json'))) {
+    const spec = JSON.parse(fs.readFileSync(path.join(validDir, file), 'utf8'))
+    const { errors } = validateSpecRaw(spec)
+    assert.deepEqual(errors, [], `${file} 不应有 error：${errors.join('; ')}`)
+  }
+  const invalidDir = path.join(ROOT, 'fixtures', 'dsl', 'invalid')
+  for (const file of fs.readdirSync(invalidDir).filter(f => f.endsWith('.json'))) {
+    const { expect, spec } = JSON.parse(fs.readFileSync(path.join(invalidDir, file), 'utf8'))
+    const result = lintSpec(spec)
+    assert.ok(
+      result.findings.some(finding => finding.code === expect),
+      `${file} 未命中 ${expect}：${result.findings.map(f => f.code).join(', ')}`,
+    )
+  }
+})
+
+test('fmt：规范化键序且 --check 可判定', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-fmt-'))
+  try {
+    const file = path.join(tmp, 'screen.json')
+    fs.writeFileSync(file, JSON.stringify({
+      title: '格式化',
+      version: '1.0',
+      layout: { children: [{ value: 1, id: 'k1', type: 'kpi' }], type: 'row' },
+    }, null, 2))
+    const checkBad = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fmt.mjs'), file, '--check'], { encoding: 'utf8' })
+    assert.equal(checkBad.status, 1, checkBad.stdout + checkBad.stderr)
+    const fixed = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fmt.mjs'), file], { encoding: 'utf8' })
+    assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr)
+    const checkGood = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fmt.mjs'), file, '--check'], { encoding: 'utf8' })
+    assert.equal(checkGood.status, 0, checkGood.stdout + checkGood.stderr)
+    const text = fs.readFileSync(file, 'utf8')
+    assert.ok(text.startsWith('{\n  "version": "1.0",\n  "title": "格式化",'), text.slice(0, 80))
+    assert.ok(text.endsWith('\n'))
+    // 幂等：再次格式化字节不变
+    const again = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fmt.mjs'), file], { encoding: 'utf8' })
+    assert.equal(again.status, 0)
+    assert.equal(fs.readFileSync(file, 'utf8'), text)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('fmt 保持语义：格式化前后渲染产物一致', () => {
+  for (const name of ['alarm-center', 'state-operations', 'city-drill', 'dataset-operations']) {
+    const spec = loadExample(name)
+    const formatted = JSON.parse(formatJson(spec))
+    assert.equal(renderHtml(formatted).html, renderHtml(spec).html, `${name} 格式化改变了渲染结果`)
+  }
+})
+
+test('lint CLI 输出稳定规则码', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-lint-'))
+  try {
+    const file = path.join(tmp, 'screen.json')
+    fs.writeFileSync(file, JSON.stringify({
+      version: '1.0',
+      title: 'lint',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'KPI_1', value: 1, bogus: true }] },
+    }), 'utf8')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'lint.mjs'), file, '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    const out = JSON.parse(run.stdout)
+    const codes = out.findings.map(finding => finding.code)
+    for (const code of ['DSL002', 'DSL011', 'DSL040']) assert.ok(codes.includes(code), `${code} 未出现：${codes.join(', ')}`)
+    assert.equal(out.ok, false)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('check --json 复用规则码并输出结构化 errors', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-check-codes-'))
+  try {
+    const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'dsl', 'invalid', 'dsl060-routes.json'), 'utf8'))
+    const file = path.join(tmp, 'screen.json')
+    fs.writeFileSync(file, JSON.stringify(fixture.spec), 'utf8')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check.mjs'), file, '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 1)
+    const out = JSON.parse(run.stdout)
+    assert.ok(out.errors.some(item => item.code === 'DSL060' && item.path === 'm1'), JSON.stringify(out.errors))
+    assert.ok(out.diagnostics.some(item => item.code === 'DSL060'), 'diagnostics 缺少 DSL060')
+    assert.ok(out.errors.every(item => typeof item === 'object' && item.code && item.message), 'errors 未结构化')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('docs/dsl.md 与 schema 同步且覆盖全部字段', () => {
+  const docsPath = path.join(ROOT, 'docs', 'dsl.md')
+  assert.ok(fs.existsSync(docsPath), '缺少 docs/dsl.md，请运行 screen-gen docs')
+  const markdown = fs.readFileSync(docsPath, 'utf8')
+  assert.equal(markdown, buildDslDocs(), 'docs/dsl.md 与生成结果不同步')
+
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'screen.schema.json'), 'utf8'))
+  const keys = new Set()
+  const walk = node => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach(walk)
+      return
+    }
+    if (node.properties && typeof node.properties === 'object') {
+      for (const [key, value] of Object.entries(node.properties)) {
+        keys.add(key)
+        walk(value)
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key !== 'properties') walk(value)
+    }
+  }
+  walk(schema)
+  for (const key of keys) {
+    assert.ok(markdown.includes(`\`${key}\``), `文档缺少字段 ${key}`)
+  }
 })
 
 console.log('\n数据与产物')
@@ -1192,7 +1334,7 @@ test('stat 别名已移除，未知类型直接报错', () => {
     title: '别名',
     layout: { type: 'row', children: [{ type: 'stat', id: 's1', title: '统计' }] },
   })
-  assert.ok(result.errors.some(e => e.includes('未知组件类型') && e.includes('stat')), result.errors.join(';'))
+  assert.ok(result.errors.some(e => e.includes('DSL060') && e.includes('stat')), result.errors.join(';'))
   assert.ok(!result.warnings.some(w => w.includes('stat')), '不应静默回退到 kpi')
 })
 
@@ -1217,6 +1359,7 @@ test('data 补丁里的未知字段只报一次错误', () => {
     const spec = path.join(tmp, 'screen.json')
     const data = path.join(tmp, 'data.json')
     fs.writeFileSync(spec, JSON.stringify({
+      version: '1.0',
       title: '数据拼写',
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 1 }] },
     }))
@@ -1226,9 +1369,13 @@ test('data 补丁里的未知字段只报一次错误', () => {
     ], { encoding: 'utf8' })
     assert.equal(run.status, 1)
     const out = JSON.parse(run.stdout)
-    const hits = [...out.errors, ...out.warnings].filter(line => line.includes('values'))
-    assert.equal(hits.length, 1, `重复报告：${hits.join(' | ')}`)
-    assert.ok(out.errors.some(line => line.includes('data.k1.values')), '未知字段应算错误')
+    const hits = [...out.errors, ...out.warnings].filter(item => {
+      const text = typeof item === 'string' ? item : `${item.path || ''} ${item.message}`
+      return text.includes('values')
+    })
+    assert.equal(hits.length, 1, `重复报告：${JSON.stringify(hits)}`)
+    assert.ok(out.errors.some(item => item.path === 'data.k1.values'), '未知字段应算错误且带 path')
+    assert.ok(out.errors.every(item => typeof item === 'object' && item.code), 'errors 应为结构化对象')
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -1717,7 +1864,7 @@ test('check --data 支持 datasets 且不误报组件 id', () => {
       path.join(ROOT, 'scripts', 'check.mjs'), spec, '--data', data, '--json',
     ], { encoding: 'utf8' })
     const out = JSON.parse(run.stdout)
-    assert.equal(out.ok, true, out.errors?.join('; '))
+    assert.equal(out.ok, true, out.errors?.map(item => item.message).join('; '))
     assert.ok(!JSON.stringify(out).includes('data.datasets'), 'datasets 被当成了组件补丁')
   }
   finally {
@@ -3480,7 +3627,7 @@ test('verify 在数字对不上时失败', () => {
     assert.equal(run.status, 1)
     const out = JSON.parse(run.stdout)
     assert.equal(out.ok, false)
-    assert.ok(out.errors.some(e => e.includes('审计')), out.errors.join(';'))
+    assert.ok(out.errors.some(e => e.message.includes('审计') && e.code === 'E_AUDIT'), JSON.stringify(out.errors))
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })

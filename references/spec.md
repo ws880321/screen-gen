@@ -2,7 +2,7 @@
 
 一份大屏就是一个 JSON 文件。**你只写这个 JSON**，渲染器负责所有 HTML / CSS / ECharts 代码。
 
-字段名是严格校验的：写错（例如把 `categories` 写成 `catagories`）会直接报错，而不是静默回退到演示数据。完整字段以 `schemas/screen.schema.json` 为准。
+字段名是严格校验的：写错（例如把 `categories` 写成 `catagories`）会直接报错，而不是静默回退到演示数据。完整字段以 `schemas/screen.schema.json` 和生成的 [dsl.md](../docs/dsl.md) 为准。`check` / `verify` / `lint --json` 的错误项是 `{ code, message, path?, hint? }`。
 
 ## 目录
 
@@ -1026,6 +1026,11 @@ node scripts/data.mjs raw.csv --out data.json
 
 # 组件字段速查（来自 schema + 注册表，不读源码）
 node scripts/describe.mjs [type] [--json] [--out catalog.json]
+
+# 生成 DSL 规范文档 / 规范化 / 规则码检查
+node scripts/docs.mjs [--out docs/dsl.md]
+node scripts/fmt.mjs screen.json [--check]
+node scripts/lint.mjs screen.json [--json]
 
 # 校验（0 = 通过，1 = 有错误）
 node scripts/check.mjs screen.json [--data data.json]

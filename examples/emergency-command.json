@@ -3,7 +3,11 @@
   "title": "城市应急指挥中心",
   "subtitle": "URBAN EMERGENCY COMMAND",
   "theme": "red-black",
-  "hud": { "left": "联合值守", "location": "华东 · 上海", "right": "Ⅱ级响应" },
+  "hud": {
+    "left": "联合值守",
+    "location": "华东 · 上海",
+    "right": "Ⅱ级响应"
+  },
   "footer": "数据更新：2026-12-04 14:20:00",
   "layout": {
     "type": "col",
@@ -14,10 +18,47 @@
         "weight": 0.7,
         "gap": 14,
         "children": [
-          { "type": "kpi", "id": "kpi-alert", "title": "当前告警", "value": 186, "unit": "条", "delta": 14.2, "deltaGood": false, "deltaLabel": "较昨日", "tone": "danger" },
-          { "type": "kpi", "id": "kpi-team", "title": "在岗力量", "value": 1286, "unit": "人", "delta": 2.4, "deltaLabel": "较昨日", "tone": "success" },
-          { "type": "kpi", "id": "kpi-response", "title": "平均响应", "value": 4.8, "unit": "分钟", "delta": -8.6, "deltaGood": false, "deltaLabel": "较昨日" },
-          { "type": "kpi", "id": "kpi-close", "title": "处置完成率", "value": 96.4, "unit": "%", "delta": 1.2, "deltaLabel": "较上周", "tone": "success" }
+          {
+            "title": "当前告警",
+            "type": "kpi",
+            "id": "kpi-alert",
+            "value": 186,
+            "unit": "条",
+            "delta": 14.2,
+            "deltaLabel": "较昨日",
+            "deltaGood": false,
+            "tone": "danger"
+          },
+          {
+            "title": "在岗力量",
+            "type": "kpi",
+            "id": "kpi-team",
+            "value": 1286,
+            "unit": "人",
+            "delta": 2.4,
+            "deltaLabel": "较昨日",
+            "tone": "success"
+          },
+          {
+            "title": "平均响应",
+            "type": "kpi",
+            "id": "kpi-response",
+            "value": 4.8,
+            "unit": "分钟",
+            "delta": -8.6,
+            "deltaLabel": "较昨日",
+            "deltaGood": false
+          },
+          {
+            "title": "处置完成率",
+            "type": "kpi",
+            "id": "kpi-close",
+            "value": 96.4,
+            "unit": "%",
+            "delta": 1.2,
+            "deltaLabel": "较上周",
+            "tone": "success"
+          }
         ]
       },
       {
@@ -31,58 +72,141 @@
             "gap": 14,
             "children": [
               {
+                "title": "实时警情",
                 "type": "list",
                 "id": "alert-list",
-                "title": "实时警情",
                 "weight": 1.2,
                 "items": [
-                  { "level": "critical", "time": "14:18:42", "text": "浦东新区在建工地发生火情" },
-                  { "level": "major", "time": "14:12:08", "text": "G60 高速多车追尾，占用两车道" },
-                  { "level": "major", "time": "14:05:31", "text": "静安区老旧小区燃气浓度超标" },
-                  { "level": "info", "time": "13:58:19", "text": "虹桥枢纽应急演练结束" }
+                  {
+                    "text": "浦东新区在建工地发生火情",
+                    "time": "14:18:42",
+                    "level": "critical"
+                  },
+                  {
+                    "text": "G60 高速多车追尾，占用两车道",
+                    "time": "14:12:08",
+                    "level": "major"
+                  },
+                  {
+                    "text": "静安区老旧小区燃气浓度超标",
+                    "time": "14:05:31",
+                    "level": "major"
+                  },
+                  {
+                    "text": "虹桥枢纽应急演练结束",
+                    "time": "13:58:19",
+                    "level": "info"
+                  }
                 ]
               },
               {
+                "title": "救援力量",
                 "type": "status",
                 "id": "status-teams",
-                "title": "救援力量",
                 "weight": 1,
                 "columns": 2,
                 "items": [
-                  { "name": "消防救援", "status": "warning", "detail": "3 个中队出动" },
-                  { "name": "医疗急救", "status": "running", "detail": "2 辆救护车在途" },
-                  { "name": "公安交警", "status": "online", "detail": "高速分流已启动" },
-                  { "name": "燃气抢险", "status": "warning", "detail": "现场检测中" }
+                  {
+                    "name": "消防救援",
+                    "status": "warning",
+                    "detail": "3 个中队出动"
+                  },
+                  {
+                    "name": "医疗急救",
+                    "status": "running",
+                    "detail": "2 辆救护车在途"
+                  },
+                  {
+                    "name": "公安交警",
+                    "status": "online",
+                    "detail": "高速分流已启动"
+                  },
+                  {
+                    "name": "燃气抢险",
+                    "status": "warning",
+                    "detail": "现场检测中"
+                  }
                 ]
               }
             ]
           },
           {
+            "title": "告警热点分布",
             "type": "map",
             "id": "map-hotspot",
-            "title": "告警热点分布",
             "weight": 1.7,
-            "regions": [
-              { "name": "上海", "value": 92 },
-              { "name": "江苏", "value": 68 },
-              { "name": "浙江", "value": 54 },
-              { "name": "安徽", "value": 37 },
-              { "name": "山东", "value": 29 },
-              { "name": "福建", "value": 24 },
-              { "name": "江西", "value": 18 },
-              { "name": "河南", "value": 16 },
-              { "name": "湖北", "value": 13 },
-              { "name": "广东", "value": 11 }
-            ],
             "pulse": [
-              { "name": "上海", "value": 92 },
-              { "name": "南京", "value": 48 },
-              { "name": "杭州", "value": 36 }
+              {
+                "value": 92,
+                "name": "上海"
+              },
+              {
+                "value": 48,
+                "name": "南京"
+              },
+              {
+                "value": 36,
+                "name": "杭州"
+              }
             ],
             "links": [
-              { "from": "上海", "to": "南京", "value": 2 },
-              { "from": "上海", "to": "杭州", "value": 1.6 },
-              { "from": "南京", "to": "合肥", "value": 1.2 }
+              {
+                "value": 2,
+                "from": "上海",
+                "to": "南京"
+              },
+              {
+                "value": 1.6,
+                "from": "上海",
+                "to": "杭州"
+              },
+              {
+                "value": 1.2,
+                "from": "南京",
+                "to": "合肥"
+              }
+            ],
+            "regions": [
+              {
+                "value": 92,
+                "name": "上海"
+              },
+              {
+                "value": 68,
+                "name": "江苏"
+              },
+              {
+                "value": 54,
+                "name": "浙江"
+              },
+              {
+                "value": 37,
+                "name": "安徽"
+              },
+              {
+                "value": 29,
+                "name": "山东"
+              },
+              {
+                "value": 24,
+                "name": "福建"
+              },
+              {
+                "value": 18,
+                "name": "江西"
+              },
+              {
+                "value": 16,
+                "name": "河南"
+              },
+              {
+                "value": 13,
+                "name": "湖北"
+              },
+              {
+                "value": 11,
+                "name": "广东"
+              }
             ]
           },
           {
@@ -91,27 +215,51 @@
             "gap": 14,
             "children": [
               {
+                "title": "警情类型",
                 "type": "chart",
                 "id": "chart-kind",
-                "title": "警情类型",
-                "kind": "donut",
                 "weight": 1.1,
+                "kind": "donut",
                 "items": [
-                  { "name": "火灾", "value": 36 },
-                  { "name": "交通", "value": 28 },
-                  { "name": "燃气", "value": 21 },
-                  { "name": "其他", "value": 15 }
+                  {
+                    "value": 36,
+                    "name": "火灾"
+                  },
+                  {
+                    "value": 28,
+                    "name": "交通"
+                  },
+                  {
+                    "value": 21,
+                    "name": "燃气"
+                  },
+                  {
+                    "value": 15,
+                    "name": "其他"
+                  }
                 ]
               },
               {
+                "title": "力量投入",
                 "type": "progress",
                 "id": "progress-force",
-                "title": "力量投入",
                 "weight": 1,
                 "items": [
-                  { "name": "消防", "value": 72, "unit": "%" },
-                  { "name": "医疗", "value": 58, "unit": "%" },
-                  { "name": "交通", "value": 64, "unit": "%" }
+                  {
+                    "value": 72,
+                    "unit": "%",
+                    "name": "消防"
+                  },
+                  {
+                    "value": 58,
+                    "unit": "%",
+                    "name": "医疗"
+                  },
+                  {
+                    "value": 64,
+                    "unit": "%",
+                    "name": "交通"
+                  }
                 ]
               }
             ]
@@ -124,39 +272,87 @@
         "gap": 14,
         "children": [
           {
+            "title": "区域告警排行",
             "type": "rank",
             "id": "rank-district",
-            "title": "区域告警排行",
             "weight": 1,
             "items": [
-              { "name": "浦东新区", "value": 42 },
-              { "name": "静安区", "value": 31 },
-              { "name": "闵行区", "value": 26 },
-              { "name": "徐汇区", "value": 18 },
-              { "name": "宝山区", "value": 12 }
+              {
+                "value": 42,
+                "name": "浦东新区"
+              },
+              {
+                "value": 31,
+                "name": "静安区"
+              },
+              {
+                "value": 26,
+                "name": "闵行区"
+              },
+              {
+                "value": 18,
+                "name": "徐汇区"
+              },
+              {
+                "value": 12,
+                "name": "宝山区"
+              }
             ]
           },
           {
+            "title": "分时警情",
             "type": "chart",
             "id": "chart-hour",
-            "title": "分时警情",
-            "kind": "bar",
             "weight": 1.2,
-            "categories": ["08时", "10时", "12时", "14时", "16时", "18时"],
+            "kind": "bar",
+            "categories": [
+              "08时",
+              "10时",
+              "12时",
+              "14时",
+              "16时",
+              "18时"
+            ],
             "series": [
-              { "name": "警情数", "data": [18, 24, 16, 32, 28, 21] }
+              {
+                "name": "警情数",
+                "data": [
+                  18,
+                  24,
+                  16,
+                  32,
+                  28,
+                  21
+                ]
+              }
             ]
           },
           {
+            "title": "处置进展",
             "type": "timeline",
             "id": "timeline-response",
-            "title": "处置进展",
             "weight": 1,
             "items": [
-              { "time": "14:19", "text": "消防中队抵达火情现场", "status": "done" },
-              { "time": "14:24", "text": "现场明火已控制", "status": "active" },
-              { "time": "14:30", "text": "排查周边燃气管道", "status": "pending" },
-              { "time": "14:40", "text": "恢复交通并复核现场", "status": "pending" }
+              {
+                "text": "消防中队抵达火情现场",
+                "time": "14:19",
+                "status": "done"
+              },
+              {
+                "text": "现场明火已控制",
+                "time": "14:24",
+                "status": "active"
+              },
+              {
+                "text": "排查周边燃气管道",
+                "time": "14:30",
+                "status": "pending"
+              },
+              {
+                "text": "恢复交通并复核现场",
+                "time": "14:40",
+                "status": "pending"
+              }
             ]
           }
         ]

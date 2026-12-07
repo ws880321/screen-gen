@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "title": "fixture",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "type": "custom",
+        "id": "custom-1",
+        "html": "<b>自定义</b>"
+      }
+    ]
+  }
+}

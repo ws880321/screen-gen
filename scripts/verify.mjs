@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadAuditConfig } from './lib/audit-config.mjs'
+import { structuredErrors } from './lib/errors.mjs'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import {
   evaluateRequirements,
@@ -348,7 +349,7 @@ function main() {
   const timings = timing.enabled ? timing.finish() : null
   const result = {
     ok,
-    errors,
+    errors: structuredErrors(errors),
     warnings,
     rectIssues,
     layoutRecipe: checked.autoLayout?.recipe || null,

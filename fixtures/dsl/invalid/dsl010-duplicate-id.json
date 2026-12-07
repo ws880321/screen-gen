@@ -1,0 +1,22 @@
+{
+  "expect": "DSL010",
+  "spec": {
+    "version": "1.0",
+    "title": "fixture",
+    "layout": {
+      "type": "row",
+      "children": [
+        {
+          "type": "kpi",
+          "id": "dup",
+          "value": 1
+        },
+        {
+          "type": "kpi",
+          "id": "dup",
+          "value": 2
+        }
+      ]
+    }
+  }
+}

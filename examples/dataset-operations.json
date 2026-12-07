@@ -232,22 +232,22 @@
         "weight": 0.7,
         "children": [
           {
+            "title": "今日告警",
             "type": "kpi",
             "id": "kpi-alarm",
-            "title": "今日告警",
             "unit": "条",
             "delta": 12.4,
-            "deltaGood": false,
             "deltaLabel": "较昨日",
+            "deltaGood": false,
             "tone": "danger",
             "bind": {
               "value": "overview.total"
             }
           },
           {
+            "title": "在线设备",
             "type": "kpi",
             "id": "kpi-online",
-            "title": "在线设备",
             "unit": "台",
             "delta": 2.1,
             "deltaLabel": "较昨日",
@@ -256,21 +256,21 @@
             }
           },
           {
+            "title": "处置时长",
             "type": "kpi",
             "id": "kpi-handle",
-            "title": "处置时长",
             "unit": "分钟",
             "delta": -6.2,
-            "deltaGood": false,
             "deltaLabel": "较昨日",
+            "deltaGood": false,
             "bind": {
               "value": "overview.handle"
             }
           },
           {
+            "title": "SLA 达标率",
             "type": "kpi",
             "id": "kpi-sla",
-            "title": "SLA 达标率",
             "unit": "%",
             "delta": 0.6,
             "deltaLabel": "较上周",
@@ -286,18 +286,18 @@
         "weight": 1.5,
         "children": [
           {
+            "title": "实时告警",
             "type": "list",
             "id": "alert-list",
-            "title": "实时告警",
             "weight": 1.1,
             "bind": {
               "items": "alerts"
             }
           },
           {
+            "title": "区域告警分布",
             "type": "map",
             "id": "map-region",
-            "title": "区域告警分布",
             "weight": 1.5,
             "bind": {
               "regions": "regions"
@@ -308,16 +308,16 @@
             "weight": 0.95,
             "children": [
               {
+                "title": "告警类型占比",
                 "type": "chart",
                 "id": "chart-kind",
-                "title": "告警类型占比",
-                "kind": "donut",
-                "bind": "kinds"
+                "bind": "kinds",
+                "kind": "donut"
               },
               {
+                "title": "核心资源水位",
                 "type": "progress",
                 "id": "load-level",
-                "title": "核心资源水位",
                 "bind": "loads"
               }
             ]
@@ -329,35 +329,35 @@
         "weight": 1,
         "children": [
           {
+            "title": "系统运行状态",
             "type": "status",
             "id": "status-sys",
-            "title": "系统运行状态",
-            "columns": 2,
             "weight": 1.3,
+            "columns": 2,
             "bind": "systems"
           },
           {
+            "title": "区域处置排行",
             "type": "rank",
             "id": "rank-team",
-            "title": "区域处置排行",
             "weight": 1,
             "bind": "teams"
           },
           {
+            "title": "24 小时告警趋势",
             "type": "chart",
             "id": "chart-trend",
-            "title": "24 小时告警趋势",
-            "kind": "area",
             "weight": 1.1,
             "bind": {
               "categories": "trend.categories",
               "series": "trend.series"
-            }
+            },
+            "kind": "area"
           },
           {
+            "title": "处置时间线",
             "type": "timeline",
             "id": "timeline-op",
-            "title": "处置时间线",
             "weight": 1,
             "bind": "timeline"
           }

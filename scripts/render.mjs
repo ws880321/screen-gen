@@ -19,6 +19,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditDoc } from './lib/audit.mjs'
 import { loadAuditConfig } from './lib/audit-config.mjs'
+import { structuredErrors } from './lib/errors.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
@@ -1398,6 +1399,7 @@ function parseArgs(argv) {
 function publicValidation(validation) {
   if (!validation || typeof validation !== 'object') return validation
   const { resolved, ...rest } = validation
+  if (Array.isArray(rest.errors)) rest.errors = structuredErrors(rest.errors)
   return rest
 }
 
