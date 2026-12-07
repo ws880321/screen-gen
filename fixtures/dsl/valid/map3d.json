@@ -1,0 +1,29 @@
+{
+  "version": "1.0",
+  "title": "伪 3D 地图",
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "区域态势",
+        "type": "map",
+        "id": "map-3d",
+        "regions": [
+          {
+            "value": 96,
+            "name": "广东"
+          },
+          {
+            "value": 82,
+            "name": "江苏"
+          },
+          {
+            "value": 74,
+            "name": "浙江"
+          }
+        ],
+        "map3d": "extrude"
+      }
+    ]
+  }
+}

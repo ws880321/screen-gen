@@ -1110,6 +1110,28 @@ test('坐标转换：WGS84 ↔ GCJ-02 往返误差 < 1m', () => {
   assert.ok(Math.hypot(wLng - lng, wLat - lat) < 1e-5)
 })
 
+test('map3d extrude：多层 geo 偏移形成伪 3D 厚度', () => {
+  const option = buildMapOption({
+    regions: [{ name: '广东', value: 96 }, { name: '江苏', value: 82 }],
+    map3d: 'extrude',
+  }, resolveTheme('deep-space'))
+  assert.ok(Array.isArray(option.geo), 'extrude 需要多层 geo')
+  assert.equal(option.geo.length, 4, '主图 + 3 层侧壁')
+  assert.equal(option.geo[0].layoutCenter[1], '50%')
+  assert.notEqual(option.geo[1].layoutCenter[1], '50%')
+  assert.notEqual(option.geo[1].itemStyle.areaColor, option.geo[3].itemStyle.areaColor)
+  assert.ok(option.geo[1].z < 0 && option.geo[3].z < option.geo[1].z)
+  const warned = validateSpec({
+    version: '1.0',
+    title: '伪 3D',
+    layout: {
+      type: 'row',
+      children: [{ type: 'map', id: 'm1', title: '地图', map3d: 'extrude', roam: true, regions: [{ name: '广东', value: 1 }] }],
+    },
+  })
+  assert.ok(warned.warnings.some(line => line.includes('roam')), warned.warnings.join('; '))
+})
+
 test('地图图层：roam / 热力 / 标注引线 / 弧线 / 无底图', () => {
   const theme = resolveTheme('deep-space')
   const option = buildMapOption({

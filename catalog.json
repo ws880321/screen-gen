@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "64ca4e16c7e005c2f00c9f122df137fe4cbfed4405082e2803be2bfa98454514",
+  "schemaSha256": "1ca7094e32858103c2dcb796572da5cb373be0e70597c4da5cca6f941d24e68e",
   "theme": {
     "canonical": [
       "deep-space",
@@ -207,6 +207,7 @@
         "labelTop",
         "labels",
         "links",
+        "map3d",
         "maxZoom",
         "minZoom",
         "panel",

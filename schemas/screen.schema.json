@@ -511,6 +511,7 @@
             "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
             "coord": { "type": "string", "enum": ["gcj02", "wgs84", "bd09"], "description": "数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系）" },
             "basemap": { "type": "string", "enum": ["vector", "none", "tiles"], "description": "底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 仅本地瓦片（单文件降级 vector）" },
+            "map3d": { "type": "string", "enum": ["extrude"], "description": "伪 3D 拉伸：多层 geo 偏移 + 阴影，纯 2D 离线实现（暂不支持 roam）" },
             "province": { "type": "string", "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧" },
             "points": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表" },
             "pulse": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染" },

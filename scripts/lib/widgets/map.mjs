@@ -272,6 +272,10 @@ export default {
         })
       }
     }
+    if (node.map3d !== undefined) {
+      if (node.map3d !== 'extrude') warn(`${label}: map3d 目前只支持 "extrude"`)
+      if (node.roam) warn(`${label}: map3d "extrude" 为静态伪 3D，roam 会被忽略`)
+    }
     if (node.basemap !== undefined && !['vector', 'none', 'tiles'].includes(node.basemap)) {
       warn(`${label}: basemap 只能是 vector / none / tiles`)
     }

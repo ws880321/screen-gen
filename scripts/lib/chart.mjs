@@ -1339,9 +1339,12 @@ function buildMapOptionBase(widget, theme, options = {}) {
     const text = item.text || (item.value != null ? `${item.name || ''} ${item.value}`.trim() : String(item.name || ''))
     return { name: item.name, text, lng, lat, labelLng, labelLat, color: item.color }
   }).filter(Boolean)
-  const roamMode = widget.roam === true ? true : (widget.roam === 'move' || widget.roam === 'scale' ? widget.roam : false)
+  // F5：伪 3D 拉伸用多层 geo 偏移模拟厚度；纯 2D，无需 echarts-gl
+  const extrude = widget.map3d === 'extrude' && widget.basemap !== 'none'
+  const roamMode = extrude ? false
+    : (widget.roam === true ? true : (widget.roam === 'move' || widget.roam === 'scale' ? widget.roam : false))
   const useGeo = points.length > 0 || pulses.length > 0 || routeData.length > 0 || heatData.length > 0
-    || callouts.length > 0 || !!roamMode || !!(focus && focus.center)
+    || callouts.length > 0 || extrude || !!roamMode || !!(focus && focus.center)
   const series = [
     {
       type: 'map',
@@ -1541,7 +1544,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
     series,
   }
   if (useGeo) {
-    option.geo = {
+    const mainGeo = {
       map: mapName,
       roam: roamMode,
       silent: !roamMode,
@@ -1561,6 +1564,33 @@ function buildMapOptionBase(widget, theme, options = {}) {
         shadowColor: withAlpha(accent, 0.22),
       },
       emphasis: { disabled: true },
+    }
+    if (extrude) {
+      // 越往下的层越暗、偏移越大，形成类似拉伸厚度的侧壁
+      const layers = [1, 2, 3].map(depth => ({
+        ...mainGeo,
+        z: -depth,
+        roam: false,
+        silent: true,
+        layoutCenter: ['50%', `${50 + depth * 0.55}%`],
+        itemStyle: {
+          areaColor: mixColor(theme.panel, theme.bg, Math.min(0.9, depth * 0.26)),
+          borderColor: withAlpha(accent, 0.16),
+          shadowBlur: 8 + depth * 5,
+          shadowColor: withAlpha(theme.bg, 0.85),
+        },
+      }))
+      option.geo = [mainGeo, ...layers]
+      if (series[0]?.type === 'map') {
+        series[0].itemStyle = {
+          ...(series[0].itemStyle || {}),
+          shadowBlur: 18,
+          shadowColor: withAlpha(theme.bg, 0.72),
+        }
+      }
+    }
+    else {
+      option.geo = mainGeo
     }
   }
   // basemap: none 只保留点位/飞线/热力，底图边界透明

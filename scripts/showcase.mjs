@@ -70,6 +70,7 @@ function canvasNode(type) {
         ],
         points: [{ name: '广州', value: 72 }],
         pulse: [{ name: '深圳', value: 86 }],
+        map3d: 'extrude',
       }
     case 'rank':
       return { type, id: type, title: '排行 Rank', items: ['华东', '华南', '华北', '华中', '西南'].map((name, i) => ({ name, value: 96 - i * 14 })) }
