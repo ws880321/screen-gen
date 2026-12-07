@@ -45,9 +45,26 @@ function dedupeKeys(header) {
   })
 }
 
+const LNG_KEYS = new Set(['lng', 'lon', 'long', 'longitude', '经度'])
+const LAT_KEYS = new Set(['lat', 'latitude', '纬度'])
+
+/** 表头含经度/纬度时补一列标准化 lng/lat，方便后续地图直接读取。 */
+function addGeoFields(records) {
+  if (!records.length) return records
+  const first = records[0] || {}
+  const lngKey = Object.keys(first).find(key => LNG_KEYS.has(String(key).trim().toLowerCase()))
+  const latKey = Object.keys(first).find(key => LAT_KEYS.has(String(key).trim().toLowerCase()))
+  if (!lngKey || !latKey) return records
+  for (const record of records) {
+    if (record.lng === undefined && record[lngKey] !== null && record[lngKey] !== '') record.lng = Number(record[lngKey])
+    if (record.lat === undefined && record[latKey] !== null && record[latKey] !== '') record.lat = Number(record[latKey])
+  }
+  return records
+}
+
 function tableToRecords(header, rows) {
   const keys = dedupeKeys(header)
-  return rows.map((cells) => {
+  const records = rows.map((cells) => {
     const record = {}
     for (let i = 0; i < Math.max(keys.length, cells.length); i += 1) {
       const key = keys[i] ?? `列${i + 1}`
@@ -55,6 +72,36 @@ function tableToRecords(header, rows) {
     }
     return record
   })
+  return addGeoFields(records)
+}
+
+function ringCentroid(ring) {
+  const points = (ring || []).filter(point => Array.isArray(point) && point.length >= 2)
+  if (!points.length) return null
+  const sum = points.reduce((acc, point) => [acc[0] + Number(point[0]), acc[1] + Number(point[1])], [0, 0])
+  return [sum[0] / points.length, sum[1] / points.length]
+}
+
+function geoFeatureRecord(feature) {
+  if (!feature || typeof feature !== 'object') return null
+  const properties = feature.properties && typeof feature.properties === 'object' ? feature.properties : {}
+  const record = { ...properties }
+  const name = properties.name || properties.NAME || properties.名称 || properties.label
+  if (name && record.name === undefined) record.name = name
+  const geometry = feature.geometry
+  if (geometry && typeof geometry === 'object') {
+    let point = null
+    if (geometry.type === 'Point') point = geometry.coordinates
+    else if (geometry.type === 'MultiPoint') point = geometry.coordinates?.[0]
+    else if (geometry.type === 'Polygon') point = ringCentroid(geometry.coordinates?.[0])
+    else if (geometry.type === 'MultiPolygon') point = ringCentroid(geometry.coordinates?.[0]?.[0])
+    if (Array.isArray(point) && point.length >= 2) {
+      if (record.lng === undefined) record.lng = Number(point[0])
+      if (record.lat === undefined) record.lat = Number(point[1])
+    }
+    if (record.geometry === undefined) record.geometry = geometry.type
+  }
+  return record
 }
 
 /* ---------------- 分隔符文本 ---------------- */
@@ -233,6 +280,13 @@ function datasetsFromJson(parsed) {
 }
 
 function recordsFromJson(parsed) {
+  if (parsed && typeof parsed === 'object' && parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
+    return parsed.features.map(geoFeatureRecord).filter(Boolean)
+  }
+  if (parsed && typeof parsed === 'object' && parsed.type === 'Feature') {
+    const record = geoFeatureRecord(parsed)
+    return record ? [record] : []
+  }
   if (Array.isArray(parsed)) {
     return parsed.map((item) => {
       if (item && typeof item === 'object' && !Array.isArray(item)) return item

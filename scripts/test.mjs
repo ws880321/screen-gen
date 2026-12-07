@@ -1054,6 +1054,30 @@ test('CDN 模式仍内联地图数据', () => {
   assert.ok(result.html.includes('window.__CHINA_GEO__='))
 })
 
+test('GIS 数据入口：GeoJSON 与经纬度列（G5）', () => {
+  const geo = ingestText(JSON.stringify({
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: { name: '站点A' }, geometry: { type: 'Point', coordinates: [116.4, 39.9] } },
+      {
+        type: 'Feature',
+        properties: { name: '园区B' },
+        geometry: { type: 'Polygon', coordinates: [[[116, 39], [117, 39], [117, 40], [116, 39]]] },
+      },
+    ],
+  }), { format: 'json' })
+  assert.equal(geo.records.length, 2)
+  assert.equal(geo.records[0].name, '站点A')
+  assert.equal(geo.records[0].lng, 116.4)
+  assert.equal(geo.records[0].lat, 39.9)
+  assert.ok(Math.abs(geo.records[1].lng - 116.5) < 0.01, 'Polygon 应取环质心')
+  assert.equal(geo.records[1].geometry, 'Polygon')
+
+  const csv = ingestText('名称,经度,纬度\n甲,116.4,39.9\n乙,121.5,31.2\n', { format: 'csv' })
+  assert.equal(csv.records[0].lng, 116.4)
+  assert.equal(csv.records[1].lat, 31.2)
+})
+
 test('density：整屏与组件级紧凑模式', () => {
   const base = {
     version: '1.0',

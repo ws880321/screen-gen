@@ -27,8 +27,9 @@ node scripts/data.mjs qa.xlsx --expand 原始数据 --out data.json   # 单元�
 | 格式 | 识别方式 | 说明 |
 |------|----------|------|
 | JSON | 顶层数组 / `{records|rows|data|items|list}` / 列式对象 | 列式对象会按行合并 |
+| GeoJSON | `FeatureCollection` / `Feature` | 属性展开为 records；Point 取坐标，Polygon/MultiPolygon 取环质心，补 `lng`/`lat` |
 | JSONL | 每行一个对象 | 允许行尾逗号 |
-| CSV / TSV / `;` / `|` | 按首行自动判断分隔符 | 支持引号内逗号、换行、`""` 转义 |
+| CSV / TSV / `;` / `|` | 按首行自动判断分隔符 | 支持引号内逗号、换行、`""` 转义；表头含 `经度/纬度`、`lng/lat`、`longitude/latitude` 时自动补 `lng`/`lat` |
 | Markdown 表格 | 表头 + `|---|` 分隔行 | 支持 `\|` 转义；多表用 `--table` 选 |
 | 问答文本 | `问题：` / `Q:` 行分段 | 每段里的 JSONL / 表格 / CSV 都收下，记录带 `问题` 字段 |
 | xlsx | 第一个工作表 | 调用系统 `unzip`，没有时先另存 CSV |
