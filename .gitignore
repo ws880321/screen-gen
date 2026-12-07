@@ -3,3 +3,6 @@
 node_modules/
 dist/
 .screen-cache/
+
+# 本地演示产物，不入库
+demo/
