@@ -34,6 +34,16 @@ node scripts/data.mjs qa.xlsx --expand 原始数据 --out data.json   # 单元�
 | 问答文本 | `问题：` / `Q:` 行分段 | 每段里的 JSONL / 表格 / CSV 都收下，记录带 `问题` 字段 |
 | xlsx | 第一个工作表 | 调用系统 `unzip`，没有时先另存 CSV |
 
+GeoJSON 与含经纬度列的数据可以直接交给地图，不必先手工转 `points`：
+
+```json
+{ "type": "map", "id": "map-main",
+  "source": { "source": "records", "layer": "points",
+              "lng": "经度", "lat": "纬度", "name": "站点", "value": "排放量", "category": "类型" } }
+```
+
+`source.source` 默认 `records`，也可以写 `datasets.xxx`；`layer` 可选 `points` / `heatmap` / `regions` / `pulse`。
+
 输出：
 
 ```json

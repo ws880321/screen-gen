@@ -198,6 +198,13 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - **坐标系**：`coord: "gcj02" | "wgs84" | "bd09"`，渲染前统一转成内置边界的 GCJ-02。
 - **底图**：`basemap: "vector"`（默认）/ `"none"`（只画点线热力）/ `"tiles"`（仅本地瓦片；单文件降级 vector）。
 - **伪 3D**：`map3d: "extrude"` 用多层 geo 偏移 + 阴影模拟拉伸厚度，纯 2D 离线实现；静态展示，`roam` 会被忽略（需真 3D 再评估 echarts-gl）。
+- **字段映射**：已有 `records` / `datasets` 时可直接写 `source`，把行映射成点位/热力/区域，不必先手工转 `points`：
+  ```json
+  { "type": "map", "source": {
+      "source": "records", "layer": "points",
+      "lng": "经度", "lat": "纬度", "name": "站点", "value": "排放量", "category": "类型" } }
+  ```
+  `layer` 可选 `points`（默认）/ `heatmap` / `regions` / `pulse`；没有 `lng`/`lat` 时按名称查内置城市坐标。
 
 ## rank
 

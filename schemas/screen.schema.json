@@ -516,6 +516,22 @@
             "points": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表" },
             "pulse": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染" },
             "links": { "type": "array", "items": { "$ref": "#/$defs/link" }, "description": "城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示" },
+            "source": {
+              "type": "object",
+              "properties": {
+                "source": { "type": "string", "description": "数据集名，默认 records；也接受 datasets.xxx" },
+                "dataset": { "type": "string", "description": "source 的别名" },
+                "layer": { "type": "string", "enum": ["points", "heatmap", "regions", "pulse"], "description": "映射到哪一层，默认 points" },
+                "lng": { "type": "string", "description": "经度字段名" },
+                "lon": { "type": "string", "description": "经度字段别名" },
+                "lat": { "type": "string", "description": "纬度字段名" },
+                "name": { "type": "string", "description": "名称字段，默认 name" },
+                "value": { "type": "string", "description": "数值字段，默认 value" },
+                "category": { "type": "string", "description": "分类字段（仅 points/pulse）" }
+              },
+              "additionalProperties": false,
+              "description": "把 records/datasets 的行直接映射成地图点位/热力/区域"
+            },
             "callout": {
               "type": "array",
               "maxItems": 12,

@@ -1110,6 +1110,44 @@ test('坐标转换：WGS84 ↔ GCJ-02 往返误差 < 1m', () => {
   assert.ok(Math.hypot(wLng - lng, wLat - lat) < 1e-5)
 })
 
+test('map.source：records 字段映射到点位 / 热力 / 区域', () => {
+  const records = [
+    { 站点: '站点A', 经度: 116.4, 纬度: 39.9, 排放量: 120, 类型: '重点' },
+    { 站点: '站点B', 经度: 121.5, 纬度: 31.2, 排放量: 86, 类型: '一般' },
+  ]
+  const base = {
+    version: '1.0',
+    title: '地图 source',
+    datasets: { records },
+    layout: { type: 'row', children: [{ type: 'map', id: 'm1', title: '站点' }] },
+  }
+  const pointsSpec = JSON.parse(JSON.stringify(base))
+  pointsSpec.layout.children[0].source = {
+    source: 'records', lng: '经度', lat: '纬度', name: '站点', value: '排放量', category: '类型',
+  }
+  const points = renderHtml(pointsSpec)
+  const pointsMap = flattenWidgets(points.doc.layout)[0]
+  assert.equal(pointsMap.points.length, 2)
+  assert.deepEqual(pointsMap.points[0].value, [116.4, 39.9, 120])
+  assert.equal(pointsMap.points[0].category, '重点')
+
+  const heatSpec = JSON.parse(JSON.stringify(base))
+  heatSpec.layout.children[0].source = {
+    source: 'records', layer: 'heatmap', lng: '经度', lat: '纬度', name: '站点', value: '排放量',
+  }
+  const heat = renderHtml(heatSpec)
+  const heatMap = flattenWidgets(heat.doc.layout)[0]
+  assert.equal(heatMap.heatmap.length, 2)
+  assert.equal(heatMap.heatmap[0].value, 120)
+
+  const regionsSpec = JSON.parse(JSON.stringify(base))
+  regionsSpec.datasets.records = [{ 省: '广东', 值: 10 }, { 省: '江苏', 值: 8 }]
+  regionsSpec.layout.children[0].source = { source: 'records', layer: 'regions', name: '省', value: '值' }
+  const regions = renderHtml(regionsSpec)
+  const regionsMap = flattenWidgets(regions.doc.layout)[0]
+  assert.ok(regionsMap.regions.some(item => item.name === '广东' && item.value === 10))
+})
+
 test('map3d extrude：多层 geo 偏移形成伪 3D 厚度', () => {
   const option = buildMapOption({
     regions: [{ name: '广东', value: 96 }, { name: '江苏', value: 82 }],

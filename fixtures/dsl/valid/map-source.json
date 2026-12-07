@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "title": "地图 source",
+  "datasets": {
+    "records": [
+      {
+        "站点": "站点A",
+        "经度": 116.4,
+        "纬度": 39.9,
+        "排放量": 120,
+        "类型": "重点"
+      },
+      {
+        "站点": "站点B",
+        "经度": 121.5,
+        "纬度": 31.2,
+        "排放量": 86,
+        "类型": "一般"
+      }
+    ]
+  },
+  "layout": {
+    "type": "row",
+    "children": [
+      {
+        "title": "站点分布",
+        "type": "map",
+        "id": "map-source",
+        "source": {
+          "value": "排放量",
+          "source": "records",
+          "category": "类型",
+          "name": "站点",
+          "lat": "纬度",
+          "lng": "经度"
+        }
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`1ca7094e32858103c2dcb796572da5cb373be0e70597c4da5cca6f941d24e68e`
+> DSL 版本：`1.0` · schema sha256：`86fdae15d6e69743546ae7322ffdce6c5dcb9768908e95341569ccf7fe0f8f07`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -183,6 +183,7 @@
 | `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表 |
 | `pulse` | 否 | array<`mapPoint`> | 告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染 |
 | `links` | 否 | array<`link`> | 城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示 |
+| `source` | 否 | `object` | 把 records/datasets 的行直接映射成地图点位/热力/区域 |
 | `callout` | 否 | array<`object`> | 常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析 |
 | `heatmap` | 否 | array<`object`> | 热力图点：{ lng, lat, value }，需要地理坐标系 |
 | `regions` | 否 | array<`object`> |  |
@@ -194,6 +195,20 @@
 | `maxZoom` | 否 | `number` | 最大缩放倍数 |
 | `labelTop` | 否 | `integer` | 地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标 |
 | `tooltip` | 否 | `mapTooltip` |  |
+
+#### map.source
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `source` | 否 | `string` | 数据集名，默认 records；也接受 datasets.xxx |
+| `dataset` | 否 | `string` | source 的别名 |
+| `layer` | 否 | `points` / `heatmap` / `regions` / `pulse` | 映射到哪一层，默认 points |
+| `lng` | 否 | `string` | 经度字段名 |
+| `lon` | 否 | `string` | 经度字段别名 |
+| `lat` | 否 | `string` | 纬度字段名 |
+| `name` | 否 | `string` | 名称字段，默认 name |
+| `value` | 否 | `string` | 数值字段，默认 value |
+| `category` | 否 | `string` | 分类字段（仅 points/pulse） |
 
 #### map.callout
 

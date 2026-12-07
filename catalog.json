@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "1ca7094e32858103c2dcb796572da5cb373be0e70597c4da5cca6f941d24e68e",
+  "schemaSha256": "86fdae15d6e69743546ae7322ffdce6c5dcb9768908e95341569ccf7fe0f8f07",
   "theme": {
     "canonical": [
       "deep-space",
@@ -218,6 +218,7 @@
         "regions",
         "roam",
         "scope",
+        "source",
         "title",
         "tooltip",
         "trend",

@@ -18,6 +18,7 @@
 import { applyDerives } from './derive.mjs'
 import { isCityOf, shortProvinceName } from './geo-index.mjs'
 import { flattenWidgets } from './layout.mjs'
+import { resolveMapSources } from './map-source.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { BIND_FORBIDDEN_FIELDS, WIDGET_KEYS } from './schema.mjs'
 import { interpolateBindPath } from './state.mjs'
@@ -363,6 +364,10 @@ export function prepareDoc(spec, data = null, options = {}) {
     stateValues: options.stateValues,
     axisByName: options.axisByName,
   })
+  // 地图 source 字段映射：读 datasets/records，把行展开成 points / heatmap / regions
+  const mapSources = resolveMapSources(doc)
+  errors.push(...mapSources.errors)
+  warnings.push(...mapSources.warnings)
   const bound = resolveBindings(doc, {
     stateValues: options.stateValues,
     axisByName: options.axisByName,

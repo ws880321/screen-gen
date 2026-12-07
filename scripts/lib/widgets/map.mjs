@@ -257,6 +257,19 @@ export default {
     if (node.coord !== undefined && !['gcj02', 'wgs84', 'bd09'].includes(node.coord)) {
       warn(`${label}: coord 只能是 gcj02 / wgs84 / bd09`)
     }
+    if (node.source !== undefined) {
+      if (!node.source || typeof node.source !== 'object' || Array.isArray(node.source)) {
+        warn(`${label}: source 必须是对象`)
+      }
+      else {
+        if (node.source.layer !== undefined && !['points', 'heatmap', 'regions', 'pulse'].includes(node.source.layer)) {
+          warn(`${label}: source.layer 只能是 points / heatmap / regions / pulse`)
+        }
+        if (node.source.layer === 'heatmap' && (!node.source.lng && !node.source.lon || !node.source.lat)) {
+          warn(`${label}: source.layer="heatmap" 需要 lng / lat 字段映射`)
+        }
+      }
+    }
     if (node.callout !== undefined) {
       if (!Array.isArray(node.callout)) {
         warn(`${label}: callout 必须是数组，标注将被忽略`)
