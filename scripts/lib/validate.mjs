@@ -504,5 +504,23 @@ export function checkRects(resolved) {
       }
     }
   }
+  // V2 视觉门禁：主次面板面积比不足时，画面会回到“所有卡片一样大”的模板感。
+  // 只统计真正的数据面板，排除 KPI、文本和装饰件。
+  const dataTypes = new Set(['chart', 'map', 'table', 'rank'])
+  const areas = resolved
+    .filter(({ node }) => dataTypes.has(node.type))
+    .map(({ node, rect }) => ({ id: node.id || node.type, area: rect.w * rect.h }))
+    .sort((a, b) => b.area - a.area)
+  if (areas.length >= 4 && areas[1].area > 0) {
+    const ratio = areas[0].area / areas[1].area
+    if (ratio < 1.35) {
+      issues.push({
+        id: areas[0].id,
+        type: 'layout',
+        level: 'warn',
+        message: `主次面板面积比仅 ${ratio.toFixed(2)}（建议 ≥1.5），画面容易缺少视觉锚点`,
+      })
+    }
+  }
   return issues
 }

@@ -13,6 +13,19 @@ const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans 
 export const FONT_SERIF = '"Songti SC", "Noto Serif SC", "STSong", "SimSun", serif'
 /** 数字用窄体等宽，指标行更紧凑、对齐更稳 */
 export const FONT_NUM = '"DIN Alternate", "Barlow Condensed", "Roboto Condensed", ui-monospace, monospace'
+/** 展示字体：拉丁用窄体，中文回落到系统黑体；离线可用，不依赖网络字体 */
+export const FONT_DISPLAY = '"DIN Alternate", "Avenir Next Condensed", "Bahnschrift", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
+
+/** 每套主题的艺术指导：圆角、模糊、标题字体、面板装饰强度，而不是只换色 */
+export const THEME_ART = {
+  'deep-space': { art: 'space', radius: 10, blur: 16, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+  'gov-steady': { art: 'paper', radius: 4, blur: 5, titleFont: 'serif', titleSize: 40, titleSpacing: 7, panelSheen: .06, panelGlow: .15, kpiSize: 38 },
+  'light-business': { art: 'print', radius: 8, blur: 3, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .05, panelGlow: .10, kpiSize: 38 },
+  'industrial-energy': { art: 'industrial', radius: 6, blur: 10, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'carbon-green-energy': { art: 'organic', radius: 16, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'red-black': { art: 'emergency', radius: 2, blur: 8, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
+  'violet': { art: 'violet', radius: 14, blur: 18, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+}
 
 // 语义色：涨跌、异常、警告。深色底用亮色，浅色底用压深的同色相。
 const DARK_SEMANTICS = { ok: '#34e5b0', bad: '#ff7a86', warn: '#ffc14d' }
@@ -204,6 +217,7 @@ export function resolveTheme(value) {
 
 export function themeCssVars(t) {
   const light = t.mode === 'light'
+  const art = THEME_ART[t.id] || THEME_ART['deep-space']
   const vars = {
     '--bg': t.bg,
     '--bg-2': t.bg2,
@@ -227,6 +241,16 @@ export function themeCssVars(t) {
     '--font': t.font,
     '--font-serif': FONT_SERIF,
     '--font-num': FONT_NUM,
+    '--font-display': FONT_DISPLAY,
+    '--font-title': art.titleFont === 'serif' ? FONT_SERIF : FONT_DISPLAY,
+    '--panel-radius': `${art.radius}px`,
+    '--panel-blur': `${art.blur}px`,
+    '--panel-sheen': art.panelSheen,
+    '--panel-glow-opacity': art.panelGlow,
+    '--title-size': `${art.titleSize}px`,
+    '--title-spacing': `${art.titleSpacing}px`,
+    '--kpi-value-size': `${art.kpiSize}px`,
+    '--art-id': art.art,
     // 焦点环统一用金色；浅底换成压深的同色相，保证可见
     '--focus': light ? '#8a5a00' : '#f5cf6b',
   }

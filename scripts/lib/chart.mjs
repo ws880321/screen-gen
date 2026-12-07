@@ -47,7 +47,17 @@ function palette(theme, i) {
 }
 
 function baseText(theme) {
-  return { color: theme.text2, fontSize: 10.5, fontFamily: theme.font }
+  return { color: theme.text2, fontSize: 11, fontFamily: theme.font }
+}
+
+/** 环形图中心总计：比空心的圆环更有信息密度 */
+function compactTotal(value) {
+  const n = Number(value) || 0
+  if (Math.abs(n) >= 10000) {
+    const v = n / 10000
+    return `${v >= 100 ? Math.round(v) : v.toFixed(1)}万`
+  }
+  return Math.round(n).toLocaleString('zh-CN')
 }
 
 /** 图表底层文字继承主题字体：canvas 默认 sans-serif 与面板黑体/数字字体脱节 */
@@ -66,7 +76,7 @@ function tooltip(theme) {
     borderWidth: 1,
     padding: [7, 11],
     textStyle: { color: theme.text, fontSize: 12, fontFamily: theme.font },
-    extraCssText: `border-radius:10px;box-shadow:0 12px 32px ${shadow};-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);`,
+    extraCssText: `border-radius:8px;box-shadow:0 12px 32px ${shadow};-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);`,
   }
 }
 
@@ -75,11 +85,11 @@ function legend(theme, show) {
     show: show !== false,
     top: 0,
     right: 4,
-    icon: 'circle',
-    itemWidth: 8,
-    itemHeight: 8,
-    itemGap: 12,
-    textStyle: { color: theme.text2, fontSize: 10.5, fontFamily: theme.font },
+    icon: 'roundRect',
+    itemWidth: 9,
+    itemHeight: 9,
+    itemGap: 14,
+    textStyle: { color: theme.text2, fontSize: 11, fontFamily: theme.font },
   }
 }
 
@@ -90,9 +100,9 @@ function legendFor(theme, series, show) {
 function axisCommon(theme) {
   return {
     axisLabel: baseText(theme),
-    axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.24) } },
+    axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.18) } },
     axisTick: { show: false },
-    splitLine: { lineStyle: { color: withAlpha(theme.accent, 0.075) } },
+    splitLine: { lineStyle: { color: withAlpha(theme.accent, 0.06) } },
   }
 }
 
@@ -444,9 +454,9 @@ function barOption(widget, theme, stacked) {
     name: s.name || `系列${i + 1}`,
     type: 'bar',
     stack: stacked ? 'total' : undefined,
-    barMaxWidth: 18,
+    barMaxWidth: 20,
     itemStyle: {
-      borderRadius: stacked ? 2 : [3, 3, 0, 0],
+      borderRadius: stacked ? 2 : [4, 4, 0, 0],
       color: barGradient(s.color || palette(theme, i)),
       ...(stacked ? { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 1 } : {}),
     },
@@ -859,8 +869,29 @@ function pieOption(widget, theme, donut, size = {}) {
   const short = Math.min(Number(size.w) || 0, Number(size.h) || 0)
   const inner = short && short < 240 ? '52%' : short && short > 340 ? '58%' : '55%'
   const radius = donut ? [inner, '78%'] : ['0%', '74%']
+  const total = items.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
+  // 占比类环形图合计固定 100，不必把「100」再写进圆心
+  const showTotal = donut && total >= 10 && Math.abs(total - 100) > 0.01 && short >= 150
   return {
     animationDuration: 900,
+    ...(showTotal ? {
+      graphic: [
+        {
+          type: 'text', left: 'center', top: '42%', silent: true,
+          style: {
+            text: compactTotal(total), fill: theme.text, fontSize: 20, fontWeight: 700,
+            fontFamily: theme.font, textAlign: 'center',
+          },
+        },
+        {
+          type: 'text', left: 'center', top: '54%', silent: true,
+          style: {
+            text: '总计', fill: theme.text2, fontSize: 10, letterSpacing: 2,
+            fontFamily: theme.font, textAlign: 'center',
+          },
+        },
+      ],
+    } : {}),
     tooltip: { ...tooltip(theme), trigger: 'item', formatter: '{b}<br/>{c}（{d}%）' },
     // 图例由 widgets.mjs 用 HTML 渲染（需要同时显示数值），这里始终关闭
     legend: { show: false },

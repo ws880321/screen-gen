@@ -17,6 +17,19 @@ function rng(seed) {
   }
 }
 
+/** 绑定已解析但结果为空的组件不应补演示数据，否则筛选态会伪造业务对象 */
+function isBoundEmpty(widget) {
+  if (widget.bind === undefined) return false
+  if (Array.isArray(widget.rows) && widget.rows.length === 0) return true
+  if (Array.isArray(widget.items) && widget.items.length === 0) return true
+  if (Array.isArray(widget.series) && (
+    widget.series.length === 0
+    || widget.series.every(item => !Array.isArray(item?.data) || item.data.length === 0)
+  )) return true
+  if (Array.isArray(widget.categories) && widget.categories.length === 0) return true
+  return false
+}
+
 /** 给缺失数据的组件补演示数据；已有字段一律不覆盖 */
 export function fillDemo(spec, { disabled = false } = {}) {
   if (disabled) return spec
@@ -27,6 +40,7 @@ export function fillDemo(spec, { disabled = false } = {}) {
   }
   for (const w of flattenWidgets(clone.layout)) {
     if (!w || typeof w !== 'object' || w.hidden) continue
+    if (isBoundEmpty(w)) continue
     const rand = rng(`${w.id || ''}:${w.type || ''}:${w.title || ''}`)
     fillWidgetDemo(w, rand)
   }

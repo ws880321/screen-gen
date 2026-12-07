@@ -98,7 +98,7 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 /* ---------- 顶部 ---------- */
 .screen-header{position:absolute;left:24px;right:24px;top:14px;height:80px;z-index:3}
 .title-wrap{position:absolute;left:50%;top:0;width:920px;transform:translateX(-50%);text-align:center}
-.title-wrap h1{margin:0;font-family:var(--font-serif);font-size:42px;line-height:1.05;font-weight:700;letter-spacing:6px;
+.title-wrap h1{margin:0;font-family:var(--font-title,var(--font-serif));font-size:var(--title-size,42px);line-height:1.05;font-weight:700;letter-spacing:var(--title-spacing,6px);
   background:linear-gradient(100deg, #ffffff 0%, var(--accent) 26%, #ffffff 42%, var(--accent) 64%, #ffffff 100%);
   background-size:240% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 0 18px var(--glow));animation:titleShimmer var(--fx-title-dur) linear infinite}
@@ -167,33 +167,32 @@ body[data-mode="light"] .scope-chip,
 body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
 
 /* ---------- 面板 ---------- */
-.w{position:absolute;border:1px solid var(--border);border-radius:12px;overflow:hidden;
-  background:linear-gradient(160deg, var(--panel), var(--panel-2));
+.w{position:absolute;border:1px solid var(--border);border-radius:var(--panel-radius,12px);overflow:hidden;
+  background:linear-gradient(160deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 3%), var(--panel-2));
   box-shadow:
-    inset 0 1px 0 rgba(170,230,255,.10),
-    inset 0 0 46px rgba(0,0,0,.16),
-    0 24px 48px -34px #000,
-    0 8px 24px rgba(0,0,0,.18);
-  -webkit-backdrop-filter:blur(14px) saturate(1.15);
-  backdrop-filter:blur(14px) saturate(1.15);
+    inset 0 1px 0 rgba(170,230,255,.08),
+    inset 0 0 40px rgba(0,0,0,.12),
+    0 18px 40px -32px #000;
+  -webkit-backdrop-filter:blur(var(--panel-blur,12px)) saturate(1.12);
+  backdrop-filter:blur(var(--panel-blur,12px)) saturate(1.12);
   transition:border-color .25s ease, box-shadow .25s ease;
   animation:rise .6s cubic-bezier(.16,1,.3,1) both}
-.w:hover{border-color:var(--accent);box-shadow:
-  inset 0 1px 0 rgba(170,230,255,.14),
-  inset 0 0 46px rgba(0,0,0,.16),
-  0 0 22px var(--glow),
-  0 8px 24px rgba(0,0,0,.22)}
+.w:hover{border-color:color-mix(in srgb, var(--accent) 62%, var(--border));box-shadow:
+  inset 0 1px 0 rgba(170,230,255,.12),
+  inset 0 0 40px rgba(0,0,0,.12),
+  0 0 18px var(--glow),
+  0 8px 20px rgba(0,0,0,.18)}
 .w::before{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg, var(--glow), transparent 34%);opacity:.35}
+  background:linear-gradient(180deg, var(--glow), transparent 32%);opacity:var(--panel-glow-opacity,.22)}
 .w::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;pointer-events:none;
-  background:linear-gradient(90deg, transparent 0 32%, var(--accent) 50%, transparent 68% 100%);
-  background-size:240% 100%;opacity:.42;animation:edgeSweep 7s linear infinite}
+  background:linear-gradient(90deg, transparent 0 36%, var(--accent) 50%, transparent 64% 100%);
+  background-size:240% 100%;opacity:var(--panel-sheen,.14);animation:edgeSweep 9s linear infinite}
 .w-title{position:absolute;left:0;right:0;top:0;height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;
-  font-family:var(--font-serif);font-size:15px;font-weight:600;letter-spacing:1.2px;color:var(--text);
+  font-family:var(--font-title,var(--font-serif));font-size:15px;font-weight:600;letter-spacing:1.3px;color:var(--text);
   border-bottom:1px solid var(--border);
-  background:linear-gradient(90deg, rgba(255,255,255,.05), transparent 60%)}
-.w-title::before{content:"";width:3px;height:12px;flex:none;border-radius:1px;
-  background:linear-gradient(180deg, var(--accent), var(--accent-2));box-shadow:0 0 10px var(--accent)}
+  background:linear-gradient(90deg, rgba(255,255,255,.045), transparent 62%)}
+.w-title::before{content:"";width:3px;height:14px;flex:none;border-radius:1px;
+  background:linear-gradient(180deg, var(--accent), var(--accent-2));box-shadow:0 0 12px var(--accent)}
 #stage[data-title-style="underline"] .w-title::before{width:22px;height:2px;border-radius:2px;box-shadow:none;
   background:linear-gradient(90deg, var(--accent), transparent)}
 #stage[data-title-style="capsule"] .w-title::before{display:none}
@@ -224,11 +223,28 @@ body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
 .w.is-hero .w-corner.tr{animation-delay:.9s}
 .w.is-hero .w-corner.br{animation-delay:1.8s}
 .w.is-hero .w-corner.bl{animation-delay:2.7s}
-.w.is-hero{box-shadow:
-  inset 0 1px 0 rgba(170,230,255,.14),
-  inset 0 0 46px rgba(0,0,0,.16),
-  0 0 26px var(--glow),
-  0 8px 24px rgba(0,0,0,.2)}
+.w.is-hero{
+  border-color:color-mix(in srgb, var(--accent) 42%, var(--border));
+  background:
+    radial-gradient(120% 100% at 50% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 62%),
+    linear-gradient(160deg, color-mix(in srgb, var(--panel) 86%, var(--accent) 8%), var(--panel-2));
+  box-shadow:
+    inset 0 1px 0 rgba(190,240,255,.16),
+    inset 0 0 60px rgba(0,0,0,.12),
+    0 0 34px color-mix(in srgb, var(--accent) 16%, transparent),
+    0 14px 34px -18px #000}
+.w.is-hero .w-title{font-size:16px;letter-spacing:1.5px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%)}
+.w.is-hero .w-title::before{height:16px;box-shadow:0 0 16px var(--accent)}
+.w.is-hero::after{opacity:calc(var(--panel-sheen,.14) * 2.2)}
+/* 小面积支撑面板降为 quiet 表面：保留可读性，但不再和 hero 抢边框与光 */
+.w.is-quiet{border-color:color-mix(in srgb, var(--border) 64%, transparent);
+  background:linear-gradient(160deg, color-mix(in srgb, var(--panel) 78%, transparent), color-mix(in srgb, var(--panel-2) 88%, transparent));
+  box-shadow:inset 0 1px 0 rgba(170,230,255,.04)}
+.w.is-quiet::before{opacity:calc(var(--panel-glow-opacity,.22) * .45)}
+.w.is-quiet::after{opacity:calc(var(--panel-sheen,.14) * .35)}
+.w.is-quiet:hover{border-color:color-mix(in srgb, var(--accent) 42%, var(--border));box-shadow:0 0 12px color-mix(in srgb, var(--accent) 10%, transparent)}
+.w.is-quiet .w-title{font-size:14px;letter-spacing:1.1px;background:transparent}
 .echart{width:100%;height:100%;position:relative}
 .tile-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .tile-layer img{position:absolute;display:block;opacity:.92}
@@ -293,10 +309,10 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
   background:linear-gradient(180deg, var(--accent), transparent);opacity:.85;transition:box-shadow .25s ease}
 .w-kpi:hover .kpi::before{box-shadow:0 0 12px var(--glow)}
-.kpi-label{font-size:12.5px;color:var(--muted);letter-spacing:.4px;white-space:nowrap;
+.kpi-label{font-size:12.5px;color:var(--muted);letter-spacing:1px;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 .kpi-value{display:flex;align-items:baseline;gap:6px;line-height:1;margin-top:1px}
-.kpi-value b{font-family:var(--font-num);font-size:38px;font-weight:700;letter-spacing:.5px;color:var(--text);
+.kpi-value b{font-family:var(--font-num);font-size:var(--kpi-value-size,40px);font-weight:600;letter-spacing:.2px;color:var(--text);
   font-variant-numeric:tabular-nums;text-shadow:0 0 22px color-mix(in srgb, var(--accent) 25%, transparent);
   animation:kpiGlow 4.6s ease-in-out infinite}
 .kpi-unit{font-size:11.5px;color:var(--muted);letter-spacing:.4px}
@@ -313,8 +329,8 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .kpi.tone-danger::before{background:linear-gradient(180deg, var(--bad), transparent)}
 .kpi.tone-warning::before{background:linear-gradient(180deg, var(--warn), transparent)}
 .kpi.tone-success::before{background:linear-gradient(180deg, var(--ok), transparent)}
-.kpi.has-spark .kpi-value b{font-size:34px}
-.kpi.compact .kpi-value b{font-size:30px}
+.kpi.has-spark .kpi-value b{font-size:calc(var(--kpi-value-size,40px) * .88)}
+.kpi.compact .kpi-value b{font-size:calc(var(--kpi-value-size,40px) * .78)}
 .kpi.compact{gap:5px;padding:9px 14px 8px 17px}
 
 /* ---------- 排行 ---------- */
@@ -816,6 +832,83 @@ body[data-mode="light"] .hero-value b{text-shadow:none}
 @keyframes heroPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.06);opacity:.9}}
 @keyframes heroFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7%,0)}}
 @keyframes heroCoreFloat{0%,100%{transform:translate(-50%,0) rotate(45deg)}50%{transform:translate(-50%,-8%) rotate(45deg)}}
+
+/* ---------- V2 主题艺术指导：同一套 token，不同气质的画布 ---------- */
+body[data-theme="deep-space"] #stage{
+  background:
+    radial-gradient(1000px 620px at 50% -10%, rgba(79,216,255,.18), transparent 62%),
+    radial-gradient(900px 680px at 10% 112%, rgba(155,140,255,.12), transparent 58%),
+    linear-gradient(155deg,#02060f 0%,#07172c 46%,#02060f 100%)}
+body[data-theme="deep-space"] #stage::before{
+  background-image:
+    radial-gradient(circle, rgba(185,238,255,.45) 0 .6px, transparent 1.4px),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:160px 160px,64px 64px,64px 64px;opacity:.7}
+body[data-theme="gov-steady"] #stage{
+  background:
+    radial-gradient(980px 560px at 50% -12%, rgba(230,193,90,.14), transparent 64%),
+    radial-gradient(900px 620px at 92% 108%, rgba(127,178,255,.08), transparent 58%),
+    linear-gradient(160deg,#04081a 0%,#0a1834 52%,#04081a 100%)}
+body[data-theme="gov-steady"] #stage::before{
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:88px 88px,88px 88px;opacity:.48;animation:none}
+body[data-theme="gov-steady"] .title-wrap h1,
+body[data-theme="light-business"] .title-wrap h1{
+  background:none;-webkit-text-fill-color:currentColor;filter:none;animation:none;color:var(--text)}
+body[data-theme="gov-steady"] .title-wrap h1{color:#f5e4ae;text-shadow:0 0 24px rgba(230,193,90,.16)}
+body[data-theme="light-business"] .title-wrap h1{color:#123055;text-shadow:0 0 20px rgba(37,99,235,.08)}
+body[data-theme="light-business"] #stage{
+  background:
+    radial-gradient(900px 520px at 50% -14%, rgba(37,99,235,.10), transparent 62%),
+    linear-gradient(160deg,#eef3f9 0%,#f8fbff 48%,#e9f0f8 100%)}
+body[data-theme="light-business"] #stage::before{
+  background-image:linear-gradient(rgba(37,99,235,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(37,99,235,.055) 1px,transparent 1px);
+  background-size:80px 80px,80px 80px;opacity:.55;animation:none}
+body[data-theme="light-business"] #stage::after{background:none}
+body[data-theme="industrial-energy"] #stage{
+  background:
+    radial-gradient(960px 620px at 50% -12%, rgba(245,181,68,.15), transparent 62%),
+    linear-gradient(155deg,#0b0903 0%,#221708 50%,#090702 100%)}
+body[data-theme="industrial-energy"] #stage::before{
+  background-image:
+    repeating-linear-gradient(135deg,transparent 0 34px,rgba(245,181,68,.022) 34px 36px),
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:auto,72px 72px,72px 72px;opacity:.6}
+body[data-theme="carbon-green-energy"] #stage{
+  background:
+    radial-gradient(900px 600px at 50% -10%, rgba(61,220,151,.16), transparent 62%),
+    radial-gradient(800px 700px at 8% 110%, rgba(45,212,191,.10), transparent 58%),
+    linear-gradient(155deg,#03110d 0%,#06231b 52%,#03110d 100%)}
+body[data-theme="carbon-green-energy"] #stage::before{
+  background-image:
+    repeating-radial-gradient(ellipse at 22% 76%, transparent 0 40px, rgba(61,220,151,.03) 41px 42px),
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:auto,72px 72px,72px 72px;opacity:.55}
+body[data-theme="red-black"] #stage{
+  background:
+    radial-gradient(900px 560px at 50% -14%, rgba(255,64,82,.20), transparent 60%),
+    linear-gradient(155deg,#070203 0%,#190508 52%,#050102 100%)}
+body[data-theme="red-black"] #stage::before{
+  background-image:
+    repeating-linear-gradient(0deg,rgba(255,64,82,.03) 0 1px,transparent 1px 5px),
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:auto,80px 80px,80px 80px;opacity:.65}
+body[data-theme="red-black"] #stage::after{background:radial-gradient(ellipse at 50% 50%,transparent 44%,rgba(0,0,0,.58) 100%)}
+body[data-theme="violet"] #stage{
+  background:
+    radial-gradient(920px 560px at 18% -8%, rgba(183,140,255,.20), transparent 62%),
+    radial-gradient(780px 620px at 92% 106%, rgba(255,122,217,.12), transparent 58%),
+    linear-gradient(155deg,#080513 0%,#14092a 52%,#070312 100%)}
+body[data-theme="violet"] #stage::before{
+  background-image:
+    radial-gradient(circle at 24% 30%, rgba(255,122,217,.06), transparent 30%),
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:auto,72px 72px,72px 72px;opacity:.6}
 
 /* ---------- 快捷皮肤面板（默认隐藏，Shift+T 呼出） ---------- */
 .skin-backdrop[hidden],.skin-panel[hidden]{display:none}

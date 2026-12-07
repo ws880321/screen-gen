@@ -1028,6 +1028,25 @@ test('--no-demo 缺数据显示暂无数据占位', () => {
   assert.ok(!result.html.includes('NaN'))
 })
 
+test('绑定结果为空时不补演示数据，避免筛选态伪造业务对象', () => {
+  const doc = fillDemo({
+    version: '1.0',
+    title: '空绑定',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'table', id: 't1', title: '点位', bind: { rows: 'points' }, rows: [] },
+        { type: 'status', id: 's1', title: '设备', bind: { items: 'devices' }, items: [] },
+        { type: 'chart', id: 'c1', title: '趋势', bind: { series: 'trend' }, categories: [], series: [] },
+      ],
+    },
+  })
+  const byId = Object.fromEntries(flattenWidgets(doc.layout).map(w => [w.id, w]))
+  assert.equal(byId.t1.rows.length, 0, '空 rows 不应补演示数据')
+  assert.equal(byId.s1.items.length, 0, '空 items 不应补演示数据')
+  assert.equal(byId.c1.series.length, 0, '空 series 不应补演示数据')
+})
+
 test('未知 data id 会被记录', () => {
   const spec = loadExample('alarm-center')
   const result = renderHtml(spec, { data: { nope: { value: 1 } } })
@@ -1352,6 +1371,25 @@ test('metrics：指标格渲染、单位与涨跌语义色', () => {
     layout: { type: 'row', children: [{ type: 'metrics', id: 'm3', title: '错', columns: 9 }] },
   })
   assert.ok(bad.errors.some(line => line.includes('columns 必须是 1–6')), bad.errors.join('; '))
+  const pct = validateSpec({
+    title: '指标格',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'metrics', id: 'm4', title: '百分比', columns: 1,
+        items: [{ label: '转化率', value: 27913.4, unit: '%' }],
+      }],
+    },
+  })
+  assert.ok(pct.warnings.some(line => line.includes('超出 0–100')), pct.warnings.join('; '))
+  const kpiPct = validateSpec({
+    title: 'KPI',
+    layout: {
+      type: 'row',
+      children: [{ type: 'kpi', id: 'k1', title: '占比', value: 120, unit: '%' }],
+    },
+  })
+  assert.ok(kpiPct.warnings.some(line => line.includes('超出 0–100')), kpiPct.warnings.join('; '))
 })
 
 test('text / custom / image 组件可渲染', () => {
@@ -1362,6 +1400,7 @@ test('text / custom / image 组件可渲染', () => {
       type: 'col',
       children: [
         { type: 'text', id: 't1', content: '第一行\n第二行', size: 'xl', align: 'center' },
+        { type: 'text', id: 't2', title: '口径说明', content: '有标题的文本应与面板一致' },
         {
           type: 'custom',
           id: 'c1',
@@ -1376,6 +1415,10 @@ test('text / custom / image 组件可渲染', () => {
   }
   const result = renderHtml(spec)
   assert.ok(result.html.includes('text-block xl'))
+  const t1Class = result.html.match(/<section class="([^"]+)"[^>]*data-id="t1"/)?.[1] || ''
+  const t2Class = result.html.match(/<section class="([^"]+)"[^>]*data-id="t2"/)?.[1] || ''
+  assert.ok(/\bbare\b/.test(t1Class), '无标题文本应保持 bare')
+  assert.ok(t2Class && !/\bbare\b/.test(t2Class), '有标题文本应使用标准面板')
   assert.ok(result.html.includes('<circle'))
   assert.ok(result.html.includes('object-fit:contain'))
   assert.ok(result.html.includes('window.__CHINA_GEO__='))
@@ -3212,8 +3255,8 @@ test('默认样式：宋体标题、等宽数字、面板编号与可见焦点',
   const { html } = renderHtml(loadExample('city-drill'))
   assert.ok(html.includes('--font-serif:'), '缺少宋体字体变量')
   assert.ok(html.includes('--font-num:'), '缺少数字字体变量')
-  assert.match(html, /\.title-wrap h1\{[^}]*font-family:var\(--font-serif\)/)
-  assert.match(html, /\.w-title\{[^}]*font-family:var\(--font-serif\)/)
+  assert.match(html, /\.title-wrap h1\{[^}]*font-family:var\(--font-title/)
+  assert.match(html, /\.w-title\{[^}]*font-family:var\(--font-title/)
   assert.ok(html.includes('font-variant-numeric:tabular-nums'), '数字未使用等宽字形')
   assert.ok(html.includes(':focus-visible'), '缺少键盘焦点样式')
   assert.ok(html.includes('.w:hover{'), '面板缺少悬停态')
@@ -3391,7 +3434,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 145_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 147_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -4304,6 +4347,16 @@ test('数据条数超过容量时给出截图级警告', () => {
   }
   const issues = checkRects(resolveLayout(layout))
   assert.ok(issues.some(i => i.id === 'r' && i.message.includes('最多显示')), JSON.stringify(issues))
+})
+
+test('视觉门禁：主次数据面板面积比不足时告警', () => {
+  const issues = checkRects([
+    { node: { id: 'hero', type: 'chart' }, rect: { x: 0, y: 0, w: 500, h: 300 } },
+    { node: { id: 'second', type: 'table' }, rect: { x: 0, y: 0, w: 450, h: 280 } },
+    { node: { id: 'third', type: 'rank' }, rect: { x: 0, y: 0, w: 400, h: 250 } },
+    { node: { id: 'fourth', type: 'table' }, rect: { x: 0, y: 0, w: 380, h: 240 } },
+  ])
+  assert.ok(issues.some(i => i.type === 'layout' && i.message.includes('主次面板面积比')), JSON.stringify(issues))
 })
 
 test('维度集合是子集时给出筛选提示', () => {

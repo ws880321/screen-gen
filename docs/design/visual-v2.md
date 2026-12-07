@@ -1,0 +1,71 @@
+# 视觉系统 V2（全局能力）
+
+V2 不是某几张屏的定制皮肤，而是渲染器默认的视觉层：所有 `screen.json` 自动继承，主题只决定艺术方向。
+
+## 1. 主题艺术指导（`THEME_ART`）
+
+`scripts/lib/themes.mjs` 为 7 套主题分别定义：
+
+| 字段 | 作用 |
+|---|---|
+| `art` | 背景语法：space / paper / print / industrial / organic / emergency / violet |
+| `radius` | 面板圆角；政务 4px、红黑 2px、碳绿 16px |
+| `blur` | 面板磨砂强度；纸墨与印刷感主题降低 |
+| `titleFont` | `display` 或 `serif`；标题与面板标题共用 |
+| `panelSheen` / `panelGlow` | 面板扫光与内发光强度 |
+| `kpiSize` | KPI 数值基准字号 |
+
+这些值通过 `themeCssVars()` 注入 CSS 变量：
+
+```text
+--font-display / --font-title
+--panel-radius / --panel-blur
+--panel-sheen / --panel-glow-opacity
+--title-size / --title-spacing / --kpi-value-size
+--art-id
+```
+
+## 2. 画布氛围
+
+`styles.mjs` 按 `body[data-theme]` 输出不同的背景语法，而不是同一张底换色：
+
+- `deep-space`：深空星点 + 冷光网格 + 紫色副光
+- `gov-steady`：金色径向光 + 88px 政务网格，无动画
+- `light-business`：纸白底 + 蓝灰网格，无暗角
+- `industrial-energy`：琥珀斜纹 + 网格
+- `carbon-green-energy`：等高线纹理 + 绿色网格
+- `red-black`：水平扫描线 + 更强暗角
+- `violet`：紫/粉 mesh 光斑
+
+## 3. 面板与字体
+
+- 标准面板降低扫光/内发光，主面板（hero）单独加强边框、底色和阴影；
+- 面板标题使用主题 `--font-title`，标题字体不再一律宋体；
+- KPI 数值使用 `--kpi-value-size`，窄体等宽数字保留；
+- 有标题的 `text` 组件默认走标准面板，无标题文本保持 bare（见 `scripts/lib/widgets/text.mjs`）。
+
+## 4. 图表
+
+- 轴标签 11px、网格线更弱、图例改为圆角块；
+- 环形图圆心显示总计（合计为 100% 的占比图自动跳过）；
+- 柱体最大宽度 20px、顶部圆角 4px；
+- 地图名称标签仍由 `labels` 显式开启，避免省图被地名塞满。
+
+## 5. 视觉门禁
+
+`checkRects()` 新增主次数据面板面积比检查：
+
+- 只统计 `chart / map / table / rank`；
+- 最大 / 第二大 < 1.35 时告警，防止回到“所有卡片一样大”；
+- 与 screen-score 的 A01 方向一致，但不把 timeline/flow 等支撑面板算成 hero。
+
+## 6. 回归
+
+改动视觉层后必须：
+
+```bash
+node scripts/test.mjs
+for d in demo/rounds/*/; do node bin/screen-gen.mjs check "$d/screen.json" --data "$d/data.json"; done
+```
+
+并重跑 `verify --screenshot` 与 `generation_gate.py`，确认无容量告警、无门禁回退。

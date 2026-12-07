@@ -19,7 +19,7 @@ function Pie(node, rect, ctx) {
   // 不用 ECharts 外置标签：标签会溢出面板被裁掉，而且小扇区的文字容易互相压。
   // 面板太矮时不堆叠，否则图例会把圆环挤到几乎没有高度（CSS 另有 min-height 兜底）。
   const stacked = items.length > 0 && (rect.w < 340 || items.length > 8) && rect.h >= 200
-  const option = buildChartOption({ ...node, legend: false }, ctx.theme)
+  const option = buildChartOption({ ...node, legend: false }, ctx.theme, { w: rect.w, h: rect.h })
   const series = option.series?.[0]
   if (series) {
     // 图表容器已经排除了右侧图例，圆心必须取容器中心；

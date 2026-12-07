@@ -5,8 +5,11 @@ function Text(node, rect, ctx) {
   const align = node.align || 'left'
   const color = node.color ? ` style="text-align:${align};color:${esc(node.color)}"` : ` style="text-align:${align}"`
   const content = esc(node.content || '').replace(/\n/g, '<br/>')
+  // 有标题的文本是「说明面板」，应与其它模块同样有底板/编号/描边；
+  // 无标题的大段文本仍默认 bare，避免把标语式文本包成卡片。
+  const bare = node.bare !== undefined ? node.bare === true : !node.title
   return panel(node, rect, `<div class="text-block ${size}"${color}>${content}</div>`, ctx, {
-    bare: node.bare !== false,
+    bare,
     className: 'w-text',
   })
 }

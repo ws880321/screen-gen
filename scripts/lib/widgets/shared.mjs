@@ -77,10 +77,14 @@ export function panel(node, rect, body, ctx, opts = {}) {
   // chrome=false 只保留面板底色与标题，去掉描边流光/扫光/角标，适合表格墙或打印
   const chrome = opts.chrome !== false && node.chrome !== false
   const hasTitle = !!node.title && opts.title !== false
+  const quiet = opts.quiet ?? (
+    node.type !== 'kpi' && node.type !== 'text' && rect.w * rect.h < 1920 * 1080 * 0.06
+  )
   const classes = ['w', bare && 'bare', !chrome && 'no-chrome', !hasTitle && 'no-title',
     node.density === 'compact' && 'is-compact',
     node.bleed && 'bleed',
     node.panel === 'translucent' && 'panel-translucent',
+    quiet && 'is-quiet',
     ctx.heroId && node.id === ctx.heroId && 'is-hero', opts.className]
     .filter(Boolean)
     .join(' ')

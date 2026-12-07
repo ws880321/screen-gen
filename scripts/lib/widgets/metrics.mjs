@@ -46,7 +46,7 @@ export default {
       }))
     }
   },
-  validate(node, label, { err, info }) {
+  validate(node, label, { err, warn, info }) {
     if (node.items !== undefined && !Array.isArray(node.items)) err(`${label}: items 必须是数组`)
     if (node.columns !== undefined && (!Number.isFinite(node.columns) || node.columns < 1 || node.columns > 6)) {
       err(`${label}: columns 必须是 1–6 的数字`)
@@ -62,6 +62,10 @@ export default {
       }
       if (item.value === undefined) err(`${label}: items[${i}] 缺少 value`)
       else if (!isNumericLike(item.value)) err(`${label}: items[${i}].value 必须是数字（当前 ${JSON.stringify(item.value)}）`)
+      const itemValue = Number(item.value)
+      if (item.unit === '%' && Number.isFinite(itemValue) && (itemValue > 100 || itemValue < 0)) {
+        warn(`${label}: items[${i}] 百分比 ${item.value} 超出 0–100，请确认单位或口径`)
+      }
       if (item.delta !== undefined && !Number.isFinite(item.delta)) err(`${label}: items[${i}].delta 必须是数字`)
     })
   },

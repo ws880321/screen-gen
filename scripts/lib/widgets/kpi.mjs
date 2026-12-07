@@ -111,6 +111,10 @@ export default {
     else if (typeof node.value === 'string' && !isNumericLike(node.value)) {
       warn(`${label}: value "${node.value}" 不是可解析的数值，审计将无法核对`)
     }
+    const numeric = typeof node.value === 'number' ? node.value : Number(node.value)
+    if (node.unit === '%' && Number.isFinite(numeric) && (numeric > 100 || numeric < 0)) {
+      warn(`${label}: 百分比 value ${node.value} 超出 0–100，请确认单位或口径`)
+    }
     if (node.spark !== undefined) {
       if (!Array.isArray(node.spark)) err(`${label}: spark 必须是数组`)
       else checkNumericList(node.spark, label, 'spark', err, warn)
