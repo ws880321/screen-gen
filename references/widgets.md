@@ -196,7 +196,13 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - **弧线**：`links` 项可加 `curve`（-1–1），控制飞线弧度。
 - **缩放/平移**：`roam: true | "move" | "scale"`，配合 `zoom` / `center` / `minZoom` / `maxZoom`；地图右下角自动出现 + / − / 复位按钮。
 - **坐标系**：`coord: "gcj02" | "wgs84" | "bd09"`，渲染前统一转成内置边界的 GCJ-02。
-- **底图**：`basemap: "vector"`（默认）/ `"none"`（只画点线热力）/ `"tiles"`（仅本地瓦片；单文件降级 vector）。
+- **底图**：`basemap: "vector"`（默认）/ `"none"`（只画点线热力）/ `"tiles"`（本地 XYZ 瓦片）。
+  ```json
+  { "type": "map", "id": "map-main", "title": "区域",
+    "basemap": "tiles", "tiles": "tiles", "tileZoom": 4,
+    "points": [{ "name": "深圳", "value": 86 }] }
+  ```
+  瓦片目录相对 `screen.json`，按 `{z}/{x}/{y}.png` 组织；`render` 需要 `--assets shared`，`deliver` 会自动复制到 `assets/tiles`；单文件 / Vue / 下钻视图会自动降级回 vector 并给出警告。当前按全国范围取瓦片，瓦片层为静态底图，数据点位与热力仍走 GCJ-02 坐标。
 - **伪 3D**：`map3d: "extrude"` 用多层 geo 偏移 + 阴影模拟拉伸厚度，纯 2D 离线实现；静态展示，`roam` 会被忽略（需真 3D 再评估 echarts-gl）。
 - **字段映射**：已有 `records` / `datasets` 时可直接写 `source`，把行映射成点位/热力/区域，不必先手工转 `points`：
   ```json

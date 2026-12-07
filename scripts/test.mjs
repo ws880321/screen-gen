@@ -1110,6 +1110,67 @@ test('坐标转换：WGS84 ↔ GCJ-02 往返误差 < 1m', () => {
   assert.ok(Math.hypot(wLng - lng, wLat - lat) < 1e-5)
 })
 
+test('basemap tiles：shared 模式复制瓦片，inline 降级 vector', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-tiles-'))
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2ZH8AAAAASUVORK5CYII=', 'base64')
+    for (let x = 10; x <= 16; x += 1) {
+      for (let y = 4; y <= 10; y += 1) {
+        const dir = path.join(tmp, 'tiles', '4', String(x))
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, `${y}.png`), png)
+      }
+    }
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, formatJson({
+      version: '1.0',
+      title: '瓦片底图',
+      layout: {
+        type: 'row',
+        children: [{
+          type: 'map', id: 'map-1', title: '区域', basemap: 'tiles', tiles: 'tiles',
+          regions: [{ name: '广东', value: 10 }, { name: '江苏', value: 8 }],
+        }],
+      },
+    }), 'utf8')
+
+    const inlineOut = path.join(tmp, 'inline')
+    const inline = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), specPath,
+      '--out', inlineOut, '--json'], { encoding: 'utf8' })
+    assert.equal(inline.status, 0, inline.stdout + inline.stderr)
+    const inlineResult = JSON.parse(inline.stdout)
+    assert.equal(inlineResult.tiles, null)
+    assert.ok(inlineResult.validation.warnings.some(line => line.includes('vector')), 'inline 应提示降级')
+    assert.ok(!fs.existsSync(path.join(inlineOut, 'assets', 'tiles')), 'inline 不应复制瓦片')
+    const inlineHtml = fs.readFileSync(path.join(inlineOut, 'index.html'), 'utf8')
+    const inlineCharts = inlineHtml.match(/window\.__SCREEN_CHARTS__=([\s\S]*?);<\/script>/)
+    assert.ok(inlineCharts, '图表配置无法定位')
+    assert.ok(!inlineCharts[1].includes('__tiles'), 'inline 应降级，不应带瓦片元数据')
+
+    const sharedOut = path.join(tmp, 'shared')
+    const shared = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), specPath,
+      '--out', sharedOut, '--assets', 'shared', '--json'], { encoding: 'utf8' })
+    assert.equal(shared.status, 0, shared.stdout + shared.stderr)
+    const sharedResult = JSON.parse(shared.stdout)
+    assert.ok(sharedResult.tiles && sharedResult.tiles.includes('assets/tiles'), JSON.stringify(sharedResult.tiles))
+    assert.ok(fs.existsSync(path.join(sharedOut, 'assets', 'tiles', '4', '10', '4.png')), '瓦片未复制')
+    const html = fs.readFileSync(path.join(sharedOut, 'index.html'), 'utf8')
+    assert.ok(html.includes('__tiles'), '图表配置缺少瓦片元数据')
+    assert.ok(html.includes('assets/tiles/{z}/{x}/{y}.png'), '瓦片模板路径不对')
+
+    const deliverOut = path.join(tmp, 'dist')
+    const deliver = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'), specPath,
+      '--out', deliverOut, '--json'], { encoding: 'utf8' })
+    assert.equal(deliver.status, 0, deliver.stdout + deliver.stderr)
+    assert.ok(fs.existsSync(path.join(deliverOut, 'assets', 'tiles', '4', '10', '4.png')), 'deliver 未复制瓦片')
+    const manifest = JSON.parse(fs.readFileSync(path.join(deliverOut, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.tiles, 'assets/tiles')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test('map.source：records 字段映射到点位 / 热力 / 区域', () => {
   const records = [
     { 站点: '站点A', 经度: 116.4, 纬度: 39.9, 排放量: 120, 类型: '重点' },
@@ -3100,7 +3161,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 135_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 145_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),

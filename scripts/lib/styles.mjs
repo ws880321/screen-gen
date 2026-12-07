@@ -227,7 +227,9 @@ body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
   inset 0 0 46px rgba(0,0,0,.16),
   0 0 26px var(--glow),
   0 8px 24px rgba(0,0,0,.2)}
-.echart{width:100%;height:100%}
+.echart{width:100%;height:100%;position:relative}
+.tile-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.tile-layer img{position:absolute;display:block;opacity:.92}
 .pie-wrap{height:100%;display:flex;align-items:center;gap:6px}
 .pie-wrap .echart{flex:1;min-width:0;height:100%}
 .pie-wrap.is-stacked{flex-direction:column;align-items:stretch;gap:4px}

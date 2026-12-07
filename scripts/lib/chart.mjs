@@ -1339,12 +1339,14 @@ function buildMapOptionBase(widget, theme, options = {}) {
     const text = item.text || (item.value != null ? `${item.name || ''} ${item.value}`.trim() : String(item.name || ''))
     return { name: item.name, text, lng, lat, labelLng, labelLat, color: item.color }
   }).filter(Boolean)
+  // 本地 XYZ 瓦片：仅 shared 模式 + 全国底图；运行时把瓦片图层垫在 geo 下方
+  const tileMode = !!options.tileEnabled && widget.basemap === 'tiles' && !!widget.tiles && mapName === 'china'
   // F5：伪 3D 拉伸用多层 geo 偏移模拟厚度；纯 2D，无需 echarts-gl
-  const extrude = widget.map3d === 'extrude' && widget.basemap !== 'none'
+  const extrude = widget.map3d === 'extrude' && widget.basemap !== 'none' && !tileMode
   const roamMode = extrude ? false
     : (widget.roam === true ? true : (widget.roam === 'move' || widget.roam === 'scale' ? widget.roam : false))
   const useGeo = points.length > 0 || pulses.length > 0 || routeData.length > 0 || heatData.length > 0
-    || callouts.length > 0 || extrude || !!roamMode || !!(focus && focus.center)
+    || callouts.length > 0 || extrude || tileMode || !!roamMode || !!(focus && focus.center)
   const series = [
     {
       type: 'map',
@@ -1593,8 +1595,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
       option.geo = mainGeo
     }
   }
-  // basemap: none 只保留点位/飞线/热力，底图边界透明
-  if (widget.basemap === 'none') {
+  if (tileMode) {
+    option.__tiles = {
+      template: `${options.tileBase || 'assets'}/tiles/{z}/{x}/{y}.png`,
+      bounds: [73, 135, 18, 54],
+      zoom: Math.max(2, Math.min(8, Math.round(Number(widget.tileZoom) || 4))),
+    }
+  }
+  // basemap: none / tiles 只保留点位/飞线/热力，底图边界透明
+  if (widget.basemap === 'none' || tileMode) {
     if (series[0]?.type === 'map') {
       series[0].itemStyle = { areaColor: 'transparent', borderColor: 'transparent' }
       series[0].label = { show: false }

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`86fdae15d6e69743546ae7322ffdce6c5dcb9768908e95341569ccf7fe0f8f07`
+> DSL 版本：`1.0` · schema sha256：`54d2ddcc894829270b0dec69ebd5bddf507b9b25b918b3d6bf9caec346270c94`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -177,7 +177,9 @@
 | `drill` | 否 | `string` | 点击地图省份时写入的状态轴名 |
 | `scope` | 否 | `auto` / `china` / `province` | 地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图 |
 | `coord` | 否 | `gcj02` / `wgs84` / `bd09` | 数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系） |
-| `basemap` | 否 | `vector` / `none` / `tiles` | 底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 仅本地瓦片（单文件降级 vector） |
+| `basemap` | 否 | `vector` / `none` / `tiles` | 底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 本地 XYZ 瓦片（需 --assets shared，单文件降级 vector） |
+| `tiles` | 否 | `string` | 本地 XYZ 瓦片目录（相对 screen.json），仅 basemap=tiles 且 --assets shared 时使用 |
+| `tileZoom` | 否 | `number` | 瓦片缩放级别，默认 4 |
 | `map3d` | 否 | `extrude` | 伪 3D 拉伸：多层 geo 偏移 + 阴影，纯 2D 离线实现（暂不支持 roam） |
 | `province` | 否 | `string` | scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧 |
 | `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表 |

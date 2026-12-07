@@ -112,6 +112,8 @@ function MapWidget(node, rect, ctx) {
     aggregateOnly: summaryOnly || !!summary,
     focusValue: atNation ? null : provinceValue,
     focusProvince: focusProvince || (atNation ? null : provinceValue),
+    tileBase: ctx.tileBase,
+    tileEnabled: !!(ctx.tilesEnabled || ctx.assetMode === 'shared'),
   })
   // 标题跟着下钻状态变：省图还写「全国…」会让人以为没切成功；
   // 「全国省分」是运营商口径，换省后「省分」也一起去掉
@@ -293,7 +295,10 @@ export default {
       warn(`${label}: basemap 只能是 vector / none / tiles`)
     }
     else if (node.basemap === 'tiles') {
-      warn(`${label}: basemap "tiles" 仅支持本地瓦片目录；单文件产物会按 vector 渲染`)
+      if (!node.tiles) warn(`${label}: basemap "tiles" 需要 tiles 目录；未提供时按 vector 渲染`)
+      if (node.tileZoom !== undefined && (!Number.isFinite(node.tileZoom) || node.tileZoom < 2 || node.tileZoom > 8)) {
+        warn(`${label}: tileZoom 建议在 2–8`)
+      }
     }
     if (node.center !== undefined
       && (!Array.isArray(node.center) || node.center.length !== 2 || !node.center.every(n => Number.isFinite(Number(n))))) {

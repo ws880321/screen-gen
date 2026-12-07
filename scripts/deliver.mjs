@@ -273,6 +273,7 @@ function writeReadme(outDir, manifest, artifactNames) {
     `生成时间：${manifest.generatedAt}`,
     '',
     '打开 index.html 即可离线查看（ECharts 与地图数据已内联）。',
+    ...(manifest.tiles ? [`本地瓦片底图：${manifest.tiles}（XYZ 目录）`] : []),
     'manifest.json 记录每个产物的 sha256 与字节数。',
     '',
     '产物：',
@@ -398,6 +399,8 @@ function main() {
     renderResult = renderScreen(spec, {
       data,
       specPatch,
+      baseDir: path.dirname(specPath),
+      tilesEnabled: true,
       demo: opts.demo,
       auditSource: auditSettings.sourceText,
       auditAllow: auditSettings.allow,
@@ -422,6 +425,9 @@ function main() {
 
   const htmlPath = path.join(outDir, 'index.html')
   fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
+  if (renderResult.tileSources?.length) {
+    fs.cpSync(renderResult.tileSources[0].from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
+  }
   fs.writeFileSync(path.join(outDir, 'screen.json'), `${JSON.stringify(renderResult.doc, null, 2)}\n`, 'utf8')
 
   const auditPayload = audit
@@ -463,6 +469,7 @@ function main() {
     widgetCount,
     chartCount,
     dataProvenance: provenanceOf(renderResult),
+    ...(renderResult.tileSources?.length ? { tiles: 'assets/tiles' } : {}),
     generatedAt,
     ...(requirements ? { requirements: { pass: requirements.pass, blocking: requirements.blocking } } : {}),
   }
@@ -491,6 +498,7 @@ function main() {
   if (deliveryCheck && !deliveryCheck.ok) warnings.push(...deliveryCheck.issues)
 
   const outputs = [...artifactNames, 'manifest.json'].map(name => path.join(outDir, name))
+  if (renderResult.tileSources?.length) outputs.push(path.join(outDir, 'assets', 'tiles'))
   if (zip?.ok) outputs.push(zip.file)
   const result = {
     ok: true,

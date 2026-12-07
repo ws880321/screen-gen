@@ -400,15 +400,125 @@ function bootScreen(options) {
     });
   }
 
+  /* ---------- 本地 XYZ 瓦片底图（G4） ---------- */
+  var tileLayers = {};
+
+  function tileLng(x, z) {
+    return (x / Math.pow(2, z)) * 360 - 180;
+  }
+
+  function tileLat(y, z) {
+    var n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
+    return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  }
+
+  function tileRange(config) {
+    var bounds = config.bounds || [73, 135, 18, 54];
+    var zoom = config.zoom || 4;
+    var size = 256 * Math.pow(2, zoom);
+    var lonToX = function (lng) { return ((lng + 180) / 360) * size; };
+    var latToY = function (lat) {
+      var rad = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * size;
+    };
+    var range = {
+      z: zoom,
+      x0: Math.floor(lonToX(bounds[0]) / 256),
+      x1: Math.floor(lonToX(bounds[1]) / 256),
+      y0: Math.floor(latToY(bounds[3]) / 256),
+      y1: Math.floor(latToY(bounds[2]) / 256),
+    };
+    // 控制单次渲染的瓦片数，过大时降一级
+    while ((range.x1 - range.x0 + 1) * (range.y1 - range.y0 + 1) > 240 && range.z > 2) {
+      range.z -= 1
+      size = 256 * Math.pow(2, range.z)
+      range.x0 = Math.floor(lonToX(bounds[0]) / 256)
+      range.x1 = Math.floor(lonToX(bounds[1]) / 256)
+      range.y0 = Math.floor(latToY(bounds[3]) / 256)
+      range.y1 = Math.floor(latToY(bounds[2]) / 256)
+    }
+    return range
+  }
+
+  function drawTiles(elId) {
+    var state = tileLayers[elId];
+    if (!state) return;
+    var inst = state.inst;
+    var layer = state.layer;
+    var config = state.config;
+    var project = function (lng, lat) {
+      try {
+        var point = inst.convertToPixel({ geoIndex: 0 }, [lng, lat]);
+        return point && isFinite(point[0]) && isFinite(point[1]) ? point : null;
+      }
+      catch (err) { return null; }
+    };
+    var range = tileRange(config);
+    var html = '';
+    for (var x = range.x0; x <= range.x1; x += 1) {
+      for (var y = range.y0; y <= range.y1; y += 1) {
+        var nw = project(tileLng(x, range.z), tileLat(y, range.z));
+        var se = project(tileLng(x + 1, range.z), tileLat(y + 1, range.z));
+        if (!nw || !se) continue;
+        var left = Math.min(nw[0], se[0]);
+        var top = Math.min(nw[1], se[1]);
+        var width = Math.abs(se[0] - nw[0]);
+        var height = Math.abs(se[1] - nw[1]);
+        if (!(width > 0) || !(height > 0)) continue;
+        var src = config.template
+          .replace('{z}', range.z)
+          .replace('{x}', x)
+          .replace('{y}', y);
+        html += '<img src="' + src + '" style="left:' + (left - 0.6) + 'px;top:' + (top - 0.6)
+          + 'px;width:' + (width + 1.2) + 'px;height:' + (height + 1.2) + 'px" alt="" loading="eager">';
+      }
+    }
+    layer.innerHTML = html;
+    Array.prototype.forEach.call(layer.querySelectorAll('img'), function (img) {
+      img.addEventListener('error', function () { img.style.display = 'none'; });
+    });
+  }
+
+  var raf = window.requestAnimationFrame
+    ? function (fn) { return window.requestAnimationFrame(fn); }
+    : function (fn) { return setTimeout(fn, 16); };
+
+  function refreshTiles(elId) {
+    var state = tileLayers[elId];
+    if (!state) return;
+    if (state.raf) return;
+    state.raf = raf(function () {
+      state.raf = 0;
+      drawTiles(elId);
+    });
+  }
+
+  function mountTiles(elId, inst, config) {
+    var el = doc.getElementById(elId);
+    if (!el || !config || !config.template) return;
+    var layer = el.querySelector('.tile-layer');
+    if (!layer) {
+      layer = doc.createElement('div');
+      layer.className = 'tile-layer';
+      el.insertBefore(layer, el.firstChild);
+    }
+    tileLayers[elId] = { layer: layer, inst: inst, config: config, raf: 0 };
+    inst.on('georoam', function () { refreshTiles(elId); });
+    refreshTiles(elId);
+  }
+
   function initChart(elId, stateKey, presetOption) {
     var el = doc.getElementById(elId);
     if (!el || !echarts) return null;
     try {
       var inst = echarts.init(el, null, { renderer: 'canvas' });
       var option = presetOption !== undefined ? presetOption : optionFor(stateKey, elId);
+      var tileConfig = option && option.__tiles;
+      if (option && option.__tiles) delete option.__tiles;
       quiesceOption(option);
       installMapTooltip(option);
       inst.setOption(option);
+      if (tileConfig) mountTiles(elId, inst, tileConfig);
       startCarousel(elId, inst, option);
       charts[elId] = inst;
       bindChartDrill(elId, inst);
@@ -431,6 +541,7 @@ function bootScreen(options) {
         stopCarousel(id);
         try { charts[id].dispose(); } catch (err) { /* ignore */ }
         delete charts[id];
+        delete tileLayers[id];
       }
     });
   }
@@ -616,6 +727,7 @@ function bootScreen(options) {
           var geoPatch = { zoom: zoom };
           if (action === 'reset') geoPatch.center = null;
           mapChart.setOption({ geo: geoPatch });
+          refreshTiles(mapId);
         }
         catch (err) { /* 地图尚未初始化时忽略 */ }
       }
@@ -912,11 +1024,13 @@ function bootScreen(options) {
             // 切状态用更短的补间，避免每次切换都等一遍 900ms 的入场动画
             var quick = {};
             for (var qk in option) quick[qk] = option[qk];
+            if (quick.__tiles) delete quick.__tiles;
             quick.animationDuration = 420;
             quick.animationDurationUpdate = 420;
             quiesceOption(quick);
             installMapTooltip(quick);
             inst.setOption(quick, true);
+            refreshTiles(elId);
           }
           catch (err) { fail(elId, err); }
         }

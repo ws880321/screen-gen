@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "86fdae15d6e69743546ae7322ffdce6c5dcb9768908e95341569ccf7fe0f8f07",
+  "schemaSha256": "54d2ddcc894829270b0dec69ebd5bddf507b9b25b918b3d6bf9caec346270c94",
   "theme": {
     "canonical": [
       "deep-space",
@@ -219,6 +219,8 @@
         "roam",
         "scope",
         "source",
+        "tileZoom",
+        "tiles",
         "title",
         "tooltip",
         "trend",

@@ -109,6 +109,49 @@ function provinceGeoJson(province) {
   return provinceGeoCache.get(entry.adcode)
 }
 
+/**
+ * G4：本地瓦片底图。只有 --assets shared 才启用；
+ * 单文件 / Vue / 缺目录 / 下钻视图一律降级回 vector 并给出警告。
+ */
+function applyTileBasemaps(doc, options = {}) {
+  const sources = new Map()
+  const warnings = options.warnings || []
+  for (const node of flattenWidgets(doc?.layout)) {
+    if (!node || node.type !== 'map' || node.basemap !== 'tiles') continue
+    const label = node.id || 'map'
+    if (!options.tilesEnabled) {
+      node.basemap = 'vector'
+      warnings.push(`${label}: basemap "tiles" 需要外部资源模式（render 用 --assets shared；deliver 默认已开），已按 vector 渲染`)
+      continue
+    }
+    if (node.drill || node.scope === 'province') {
+      node.basemap = 'vector'
+      warnings.push(`${label}: 瓦片底图仅支持全国视图，已按 vector 渲染`)
+      continue
+    }
+    if (!node.tiles) {
+      node.basemap = 'vector'
+      warnings.push(`${label}: basemap "tiles" 缺少 tiles 目录，已按 vector 渲染`)
+      continue
+    }
+    const from = path.resolve(options.baseDir || process.cwd(), node.tiles)
+    let isDir = false
+    try {
+      isDir = fs.statSync(from).isDirectory()
+    }
+    catch {
+      isDir = false
+    }
+    if (!isDir) {
+      node.basemap = 'vector'
+      warnings.push(`${label}: 瓦片目录不存在 ${node.tiles}，已按 vector 渲染`)
+      continue
+    }
+    sources.set(from, { from, node: label })
+  }
+  return [...sources.values()]
+}
+
 /** 非下钻地图按数据自动切省图时，需要把对应省份边界一起内联 */
 function collectAutoProvinces(doc, out = []) {
   if (!doc?.layout) return out
@@ -335,7 +378,18 @@ function stageNotes(validation, resolved) {
 function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
   const resolved = resolveLayout(doc.layout)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
+  const ctx = {
+    theme,
+    charts: [],
+    seq: 0,
+    allowHtml: !!options.allowHtml,
+    motion: doc.motion,
+    heroId: pickHeroId(resolved),
+    hudLocation: doc.hud?.location,
+    assetMode: options.assetMode,
+    tilesEnabled: options.tilesEnabled,
+    tileBase: options.assetBase,
+  }
   const cache = options.cache || null
   const widgets = resolved
     .map(({ node, rect }) => renderWithCache(cache, node, rect, ctx, renderWidget))
@@ -452,6 +506,8 @@ function renderStaticHtml(spec, options = {}) {
     timing = null,
     specPatch = null,
     cache = null,
+    baseDir = null,
+    tilesEnabled = false,
   } = options
 
   // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
@@ -548,7 +604,18 @@ function renderStaticHtml(spec, options = {}) {
   }
 
   timing?.add('audit')
-  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, { allowHtml, cache })
+  const tileSources = applyTileBasemaps(mergeResult.doc, {
+    tilesEnabled,
+    baseDir,
+    warnings: validation.warnings,
+  })
+  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, {
+    allowHtml,
+    cache,
+    assetMode,
+    assetBase,
+    tilesEnabled,
+  })
   const rectIssues = checkRects(resolved)
   stageNotes(validation, resolved)
   timing?.add('render')
@@ -684,6 +751,7 @@ ${fxTag}
     hasMap,
     provinceGeo,
     externalAssets,
+    tileSources,
   }
 }
 
@@ -705,6 +773,8 @@ function renderStatefulHtml(spec, options, state) {
     timing = null,
     specPatch = null,
     cache = null,
+    baseDir = null,
+    tilesEnabled = false,
   } = options
 
   if (state.errors.length && !force) {
@@ -717,6 +787,21 @@ function renderStatefulHtml(spec, options, state) {
   const { defaultKey } = orderedCombos(state)
   const built = buildStateDocs(spec, state, data, { demo: demo && !requireData, specPatch })
   const base = built[0]
+
+  // G4：逐状态处理瓦片底图；同一目录只登记一次
+  const tileSources = []
+  const tileSourceSeen = new Set()
+  const tileWarnings = new Set()
+  for (const item of built) {
+    const lines = []
+    const sources = applyTileBasemaps(item.doc, { tilesEnabled, baseDir, warnings: lines })
+    for (const line of lines) tileWarnings.add(line)
+    for (const source of sources) {
+      if (tileSourceSeen.has(source.from)) continue
+      tileSourceSeen.add(source.from)
+      tileSources.push(source)
+    }
+  }
   timing?.add('state-expand')
 
   // 页脚、审计、绑定统计都按默认状态计算
@@ -772,7 +857,7 @@ function renderStatefulHtml(spec, options, state) {
   }
 
   const errors = []
-  const warnings = [...state.warnings]
+  const warnings = [...state.warnings, ...tileWarnings]
   const infos = []
   const bindingErrors = []
   const seenErrors = new Set()
@@ -869,6 +954,9 @@ function renderStatefulHtml(spec, options, state) {
       allowHtml,
       motion: item.doc.motion,
       heroId: pickHeroId(resolved),
+      assetMode,
+      tilesEnabled,
+      tileBase: assetBase,
       axisByName: state.axisByName,
       stateValues: item.values,
       stateFocus: stateFocus(state, item.values),
@@ -1161,6 +1249,7 @@ ${fxTag}
     hasMap,
     externalAssets,
     provinceGeo,
+    tileSources,
     stateData: payload,
     headerHtml,
     baseWidgetsHtml: widgetsHtml,
@@ -1609,6 +1698,8 @@ function main() {
     data,
     specPatch,
     demo: opts.demo,
+    baseDir: path.dirname(specPath),
+    tilesEnabled: opts.assetMode === 'shared',
     timing,
     cache,
     assetMode: opts.assetMode,
@@ -1673,6 +1764,13 @@ function main() {
     }
   }
 
+  // G4：本地瓦片只在 shared 模式落地，整目录复制到 <out>/assets/tiles
+  if (!opts.vue && result.tileSources?.length) {
+    const target = path.join(outDir, 'assets', 'tiles')
+    fs.cpSync(result.tileSources[0].from, target, { recursive: true })
+    outputs.push(target)
+  }
+
   if (opts.vue) {
     const vuePath = path.join(outDir, 'Screen.vue')
     fs.writeFileSync(vuePath, result.vue, 'utf8')
@@ -1699,6 +1797,7 @@ function main() {
       charts: result.charts.length,
       assetMode: opts.assetMode,
       externalAssets: (result.externalAssets || []).map(a => path.relative(process.cwd(), path.join(outDir, a.path))),
+      tiles: result.tileSources?.length ? path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles')) : null,
       htmlBytes: size,
       applied: result.applied,
       totalWidgets: result.totalWidgets,
@@ -1726,6 +1825,7 @@ function main() {
   if (requirements) console.log(`  ${formatRequirementsGate(requirements)}`)
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)
+  if (result.tileSources?.length) console.log(`  瓦片底图：${path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles'))}`)
   if (result.externalAssets?.length) {
     const list = result.externalAssets
       .map(a => {
