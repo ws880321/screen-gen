@@ -1116,6 +1116,10 @@
             }
           ],
           "description": "行点击下钻：axis 写 state.axes 中的 drill 轴，field 写取值字段（默认 name）"
+        },
+        "slot": {
+          "type": "string",
+          "description": "契约模式槽位，如 kpi / main.left / main.right / bottom"
         }
       }
     },

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`a65aa9715fbf3c6d8de492bb163d32f35f07e90ea320d035c56b256d7f994cc4`
+> DSL 版本：`1.0` · schema sha256：`981fc824625a7fc79e09dee9f135da07ef4132a9f99a5af225ca9a0311ccbf40`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -114,6 +114,7 @@
 | `bleed` | 否 | `boolean` | 底图组件铺满内容区，去掉面板内边距与边框 |
 | `bind` | 否 | `string` \| `object` | 引用 datasets 中的数据 |
 | `rowDrill` | 否 | `string` \| `object` | 行点击下钻：axis 写 state.axes 中的 drill 轴，field 写取值字段（默认 name） |
+| `slot` | 否 | `string` | 契约模式槽位，如 kpi / main.left / main.right / bottom |
 
 ## 组件类型
 
