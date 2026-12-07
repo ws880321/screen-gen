@@ -555,13 +555,23 @@ export function analyzeState(spec) {
   // 组件上的 drill 必须指向真实存在的 drill 轴；状态覆盖里改的 drill 也要查
   const axisMap = new Map(axes.map(axis => [axis.name, axis]))
   const checkDrill = (widget, label) => {
-    if (!widget || widget.drill === undefined) return
-    if (typeof widget.drill !== 'string' || !axisMap.has(widget.drill)) {
-      errors.push(`${label}: drill 引用了不存在的状态轴 "${widget.drill}"`)
-      return
+    if (!widget || (widget.drill === undefined && widget.rowDrill === undefined)) return
+    if (widget.drill !== undefined) {
+      if (typeof widget.drill !== 'string' || !axisMap.has(widget.drill)) {
+        errors.push(`${label}: drill 引用了不存在的状态轴 "${widget.drill}"`)
+      }
+      else if (axisMap.get(widget.drill).control !== 'drill') {
+        errors.push(`${label}: drill 轴 "${widget.drill}" 必须声明 control:"drill"`)
+      }
     }
-    if (axisMap.get(widget.drill).control !== 'drill') {
-      errors.push(`${label}: drill 轴 "${widget.drill}" 必须声明 control:"drill"`)
+    if (widget.rowDrill !== undefined) {
+      const axisName = typeof widget.rowDrill === 'string' ? widget.rowDrill : widget.rowDrill?.axis
+      if (!axisName || !axisMap.has(axisName)) {
+        errors.push(`${label}: rowDrill 引用了不存在的状态轴 "${axisName || ''}"`)
+      }
+      else if (axisMap.get(axisName).control !== 'drill') {
+        errors.push(`${label}: rowDrill 轴 "${axisName}" 必须声明 control:"drill"`)
+      }
     }
   }
   // 图表点击轴：只有 chart 组件能通过 stateAxis 响应类目点击
@@ -663,6 +673,7 @@ function applyOverride(doc, override, label) {
   }
   if (override.fx !== undefined) doc.fx = override.fx
   if (override.hud) doc.hud = { ...(doc.hud || {}), ...override.hud }
+  if (override.dataStatus) doc.dataStatus = { ...(doc.dataStatus || {}), ...override.dataStatus }
   if (override.datasets) {
     if (!isPlainObject(doc.datasets)) doc.datasets = {}
     for (const [name, value] of Object.entries(override.datasets)) {

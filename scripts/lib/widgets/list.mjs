@@ -1,6 +1,6 @@
 import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
-import { esc, panel } from './shared.mjs'
+import { esc, panel, rowDrillAttrs } from './shared.mjs'
 
 const LEVEL_TEXT = { critical: '严重', major: '重要', minor: '次要', info: '提示' }
 const LEVELS = new Set(Object.keys(LEVEL_TEXT))
@@ -9,7 +9,7 @@ function List(node, rect, ctx) {
   const items = (node.items || []).slice(0, Math.max(1, Math.floor((rect.h - 50) / 44)))
   const rows = items.map((item) => {
     const level = item.level || 'info'
-    return `<div class="list-item ${esc(level)}">`
+    return `<div class="list-item ${esc(level)}"${rowDrillAttrs(node, item)}>`
       + `<span class="t">${esc(item.time || '')}</span>`
       + `<span class="x"><span class="v-hide">${LEVEL_TEXT[level] || level}：</span>${esc(item.text || '')}</span>`
       + '</div>'

@@ -917,6 +917,23 @@ function bootScreen(options) {
     if (el) el.textContent = value == null ? '' : String(value);
   }
 
+  function updateDataStatus(meta) {
+    var el = doc.getElementById('data-status');
+    if (!el) return;
+    var parts = [];
+    if (meta && meta.asOf) parts.push('数据截至 ' + meta.asOf);
+    if (meta && (meta.versionLabel || meta.version)) parts.push(meta.versionLabel || meta.version);
+    if (!parts.length) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = parts.join(' · ');
+    if (Array.isArray(meta.sources) && meta.sources.length) {
+      el.title = '来源：' + meta.sources.map(function (source) {
+        return source.name + (source.latency ? '（' + source.latency + '）' : '');
+      }).join(' · ');
+    }
+    else el.removeAttribute('title');
+  }
+
   function applyTheme(theme) {
     if (!theme) return;
     var style = doc.getElementById('state-theme-vars');
@@ -1005,6 +1022,7 @@ function bootScreen(options) {
     setText('hud-right', mergedDoc.hud && mergedDoc.hud.right);
     setText('footer-left', mergedDoc.footer);
     setText('footer-right', mergedDoc.footerRight);
+    updateDataStatus(mergedDoc.dataStatus);
     var subtitle = doc.getElementById('screen-subtitle');
     if (subtitle) subtitle.hidden = !mergedDoc.subtitle;
     var locationSep = doc.getElementById('hud-location-sep');

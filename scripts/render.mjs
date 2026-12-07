@@ -333,8 +333,30 @@ function stageTitleAttr(doc) {
   return attrs
 }
 
+function dataStatusText(spec) {
+  const meta = spec?.dataStatus
+  if (!meta) return ''
+  const parts = []
+  if (meta.asOf) parts.push(`数据截至 ${meta.asOf}`)
+  if (meta.versionLabel || meta.version) parts.push(meta.versionLabel || meta.version)
+  return parts.join(' · ')
+}
+
+function dataStatusTitle(spec) {
+  const sources = spec?.dataStatus?.sources
+  if (!Array.isArray(sources) || !sources.length) return ''
+  return '来源：' + sources.map(source => `${source.name}${source.latency ? `（${source.latency}）` : ''}`).join(' · ')
+}
+
+function renderDataStatus(spec) {
+  const text = dataStatusText(spec)
+  if (!text) return ''
+  const title = dataStatusTitle(spec)
+  return `<span class="data-status" id="data-status"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`
+}
+
 function renderFooter(spec, stats = {}) {
-  return `<footer class="screen-footer"><span id="footer-left">${escapeHtml(footerText(spec, stats))}</span>`
+  return `<footer class="screen-footer">${renderDataStatus(spec)}<span id="footer-left">${escapeHtml(footerText(spec, stats))}</span>`
     + `<span id="footer-right">${escapeHtml(footerRightText(spec))}</span></footer>`
 }
 

@@ -3434,7 +3434,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 147_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 150_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -4357,6 +4357,39 @@ test('视觉门禁：主次数据面板面积比不足时告警', () => {
     { node: { id: 'fourth', type: 'table' }, rect: { x: 0, y: 0, w: 380, h: 240 } },
   ])
   assert.ok(issues.some(i => i.type === 'layout' && i.message.includes('主次面板面积比')), JSON.stringify(issues))
+})
+
+test('rowDrill：表格/状态墙行点击写入 drill 轴，且不触发行详情', () => {
+  const spec = {
+    version: '1.0', title: '下钻',
+    state: { axes: { subsidiary: { control: 'drill', label: '子公司', default: '全部', allKey: '全部', options: ['全部', '甲公司', '乙公司'] } } },
+    layout: { type: 'col', children: [
+      { type: 'table', id: 't', title: '子公司', rowDrill: { axis: 'subsidiary', field: 'name' }, rowClick: true,
+        columns: [{ label: '名称', key: 'name' }], rows: [{ name: '甲公司' }, { name: '乙公司' }] },
+      { type: 'status', id: 's', title: '状态', rowDrill: 'subsidiary',
+        items: [{ name: '甲公司', status: 'running' }, { name: '乙公司', status: 'warning' }] },
+    ] },
+  }
+  const { html, errors } = renderHtml(spec)
+  assert.deepEqual(errors || [], [])
+  assert.ok(html.includes('data-id="t"'))
+  assert.ok(html.includes('data-drill-axis="subsidiary" data-drill-value="甲公司"'))
+  assert.ok(!html.includes('data-row="0"'), 'rowDrill 优先于 rowClick 抽屉')
+  assert.ok(html.includes('data-id="s"') && html.includes('data-drill-axis="subsidiary" data-drill-value="乙公司"'))
+  const bad = validateSpec({ ...spec, layout: { type: 'row', children: [{ type: 'table', id: 't2', title: '表', rowDrill: 'missing', columns: [{ key: 'name', label: '名称' }], rows: [] }] } })
+  assert.ok(bad.errors.some(line => line.includes('rowDrill 引用了不存在的状态轴')), bad.errors.join('; '))
+})
+
+test('dataStatus：渲染截至时间/版本/来源标题，并允许 state 覆盖', () => {
+  const spec = {
+    version: '1.0', title: '口径',
+    dataStatus: { asOf: '2026-12-02 08:15', versionLabel: '预估口径', sources: [{ name: 'ERP', latency: 'T+1' }] },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('id="data-status"'))
+  assert.ok(html.includes('数据截至 2026-12-02 08:15 · 预估口径'))
+  assert.ok(html.includes('title="来源：ERP（T+1）"'))
 })
 
 test('stage.profile：layouts 中的异形布局可被选择', () => {

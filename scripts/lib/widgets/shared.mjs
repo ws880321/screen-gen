@@ -72,6 +72,19 @@ export function nonEmpty(value) {
   return typeof value === 'string' ? value.trim().length > 0 : Number.isFinite(value)
 }
 
+/** 通用行下钻：rowDrill 支持字符串轴名或 { axis, field }。 */
+export function rowDrillAttrs(node, row) {
+  if (!node?.rowDrill) return ''
+  const cfg = typeof node.rowDrill === 'string'
+    ? { axis: node.rowDrill, field: 'name' }
+    : node.rowDrill
+  if (!cfg?.axis) return ''
+  const field = cfg.field || 'name'
+  const value = row?.[field]
+  if (value === undefined || value === null || value === '') return ''
+  return ` data-drill-axis="${attr(cfg.axis)}" data-drill-value="${attr(value)}" tabindex="0" role="button" aria-label="下钻到 ${attr(value)}"`
+}
+
 export function panel(node, rect, body, ctx, opts = {}) {
   const bare = opts.bare ?? (!!node.bare || node.panel === 'none')
   // chrome=false 只保留面板底色与标题，去掉描边流光/扫光/角标，适合表格墙或打印

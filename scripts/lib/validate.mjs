@@ -148,8 +148,8 @@ export function validateSpec(spec, options = {}) {
       }
     }
   }
-  if (spec.size && !spec.stage) {
-    warn('size 已弃用；请使用 stage.output / stage.design')
+  if (spec.size && !spec.stage && (spec.size.width !== 1920 || spec.size.height !== 1080)) {
+    warn('非 1920 的 size 已弃用；请使用 stage.output / stage.design')
   }
 
   if (spec.datasets !== undefined) {

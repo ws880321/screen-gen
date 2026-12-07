@@ -82,3 +82,32 @@ for d in demo/rounds/*/; do node bin/screen-gen.mjs check "$d/screen.json" --dat
 - 运行时按 `#stage.offsetWidth/Height` 适配缩放；ECharts `devicePixelRatio` 取输出倍率，图表按原生分辨率绘制。
 - `verify --screenshot` 的截图窗口使用 `output` 尺寸。
 - 异形屏（32:9 / 竖屏）用 `stage.profile` + 顶层 `layouts` 选择另一棵布局树；`check`、`verify`、截图和视觉门禁都作用在被选中的 profile 上。
+
+## 8. 行下钻与数据口径元数据
+
+### `rowDrill`
+
+`table` / `status` / `list` 支持行点击写入 drill 轴：
+
+```json
+{ "type": "table", "rowDrill": { "axis": "subsidiary", "field": "name" } }
+```
+
+- 与 `state.axes.<axis>.control = "drill"` 配合；
+- 运行时复用现有 `data-drill-axis` / `data-drill-value` 委托，支持 Enter / 空格；
+- `rowDrill` 优先于 `rowClick`，不会同时打开详情抽屉。
+
+### `dataStatus`
+
+```json
+"dataStatus": {
+  "asOf": "2026-12-02 08:15",
+  "version": "estimate",
+  "versionLabel": "预估口径",
+  "sources": [{ "name": "ERP", "latency": "T+1" }]
+}
+```
+
+- 页脚自动生成「数据截至 … · 预估口径」胶囊，来源写入 title；
+- `state` 轴选项/场景可覆盖 `dataStatus`，配合 `datasets` 切换预估/结账版本；
+- 不覆盖浏览器实时时钟，明确区分“数据时间”和“当前时间”。

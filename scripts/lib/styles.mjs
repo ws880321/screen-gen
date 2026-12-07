@@ -148,9 +148,10 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
   color:var(--accent);font-family:inherit;font-size:11.5px;letter-spacing:.3px;cursor:pointer;white-space:nowrap}
 .state-back:hover{background:rgba(255,255,255,.09)}
 .w.is-hidden{display:none}
-.rank-row[data-drill-value]{cursor:pointer;border-radius:4px;transition:background .2s ease}
-.rank-row[data-drill-value]:hover{background:rgba(255,255,255,.045)}
+.rank-row[data-drill-value],.tbl-row[data-drill-value],.status-card[data-drill-value],.list-item[data-drill-value]{cursor:pointer;border-radius:4px;transition:background .2s ease,border-color .2s ease}
+.rank-row[data-drill-value]:hover,.tbl-row[data-drill-value]:hover,.status-card[data-drill-value]:hover,.list-item[data-drill-value]:hover{background:rgba(255,255,255,.045)}
 .rank-row[data-drill-value]:hover .rank-name{color:var(--text)}
+.tbl-row[data-drill-value]:focus-visible,.status-card[data-drill-value]:focus-visible,.list-item[data-drill-value]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .rank-row.is-linked{background:color-mix(in srgb,var(--accent) 14%,transparent);
   box-shadow:inset 2px 0 0 var(--accent)}
 .rank-row.is-linked .rank-name{color:var(--accent);font-weight:600}
@@ -575,6 +576,8 @@ body[data-mode="light"] .metric-cell{background:rgba(15,23,42,.03);border-color:
 /* ---------- 底部 ---------- */
 .screen-footer{position:absolute;left:24px;right:24px;bottom:12px;height:16px;display:flex;align-items:center;
   justify-content:space-between;font-size:11px;letter-spacing:1px;color:var(--muted);z-index:2}
+.data-status{flex:none;margin-right:12px;padding:1px 7px;border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border));border-radius:999px;color:var(--accent);font-size:10px;letter-spacing:.4px;white-space:nowrap;background:color-mix(in srgb,var(--accent) 6%,transparent)}
+#footer-left{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .screen-footer::before{content:"";position:absolute;left:0;right:0;top:-6px;height:1px;
   background:linear-gradient(90deg, transparent, var(--border) 20%, var(--border) 80%, transparent);opacity:.6}
 

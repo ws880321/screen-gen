@@ -50,6 +50,8 @@
 | `fx` | 否 | 效果档位：`off` / `calm` / `standard` / `intense`。省略时深色主题 `intense`、浅色主题 `calm`；见 [效果档位](#效果档位fx) |
 | `stage` | 否 | 原生分辨率与设计基准：`{ output: [宽,高], design: [宽,高], density }`；缺省 1920×1080 |
 | `size` | 否 | 旧字段，等价于 `stage.output` 但已弃用；建议使用 `stage` |
+| `dataStatus` | 否 | 数据截至/版本/来源元数据：`{ asOf, version, versionLabel, sources: [{ name, latency }] }`，自动渲染为页脚口径胶囊 |
+| `layouts` | 否 | 按 `stage.profile` 选择的备选布局树，用于异形屏 |
 | `hud.left` | 否 | 左上角状态文字，默认「实时监控」 |
 | `hud.location` | 否 | 左上角位置文字，可选 |
 | `hud.right` | 否 | 右上角文字，时间会自动显示在它右侧 |
@@ -1000,6 +1002,7 @@
 | `theme` | 切到该状态时换主题（预设 id 或主题对象） |
 | `title` / `subtitle` / `footer` / `footerRight` | 覆盖对应文字 |
 | `hud` | 覆盖左上 / 位置 / 右上文字，如 `{ "left": "MaaS 平台" }` |
+| `dataStatus` | 覆盖数据截至/版本/来源，用于预估版 ↔ 结账版切换 |
 | `datasets` | 覆盖具名数据集（同名整体替换） |
 | `widgets` | 按组件 id 覆盖字段，如 `{ "map-main": { "title": "..." } }` |
 | `layout` | 整块替换布局树（结构同顶层 `layout`）：组件集合、数量和排布都可以不同，用于同一页切换两套完全不同的系统 |
@@ -1010,7 +1013,7 @@
 - 点顶部 `segment` 按钮切轴；`rank` 条目和地图点击切 `drill` 轴；图表类目点击切 `stateAxis` 指向的 `chart` 轴；名称按简称归一（`广东省` → `广东`、`广州市` → `广州`）。
 - 切换 `segment` 轴会把 `drill` 轴复位到默认值。`Esc` 或返回按钮按层级栈回退：市 → 省 → 全国。
 - 地址栏 hash 同步当前状态（`#period=月&province=广东&city=广州市`），带 hash 打开页面会直接进入该状态；非法的省 / 市值会被忽略。
-- 排行带 `data-drill-axis` / `data-drill-value` 的条目支持键盘 Enter / 空格触发下钻，`tabindex` 与 `role="button"` 由渲染器补上。
+- 排行、表格、状态墙、列表使用 `data-drill-axis` / `data-drill-value` 的条目都支持键盘 Enter / 空格触发下钻，`tabindex` 与 `role="button"` 由渲染器补上。
 - 状态覆盖可以切换 `hidden`：例如某个只有 MaaS 才显示的面板，在其它选项里 `"widgets": { "panel": { "hidden": true } }`。
 - 选项写了 `layout` 时整块换布局：运行时销毁当前图表、按新布局重建组件容器并重新初始化图表；组件集合与主布局相同的状态仍走逐组件替换。
 
@@ -1024,6 +1027,27 @@
 - 数据不够时优先用 `derive` 的 `shape: "scope"` 按份额换算，不要把每个省份 × 系统的数值都手抄一遍。
 
 完整示例见 [examples/state-operations.json](../examples/state-operations.json)。
+
+
+### 数据版本与口径（dataStatus）
+
+```json
+{
+  "dataStatus": {
+    "asOf": "2026-12-02 08:15",
+    "version": "estimate",
+    "versionLabel": "预估口径",
+    "sources": [
+      { "name": "ERP", "latency": "T+1" },
+      { "name": "子公司报表包", "latency": "T+1，与 ERP 1–3 天时差" }
+    ]
+  }
+}
+```
+
+- 页脚自动出现「数据截至 … · 预估口径」胶囊；来源写入 `title`。
+- 版本切换继续用 `state` 轴：轴选项/场景可以覆盖 `dataStatus`，同时用 `datasets` 覆盖结账版数据，避免两版混算。
+- `asOf` 是数据截止时间，不会覆盖浏览器实时时钟；两者同时显示。
 
 ## 数据覆盖
 

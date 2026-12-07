@@ -1,6 +1,6 @@
 import { numberItem } from '../collect-shared.mjs'
 import { SYSTEMS, int } from '../demo-shared.mjs'
-import { esc, panel } from './shared.mjs'
+import { esc, panel, rowDrillAttrs } from './shared.mjs'
 
 const STATUS_TEXT = {
   online: '在线',
@@ -18,7 +18,7 @@ function Status(node, rect, ctx) {
   const cards = items.map((item) => {
     const status = item.status || 'idle'
     const label = STATUS_TEXT[status] || status
-    return `<div class="status-card s-${esc(status)}">`
+    return `<div class="status-card s-${esc(status)}"${rowDrillAttrs(node, item)}>`
       + `<div class="status-line"><span class="dot"></span><span class="status-name">${esc(item.name)}</span>`
       + `<span class="status-pill">${esc(label)}</span></div>`
       + `<div class="status-detail">${esc(item.detail || label)}</div>`

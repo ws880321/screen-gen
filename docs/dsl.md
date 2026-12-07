@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`d80caa086364e31c231276c675758f68e1b73bc18e183b13b50fc995c52403e2`
+> DSL 版本：`1.0` · schema sha256：`a65aa9715fbf3c6d8de492bb163d32f35f07e90ea320d035c56b256d7f994cc4`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -48,6 +48,7 @@
 | `widgets` | 否 | array<`widget`> | 自动布局的组件池：配合 "layout": "auto"（或省略 layout），由选型引擎生成布局树 |
 | `stage` | 否 | `object` | 原生分辨率与设计基准：output 决定清晰度，design 决定信息容量 |
 | `layouts` | 否 | `object` | 按 stage.profile 选择的备选布局树，用于异形屏/多宽高比 |
+| `dataStatus` | 否 | `object` | 数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖 |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 
@@ -112,6 +113,7 @@
 | `panel` | 否 | `solid` / `translucent` / `none` | stage 浮层底板：实底 / 半透明 / 无 |
 | `bleed` | 否 | `boolean` | 底图组件铺满内容区，去掉面板内边距与边框 |
 | `bind` | 否 | `string` \| `object` | 引用 datasets 中的数据 |
+| `rowDrill` | 否 | `string` \| `object` | 行点击下钻：axis 写 state.axes 中的 drill 轴，field 写取值字段（默认 name） |
 
 ## 组件类型
 
@@ -420,6 +422,7 @@
 | `widgets` | 否 | `object` | 按组件 id 覆盖字段 |
 | `layout` | 否 | `layoutNode` | 整块替换布局：同一页切换不同系统/场景 |
 | `focus` | 否 | `object` | 下钻时地图中心与缩放，省略则按省份轮廓自动计算 |
+| `dataStatus` | 否 | `#/properties/dataStatus` |  |
 
 #### stateOption.focus
 
@@ -444,6 +447,7 @@
 | `datasets` | 否 | `object` |  |
 | `widgets` | 否 | `object` |  |
 | `layout` | 否 | `layoutNode` | 整块替换布局：同一页切换不同系统/场景 |
+| `dataStatus` | 否 | `#/properties/dataStatus` |  |
 
 ## 数据派生
 
@@ -543,6 +547,23 @@
 |------|------|------|------|
 | `width` | 否 | `number` |  |
 | `height` | 否 | `number` |  |
+
+### dataStatus
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `asOf` | 否 | `string` | 数据截至时间 |
+| `version` | 否 | `string` | 版本标识，如 estimate / closing |
+| `versionLabel` | 否 | `string` | 版本展示名，如 预估口径 / 结账版 |
+| `sources` | 否 | array<`object`> |  |
+
+#### dataStatus.sources
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `latency` | 否 | `string` |  |
+| `asOf` | 否 | `string` |  |
 
 ### hud
 

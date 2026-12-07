@@ -234,8 +234,10 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `highlight` 按规则给单元格着色：`[{ "field": "状态", "op": "eq", "value": "超时", "tone": "bad" }]`，`tone` 取 `ok / warn / bad`。
 - 需要导出时设 `export: true`（或写文件名）：标题栏出现「导出」，下载当前状态下的全量行 CSV。
 - 需要行详情时设 `rowClick: { "title": "详情", "note": "只读说明" }`：点击行打开抽屉，显示该行字段与筛选上下文，附「复制口径」。
+- 需要行下钻时设 `rowDrill: { "axis": "子公司", "field": "name" }`（或字符串 `"子公司"`）：点击行写入对应的 drill 轴；`rowDrill` 优先于 `rowClick`，不会再打开抽屉。
 - 行数超过当前尺寸能显示的数量时，`check` / `verify` 会给出容量提示；`rank`、`list`、`progress` 等没有滚动，只显示前 N 条，放不下就拆成两个组件。
 - 状态列可以用「运行中 / 告警 / 离线」这类短词。
+- `status` / `list` 也支持 `rowDrill`，默认取条目的 `name` 字段；用于子公司卡片、告警列表点选下钻。
 
 ## progress
 

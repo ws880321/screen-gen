@@ -1,7 +1,7 @@
 import { numberItem } from '../collect-shared.mjs'
 import { SYSTEMS, int, pick } from '../demo-shared.mjs'
 import { parseNumber } from '../numbers.mjs'
-import { esc, panel } from './shared.mjs'
+import { esc, panel, rowDrillAttrs } from './shared.mjs'
 
 const ROW_H = 30
 const SCROLL_MODES = new Set(['marquee', 'paged', 'none'])
@@ -93,7 +93,7 @@ function buildEntries(rows, groupBy) {
   return entries
 }
 
-function renderEntries(entries, columns, highlight, clickable) {
+function renderEntries(entries, columns, highlight, clickable, rowDrill) {
   return entries.map((entry) => {
     if (entry.kind === 'group') {
       return `<div class="tbl-group"><span>${esc(entry.name || '（空）')}</span><i>${entry.count} 条</i></div>`
@@ -101,9 +101,10 @@ function renderEntries(entries, columns, highlight, clickable) {
     const row = entry.row
     const tone = rowTone(row, highlight)
     const rowAttr = clickable && entry.index !== undefined ? ` data-row="${entry.index}"` : ''
+    const drillAttr = rowDrillAttrs({ rowDrill }, row)
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
     // 着色规则同时补一段隐藏文字，色觉障碍 / 读屏用户不依赖颜色也能拿到严重度
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${clickable ? ' is-clickable' : ''}"${rowAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${clickable || rowDrill ? ' is-clickable' : ''}"${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
   }).join('')
 }
 
@@ -118,7 +119,8 @@ function Table(node, rect, ctx) {
   const pageSize = clampPageSize(node, atOnce)
   const entries = buildEntries(rows, node.groupBy)
   const overflow = entries.length > atOnce
-  const clickable = node.rowClick !== undefined && node.rowClick !== false
+  const rowDrill = node.rowDrill !== undefined
+  const clickable = !rowDrill && node.rowClick !== undefined && node.rowClick !== false
   const exportOn = node.export === true || typeof node.export === 'string'
   const exportName = typeof node.export === 'string' && node.export.trim()
     ? node.export.trim()
@@ -127,7 +129,7 @@ function Table(node, rect, ctx) {
   let body
   if (mode === 'none') {
     const shown = entries.slice(0, pageSize)
-    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable)}</div>`
+    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill)}</div>`
   }
   else if (mode === 'paged' && overflow) {
     const pages = []
@@ -142,14 +144,14 @@ function Table(node, rect, ctx) {
       .tbl-paged-${uid}{position:relative;height:${pageH}px;overflow:hidden}
       .tbl-paged-${uid} .tbl-track{animation:tbl-page-${uid} ${pages.length * 4}s step-end infinite}
       .tbl-paged-${uid} .tbl-page{height:${pageH}px}</style>`
-    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable)}</div>`).join('')
+    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill)}</div>`).join('')
     body = `${style}<div class="tbl-paged tbl-paged-${uid}"><div class="tbl-track">${pageHtml}</div></div>`
   }
   else {
     // 默认走马灯：复制全量数据做无缝循环。副本单独包一层，动效关闭时只留第一份并可手动滚动，
     // 否则仍会看到重复数据、且超出可视区的行永远不可达
     const dur = Math.max(8, (entries.length * 1.2).toFixed(1))
-    const copy = renderEntries(entries, columns, node.highlight, clickable)
+    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill)
     body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">`
       + `<div class="tbl-copy">${copy}</div>`
       + (overflow ? `<div class="tbl-copy" aria-hidden="true">${copy}</div>` : '')
@@ -169,7 +171,7 @@ function Table(node, rect, ctx) {
     ? '<button type="button" class="w-action" data-export="1" title="导出 CSV">导出</button>'
     : ''
 
-  const html = `<div class="tbl${clickable ? ' is-clickable' : ''}"${clickable ? ' data-row-click="1"' : ''} style="--cols:${cols}">`
+  const html = `<div class="tbl${clickable || rowDrill ? ' is-clickable' : ''}"${clickable && !rowDrill ? ' data-row-click="1"' : ''} style="--cols:${cols}">`
     + `<div class="tbl-head">${head}</div>`
     + `<div class="tbl-scroll">${body}</div>`
     + '</div>'

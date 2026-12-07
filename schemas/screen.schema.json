@@ -308,6 +308,46 @@
         "type": "object"
       },
       "description": "按 stage.profile 选择的备选布局树，用于异形屏/多宽高比"
+    },
+    "dataStatus": {
+      "type": "object",
+      "properties": {
+        "asOf": {
+          "type": "string",
+          "description": "数据截至时间"
+        },
+        "version": {
+          "type": "string",
+          "description": "版本标识，如 estimate / closing"
+        },
+        "versionLabel": {
+          "type": "string",
+          "description": "版本展示名，如 预估口径 / 结账版"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "latency": {
+                "type": "string"
+              },
+              "asOf": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖"
     }
   },
   "additionalProperties": false,
@@ -460,6 +500,9 @@
           },
           "additionalProperties": false,
           "description": "下钻时地图中心与缩放，省略则按省份轮廓自动计算"
+        },
+        "dataStatus": {
+          "$ref": "#/properties/dataStatus"
         }
       },
       "additionalProperties": false
@@ -524,6 +567,9 @@
         "layout": {
           "$ref": "#/$defs/layoutNode",
           "description": "整块替换布局：同一页切换不同系统/场景"
+        },
+        "dataStatus": {
+          "$ref": "#/properties/dataStatus"
         }
       },
       "additionalProperties": false
@@ -1047,6 +1093,29 @@
             }
           ],
           "description": "引用 datasets 中的数据"
+        },
+        "rowDrill": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "axis": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "axis"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "行点击下钻：axis 写 state.axes 中的 drill 轴，field 写取值字段（默认 name）"
         }
       }
     },
