@@ -11,6 +11,7 @@
  * 有需求清单时额外产出 coverage.json / report.md；--gzip 额外产出 index.html.gz。
  */
 
+import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -26,6 +27,7 @@ import {
 } from './lib/requirements.mjs'
 import { DSL_VERSION, SCHEMA_SHA256 } from './lib/schema.mjs'
 import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
+import { analyzeState } from './lib/state.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { renderScreen } from './render.mjs'
 import { takeScreenshot } from './verify.mjs'
@@ -40,8 +42,8 @@ function usage() {
   screen-gen deliver <screen.json> [--out dist] [--data data.json]
     [--patch patch.json] [--requirements requirements.json]
     [--audit-source <file>] [--audit-allow <a,b>]
-    [--screenshot [file]] [--gzip] [--no-demo] [--layout <id>]
-    [--json] [--force]
+    [--screenshot [file]] [--gzip] [--pages] [--zip] [--check]
+    [--no-demo] [--layout <id>] [--json] [--force]
 
 选项:
   --out <dir>            输出目录（默认 ./dist）
@@ -51,6 +53,9 @@ function usage() {
   --audit-source <file>  原始数据文件，核对数字可溯源
   --screenshot [file]    额外截图（默认 <out>/screen.png）
   --gzip                 额外写 index.html.gz
+  --pages                按 state 分页写出 page-<key>.html
+  --zip                  调用系统 zip 打包（不可用时保留目录）
+  --check                交付校验：manifest 哈希、外链、eval、CSP
   --no-demo              不补演示数据
   --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
   --force                门禁/校验失败时也继续（不建议）
@@ -69,6 +74,9 @@ function parseArgs(argv) {
     auditAllow: [],
     screenshot: null,
     gzip: false,
+    pages: false,
+    zip: false,
+    check: false,
     demo: true,
     layoutRecipe: null,
     json: false,
@@ -97,6 +105,9 @@ function parseArgs(argv) {
         break
       }
       case '--gzip': opts.gzip = true; break
+      case '--pages': opts.pages = true; break
+      case '--zip': opts.zip = true; break
+      case '--check': opts.check = true; break
       case '--no-demo': opts.demo = false; break
       case '--layout': {
         const id = value('--layout')
@@ -136,6 +147,115 @@ function sha256File(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
+/** 去掉内联的 ECharts 库再扫用户产物：库自带的 new Function 不参与判定。 */
+function stripVendor(html) {
+  try {
+    const vendor = fs.readFileSync(path.join(ROOT, 'assets', 'echarts.min.js'), 'utf8')
+      .replace(/<\/script/gi, '<\\/script')
+    return html.split(vendor).join('')
+  }
+  catch {
+    return html
+  }
+}
+
+function scanSecurity(html) {
+  const issues = []
+  if (!/connect-src\s+'none'/.test(html)) {
+    issues.push("E_CSP: 缺少 connect-src 'none'，产物可能发起网络请求")
+  }
+  const body = stripVendor(html)
+  const external = [
+    [/<script[^>]+src\s*=\s*["']https?:\/\//i, '外部脚本'],
+    [/<link[^>]+href\s*=\s*["']https?:\/\//i, '外部样式'],
+    [/<img[^>]+src\s*=\s*["']https?:\/\//i, '外部图片'],
+    [/url\(\s*["']?https?:\/\//i, '外部 CSS 资源'],
+    [/\bfetch\s*\(/, 'fetch 调用'],
+    [/\bWebSocket\s*\(/, 'WebSocket 调用'],
+    [/import\s*\(\s*["']https?:\/\//i, '远程动态 import'],
+  ]
+  for (const [pattern, label] of external) {
+    if (pattern.test(body)) issues.push(`E_EXTERNAL: 发现${label}`)
+  }
+  if (/\beval\s*\(/.test(body)) issues.push('E_EVAL: 发现 eval(')
+  if (/\bnew\s+Function\s*\(/.test(body)) issues.push('E_EVAL: 发现 new Function(')
+  return { ok: issues.length === 0, issues }
+}
+
+export function checkDelivery(outDir) {
+  const manifestPath = path.join(outDir, 'manifest.json')
+  if (!fs.existsSync(manifestPath)) {
+    return { ok: false, issues: ['E_MANIFEST: 找不到 manifest.json'], manifestOk: false, artifacts: [], security: null }
+  }
+  let manifest
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  }
+  catch (e) {
+    return { ok: false, issues: [`E_MANIFEST: manifest.json 解析失败：${e.message}`], manifestOk: false, artifacts: [], security: null }
+  }
+  const artifacts = []
+  for (const artifact of manifest.artifacts || []) {
+    const file = path.join(outDir, artifact.path)
+    if (!fs.existsSync(file)) {
+      artifacts.push({ path: artifact.path, ok: false, issue: '文件缺失' })
+      continue
+    }
+    const bytes = fs.readFileSync(file)
+    const actualHash = crypto.createHash('sha256').update(bytes).digest('hex')
+    const ok = bytes.length === artifact.bytes && actualHash === artifact.sha256
+    artifacts.push({
+      path: artifact.path,
+      ok,
+      bytes: bytes.length,
+      expectedBytes: artifact.bytes,
+      sha256: actualHash,
+      expectedSha256: artifact.sha256,
+    })
+  }
+  const manifestOk = artifacts.every(item => item.ok)
+  const htmlPath = path.join(outDir, 'index.html')
+  const security = fs.existsSync(htmlPath)
+    ? scanSecurity(fs.readFileSync(htmlPath, 'utf8'))
+    : { ok: false, issues: ['E_SECURITY: 缺少 index.html'] }
+  const issues = [
+    ...artifacts.filter(item => !item.ok).map(item => `E_MANIFEST: ${item.path} ${item.issue || '哈希/字节不一致'}`),
+    ...security.issues,
+  ]
+  return { ok: manifestOk && security.ok, manifestOk, artifacts, security, issues }
+}
+
+function exportPages(spec, outDir, renderOptions) {
+  const state = analyzeState(JSON.parse(JSON.stringify(spec)))
+  if (!state.present) return []
+  const axis = state.axes.find(item => item.name === 'page')
+    || state.axes.find(item => item.control === 'segment' && item.options.length > 1)
+  if (!axis) return []
+  const files = []
+  for (const option of axis.options) {
+    const clone = JSON.parse(JSON.stringify(spec))
+    clone.state.axes[axis.name].default = option.value
+    const result = renderScreen(clone, renderOptions)
+    const slug = String(option.value).replace(/[^\w.-]+/g, '-')
+    const name = `page-${slug}.html`
+    fs.writeFileSync(path.join(outDir, name), result.html, 'utf8')
+    files.push(name)
+  }
+  return files
+}
+
+function makeZip(outDir) {
+  const parent = path.dirname(outDir)
+  const base = path.basename(outDir)
+  const zipPath = path.join(parent, `${base}.zip`)
+  fs.rmSync(zipPath, { force: true })
+  const result = spawnSync('zip', ['-rq', zipPath, base], { cwd: parent, encoding: 'utf8' })
+  if (result.error || result.status !== 0) {
+    return { ok: false, error: result.error?.message || result.stderr || 'zip 命令不可用' }
+  }
+  return { ok: true, file: zipPath, bytes: fs.statSync(zipPath).size }
+}
+
 function provenanceOf(result) {
   if (result.bindings?.widgets) return 'bound'
   const stats = result.footerStats || {}
@@ -173,8 +293,21 @@ function main() {
     process.exit(2)
   }
   if (!opts.input) {
-    usage()
-    process.exit(2)
+    if (!opts.check) {
+      usage()
+      process.exit(2)
+    }
+    const report = checkDelivery(path.resolve(opts.outDir))
+    if (opts.json) console.log(JSON.stringify(report, null, 2))
+    else {
+      console.log(`\n交付校验：${report.ok ? '通过' : '不通过'}`)
+      for (const item of report.artifacts) {
+        console.log(`  ${item.ok ? '✓' : '✗'} ${item.path}${item.ok ? '' : `（${item.issue || '哈希不一致'}）`}`)
+      }
+      for (const issue of report.issues) console.log(`  ✗ ${issue}`)
+      console.log('')
+    }
+    process.exit(report.ok ? 0 : 1)
   }
 
   const specPath = path.resolve(opts.input)
@@ -307,6 +440,17 @@ function main() {
     if (!screenshot.ok) warnings.push(screenshot.error)
   }
 
+  const pageFiles = opts.pages
+    ? exportPages(spec, outDir, {
+        data,
+        specPatch,
+        demo: opts.demo,
+        layoutRecipe: opts.layoutRecipe,
+        force: opts.force,
+      })
+    : []
+  if (opts.pages && !pageFiles.length) warnings.push('--pages 未找到可导出的 state 分页轴（需要 segment 轴）')
+
   const widgetCount = renderResult.totalWidgets
   const chartCount = renderResult.charts.length
   const generatedAt = new Date().toISOString()
@@ -323,7 +467,7 @@ function main() {
     ...(requirements ? { requirements: { pass: requirements.pass, blocking: requirements.blocking } } : {}),
   }
 
-  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt']
+  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...pageFiles]
   if (requirements) artifactNames.push('coverage.json', 'report.md')
   if (opts.gzip) artifactNames.push('index.html.gz')
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {
@@ -340,7 +484,14 @@ function main() {
   const manifest = { ...baseManifest, artifacts }
   fs.writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 
+  const zip = opts.zip ? makeZip(outDir) : null
+  if (zip && !zip.ok) warnings.push(`zip 打包失败：${zip.error}（已保留目录产物）`)
+
+  const deliveryCheck = opts.check ? checkDelivery(outDir) : null
+  if (deliveryCheck && !deliveryCheck.ok) warnings.push(...deliveryCheck.issues)
+
   const outputs = [...artifactNames, 'manifest.json'].map(name => path.join(outDir, name))
+  if (zip?.ok) outputs.push(zip.file)
   const result = {
     ok: true,
     outputs: outputs.map(file => path.relative(process.cwd(), file)),
@@ -359,6 +510,9 @@ function main() {
         }
       : null,
     screenshot,
+    pages: pageFiles,
+    zip,
+    ...(deliveryCheck ? { check: deliveryCheck } : {}),
   }
 
   if (opts.json) {
@@ -372,11 +526,15 @@ function main() {
     if (requirements) console.log(`  需求门禁：${requirements.pass ? '通过' : '未通过'}`)
     console.log(`  产物：${artifactNames.join('  ')}  manifest.json`)
     if (screenshot?.ok) console.log(`  截图：${path.relative(process.cwd(), screenshot.file)}`)
+    if (zip?.ok) console.log(`  ZIP：${path.relative(process.cwd(), zip.file)}`)
+    if (deliveryCheck) console.log(`  交付校验：${deliveryCheck.ok ? '通过' : '不通过'}`)
     if (warnings.length) console.log(`⚠ 警告 ${warnings.length} 个（见 manifest 同级报告）`)
     console.log('')
   }
 
-  process.exit(0)
+  process.exit(deliveryCheck && !deliveryCheck.ok ? 1 : 0)
 }
 
-main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main()
+}

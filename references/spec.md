@@ -1060,11 +1060,17 @@ node scripts/check.mjs screen.json [--data data.json] [--patch patch.json]
 # 交付前一次跑完：校验 + 审计 + 渲染（可选截图）
 node scripts/verify.mjs screen.json --data data.json --out dist [--screenshot]
 
-# 交付打包：verify + manifest/audit/README（可选 gzip）
-node scripts/deliver.mjs screen.json --data data.json --out dist [--gzip]
+# 交付打包：verify + manifest/audit/README（可选 gzip / 分页 / zip）
+node scripts/deliver.mjs screen.json --data data.json --out dist [--gzip] [--pages] [--zip] [--check]
+node scripts/deliver.mjs --check --out dist      # 复核交付包
+
+# 开发循环：watch + serve
+node scripts/dev.mjs screen.json --out dist [--port 8080]
 
 # 渲染 HTML（默认离线内联 ECharts + 中国地图）
 node scripts/render.mjs screen.json --out dist [--timing --json]
+node scripts/render.mjs screen.json --out dist --watch          # 监听变更加量重渲染
+node scripts/render.mjs screen.json --out dist --no-cache       # 关闭 .screen-cache
 
 # 额外产出 Vue SFC（需要项目自己安装 echarts）
 node scripts/render.mjs screen.json --out dist --vue

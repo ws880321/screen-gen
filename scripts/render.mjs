@@ -14,6 +14,7 @@
  *   node scripts/render.mjs screen.json --out dist --no-demo    # 缺数据时报错而不是补演示数据
  */
 
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,6 +38,7 @@ import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
+import { RenderCache, renderWithCache } from './lib/cache.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
@@ -94,10 +96,17 @@ function referencedProvinces(state, built = []) {
   return names
 }
 
+const provinceGeoCache = new Map()
 function provinceGeoJson(province) {
   const entry = provinceEntry(province)
   if (!entry) return null
-  return JSON.parse(fs.readFileSync(path.join(ASSETS, 'provinces', `${entry.adcode}.json`), 'utf8'))
+  if (!provinceGeoCache.has(entry.adcode)) {
+    provinceGeoCache.set(
+      entry.adcode,
+      JSON.parse(fs.readFileSync(path.join(ASSETS, 'provinces', `${entry.adcode}.json`), 'utf8')),
+    )
+  }
+  return provinceGeoCache.get(entry.adcode)
 }
 
 /** 非下钻地图按数据自动切省图时，需要把对应省份边界一起内联 */
@@ -114,8 +123,21 @@ function collectAutoProvinces(doc, out = []) {
   return out
 }
 
+// D2：资源与转义结果在进程内缓存，避免每次渲染重读 1MB ECharts / 569KB 中国地图
+const assetCache = new Map()
+const scriptCache = new Map()
+
 export function readAsset(name) {
-  return fs.readFileSync(path.join(ASSETS, name), 'utf8')
+  if (!assetCache.has(name)) assetCache.set(name, fs.readFileSync(path.join(ASSETS, name), 'utf8'))
+  return assetCache.get(name)
+}
+
+/** 内联 <script> 前转义 </script>；同一资源只处理一次。 */
+function inlineScript(name) {
+  if (!scriptCache.has(name)) {
+    scriptCache.set(name, readAsset(name).replace(/<\/script/gi, '<\\/script'))
+  }
+  return scriptCache.get(name)
 }
 
 function safeJson(value) {
@@ -309,8 +331,9 @@ function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
   const resolved = resolveLayout(doc.layout)
   const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
+  const cache = options.cache || null
   const widgets = resolved
-    .map(({ node, rect }) => renderWidget(node, rect, ctx))
+    .map(({ node, rect }) => renderWithCache(cache, node, rect, ctx, renderWidget))
     .join('\n')
   return { html: widgets, charts: ctx.charts, resolved, theme, links: renderOrbitLinks(resolved.connectors) }
 }
@@ -423,6 +446,7 @@ function renderStaticHtml(spec, options = {}) {
     auditAllow = [],
     timing = null,
     specPatch = null,
+    cache = null,
   } = options
 
   // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
@@ -519,7 +543,7 @@ function renderStaticHtml(spec, options = {}) {
   }
 
   timing?.add('audit')
-  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, { allowHtml })
+  const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, { allowHtml, cache })
   const rectIssues = checkRects(resolved)
   stageNotes(validation, resolved)
   timing?.add('render')
@@ -542,7 +566,7 @@ function renderStaticHtml(spec, options = {}) {
   let echartsTag = ''
   if (charts.length) {
     if (assetMode === 'inline') {
-      const code = readAsset('echarts.min.js').replace(/<\/script/gi, '<\\/script')
+      const code = inlineScript('echarts.min.js')
       echartsTag = `<script>${code}</script>`
     }
     else if (assetMode === 'shared') {
@@ -563,11 +587,11 @@ function renderStaticHtml(spec, options = {}) {
       geoTag = `<script src="${assetBase}/china.js"></script>`
       externalAssets.push({
         path: 'assets/china.js',
-        content: `window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};`,
+        content: `window.__CHINA_GEO__=${inlineScript('china.json')};`,
       })
       for (const province of autoProvinces) {
         const entry = provinceEntry(province)
-        const json = readAsset(`provinces/${entry.adcode}.json`).replace(/<\/script/gi, '<\\/script')
+        const json = inlineScript(`provinces/${entry.adcode}.json`)
         geoTag += `<script src="${assetBase}/province-${entry.adcode}.js"></script>`
         externalAssets.push({
           path: `assets/province-${entry.adcode}.js`,
@@ -577,7 +601,7 @@ function renderStaticHtml(spec, options = {}) {
       }
     }
     else {
-      let inline = `window.__CHINA_GEO__=${readAsset('china.json').replace(/<\/script/gi, '<\\/script')};`
+      let inline = `window.__CHINA_GEO__=${inlineScript('china.json')};`
       if (autoProvinces.length) {
         provinceGeo = {}
         for (const province of autoProvinces) {
@@ -675,6 +699,7 @@ function renderStatefulHtml(spec, options, state) {
     auditAllow = [],
     timing = null,
     specPatch = null,
+    cache = null,
   } = options
 
   if (state.errors.length && !force) {
@@ -857,7 +882,7 @@ function renderStatefulHtml(spec, options, state) {
     for (const id of stateIds) {
       const node = nodeById.get(id)
       const rect = rectById.get(id)
-      htmlById[id] = node && rect ? renderWidget(node, rect, ctx) : ''
+      htmlById[id] = node && rect ? renderWithCache(cache, node, rect, ctx, renderWidget) : ''
     }
 
     const widgets = {}
@@ -1008,7 +1033,7 @@ function renderStatefulHtml(spec, options, state) {
   let echartsTag = ''
   if (chartEntries.length) {
     if (assetMode === 'inline') {
-      const code = readAsset('echarts.min.js').replace(/<\/script/gi, '<\\/script')
+      const code = inlineScript('echarts.min.js')
       echartsTag = `<script>${code}</script>`
     }
     else if (assetMode === 'shared') {
@@ -1023,13 +1048,13 @@ function renderStatefulHtml(spec, options, state) {
   let geoTag = ''
   let provinceGeo = null
   if (hasMap) {
-    const chinaJson = readAsset('china.json').replace(/<\/script/gi, '<\\/script')
+    const chinaJson = inlineScript('china.json')
     if (assetMode === 'shared') {
       geoTag = `<script src="${assetBase}/china.js"></script>`
       externalAssets.push({ path: 'assets/china.js', content: `window.__CHINA_GEO__=${chinaJson};` })
       for (const province of provinceMaps) {
         const entry = provinceEntry(province)
-        const json = readAsset(`provinces/${entry.adcode}.json`).replace(/<\/script/gi, '<\\/script')
+        const json = inlineScript(`provinces/${entry.adcode}.json`)
         externalAssets.push({
           path: `assets/province-${entry.adcode}.js`,
           content: `window.__GEO_PROVINCES__=window.__GEO_PROVINCES__||{};`
@@ -1317,6 +1342,9 @@ function usage() {
   --audit-allow <a,b>    审计时明确允许的派生值
   --allow-html        跳过 custom 组件的 HTML/SVG 净化（仅限可信内容）
   --timing            输出各阶段耗时（--json 时并入 timings）
+  --no-cache          关闭增量渲染缓存（默认 .screen-cache）
+  --cache-dir <dir>   指定缓存目录
+  --watch, -w         监听 spec / data / patch 变更并重渲染
   --json              以 JSON 输出结果（便于智能体解析）
   --vue               额外产出 Screen.vue
   --force             忽略 spec 校验错误强行渲染
@@ -1342,6 +1370,9 @@ function parseArgs(argv) {
     requirementsFile: null,
     layoutRecipe: null,
     timing: false,
+    noCache: false,
+    cacheDir: null,
+    watch: false,
     json: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -1402,6 +1433,16 @@ function parseArgs(argv) {
       case '--timing':
         opts.timing = true
         break
+      case '--no-cache':
+        opts.noCache = true
+        break
+      case '--cache-dir':
+        opts.cacheDir = argv[++i]
+        break
+      case '--watch':
+      case '-w':
+        opts.watch = true
+        break
       case '--json':
         opts.json = true
         break
@@ -1437,7 +1478,14 @@ function publicValidation(validation) {
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2))
+  const argv = process.argv.slice(2)
+  // --watch 交给 watch.mjs：它负责监听与重渲染，标准渲染路径不变
+  if (argv.includes('--watch') || argv.includes('-w')) {
+    const args = argv.filter(arg => arg !== '--watch' && arg !== '-w')
+    const result = spawnSync(process.execPath, [path.join(HERE, 'watch.mjs'), ...args], { stdio: 'inherit' })
+    process.exit(result.status ?? 1)
+  }
+  const opts = parseArgs(argv)
   if (!opts.input) {
     usage()
     process.exit(2)
@@ -1551,11 +1599,13 @@ function main() {
   const assetBase = nameDir === '.' ? 'assets' : path.posix.relative(nameDir, 'assets') || '.'
 
   const timing = createTiming(opts.timing)
+  const cache = opts.noCache ? null : new RenderCache(path.resolve(opts.cacheDir || '.screen-cache'))
   const renderOptions = {
     data,
     specPatch,
     demo: opts.demo,
     timing,
+    cache,
     assetMode: opts.assetMode,
     assetBase,
     force: opts.force,
@@ -1657,6 +1707,7 @@ function main() {
       layoutRecipe: result.layoutPlan?.recipe || null,
       layoutPlan: result.layoutPlan || null,
       audit: result.audit,
+      ...(cache ? { cache: cache.stats() } : {}),
       ...(timings ? { timings } : {}),
       ...(requirements ? { requirements } : {}),
     }, null, 2))
@@ -1708,6 +1759,7 @@ function main() {
   if (timings) {
     console.log(`  耗时：${timings.totalMs}ms（${timings.phases.map(p => `${p.phase} ${p.ms}ms`).join(' · ')}）`)
   }
+  if (cache) console.log(`  缓存：命中 ${cache.hits} · 写入 ${cache.misses}`)
   console.log('')
 }
 

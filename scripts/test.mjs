@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
+import { RenderCache } from './lib/cache.mjs'
 import { formatJson } from './lib/canonical.mjs'
 import { buildCatalog, describeWidget } from './lib/catalog.mjs'
+import { checkDelivery } from './deliver.mjs'
 import { applySpecPatch } from './lib/spec-patch.mjs'
 import { structuralDiff } from './lib/structural-diff.mjs'
 import { buildDslDocs } from './lib/docs.mjs'
@@ -115,6 +117,27 @@ test('黄金哈希：关键示例两次渲染 sha256 一致（D4）', () => {
     const one = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
     const two = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
     assert.equal(two, one, `${name} 的 sha256 不稳定`)
+  }
+})
+
+test('增量缓存：命中与全量渲染逐字节一致（B4）', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-cache-'))
+  try {
+    for (const name of ['alarm-center', 'state-operations', 'hero-orbit']) {
+      const cache = new RenderCache(path.join(tmp, name))
+      const spec = loadExample(name)
+      const cold = renderHtml(spec, { cache })
+      const coldHits = cache.hits
+      assert.ok(cache.misses > 0, `${name} 冷启动应有写入`)
+      const warm = renderHtml(spec, { cache })
+      assert.equal(warm.html, cold.html, `${name} 缓存命中后 HTML 不一致`)
+      // 缓存经过 JSON 往返会丢掉 undefined 字段；产物序列化后必须一致
+      assert.equal(JSON.stringify(warm.charts), JSON.stringify(cold.charts), `${name} 缓存命中后图表配置不一致`)
+      assert.ok(cache.hits > coldHits, `${name} 第二次渲染应有新增命中`)
+    }
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
 
@@ -838,6 +861,75 @@ test('deliver：需求门禁失败不产出 index.html', () => {
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test('deliver --check 校验 manifest 与安全扫描（C3/E4）', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-check-'))
+  try {
+    const out = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'),
+      path.join(ROOT, 'examples', 'alarm-center.json'), '--out', out, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const payload = JSON.parse(run.stdout)
+    assert.equal(payload.check.ok, true, JSON.stringify(payload.check.issues))
+    assert.equal(payload.check.security.ok, true)
+    assert.equal(checkDelivery(out).ok, true)
+
+    const htmlPath = path.join(out, 'index.html')
+    fs.appendFileSync(htmlPath, '\n<script src="https://evil.example/x.js"></script>\n')
+    const bad = checkDelivery(out)
+    assert.equal(bad.ok, false)
+    assert.ok(bad.issues.some(issue => issue.startsWith('E_MANIFEST')), bad.issues.join('; '))
+    assert.ok(bad.issues.some(issue => issue.startsWith('E_EXTERNAL')), bad.issues.join('; '))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deliver --pages / --zip 产出分页与压缩包（C4/C5）', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-pages-'))
+  try {
+    const out = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'),
+      path.join(ROOT, 'examples', 'state-operations.json'), '--out', out, '--pages', '--zip', '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const payload = JSON.parse(run.stdout)
+    assert.ok(payload.pages.includes('page-employee.html'), payload.pages.join(', '))
+    assert.ok(payload.pages.includes('page-maas.html'), payload.pages.join(', '))
+    for (const name of payload.pages) assert.ok(fs.existsSync(path.join(out, name)), `缺少 ${name}`)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8'))
+    for (const name of payload.pages) {
+      assert.ok(manifest.artifacts.some(item => item.path === name), `manifest 缺少 ${name}`)
+    }
+    if (payload.zip.ok) assert.ok(fs.existsSync(payload.zip.file), 'zip 文件不存在')
+    else assert.ok(payload.warnings.some(line => line.includes('zip')), 'zip 失败应有警告')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('render --watch --once 完成一次渲染（B5）', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-watch-'))
+  try {
+    const out = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'),
+      path.join(ROOT, 'examples', 'alarm-center.json'), '--out', out, '--watch', '--once',
+      '--cache-dir', path.join(tmp, 'cache')], { encoding: 'utf8', timeout: 120_000 })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    assert.ok(fs.existsSync(path.join(out, 'index.html')))
+    assert.ok(run.stdout.includes('渲染完成'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('dev --help 可用', () => {
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'dev.mjs'), '--help'], { encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  assert.ok(run.stdout.includes('watch'))
 })
 
 console.log('\n数据与产物')

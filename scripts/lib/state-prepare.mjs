@@ -132,6 +132,9 @@ export function prepareForCheck(spec, data, options = {}) {
       result.errors.push(line)
     }
 
+    // D3：不同轴组合可能收敛到同一份 doc（例如场景覆盖后字段相同），
+    // 结构哈希相同就跳过重复的 validateSpec / resolveLayout。
+    const seenDocs = new Set()
     buildStateDocs(spec, state, data, { demo, specPatch: options.specPatch }).forEach((item, index) => {
       for (const line of item.prepared.errors) pushError(line)
       for (const line of item.patchErrors) pushError(line)
@@ -139,6 +142,9 @@ export function prepareForCheck(spec, data, options = {}) {
         result.layoutDoc = item.doc
         result.derived = item.prepared.derived?.names || []
       }
+      const docKey = JSON.stringify(item.doc)
+      if (seenDocs.has(docKey)) return
+      seenDocs.add(docKey)
       const validation = validateSpec(item.doc, { resolve: false, checkState: false, axisByName: state.axisByName })
       if (!result.validation) result.validation = validation
       for (const line of validation.errors) pushError(line)

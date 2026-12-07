@@ -653,8 +653,10 @@ screen-gen lint screen.json [--json]
 screen-gen edit screen.json --set widgets.kpi-1.value=42 [--unset hud.left] [--dry-run]
 screen-gen diff old.json new.json [--json]
 screen-gen check screen.json [--data data.json] [--patch patch.json]
-screen-gen render screen.json --out dist [--patch patch.json] [--timing --json]
-screen-gen deliver screen.json --out dist [--gzip] [--requirements requirements.json]
+screen-gen render screen.json --out dist [--patch patch.json] [--watch] [--no-cache] [--timing --json]
+screen-gen deliver screen.json --out dist [--gzip] [--pages] [--zip] [--requirements requirements.json]
+screen-gen deliver --check --out dist
+screen-gen dev screen.json --out dist [--port 8080]
 ```
 
 组件共 14 类；字段以本页与 `schemas/screen.schema.json` 为准。

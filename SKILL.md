@@ -255,13 +255,25 @@ node bin/screen-gen.mjs verify screen.json --data data.json --requirements requi
 node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额外截一张 1920×1080
 ```
 
-交付打包（在 verify 基础上写 manifest / audit / README，可选 gzip）：
+交付打包（在 verify 基础上写 manifest / audit / README，可选 gzip / 分页 / zip）：
 
 ```bash
 node bin/screen-gen.mjs deliver screen.json --data data.json --out dist --gzip
+node bin/screen-gen.mjs deliver screen.json --out dist --pages --zip --check
+node bin/screen-gen.mjs deliver --check --out dist     # 复核已有交付包
 ```
 
-退出码 `0` 表示可以交付；`1` 表示有错误、数字对不上或需求门禁未通过。
+退出码 `0` 表示可以交付；`1` 表示有错误、数字对不上、门禁未通过或交付校验失败。
+
+开发循环与缓存：
+
+```bash
+node bin/screen-gen.mjs render screen.json --out dist --watch   # 监听变更加量重渲染
+node bin/screen-gen.mjs render screen.json --out dist --no-cache
+node bin/screen-gen.mjs dev screen.json --out dist --port 8080
+```
+
+渲染默认写 `.screen-cache/`；缓存命中与全量渲染逐字节一致，可放心用于调稿。
 
 二次修改：
 
