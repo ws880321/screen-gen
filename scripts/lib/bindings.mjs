@@ -25,6 +25,26 @@ import { interpolateBindPath } from './state.mjs'
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
 
+// 状态矩阵会为每个组合重复 prepareDoc；derive 不依赖状态时复用结果
+const DERIVE_CACHE_MAX = 16
+const DERIVE_CACHE = new Map()
+const STATE_PLACEHOLDER = /\{[A-Za-z_一-龥][\w一-龥]*\}/
+
+/** compute 里的 {字段} 是普通字段引用；只有 filter/source 里的才是状态轴占位。 */
+export function deriveCacheStats() {
+  return { size: DERIVE_CACHE.size, capacity: DERIVE_CACHE_MAX }
+}
+
+function deriveUsesState(derive) {
+  if (!derive || typeof derive !== 'object') return false
+  for (const node of Object.values(derive)) {
+    if (!node || typeof node !== 'object') continue
+    if (node.filter !== undefined && STATE_PLACEHOLDER.test(JSON.stringify(node.filter))) return true
+    if (typeof node.source === 'string' && STATE_PLACEHOLDER.test(node.source)) return true
+  }
+  return false
+}
+
 function pathError(expr, reason) {
   return { error: `路径 "${expr}" ${reason}` }
 }
@@ -357,13 +377,50 @@ export function prepareDoc(spec, data = null, options = {}) {
   // --data.datasets 是显式覆盖：同名派生数据集以数据文件为准
   const overrides = datasets ? new Set(Object.keys(datasets)) : new Set()
   // derive.filter 可写 {轴名}，在有状态构建时按当前状态值过滤（allKey 表示不过滤）
-  const derived = applyDerives(doc, {
-    errors,
-    warnings,
-    overrides,
-    stateValues: options.stateValues,
-    axisByName: options.axisByName,
-  })
+  let derived
+  const deriveText = doc.derive ? JSON.stringify(doc.derive) : ''
+  const cacheable = deriveText && !deriveUsesState(doc.derive)
+  const signature = cacheable
+    ? `${deriveText}\n${JSON.stringify(doc.datasets || {})}`
+    : null
+  const cached = signature ? DERIVE_CACHE.get(signature) : null
+  if (cached) {
+    if (!doc.datasets || typeof doc.datasets !== 'object' || Array.isArray(doc.datasets)) doc.datasets = {}
+    // 派生数据集在渲染阶段只读，跨状态共享引用，避免每个组合再深拷贝一遍
+    Object.assign(doc.datasets, cached.added)
+    errors.push(...cached.errors)
+    warnings.push(...cached.warnings)
+    derived = cached.result
+  }
+  else {
+    const beforeKeys = new Set(Object.keys(doc.datasets || {}))
+    const deriveErrors = []
+    const deriveWarnings = []
+    derived = applyDerives(doc, {
+      errors: deriveErrors,
+      warnings: deriveWarnings,
+      overrides,
+      stateValues: options.stateValues,
+      axisByName: options.axisByName,
+    })
+    errors.push(...deriveErrors)
+    warnings.push(...deriveWarnings)
+    if (signature) {
+      const added = {}
+      for (const [key, value] of Object.entries(doc.datasets || {})) {
+        if (!beforeKeys.has(key)) added[key] = value
+      }
+      if (DERIVE_CACHE.size >= DERIVE_CACHE_MAX) {
+        DERIVE_CACHE.delete(DERIVE_CACHE.keys().next().value)
+      }
+      DERIVE_CACHE.set(signature, {
+        added,
+        result: derived,
+        errors: deriveErrors,
+        warnings: deriveWarnings,
+      })
+    }
+  }
   // 地图 source 字段映射：读 datasets/records，把行展开成 points / heatmap / regions
   const mapSources = resolveMapSources(doc)
   errors.push(...mapSources.errors)

@@ -63,7 +63,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 - `generateShowcase(outDir)` writes `index.html` (directory page with palette swatches), `components.html`, and `theme-<id>.html` for every `THEME_IDS`. CLI entry points: `render --showcase`, `init <dir> --showcase`, and `showcase [dir]`; all delegate to the same generator.
 
 ### Interactive state (build-time expansion)
-- `lib/state.mjs` parses `spec.state` axes (`segment` / `drill`) and scenes.
+- `lib/state.mjs` parses `spec.state` axes (`segment` / `drill`) and scenes; child drill axes accept `provinces` and `cities` whitelists to keep combo counts bounded. `prepareDoc` reuses state-invariant derive results, and `fillDemo` clones only the layout, not datasets.
 - `lib/state-prepare.mjs` expands axis combos into one full doc per combo at build time; parent/child axes expand as a tree (province→city), not a full cartesian product.
 - Renderer emits a deduped widget-HTML pool + per-state chart `setOption` diffs + `window.__SCREEN_STATE__`; `lib/runtime.mjs` (inlined function source) handles segment controls, map/rank drill, Esc, and hash deep-links at runtime. No client framework.
 - Orbit connectors are also per-state: `render.mjs` emits a `<svg class="orbit-links">` overlay plus `payload.baseConnectors` / `states[key].connectors`; runtime redraws the lines on `applyState`. CSS (`.orbit-links line`) gets stroke/opacity from `--fx-*` tokens so `fx=off` / `?still` / reduced motion still honor the effect level.

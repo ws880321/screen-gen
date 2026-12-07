@@ -2587,6 +2587,58 @@ test('stateAxis 必须是 chart 组件且指向 chart 轴', () => {
   assert.ok(validateSpec(wrongType).errors.some(e => e.includes('只有 chart 组件')), '非 chart 组件不应使用 stateAxis')
 })
 
+test('state.axes.cities：地市白名单收窄状态组合', () => {
+  const spec = {
+    version: '1.0',
+    title: '城市白名单',
+    state: {
+      axes: {
+        province: { control: 'drill', default: '全国', allKey: '全国', options: ['全国', '广东', '江苏'] },
+        city: {
+          control: 'drill', parent: 'province', fromGeo: true, allKey: '全部',
+          provinces: ['广东', '江苏'], cities: ['广州', '深圳', '南京'],
+        },
+      },
+    },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] },
+  }
+  const state = analyzeState(spec)
+  assert.deepEqual(state.errors, [])
+  assert.equal(state.combos.length, 6, '全国 1 + 广东 3 + 江苏 2 = 6')
+  const gd = state.axisByName.get('city').optionsByParent.get('广东').map(option => option.value)
+  assert.ok(gd.includes('广州') && gd.includes('深圳'))
+  assert.ok(!gd.includes('东莞'), '不在白名单的地市不应展开')
+  const js = state.axisByName.get('city').optionsByParent.get('江苏').map(option => option.value)
+  assert.deepEqual(js.sort(), ['南京', '全部'].sort())
+  const invalid = {
+    ...spec,
+    state: { axes: { city: { control: 'segment', cities: ['广州'], options: ['a'] } } },
+  }
+  assert.ok(analyzeState(invalid).errors.some(line => line.includes('cities 只能用于带 parent')))
+})
+
+test('derive 的 {轴名} 过滤不进入无状态缓存', () => {
+  const spec = {
+    version: '1.0',
+    title: '过滤',
+    datasets: { records: [{ k: 'a', v: 1 }, { k: 'b', v: 2 }] },
+    derive: {
+      d: { source: 'records', filter: { k: '{kind}' }, groupBy: 'k', sum: { v: 'v' } },
+    },
+    state: {
+      axes: { kind: { control: 'segment', default: 'a', options: ['a', 'b'] } },
+    },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', bind: { value: 'd[0].v' } }] },
+  }
+  const state = analyzeState(spec)
+  for (const [kind, expected] of [['a', 1], ['b', 2]]) {
+    const doc = resolveStateDoc(spec, state, { kind })
+    const prepared = prepareDoc(doc, null, { stateValues: { kind }, axisByName: state.axisByName })
+    assert.deepEqual(prepared.errors, [])
+    assert.equal(prepared.doc.datasets.d[0].v, expected, `kind=${kind} 的派生结果被缓存串味`)
+  }
+})
+
 test('hidden 组件按状态显隐，并保留 data-id 占位', () => {
   const result = renderHtml({
     title: '隐藏面板',

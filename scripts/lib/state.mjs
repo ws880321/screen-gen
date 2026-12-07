@@ -26,7 +26,7 @@ const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
 const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
 const AXIS_KEYS = new Set([
   'control', 'label', 'default', 'backLabel', 'options',
-  'parent', 'fromGeo', 'provinces', 'allKey',
+  'parent', 'fromGeo', 'provinces', 'cities', 'allKey',
 ])
 const OVERRIDE_KEYS = new Set([
   'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
@@ -160,6 +160,26 @@ function checkOverrideShape(override, label, ids, errors) {
       }
     }
   }
+}
+
+function normalizeCityWhitelist(raw, axisName, errors) {
+  if (raw === undefined) return null
+  if (Array.isArray(raw)) {
+    return raw.map(item => String(item).trim()).filter(Boolean)
+  }
+  if (raw && typeof raw === 'object') {
+    const out = {}
+    for (const [province, list] of Object.entries(raw)) {
+      if (!Array.isArray(list)) {
+        errors.push(`state.axes.${axisName}.cities.${province} 必须是城市数组`)
+        continue
+      }
+      out[province] = list.map(item => String(item).trim()).filter(Boolean)
+    }
+    return out
+  }
+  errors.push(`state.axes.${axisName}.cities 必须是数组或 { 省: [城市] } 对象`)
+  return null
 }
 
 function normalizeWhitelist(raw, axisName, errors) {
@@ -331,6 +351,9 @@ export function analyzeState(spec) {
       errors.push(`state.axes.${name}.provinces 必须是省份数组`)
     }
     const parent = typeof axisRaw.parent === 'string' && axisRaw.parent ? axisRaw.parent : null
+    if (axisRaw.cities !== undefined && !parent) {
+      errors.push(`state.axes.${name}.cities 只能用于带 parent 的地市轴`)
+    }
     const axis = {
       name,
       label: axisRaw.label || name,
@@ -339,6 +362,7 @@ export function analyzeState(spec) {
       allKey: axisRaw.allKey === undefined || axisRaw.allKey === null ? null : axisRaw.allKey,
       fromGeo: axisRaw.fromGeo === true,
       provinces: normalizeWhitelist(axisRaw.provinces, name, errors),
+      cities: normalizeCityWhitelist(axisRaw.cities, name, errors),
       default: axisRaw.default,
       backLabel: axisRaw.backLabel || (parent ? '返回省级' : '返回全国'),
       options: [],
@@ -415,7 +439,14 @@ export function analyzeState(spec) {
         const expand = !axis.provinces || axis.provinces.includes(province)
         const list = [cityOption(axis.allKey)]
         if (expand) {
+          const whitelist = axis.cities
+          const allowed = !whitelist
+            ? null
+            : new Set(Array.isArray(whitelist)
+              ? whitelist
+              : (whitelist[province] || whitelist[parentOption.value] || []))
           for (const city of citiesOf(province)) {
+            if (allowed && !allowed.has(city.short) && !allowed.has(city.name)) continue
             list.push({ value: city.short, label: city.short, full: city.name })
           }
         }

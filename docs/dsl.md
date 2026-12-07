@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`54d2ddcc894829270b0dec69ebd5bddf507b9b25b918b3d6bf9caec346270c94`
+> DSL 版本：`1.0` · schema sha256：`4097f123c93e1ebec9d7a3eb078c163809657ec53e43837d9efb0e3f39a9fab0`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -394,6 +394,7 @@
 | `control` | 否 | `segment` / `drill` / `chart` | segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换 |
 | `default` | 否 | string \| number | 默认值，省略时取第一个选项 |
 | `backLabel` | 否 | `string` | 下钻轴的返回按钮文字，默认「返回全国」 |
+| `cities` | 否 | array<`string`> \| `object` | 子级地市白名单：数组对全部省生效，对象按省名分别指定；用于避免全省地市全部展开 |
 | `options` | 是 | array<`string` \| `number` \| `stateOption`> |  |
 
 ### state.axes.<name>.options[] 对象形式

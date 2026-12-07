@@ -20,7 +20,11 @@ function rng(seed) {
 /** 给缺失数据的组件补演示数据；已有字段一律不覆盖 */
 export function fillDemo(spec, { disabled = false } = {}) {
   if (disabled) return spec
-  const clone = JSON.parse(JSON.stringify(spec))
+  // 只克隆 layout：datasets/records 在渲染阶段只读，整份深拷贝会随数据量线性变慢
+  const clone = {
+    ...spec,
+    layout: spec.layout === undefined ? undefined : JSON.parse(JSON.stringify(spec.layout)),
+  }
   for (const w of flattenWidgets(clone.layout)) {
     if (!w || typeof w !== 'object' || w.hidden) continue
     const rand = rng(`${w.id || ''}:${w.type || ''}:${w.title || ''}`)

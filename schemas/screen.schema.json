@@ -109,6 +109,16 @@
         "control": { "type": "string", "enum": ["segment", "drill", "chart"], "description": "segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换" },
         "default": { "type": ["string", "number"], "description": "默认值，省略时取第一个选项" },
         "backLabel": { "type": "string", "description": "下钻轴的返回按钮文字，默认「返回全国」" },
+        "cities": {
+          "oneOf": [
+            { "type": "array", "items": { "type": "string" } },
+            {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          ],
+          "description": "子级地市白名单：数组对全部省生效，对象按省名分别指定；用于避免全省地市全部展开"
+        },
         "options": {
           "type": "array",
           "minItems": 1,
