@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
+import { buildCoverageSpec, buildScoreResult } from './score-result.mjs'
 import { RenderCache } from './lib/cache.mjs'
 import { convertCoord, gcj02ToWgs84, wgs84ToGcj02 } from './lib/coord.mjs'
 import { formatJson } from './lib/canonical.mjs'
@@ -23,6 +24,7 @@ import { structuralDiff } from './lib/structural-diff.mjs'
 import { buildDslDocs } from './lib/docs.mjs'
 import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
+import { fillDemo } from './lib/demo.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
@@ -1874,6 +1876,57 @@ test('tooltip 只允许出现在 map 组件', () => {
 })
 
 console.log('\n数据安全与契约')
+test('score-result：spec 转 screen-score result / 多页覆盖合并', () => {
+  const spec = loadExample('alarm-center')
+  const result = buildScoreResult(spec)
+  assert.ok(result.components.some(item => item.viewComName === 'GoPage'))
+  assert.ok(result.components.some(item => item.viewComName === 'GoKpiCard'))
+  assert.ok(result.components.some(item => item.viewComName === 'GoMap'))
+  assert.ok(result.warnings.every(item => typeof item === 'object' && item.code))
+
+  const paged = {
+    version: '1.0',
+    title: '多页',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: 'A' }] },
+    state: {
+      axes: {
+        page: {
+          control: 'segment',
+          options: [
+            { value: 'one', label: '页一' },
+            { value: 'two', label: '页二', layout: { type: 'row', children: [{ type: 'chart', id: 'c1', title: 'B', kind: 'line' }] } },
+          ],
+        },
+      },
+    },
+  }
+  const coverage = buildCoverageSpec(paged)
+  assert.ok(coverage.state.axes.page, '合并 spec 丢了 state 轴')
+  assert.equal(coverage.layout.children.length, 2, '合并 spec 未收集分页组件')
+})
+
+test('KPI 演示值遵守常见单位/语义（百分比、指数、车速）', () => {
+  const doc = fillDemo({
+    version: '1.0',
+    title: '演示范围',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '在线率', unit: '%' },
+        { type: 'kpi', id: 'k2', title: '拥堵指数' },
+        { type: 'kpi', id: 'k3', title: '平均车速', unit: 'km/h' },
+        { type: 'kpi', id: 'k4', title: '今日事故', unit: '起' },
+      ],
+    },
+  })
+  const widgets = flattenWidgets(doc.layout)
+  const byId = Object.fromEntries(widgets.map(w => [w.id, w]))
+  assert.ok(byId.k1.value >= 0 && byId.k1.value <= 100, `百分比越界：${byId.k1.value}`)
+  assert.ok(byId.k2.value >= 0 && byId.k2.value < 10, `指数越界：${byId.k2.value}`)
+  assert.ok(byId.k3.value >= 0 && byId.k3.value < 100, `车速越界：${byId.k3.value}`)
+  assert.ok(byId.k4.value >= 0 && byId.k4.value <= 100, `事故数越界：${byId.k4.value}`)
+})
+
 test('KPI 字符串数值原样显示，不被演示数据覆盖', () => {
   const spec = {
     title: '字符串数值',

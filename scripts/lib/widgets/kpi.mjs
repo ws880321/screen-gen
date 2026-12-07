@@ -65,6 +65,23 @@ function Kpi(node, rect, ctx) {
   return panel(node, rect, body, ctx, { className: 'w-kpi', title: false })
 }
 
+/** 演示值遵守常见单位/语义，避免出现 954%、419 km/h 这类明显失真。 */
+function demoValue(node, rand) {
+  const title = String(node.title || '')
+  const unit = String(node.unit || '')
+  if (/%|‰/.test(unit) || /率|占比|比例|达标|完成度/.test(title)) {
+    return Number((35 + rand() * 63).toFixed(1))
+  }
+  if (/指数/.test(title)) return Number((3 + rand() * 6).toFixed(2))
+  if (/车速|速度/.test(title) || /km\/h|公里\/小时/.test(unit)) return Math.round(20 + rand() * 65)
+  if (/温度/.test(title)) return Math.round(8 + rand() * 24)
+  if (/周转|频次/.test(title)) return Number((2 + rand() * 10).toFixed(1))
+  if (/时长|耗时|响应|候诊|停留/.test(title) || /分钟|小时/.test(unit)) return Math.round(5 + rand() * 55)
+  if (/事故|故障|高危|异常|告警|攻击|事件/.test(title) || /^[起条次]$/.test(unit)) return int(rand, 5, 80)
+  if (/量|额|收入|用户|客流|产量|用电|负荷|人数/.test(title)) return int(rand, 80, 980)
+  return int(rand, 60, 980)
+}
+
 export default {
   type: 'kpi',
   minSize: [150, 100],
@@ -74,11 +91,17 @@ export default {
   hasData: node => nonEmpty(node.value),
   demo(w, rand) {
     // 只补空值：任何非空写法（包括 "1.2万"）都是用户数据，不能覆盖
-    if (isBlank(w.value)) w.value = int(rand, 60, 980)
+    if (isBlank(w.value)) w.value = demoValue(w, rand)
     if (!w.unit) w.unit = '项'
     // hint 是用户显式写的副标题；补 delta 会让它被 ▲10.9% 顶掉
     if (!Number.isFinite(w.delta) && !w.hint) w.delta = Number((int(rand, -180, 220) / 10).toFixed(1))
-    if (!w.spark) w.spark = seriesValues(rand, 12, 10, 100)
+    if (!w.spark) {
+      const base = Number(w.value)
+      if (Number.isFinite(base) && base > 0) {
+        w.spark = Array.from({ length: 12 }, () => Math.round(base * (0.82 + rand() * 0.36) * 10) / 10)
+      }
+      else w.spark = seriesValues(rand, 12, 10, 100)
+    }
   },
   validate(node, label, { err, warn, info }) {
     if (isBlank(node.value)) info(`${label}: 未提供 value，将使用演示数据`)
