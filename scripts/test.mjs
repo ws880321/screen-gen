@@ -1935,6 +1935,18 @@ test('视觉回归：PNG 解码与像素差异/遮罩', () => {
   }
 })
 
+test('score-result：带 --data 时 bind 能正常解析', () => {
+  const spec = {
+    version: '1.0',
+    title: '绑定',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', bind: { value: 'overview.total' } }] },
+  }
+  const data = { datasets: { overview: { total: 42 } } }
+  const result = buildScoreResult(spec, data)
+  assert.deepEqual(result.pageErrors, [])
+  assert.equal(result.components.find(item => item.id === 'k1').viewComName, 'GoKpiCard')
+})
+
 test('score-result：spec 转 screen-score result / 多页覆盖合并', () => {
   const spec = loadExample('alarm-center')
   const result = buildScoreResult(spec)

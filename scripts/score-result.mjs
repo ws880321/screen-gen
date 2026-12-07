@@ -68,8 +68,8 @@ function segmentAxes(spec) {
     .map(([name, axis]) => ({ name, axis }))
 }
 
-export function buildScoreResult(spec) {
-  const checked = prepareForCheck(JSON.parse(JSON.stringify(spec)), null, { demo: true })
+export function buildScoreResult(spec, data = null) {
+  const checked = prepareForCheck(JSON.parse(JSON.stringify(spec)), data, { demo: true })
   const doc = checked.layoutDoc
   let resolved = []
   try {
@@ -149,10 +149,11 @@ export function buildCoverageSpec(spec) {
 }
 
 function parseArgs(argv) {
-  const opts = { input: null, out: null, coverageSpec: null }
+  const opts = { input: null, data: null, out: null, coverageSpec: null }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') opts.out = argv[++i]
+    else if (arg === '--data') opts.data = argv[++i]
     else if (arg === '--coverage-spec') opts.coverageSpec = argv[++i]
     else if (!arg.startsWith('-')) opts.input = arg
     else {
@@ -166,11 +167,12 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input || !opts.out) {
-    console.error('用法：node scripts/score-result.mjs screen.json --out result.json [--coverage-spec merged.json]')
+    console.error('用法：node scripts/score-result.mjs screen.json [--data data.json] --out result.json [--coverage-spec merged.json]')
     process.exit(2)
   }
   const spec = JSON.parse(fs.readFileSync(path.resolve(opts.input), 'utf8'))
-  const result = buildScoreResult(spec)
+  const data = opts.data ? JSON.parse(fs.readFileSync(path.resolve(opts.data), 'utf8')) : null
+  const result = buildScoreResult(spec, data)
   fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true })
   fs.writeFileSync(path.resolve(opts.out), `${JSON.stringify(result, null, 2)}\n`, 'utf8')
   if (opts.coverageSpec) {

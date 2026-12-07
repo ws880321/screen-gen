@@ -131,7 +131,7 @@ screen-gen 的 spec 可以转成 screen-score 需要的 `result.json`，并合�
 
 ```bash
 node bin/screen-gen.mjs render screen.json --out dist
-node scripts/score-result.mjs screen.json --out score/result.json --coverage-spec score/coverage-screen.json
+node scripts/score-result.mjs screen.json [--data data.json] --out score/result.json --coverage-spec score/coverage-screen.json
 python3 <screen-score>/scripts/coverage_check.py --requirements requirements-map.json --result score/coverage-screen.json --screen --out score/coverage.json
 python3.10 <screen-score>/scripts/generation_gate.py --result score/result.json --coverage score/coverage.json --screenshot dist/screen.png --out score/gate.json
 ```
