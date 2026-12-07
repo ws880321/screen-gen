@@ -12,7 +12,7 @@ import { checkTheme } from './a11y.mjs'
 import { prepareDoc } from './bindings.mjs'
 import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
-import { CONTAINER_KEYS, SPEC_KEYS, WIDGET_KEYS } from './schema.mjs'
+import { CONTAINER_KEYS, DSL_VERSION, SPEC_KEYS, WIDGET_KEYS, WIDGET_KEYS_BY_TYPE, nearestField } from './schema.mjs'
 import { CONTAINER_TYPES, MAX_DEPTH, analyzeGrid, analyzeOrbit, flattenWidgets, isContainer } from './layout.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
@@ -51,8 +51,28 @@ export function validateSpec(spec, options = {}) {
     err(e.message)
   }
 
+  // DSL003 / DSL060：版本必须是字符串 "1.0"；整数 1 是旧写法。
+  // 缺失、非法、不支持的 major 都直接拒绝，避免旧 spec 被静默按新语义渲染。
+  if (spec.version === undefined) {
+    err(`DSL003: 缺少 version，当前 DSL 版本为 "${DSL_VERSION}"`)
+  }
+  else if (typeof spec.version !== 'string') {
+    err(spec.version === 1
+      ? `DSL060: version 改为字符串 "${DSL_VERSION}"（整数 1 是旧写法）`
+      : `DSL003: version 必须是字符串 "${DSL_VERSION}"，当前为 ${JSON.stringify(spec.version)}`)
+  }
+  else if (!/^\d+\.\d+$/.test(spec.version)) {
+    err(`DSL003: version 格式应为 "<major>.<minor>"，当前 "${spec.version}"`)
+  }
+  else if (spec.version.split('.')[0] !== '1') {
+    err(`DSL003: 不支持的 version "${spec.version}"，当前仅支持 1.x`)
+  }
+
   for (const key of Object.keys(spec)) {
-    if (!SPEC_KEYS.has(key)) warn(`未知顶层字段 "${key}"，会被忽略（拼写错误？可用字段：${[...SPEC_KEYS].join(', ')}）`)
+    if (!SPEC_KEYS.has(key)) {
+      const hint = nearestField(key, SPEC_KEYS)
+      err(`DSL001: 未知顶层字段 "${key}"（不可忽略${hint ? `；是否想写 "${hint}"` : ''}）`)
+    }
   }
 
   if (!spec.title || typeof spec.title !== 'string') err('缺少 title（大屏标题）')
@@ -178,7 +198,7 @@ export function validateSpec(spec, options = {}) {
 
     if (isContainer(node)) {
       for (const key of Object.keys(node)) {
-        if (!CONTAINER_KEYS.has(key)) err(`${path}: 容器不支持字段 "${key}"（可用：${[...CONTAINER_KEYS].join(', ')}）`)
+        if (!CONTAINER_KEYS.has(key)) err(`DSL002: ${path}: 容器不支持字段 "${key}"（可用：${[...CONTAINER_KEYS].join(', ')}）`)
       }
       if (node.gap !== undefined && (!Number.isFinite(node.gap) || node.gap < 0 || node.gap > 48)) {
         warn(`${path}.gap=${node.gap} 超出建议范围 0–48`)
@@ -227,17 +247,23 @@ export function validateSpec(spec, options = {}) {
       err(`${label}: 未知组件类型 "${node.type}"，可用：${WIDGET_TYPES.join(', ')}`)
       return
     }
+    const typeKeys = WIDGET_KEYS_BY_TYPE.get(node.type)
     for (const key of Object.keys(node)) {
       if (!WIDGET_KEYS.has(key)) {
-        err(`${label}: 未知字段 "${key}"（会造成数据被忽略并回退到演示数据；可用字段见 references/spec.md）`)
+        const hint = nearestField(key, WIDGET_KEYS)
+        err(`DSL002: ${label}: 未知字段 "${key}"（会造成数据被忽略并回退到演示数据${hint ? `；是否想写 "${hint}"` : ''}）`)
+        continue
+      }
+      // stateAxis 的类型限制由 state.mjs 结合轴声明给出更精确的错误
+      if (key === 'stateAxis') continue
+      if (typeKeys && !typeKeys.has(key)) {
+        const owners = [...WIDGET_KEYS_BY_TYPE.entries()]
+          .filter(([, keys]) => keys.has(key))
+          .map(([type]) => type)
+        err(`DSL002: ${label}: 字段 "${key}" 只有 ${owners.join(' / ')} 组件支持，当前 ${node.type}`)
       }
     }
-    if (node.type !== 'hero') {
-      for (const key of ['variant', 'label', 'tabs']) {
-        if (node[key] !== undefined) err(`${label}: 只有 hero 组件支持 "${key}"`)
-      }
-    }
-    else if (Array.isArray(node.tabs) && node.tabs.length) {
+    if (node.type === 'hero' && Array.isArray(node.tabs) && node.tabs.length) {
       if (!statefulDoc) {
         warn(`${label}: hero.tabs 需要顶层 state 轴才能切换，当前不会响应点击`)
       }

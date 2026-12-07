@@ -6,12 +6,14 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
+import { buildCatalog, describeWidget } from './lib/catalog.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
@@ -26,9 +28,21 @@ import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
-import { checkRects, validateSpec } from './lib/validate.mjs'
+import { checkRects, validateSpec as validateSpecRaw } from './lib/validate.mjs'
+import { DSL_VERSION, WIDGET_KEYS_BY_TYPE } from './lib/schema.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
-import { renderHtml, renderVue } from './render.mjs'
+import { renderHtml as renderHtmlRaw, renderVue as renderVueRaw } from './render.mjs'
+
+// 测试里大量内联 spec 省略了 version；统一在测试入口补成当前 DSL 版本，
+// 版本严格性由专门的用例直接调用 validateSpecRaw 覆盖。
+const withVersion = spec => (
+  spec && typeof spec === 'object' && !Array.isArray(spec) && spec.version === undefined
+    ? { version: '1.0', ...spec }
+    : spec
+)
+const validateSpec = spec => validateSpecRaw(withVersion(spec))
+const renderHtml = (spec, options) => renderHtmlRaw(withVersion(spec), options)
+const renderVue = (spec, options) => renderVueRaw(withVersion(spec), options)
 import { componentSpec, generateShowcase, showcaseTypes, themeSpec } from './showcase.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -87,6 +101,28 @@ test('重复渲染字节一致（确定性）', () => {
   for (const file of examples) {
     const spec = loadExample(file.replace(/\.json$/, ''))
     assert.equal(renderHtml(spec).html, renderHtml(spec).html, `${file} 两次渲染结果不同`)
+  }
+})
+
+test('黄金哈希：关键示例两次渲染 sha256 一致（D4）', () => {
+  for (const name of ['alarm-center', 'state-operations', 'city-drill']) {
+    const spec = loadExample(name)
+    const one = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
+    const two = crypto.createHash('sha256').update(renderHtml(spec).html).digest('hex')
+    assert.equal(two, one, `${name} 的 sha256 不稳定`)
+  }
+})
+
+test('--timing 输出阶段耗时且不影响产物', () => {
+  const spec = loadExample('alarm-center')
+  const plain = renderHtml(spec)
+  const timed = renderHtml(spec, { timing: true })
+  assert.equal(timed.html, plain.html, '开启计时不应改变产物')
+  assert.ok(timed.timings, '缺少 timings')
+  assert.equal(typeof timed.timings.totalMs, 'number')
+  const phases = timed.timings.phases.map(item => item.phase)
+  for (const phase of ['prepare', 'validate', 'render', 'assets', 'assemble']) {
+    assert.ok(phases.includes(phase), `缺少阶段 ${phase}：${phases.join(', ')}`)
   }
 })
 
@@ -402,13 +438,19 @@ test('嵌套过深报错', () => {
 
 test('JSON Schema 与实现保持一致', () => {
   const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'screen.schema.json'), 'utf8'))
-  const widget = schema.$defs.widget.properties
-  const typeEnum = widget.type.enum
-  const kindEnum = widget.kind.enum
+  const typeEnum = schema.$defs.widgetBase.properties.type.enum
+  const kindEnum = schema.$defs.widgetChart.allOf[1].properties.kind.enum
   const themeEnum = schema.$defs.theme.oneOf[0].enum
   const presetEnum = schema.$defs.theme.oneOf[1].properties.preset.enum
-  assert.deepEqual([...themeEnum].sort(), [...THEME_ID_ALIASES].sort(), '主题枚举不一致')
-  assert.deepEqual([...presetEnum].sort(), [...THEME_ID_ALIASES].sort(), '主题 preset 枚举不一致')
+  assert.equal(schema.properties.version.const, DSL_VERSION, '版本文本不一致')
+  assert.deepEqual([...typeEnum].sort(), [...WIDGET_TYPES].sort(), '组件类型枚举与注册表不一致')
+  assert.deepEqual([...themeEnum].sort(), [...THEME_IDS].sort(), '主题枚举应只含规范 id')
+  assert.deepEqual([...presetEnum].sort(), [...THEME_IDS].sort(), '主题 preset 枚举应只含规范 id')
+  // 旧主题 id 仍作为别名解析，但不再出现在 schema 里
+  for (const alias of Object.keys(THEME_ALIASES)) {
+    assert.ok(!themeEnum.includes(alias), `${alias} 不应出现在规范枚举中`)
+    assert.ok(THEME_ID_ALIASES.includes(alias), `${alias} 应保留为别名`)
+  }
 
   for (const file of examples) {
     const spec = loadExample(file.replace(/\.json$/, ''))
@@ -416,8 +458,47 @@ test('JSON Schema 与实现保持一致', () => {
     for (const w of pool) {
       assert.ok(typeEnum.includes(w.type), `${file}: schema 缺少组件类型 ${w.type}`)
       if (w.kind) assert.ok(kindEnum.includes(w.kind), `${file}: schema 缺少图表类型 ${w.kind}`)
+      for (const key of Object.keys(w)) {
+        assert.ok(
+          WIDGET_KEYS_BY_TYPE.get(w.type)?.has(key),
+          `${file}: ${w.id || w.type} 的字段 ${key} 不在 ${w.type} 的类型白名单里`,
+        )
+      }
     }
   }
+})
+
+test('catalog / describe 与 schema、注册表三方一致', () => {
+  const catalog = buildCatalog()
+  assert.equal(catalog.dslVersion, DSL_VERSION)
+  assert.equal(catalog.schemaSha256.length, 64)
+  assert.deepEqual([...catalog.widgetTypes].sort(), [...WIDGET_TYPES].sort())
+  assert.deepEqual([...catalog.schemaWidgetTypes].sort(), [...WIDGET_TYPES].sort())
+  assert.deepEqual([...catalog.theme.canonical].sort(), [...THEME_IDS].sort())
+  assert.deepEqual(catalog.theme.aliases, THEME_ALIASES)
+  for (const widget of catalog.widgets) {
+    assert.deepEqual([...widget.fields].sort(), [...WIDGET_KEYS_BY_TYPE.get(widget.type)].sort(), `${widget.type} 字段不一致`)
+    assert.ok(widget.requiredFields.includes('type'))
+    assert.equal(widget.minSize.length, 2)
+  }
+  assert.equal(describeWidget('chart', catalog).type, 'chart')
+  assert.equal(describeWidget('nope', catalog), null)
+})
+
+test('describe CLI 输出 JSON 与 catalog 文件同步', () => {
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'describe.mjs'), 'kpi', '--json'], { encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  const widget = JSON.parse(run.stdout)
+  assert.equal(widget.type, 'kpi')
+  assert.ok(widget.fields.includes('delta'))
+
+  const catalogPath = path.join(ROOT, 'catalog.json')
+  assert.ok(fs.existsSync(catalogPath), '缺少 catalog.json，请运行 screen-gen describe --out catalog.json')
+  assert.deepEqual(JSON.parse(fs.readFileSync(catalogPath, 'utf8')), buildCatalog(), 'catalog.json 与当前 schema/注册表不同步')
+
+  const bad = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'describe.mjs'), 'nope'], { encoding: 'utf8' })
+  assert.equal(bad.status, 2)
+  assert.ok(bad.stderr.includes('未知组件类型'))
 })
 
 console.log('\n数据与产物')
@@ -443,7 +524,7 @@ test('全部数据覆盖时页脚写本地 JSON', () => {
   const spec = loadExample('alarm-center')
   delete spec.footer
   const ids = flattenWidgets(spec.layout).map(w => w.id)
-  const data = Object.fromEntries(ids.map(id => [id, { value: 1 }]))
+  const data = Object.fromEntries(ids.map(id => [id, { hidden: false }]))
   const result = renderHtml(spec, { data })
   assert.equal(result.applied, ids.length)
   assert.ok(result.html.includes('数据来源：本地 JSON'))
@@ -863,11 +944,11 @@ test('map：无 tooltip.fields 时不生成 __tip，保留默认悬浮窗', () =
   assert.ok(!option.series[0].data.some(item => item.__tip))
 })
 
-test('map：routes 生成飞线系列，城市名解析为坐标', () => {
+test('map：links 生成飞线系列，城市名解析为坐标', () => {
   const theme = resolveTheme('deep-space')
   const option = buildMapOption({
     regions: [{ name: '北京', value: 90 }],
-    routes: [
+    links: [
       { from: '北京', to: '上海' },
       { from: [113.26, 23.13], to: '成都', value: 2 },
       { from: '火星城', to: '上海' },
@@ -884,24 +965,25 @@ test('map：routes 生成飞线系列，城市名解析为坐标', () => {
 test('map：下钻后不显示飞线', () => {
   const option = buildMapOption({
     regions: [{ name: '广州', value: 10 }],
-    routes: [{ from: '北京', to: '上海' }],
+    links: [{ from: '北京', to: '上海' }],
   }, resolveTheme('deep-space'), { focusValue: '广东' })
   assert.ok(!option.series.some(item => item.type === 'lines'))
 })
 
-test('map：routes 端点无法解析时告警', () => {
+test('map：links 端点无法解析时告警', () => {
   const bad = validateSpec({
+    version: '1.0',
     title: '地图',
     layout: {
       type: 'row',
       children: [{
         type: 'map', id: 'm1', title: '地图',
         regions: [{ name: '广东', value: 1 }],
-        routes: [{ from: '火星城', to: '上海' }],
+        links: [{ from: '火星城', to: '上海' }],
       }],
     },
   })
-  assert.ok(bad.warnings.some(w => w.includes('routes[0].from')), bad.warnings.join(';'))
+  assert.ok(bad.warnings.some(w => w.includes('links[0].from')), bad.warnings.join(';'))
 })
 
 test('map：按数据范围自动选省图', () => {
@@ -945,7 +1027,7 @@ test('map：按数据范围自动选省图', () => {
 
 test('map：省图内联省份边界，全国图不内联省界', () => {
   const base = map => ({
-    version: 1,
+    version: '1.0',
     title: '地图测试',
     layout: { type: 'row', children: [{ type: 'map', id: 'm1', title: '区域分布', ...map }] },
   })
@@ -978,7 +1060,7 @@ test('map：scope 非法值告警，province 无法解析时提示', () => {
   assert.ok(result.warnings.some(w => w.includes('火星')), result.warnings.join(';'))
 })
 
-test('map：pulse 独立成告警热点系列，links 优先于 routes', () => {
+test('map：pulse 独立成告警热点系列，links 解析为飞线', () => {
   const theme = resolveTheme('red-black')
   const option = buildMapOption({
     regions: [{ name: '上海', value: 92 }],
@@ -988,7 +1070,6 @@ test('map：pulse 独立成告警热点系列，links 优先于 routes', () => {
       { name: '深圳', value: 45 },
     ],
     links: [{ from: '上海', to: '南京' }],
-    routes: [{ from: '北京', to: '广州' }],
   }, theme)
   const scatter = option.series.filter(item => item.type === 'effectScatter')
   assert.equal(scatter.length, 2, '点位与告警热点应分系列渲染')
@@ -999,7 +1080,7 @@ test('map：pulse 独立成告警热点系列，links 优先于 routes', () => {
   assert.equal(pulse.itemStyle.color, theme.bad)
   assert.ok(pulse.rippleEffect.period < point.rippleEffect.period, '热点涟漪应更快')
   const lines = option.series.find(item => item.type === 'lines')
-  assert.deepEqual(lines.data[0].coords[1], [118.8, 32.06], 'links 生效时不应再画 routes')
+  assert.deepEqual(lines.data[0].coords[1], [118.8, 32.06], 'links 端点应解析为南京坐标')
   assert.equal(lines.data.length, 1)
 })
 
@@ -1016,7 +1097,6 @@ test('map：links 端点无法解析时按 links 字段告警', () => {
     },
   })
   assert.ok(bad.warnings.some(w => w.includes('links[0].from')), bad.warnings.join(';'))
-  assert.ok(!bad.warnings.some(w => w.includes('routes')), 'links 生效时不应再报 routes')
 })
 
 test('map：pulse 写法沿用 points 校验', () => {
@@ -1080,16 +1160,40 @@ test('KPI 字符串数值原样显示，不被演示数据覆盖', () => {
 
 test('schema 组件类型枚举与注册表一致', () => {
   const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'screen.schema.json'), 'utf8'))
-  assert.deepEqual(schema.$defs.widget.properties.type.enum, WIDGET_TYPES)
+  assert.deepEqual([...schema.$defs.widgetBase.properties.type.enum].sort(), [...WIDGET_TYPES].sort())
 })
 
-test('stat 与 kpi 共用同一套演示数据', () => {
-  const { html } = renderHtml({
+test('version 必须是字符串 "1.0"（DSL003 / DSL060）', () => {
+  const base = { title: '版本', layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] } }
+  const missing = validateSpecRaw({ ...base })
+  assert.ok(missing.errors.some(e => e.includes('DSL003') && e.includes('缺少 version')), missing.errors.join(';'))
+  const integer = validateSpecRaw({ ...base, version: 1 })
+  assert.ok(integer.errors.some(e => e.includes('DSL060')), integer.errors.join(';'))
+  const wrongMajor = validateSpecRaw({ ...base, version: '2.0' })
+  assert.ok(wrongMajor.errors.some(e => e.includes('DSL003') && e.includes('不支持')), wrongMajor.errors.join(';'))
+  const badShape = validateSpecRaw({ ...base, version: '1' })
+  assert.ok(badShape.errors.some(e => e.includes('DSL003') && e.includes('格式')), badShape.errors.join(';'))
+  assert.deepEqual(validateSpecRaw({ ...base, version: '1.0' }).errors, [])
+})
+
+test('顶层未知字段升级为 DSL001 错误', () => {
+  const { errors } = validateSpecRaw({
+    version: '1.0',
+    title: '拼写错误',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] },
+    footerLeft: 'x',
+  })
+  assert.ok(errors.some(e => e.includes('DSL001') && e.includes('footerLeft')), errors.join(';'))
+})
+
+test('stat 别名已移除，未知类型直接报错', () => {
+  const result = validateSpecRaw({
+    version: '1.0',
     title: '别名',
     layout: { type: 'row', children: [{ type: 'stat', id: 's1', title: '统计' }] },
   })
-  assert.ok(!html.includes('暂无数据'), 'stat 不应该缺演示数据')
-  assert.ok(/<b data-countup="\d+"/.test(html), 'stat 应该渲染出数字')
+  assert.ok(result.errors.some(e => e.includes('未知组件类型') && e.includes('stat')), result.errors.join(';'))
+  assert.ok(!result.warnings.some(w => w.includes('stat')), '不应静默回退到 kpi')
 })
 
 test('未知字段会报错而不是静默回退演示数据', () => {
@@ -1179,6 +1283,7 @@ test('render --audit-source 通过时输出 JSON 摘要', () => {
     const source = path.join(tmp, 'source.md')
     fs.writeFileSync(source, '总人口 86000 万')
     fs.writeFileSync(spec, JSON.stringify({
+      version: '1.0',
       title: '审计',
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '人口', value: 86000 }] },
     }))
@@ -1192,6 +1297,7 @@ test('render --audit-source 通过时输出 JSON 摘要', () => {
     assert.equal(out.audit.missing.length, 0)
 
     fs.writeFileSync(spec, JSON.stringify({
+      version: '1.0',
       title: '审计',
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '人口', value: 88207 }] },
     }))
@@ -1601,6 +1707,7 @@ test('check --data 支持 datasets 且不误报组件 id', () => {
     const spec = path.join(tmp, 'screen.json')
     const data = path.join(tmp, 'data.json')
     fs.writeFileSync(spec, JSON.stringify({
+      version: '1.0',
       title: '绑定校验',
       datasets: { sales: { total: 1 } },
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', bind: { value: 'sales.total' } }] },
@@ -3336,6 +3443,7 @@ test('verify 读取 spec.audit.source 并通过', () => {
   try {
     fs.writeFileSync(path.join(tmp, 'source.txt'), '指标 42', 'utf8')
     fs.writeFileSync(path.join(tmp, 'screen.json'), JSON.stringify({
+      version: '1.0',
       title: '校验',
       audit: { source: 'source.txt' },
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 42 }] },
@@ -3360,6 +3468,7 @@ test('verify 在数字对不上时失败', () => {
   try {
     fs.writeFileSync(path.join(tmp, 'source.txt'), '指标 42', 'utf8')
     fs.writeFileSync(path.join(tmp, 'screen.json'), JSON.stringify({
+      version: '1.0',
       title: '校验',
       audit: { source: 'source.txt' },
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 99 }] },
@@ -3382,6 +3491,7 @@ test('verify 先打 --data 补丁再校验', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-patch-'))
   try {
     const spec = {
+      version: '1.0',
       title: '补丁',
       layout: { type: 'row', children: [{ type: 'chart', id: 'c1', title: '占比', kind: 'donut', items: [{ name: '甲' }, { name: '乙' }] }] },
     }
@@ -3402,6 +3512,7 @@ test('verify --force 可渲染，但缺参数退出码为 2', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-force-'))
   try {
     fs.writeFileSync(path.join(tmp, 'screen.json'), JSON.stringify({
+      version: '1.0',
       title: '强制',
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, bogus: true }] },
     }), 'utf8')
@@ -3425,6 +3536,7 @@ test('verify --requirements-out 写出覆盖度产物', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-req-out-'))
   try {
     fs.writeFileSync(path.join(tmp, 'screen.json'), JSON.stringify({
+      version: '1.0',
       title: '门禁产物',
       layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
     }), 'utf8')
@@ -3552,6 +3664,7 @@ console.log('\n需求门禁（R1 完全覆盖）')
 
 function gateSpec(extra = {}) {
   return {
+    version: '1.0',
     title: '需求门禁自测',
     theme: 'tech-blue',
     layout: {

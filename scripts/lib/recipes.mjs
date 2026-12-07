@@ -16,12 +16,12 @@ export const RECIPE_IDS = [
   'hero-orbit',
 ]
 
-const KPI_TYPES = new Set(['kpi', 'stat'])
+const KPI_TYPES = new Set(['kpi'])
 const SMALL_CHART_KINDS = new Set(['pie', 'donut', 'funnel', 'radar', 'gauge', 'ring'])
 const STACKED_KINDS = new Set(['stackedBar', 'stackedHorizontalBar'])
 
 export function kindOf(widget) {
-  return widget?.kind || widget?.chart || 'line'
+  return widget?.kind || 'line'
 }
 
 /** 把组件池按语义分桶；返回的都是原对象引用，配方可以直接消费。 */

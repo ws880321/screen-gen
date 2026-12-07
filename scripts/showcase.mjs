@@ -170,7 +170,7 @@ export function componentSpec() {
   // 注册表新增类型时让目录页仍能渲染：不再受固定 areas 约束，回退到自动布局
   const complete = all.every(type => placed.has(type))
   return {
-    version: 1,
+    version: '1.0',
     title: '组件目录',
     subtitle: 'COMPONENT CATALOG',
     theme: 'deep-space',
@@ -183,7 +183,7 @@ export function componentSpec() {
 export function themeSpec(id) {
   const theme = THEMES[id]
   return {
-    version: 1,
+    version: '1.0',
     title: `${theme.label} · 主题预览`,
     subtitle: `${id.toUpperCase()} THEME PREVIEW`,
     theme: id,

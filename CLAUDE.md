@@ -13,7 +13,9 @@ Canonical entry: `node bin/screen-gen.mjs <cmd>`.
 ```bash
 node scripts/test.mjs                                  # full self-test (~251 checks); the only test runner
 node bin/screen-gen.mjs check examples/alarm-center.json
-node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen
+node bin/screen-gen.mjs describe chart                 # schema + registry 的字段目录
+node bin/screen-gen.mjs describe --out catalog.json
+node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen --timing
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
 node bin/screen-gen.mjs plan requirements.md --out docs/plan   # numbered sections → page plan + requirements draft
 node bin/screen-gen.mjs data raw.csv --out data.json
@@ -78,7 +80,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 - Adding/removing a type requires updating `schemas/screen.schema.json` (`widget.type.enum`); `scripts/test.mjs` fails if registry and schema enum diverge.
 
 ### Schema is the single source of truth
-`schemas/screen.schema.json` defines allowed spec/widget/container fields; `lib/schema.mjs` derives `SPEC_KEYS`/`WIDGET_KEYS`/`CONTAINER_KEYS` from it. Validation is strict: unknown fields are errors (no silent demo fallback), bad bind paths error, theme WCAG contrast below 3:1 errors (3–4.5:1 warns), color-blind simulation warnings, and layout capacity issues are surfaced via `checkRects`.
+`schemas/screen.schema.json` (DSL `"1.0"`) defines allowed spec/widget/container fields. Since W1 it is split per widget type: `$defs.widgetBase` holds common fields, `$defs.widget<Kpi|Chart|…>` uses `allOf + unevaluatedProperties:false`, and `$defs.widget` is a `oneOf`. `lib/schema.mjs` derives `SPEC_KEYS`/`WIDGET_KEYS`/`WIDGET_KEYS_BY_TYPE`/`CONTAINER_KEYS`, `DSL_VERSION`, and `SCHEMA_SHA256` from it; `lib/catalog.mjs` builds `catalog.json` for `screen-gen describe`. Validation is strict: `version` must be the string `"1.0"` (missing → `DSL003`, integer `1` → `DSL060`), unknown top-level fields → `DSL001`, unknown/type-mismatched widget fields → `DSL002` with nearest-field suggestions. Bad bind paths error, theme WCAG contrast below 3:1 errors (3–4.5:1 warns), color-blind simulation warnings, and layout capacity issues are surfaced via `checkRects`.
 
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.

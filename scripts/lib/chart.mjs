@@ -246,7 +246,7 @@ function scaleShadows(value, scale) {
 }
 
 function buildChartOptionByKind(widget, theme, size = {}) {
-  const kind = widget.kind || widget.chart || 'line'
+  const kind = widget.kind || 'line'
   const withLegend = widget.legend !== false && (widget.series?.length || 0) > 1
   switch (kind) {
     case 'line':
@@ -1271,9 +1271,9 @@ function buildMapOptionBase(widget, theme, options = {}) {
     symbolSize: Math.round((9 + (p.weight / pulseMax) * 15) * 10) / 10,
     itemStyle: { color: p.color || theme.bad },
   }))
-  // 飞线：links 是 routes 的新名字；城市名在构建期解析成经纬度，只在全国视图显示；
+  // 飞线：城市名在构建期解析成经纬度，只在全国视图显示；
   // 下钻到省后端点会落在省界外，飞线看起来像飘在空中。
-  const linkSpec = Array.isArray(widget.links) ? widget.links : widget.routes
+  const linkSpec = Array.isArray(widget.links) ? widget.links : null
   const routePoint = (spec) => {
     if (Array.isArray(spec) && spec.length >= 2) {
       const lng = Number(spec[0])

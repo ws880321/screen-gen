@@ -6,7 +6,7 @@ import { isBlank, isNumericLike } from '../numbers.mjs'
 import { attr, chartEl, esc, panel } from './shared.mjs'
 
 function Chart(node, rect, ctx) {
-  const kind = node.kind || node.chart || 'line'
+  const kind = node.kind || 'line'
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
   const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
   const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
@@ -171,7 +171,7 @@ export default {
     }
   },
   validate(node, label, { err, warn, info }) {
-    const kind = node.kind || node.chart || 'line'
+    const kind = node.kind || 'line'
     if (!CHART_KINDS.includes(kind)) {
       err(`${label}: 未知图表类型 "${kind}"，可用：${CHART_KINDS.join(', ')}`)
       return
@@ -261,7 +261,7 @@ export default {
   },
   /** 饼图图例也占地方：放不下时提醒减少类别或加大面板（表格以外最容易踩的容量问题） */
   capacity(node, rect) {
-    const kind = node.kind || node.chart || 'line'
+    const kind = node.kind || 'line'
     if (kind !== 'pie' && kind !== 'donut') return null
     const count = node.items?.length || 0
     if (!count) return null

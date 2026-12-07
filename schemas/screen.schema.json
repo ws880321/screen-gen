@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://screen-gen.local/screen.schema.json",
+  "$id": "urn:screen-gen:dsl:1",
   "title": "screen-gen screen.json",
-  "description": "1920×1080 数据大屏描述文件。字段说明见 references/spec.md。",
+  "description": "1920×1080 数据大屏描述文件。DSL 版本 \"1.0\"；字段说明见 references/spec.md。",
   "type": "object",
-  "required": ["title"],
+  "required": ["version", "title"],
   "properties": {
-    "version": { "type": "integer", "const": 1, "description": "规范版本，当前为 1" },
+    "version": { "type": "string", "const": "1.0", "description": "DSL 版本，当前为字符串 \"1.0\"" },
     "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "大屏标题" },
     "subtitle": { "type": "string", "description": "副标题，通常是英文" },
     "titleStyle": { "type": "string", "enum": ["tick", "underline", "capsule"], "description": "面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊" },
@@ -37,15 +37,7 @@
       "additionalProperties": false,
       "description": "固定 1920×1080，其它值会被忽略"
     },
-    "hud": {
-      "type": "object",
-      "properties": {
-        "left": { "type": "string", "description": "左上角状态文字" },
-        "location": { "type": "string", "description": "左上角位置文字" },
-        "right": { "type": "string", "description": "右上角文字" }
-      },
-      "additionalProperties": false
-    },
+    "hud": { "$ref": "#/$defs/hud" },
     "footer": { "type": "string", "description": "左下角说明" },
     "footerRight": { "type": "string", "description": "右下角说明" },
     "motion": {
@@ -220,12 +212,12 @@
       "oneOf": [
         {
           "type": "string",
-          "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "red-black", "violet", "tech-blue", "ocean", "crimson", "navy-gold", "light", "amber", "graphite", "emerald"]
+          "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "red-black", "violet"]
         },
         {
           "type": "object",
           "properties": {
-            "preset": { "type": "string", "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "red-black", "violet", "tech-blue", "ocean", "crimson", "navy-gold", "light", "amber", "graphite", "emerald"] },
+            "preset": { "type": "string", "enum": ["deep-space", "gov-steady", "light-business", "industrial-energy", "carbon-green-energy", "red-black", "violet"] },
             "mode": { "type": "string", "enum": ["dark", "light"] },
             "chrome": { "type": "string", "enum": ["classic", "hud"], "description": "面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨" },
             "id": { "type": "string" },
@@ -328,13 +320,12 @@
       "additionalProperties": false
     },
 
-    "widget": {
+    "widgetBase": {
       "type": "object",
-      "required": ["type"],
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["kpi", "stat", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "flow", "hero", "text", "custom", "image"]
+          "enum": ["kpi", "chart", "map", "rank", "table", "progress", "timeline", "status", "list", "flow", "hero", "text", "custom", "image"]
         },
         "id": { "type": "string", "description": "全屏唯一，--data 靠它定位" },
         "title": { "type": "string", "maxLength": 30 },
@@ -343,356 +334,516 @@
           "enum": ["alert", "shield", "server", "chart", "map", "users", "database", "cpu", "network", "clock", "target", "gauge"],
           "description": "标题前的六边形图标铭牌（可选）"
         },
-        "trend": {
-          "type": "object",
-          "description": "标题栏右侧涨跌三角标：{ value, unit?, label?, good? }",
-          "properties": {
-            "value": { "type": "number", "description": "涨跌值，正数显示 ▲、负数显示 ▼" },
-            "unit": { "type": "string", "description": "数值单位，如 “%”，紧跟在数字后" },
-            "label": { "type": "string", "description": "数值后的说明，如“较昨日”" },
-            "good": { "type": "boolean", "description": "该方向是否为好（默认上涨为好）；false 时下跌显示绿色" }
-          },
-          "required": ["value"],
-          "additionalProperties": false
-        },
+        "trend": { "$ref": "#/$defs/trend" },
         "chip": { "type": "string", "description": "标题栏右侧状态胶囊文案，如“实时”“异常”" },
         "chipTone": { "type": "string", "enum": ["accent", "ok", "warn", "bad"], "description": "状态胶囊语义色，默认 accent" },
         "weight": { "type": "number", "exclusiveMinimum": 0 },
         "bare": { "type": "boolean", "description": "去掉面板外框" },
         "chrome": { "type": "boolean", "description": "false 时保留面板底色与标题，去掉描边流光/扫光/角标等装饰" },
         "hidden": { "type": "boolean", "description": "在当前状态隐藏（状态覆盖里可切换）" },
-        "drill": { "type": "string", "description": "点击地图省份/排行项时写入的状态轴名" },
-        "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
-        "province": { "type": "string", "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧" },
-        "stateAxis": { "type": "string", "description": "chart 专用：点击类目时写入的 control:\"chart\" 状态轴名" },
-        "points": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "value"],
-            "properties": {
-              "name": { "type": "string" },
-              "value": {
-                "oneOf": [
-                  {
-                    "type": "array",
-                    "minItems": 3,
-                    "maxItems": 3,
-                    "items": { "type": "number" },
-                    "description": "[经度, 纬度, 权重]"
-                  },
-                  { "type": "number", "description": "权重；经纬度按内置城市坐标表解析" }
-                ]
-              },
-              "province": { "type": "string", "description": "城市名有歧义时指定省份（如「市辖区」）" },
-              "color": { "type": "string" }
-            },
-            "additionalProperties": false
-          },
-          "description": "地图上的光斑点位（effectScatter）；城市只需写 {{name, value}}，坐标用内置表"
-        },
-        "pulse": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "value"],
-            "properties": {
-              "name": { "type": "string" },
-              "value": {
-                "oneOf": [
-                  {
-                    "type": "array",
-                    "minItems": 3,
-                    "maxItems": 3,
-                    "items": { "type": "number" },
-                    "description": "[经度, 纬度, 权重]"
-                  },
-                  { "type": "number", "description": "权重；经纬度按内置城市坐标表解析" }
-                ]
-              },
-              "province": { "type": "string", "description": "城市名有歧义时指定省份（如「市辖区」）" },
-              "color": { "type": "string" }
-            },
-            "additionalProperties": false
-          },
-          "description": "告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染"
-        },
-        "routes": {
-          "type": "array",
-          "description": "地图飞线（ECharts lines + 拖尾流光）；端点写城市名或 [经度, 纬度]，仅全国视图显示",
-          "items": {
-            "type": "object",
-            "required": ["from", "to"],
-            "additionalProperties": false,
-            "properties": {
-              "from": {
-                "oneOf": [
-                  { "type": "string", "description": "城市名，按内置坐标表解析" },
-                  { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度]" }
-                ]
-              },
-              "to": {
-                "oneOf": [
-                  { "type": "string", "description": "城市名，按内置坐标表解析" },
-                  { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度]" }
-                ]
-              },
-              "value": { "type": "number", "description": "线宽权重，1–2.4" }
-            }
-          }
-        },
-        "links": {
-          "type": "array",
-          "description": "城市间流光连线（与 routes 等价的新名字；两者同时写时以 links 为准），端点写城市名或 [经度, 纬度]，仅全国视图显示",
-          "items": {
-            "type": "object",
-            "required": ["from", "to"],
-            "additionalProperties": false,
-            "properties": {
-              "from": {
-                "oneOf": [
-                  { "type": "string", "description": "城市名，按内置坐标表解析" },
-                  { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度]" }
-                ]
-              },
-              "to": {
-                "oneOf": [
-                  { "type": "string", "description": "城市名，按内置坐标表解析" },
-                  { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度]" }
-                ]
-              },
-              "value": { "type": "number", "description": "线宽权重，1–2.4" }
-            }
-          }
-        },
         "bind": {
           "oneOf": [
             { "type": "string", "description": "整块绑定：路径指向对象，字段合并进组件" },
             { "type": "object", "additionalProperties": { "type": "string" }, "description": "逐字段绑定：组件字段 → 数据集路径" }
           ],
           "description": "引用 datasets 中的数据"
-        },
+        }
+      }
+    },
 
-        "value": { "type": ["number", "string"] },
-        "countUp": { "type": "boolean", "description": "KPI 数字滚动，默认开启" },
-        "variant": {
-          "type": "string",
-          "enum": ["ring", "orb", "pedestal"],
-          "description": "hero 视觉变体：ring 同心环 / orb 球体辉光 / pedestal 基座悬浮核"
-        },
-        "label": { "type": "string", "description": "hero 中心主标题（value 下方的说明）" },
-        "tabs": {
-          "type": "array",
-          "maxItems": 8,
-          "description": "hero 下弧排列的切换按钮，点击写入顶层 state 轴",
-          "items": {
-            "type": "object",
-            "required": ["label", "axis", "value"],
-            "properties": {
-              "label": { "type": "string" },
-              "axis": { "type": "string", "description": "state.axes 里的轴名" },
-              "value": { "type": ["string", "number"], "description": "该轴上的选项值" }
-            },
-            "additionalProperties": false
-          }
-        },
-        "unit": { "type": "string" },
-        "delta": { "type": "number" },
-        "deltaUnit": { "type": "string" },
-        "deltaLabel": { "type": "string" },
-        "deltaGood": { "type": "boolean" },
-        "deltaTone": { "type": "string", "enum": ["good", "bad", "neutral"] },
-        "tone": { "type": "string", "enum": ["danger", "warning", "success"] },
-        "spark": { "type": "array", "items": { "type": "number" } },
-        "hint": { "type": "string" },
-        "color": { "type": "string" },
-
-        "kind": {
-          "type": "string",
-          "enum": ["line", "area", "bar", "bar3d", "horizontalBar", "stackedBar", "stackedHorizontalBar", "mirrorBar", "waterfall", "pie", "donut", "radar", "gauge", "ring", "scatter", "funnel", "combo"]
-        },
-        "chart": {
-          "type": "string",
-          "description": "kind 的旧别名，保留兼容"
-        },
-        "categories": { "type": "array", "items": { "type": ["string", "number"] } },
-        "series": { "type": "array", "items": { "$ref": "#/$defs/series" } },
-        "axisName": {
-          "type": "array",
-          "maxItems": 2,
-          "items": { "type": "string" },
-          "description": "combo 图的轴标题：[左轴, 右轴]"
-        },
-        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
-        "total": { "type": "number", "description": "分项合计的期望值，仅供 audit 核对" },
-        "indicators": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name"],
-            "properties": {
-              "name": { "type": "string" },
-              "max": { "type": "number" }
-            },
-            "additionalProperties": false
-          }
-        },
-        "legend": { "type": "boolean" },
-        "smooth": { "type": "boolean" },
-        "max": { "type": "number" },
-        "min": { "type": "number" },
-        "xName": { "type": "string" },
-        "yName": { "type": "string" },
-
-        "half": { "type": "boolean", "description": "gauge 画半圆（180°→0°），矮面板更透气" },
-        "percent": { "type": "boolean", "description": "stackedHorizontalBar 按类目归一化到 100%" },
-        "labelTop": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 50,
-          "description": "地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标"
-        },
-        "tooltip": {
-          "type": "object",
-          "description": "地图悬浮窗的扩展字段；每项从 regions[].fields 读取（仅 map）",
+    "widgetKpi": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
           "properties": {
-            "fields": {
+            "type": { "const": "kpi" },
+            "value": { "type": ["number", "string"] },
+            "countUp": { "type": "boolean", "description": "KPI 数字滚动，默认开启" },
+            "unit": { "type": "string" },
+            "delta": { "type": "number" },
+            "deltaUnit": { "type": "string" },
+            "deltaLabel": { "type": "string" },
+            "deltaGood": { "type": "boolean" },
+            "deltaTone": { "type": "string", "enum": ["good", "bad", "neutral"] },
+            "tone": { "type": "string", "enum": ["danger", "warning", "success"] },
+            "spark": { "type": "array", "items": { "type": "number" } },
+            "hint": { "type": "string" },
+            "color": { "type": "string" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetChart": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "chart" },
+            "kind": {
+              "type": "string",
+              "enum": ["line", "area", "bar", "bar3d", "horizontalBar", "stackedBar", "stackedHorizontalBar", "mirrorBar", "waterfall", "pie", "donut", "radar", "gauge", "ring", "scatter", "funnel", "combo"]
+            },
+            "value": { "type": ["number", "string"], "description": "gauge / ring 的单值" },
+            "unit": { "type": "string", "description": "gauge / ring 单位" },
+            "color": { "type": "string", "description": "gauge / ring 主色" },
+            "categories": { "type": "array", "items": { "type": ["string", "number"] } },
+            "series": { "type": "array", "items": { "$ref": "#/$defs/series" } },
+            "axisName": {
+              "type": "array",
+              "maxItems": 2,
+              "items": { "type": "string" },
+              "description": "combo 图的轴标题：[左轴, 右轴]"
+            },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "total": { "type": "number", "description": "分项合计的期望值，仅供 audit 核对" },
+            "indicators": {
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["key", "label"],
-                "additionalProperties": false,
+                "required": ["name"],
                 "properties": {
-                  "key": { "type": "string", "description": "取值字段；value 表示区域数值，其余从 regions[].fields 读取" },
-                  "label": { "type": "string" },
-                  "unit": { "type": "string" },
-                  "digits": { "type": "integer", "minimum": 0, "maximum": 6 }
-                }
+                  "name": { "type": "string" },
+                  "max": { "type": "number" }
+                },
+                "additionalProperties": false
               }
+            },
+            "legend": { "type": "boolean" },
+            "smooth": { "type": "boolean" },
+            "max": { "type": "number" },
+            "min": { "type": "number" },
+            "xName": { "type": "string" },
+            "yName": { "type": "string" },
+            "half": { "type": "boolean", "description": "gauge 画半圆（180°→0°），矮面板更透气" },
+            "percent": { "type": "boolean", "description": "stackedHorizontalBar 按类目归一化到 100%" },
+            "stateAxis": { "type": "string", "description": "chart 专用：点击类目时写入的 control:\"chart\" 状态轴名" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetMap": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "map" },
+            "drill": { "type": "string", "description": "点击地图省份时写入的状态轴名" },
+            "scope": { "type": "string", "enum": ["auto", "china", "province"], "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图" },
+            "province": { "type": "string", "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧" },
+            "points": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表" },
+            "pulse": { "type": "array", "items": { "$ref": "#/$defs/mapPoint" }, "description": "告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染" },
+            "links": { "type": "array", "items": { "$ref": "#/$defs/link" }, "description": "城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示" },
+            "regions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "value"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "value": { "type": "number" },
+                  "color": { "type": "string" },
+                  "fields": {
+                    "type": "object",
+                    "description": "地图 Tooltip 的附加字段，由 derive tree 的 carry 带出",
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "labels": { "type": "boolean" },
+            "zoom": { "type": "number" },
+            "labelTop": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50,
+              "description": "地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标"
+            },
+            "tooltip": { "$ref": "#/$defs/mapTooltip" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetRank": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "rank" },
+            "drill": { "type": "string", "description": "点击排行项时写入的状态轴名" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "max": { "type": "number" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetTable": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "table" },
+            "columns": { "$ref": "#/$defs/tableColumns" },
+            "rows": {
+              "type": "array",
+              "items": { "type": "object", "additionalProperties": { "type": ["string", "number", "null"] } }
+            },
+            "scroll": {
+              "type": "string",
+              "enum": ["marquee", "paged", "none"],
+              "description": "表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条"
+            },
+            "pageSize": { "type": "integer", "minimum": 1, "description": "每页/当前可见行数" },
+            "groupBy": { "type": "string", "description": "按字段分组，插入组标题行" },
+            "export": {
+              "oneOf": [
+                { "type": "boolean", "description": "true 显示 CSV 导出按钮" },
+                { "type": "string", "description": "导出文件名（不含扩展名）" }
+              ]
+            },
+            "rowClick": {
+              "oneOf": [
+                { "type": "boolean" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string" },
+                    "subtitle": { "type": "string" },
+                    "note": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "点击表格行打开只读详情抽屉；对象可自定义标题/副标题/说明"
+            },
+            "sort": { "$ref": "#/$defs/sortSpec" },
+            "highlight": {
+              "oneOf": [
+                { "$ref": "#/$defs/highlightRule" },
+                { "type": "array", "items": { "$ref": "#/$defs/highlightRule" } }
+              ]
             }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetProgress": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "progress" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetTimeline": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "timeline" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetStatus": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "status" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "columns": { "type": "number", "minimum": 1, "maximum": 6 }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetList": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "list" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetFlow": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "flow" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "direction": {
+              "type": "string",
+              "enum": ["horizontal", "vertical"],
+              "description": "flow 流程方向，默认横向"
+            }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetHero": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "hero" },
+            "value": { "type": ["number", "string"] },
+            "unit": { "type": "string" },
+            "countUp": { "type": "boolean" },
+            "hint": { "type": "string" },
+            "label": { "type": "string", "description": "hero 中心主标题（value 下方的说明）" },
+            "variant": {
+              "type": "string",
+              "enum": ["ring", "orb", "pedestal"],
+              "description": "hero 视觉变体：ring 同心环 / orb 球体辉光 / pedestal 基座悬浮核"
+            },
+            "tabs": {
+              "type": "array",
+              "maxItems": 8,
+              "description": "hero 下弧排列的切换按钮，点击写入顶层 state 轴",
+              "items": { "$ref": "#/$defs/heroTab" }
+            }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetText": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "text" },
+            "content": { "type": "string" },
+            "size": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
+            "align": { "type": "string", "enum": ["left", "center", "right"] },
+            "color": { "type": "string" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetCustom": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "custom" },
+            "html": { "type": "string" },
+            "svg": { "type": "string" }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widgetImage": {
+      "allOf": [
+        { "$ref": "#/$defs/widgetBase" },
+        {
+          "properties": {
+            "type": { "const": "image" },
+            "src": { "type": "string" },
+            "fit": { "type": "string", "enum": ["cover", "contain"] }
+          },
+          "required": ["type"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "widget": {
+      "oneOf": [
+        { "$ref": "#/$defs/widgetKpi" },
+        { "$ref": "#/$defs/widgetChart" },
+        { "$ref": "#/$defs/widgetMap" },
+        { "$ref": "#/$defs/widgetRank" },
+        { "$ref": "#/$defs/widgetTable" },
+        { "$ref": "#/$defs/widgetProgress" },
+        { "$ref": "#/$defs/widgetTimeline" },
+        { "$ref": "#/$defs/widgetStatus" },
+        { "$ref": "#/$defs/widgetList" },
+        { "$ref": "#/$defs/widgetFlow" },
+        { "$ref": "#/$defs/widgetHero" },
+        { "$ref": "#/$defs/widgetText" },
+        { "$ref": "#/$defs/widgetCustom" },
+        { "$ref": "#/$defs/widgetImage" }
+      ]
+    },
+
+    "trend": {
+      "type": "object",
+      "description": "标题栏右侧涨跌三角标：{ value, unit?, label?, good? }",
+      "properties": {
+        "value": { "type": "number", "description": "涨跌值，正数显示 ▲、负数显示 ▼" },
+        "unit": { "type": "string", "description": "数值单位，如 “%”，紧跟在数字后" },
+        "label": { "type": "string", "description": "数值后的说明，如“较昨日”" },
+        "good": { "type": "boolean", "description": "该方向是否为好（默认上涨为好）；false 时下跌显示绿色" }
+      },
+      "required": ["value"],
+      "additionalProperties": false
+    },
+
+    "mapPoint": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string" },
+        "value": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number" },
+              "description": "[经度, 纬度, 权重]"
+            },
+            { "type": "number", "description": "权重；经纬度按内置城市坐标表解析" }
+          ]
+        },
+        "province": { "type": "string", "description": "城市名有歧义时指定省份（如「市辖区」）" },
+        "color": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "linkEndpoint": {
+      "oneOf": [
+        { "type": "string", "description": "城市名，按内置坐标表解析" },
+        { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "[经度, 纬度]" }
+      ]
+    },
+
+    "link": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/$defs/linkEndpoint" },
+        "to": { "$ref": "#/$defs/linkEndpoint" },
+        "value": { "type": "number", "description": "线宽权重，1–2.4" }
+      }
+    },
+
+    "mapTooltip": {
+      "type": "object",
+      "description": "地图悬浮窗的扩展字段；每项从 regions[].fields 读取（仅 map）",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string", "description": "取值字段；value 表示区域数值，其余从 regions[].fields 读取" },
+              "label": { "type": "string" },
+              "unit": { "type": "string" },
+              "digits": { "type": "integer", "minimum": 0, "maximum": 6 }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "tableColumns": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "properties": {
+              "key": { "type": "string" },
+              "label": { "type": "string" },
+              "width": { "type": "number" },
+              "align": { "type": "string", "enum": ["left", "center", "right"] }
+            },
+            "additionalProperties": false
+          }
+        },
+        { "type": "number", "minimum": 1, "maximum": 6 }
+      ]
+    },
+
+    "sortSpec": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["key"],
+          "properties": {
+            "key": { "type": "string" },
+            "dir": { "type": "string", "enum": ["asc", "desc"] }
           },
           "additionalProperties": false
         },
-        "direction": {
-          "type": "string",
-          "enum": ["horizontal", "vertical"],
-          "description": "flow 流程方向，默认横向"
-        },
-
-        "regions": {
+        {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["name", "value"],
+            "required": ["key"],
             "properties": {
-              "name": { "type": "string" },
-              "value": { "type": "number" },
-              "color": { "type": "string" },
-              "fields": {
-                "type": "object",
-                "description": "地图 Tooltip 的附加字段，由 derive tree 的 carry 带出",
-                "additionalProperties": true
-              }
+              "key": { "type": "string" },
+              "dir": { "type": "string", "enum": ["asc", "desc"] }
             },
             "additionalProperties": false
           }
-        },
-        "labels": { "type": "boolean" },
-        "zoom": { "type": "number" },
+        }
+      ]
+    },
 
-        "columns": {
-          "oneOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["key", "label"],
-                "properties": {
-                  "key": { "type": "string" },
-                  "label": { "type": "string" },
-                  "width": { "type": "number" },
-                  "align": { "type": "string", "enum": ["left", "center", "right"] }
-                },
-                "additionalProperties": false
-              }
-            },
-            { "type": "number", "minimum": 1, "maximum": 6 }
-          ]
-        },
-        "rows": {
-          "type": "array",
-          "items": { "type": "object", "additionalProperties": { "type": ["string", "number", "null"] } }
-        },
-        "scroll": {
-          "type": "string",
-          "enum": ["marquee", "paged", "none"],
-          "description": "表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条"
-        },
-        "pageSize": { "type": "integer", "minimum": 1, "description": "每页/当前可见行数" },
-        "groupBy": { "type": "string", "description": "按字段分组，插入组标题行" },
-        "export": {
-          "oneOf": [
-            { "type": "boolean", "description": "true 显示 CSV 导出按钮" },
-            { "type": "string", "description": "导出文件名（不含扩展名）" }
-          ]
-        },
-        "rowClick": {
-          "oneOf": [
-            { "type": "boolean" },
-            {
-              "type": "object",
-              "properties": {
-                "title": { "type": "string" },
-                "subtitle": { "type": "string" },
-                "note": { "type": "string" }
-              },
-              "additionalProperties": false
-            }
-          ],
-          "description": "点击表格行打开只读详情抽屉；对象可自定义标题/副标题/说明"
-        },
-        "sort": {
-          "oneOf": [
-            {
-              "type": "object",
-              "required": ["key"],
-              "properties": {
-                "key": { "type": "string" },
-                "dir": { "type": "string", "enum": ["asc", "desc"] }
-              },
-              "additionalProperties": false
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["key"],
-                "properties": {
-                  "key": { "type": "string" },
-                  "dir": { "type": "string", "enum": ["asc", "desc"] }
-                },
-                "additionalProperties": false
-              }
-            }
-          ]
-        },
-        "highlight": {
-          "oneOf": [
-            { "$ref": "#/$defs/highlightRule" },
-            { "type": "array", "items": { "$ref": "#/$defs/highlightRule" } }
-          ]
-        },
-
-        "content": { "type": "string" },
-        "size": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
-        "align": { "type": "string", "enum": ["left", "center", "right"] },
-
-        "html": { "type": "string" },
-        "svg": { "type": "string" },
-        "src": { "type": "string" },
-        "fit": { "type": "string", "enum": ["cover", "contain"] }
+    "heroTab": {
+      "type": "object",
+      "required": ["label", "axis", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "axis": { "type": "string", "description": "state.axes 里的轴名" },
+        "value": { "type": ["string", "number"], "description": "该轴上的选项值" }
       },
-      "additionalProperties": true
+      "additionalProperties": false
     },
 
     "track": {
@@ -744,14 +895,15 @@
           ]
         },
         "limit": { "type": "integer", "minimum": 1 },
-        "shape": { "type": "string", "enum": ["rows", "object", "series", "map", "scope"] },
+        "shape": { "type": "string", "enum": ["rows", "object", "series", "map", "scope", "tree"] },
         "category": { "type": "string", "description": "shape=series 时的分类字段" },
         "series": {
           "type": "object",
           "additionalProperties": { "type": "string" },
           "description": "shape=series 时的系列映射：{ 系列名: 字段名 }；省略则自动取数值列"
         },
-        "key": { "type": "string", "description": "shape=map/scope 时的键字段（如 省份）" },
+        "key": { "type": "string", "description": "shape=map/scope/tree 时的键字段（如 省份）" },
+        "parent": { "type": "string", "description": "shape=tree 时的父级字段（如 城市）" },
         "national": { "type": "string", "description": "shape=scope 时的全国汇总数据集名" },
         "scale": {
           "type": "array",

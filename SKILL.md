@@ -87,6 +87,10 @@ node bin/screen-gen.mjs serve demo/dist --port 8080
 # 组件 / 主题目录（选型参考）：14 类组件 + 7 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
+
+# 字段速查（机器目录）：某类组件接受哪些字段
+node bin/screen-gen.mjs describe chart
+node bin/screen-gen.mjs describe --json --out catalog.json
 ```
 
 产物 `demo/dist/index.html` 是单个自包含文件，可以直接双击打开，不联网也能显示图表和中国地图（ECharts 与地图数据已内联，不需要额外的 JS/CSS 资源）。
@@ -157,7 +161,7 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
 
 ```json
 {
-  "version": 1,
+  "version": "1.0",
   "title": "智能运维告警中心",
   "subtitle": "ALARM OPERATIONS CENTER",
   "theme": "deep-space",
@@ -207,6 +211,7 @@ node bin/screen-gen.mjs check screen.json
 ```
 
 - `error` 必须修完。
+- `DSL001/DSL002/DSL003/DSL060`：顶层/组件字段拼错或版本不对。`version` 必须是字符串 `"1.0"`；未知字段会给出最近似字段建议。字段白名单用 `screen-gen describe <type>` 查。
 - `尺寸` 警告要当成真问题：内容会被截断。调整 `weight` 或删除组件。
 - `无法匹配的省份/城市` 警告：地图名称用内置边界里的简称（`广东`、`内蒙古`）；市级状态下的城市名写简称或全称均可。
 - `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。
@@ -228,6 +233,7 @@ node bin/screen-gen.mjs check screen.json --requirements docs/quality/requiremen
 
 ```bash
 node bin/screen-gen.mjs render screen.json --out dist
+node bin/screen-gen.mjs render screen.json --out dist --timing --json   # 各阶段耗时
 ```
 
 交付前的一次性检查（结构 + 审计 + 渲染，可选截图）：

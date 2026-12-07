@@ -35,6 +35,7 @@ import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
 import { SCREEN_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
+import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -385,14 +386,20 @@ function diffSummary(base, next) {
 /* ---------------- HTML ---------------- */
 
 export function renderHtml(spec, options = {}) {
+  const timing = timingFrom(options.timing)
+  const renderOptions = timing.enabled ? { ...options, timing } : options
   const work = jsonClone(spec)
   const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe })
+  timing.add('layout-plan')
   assignIds(work)
+  timing.add('assign-ids')
   const state = analyzeState(work)
+  timing.add('state-analyze')
   const result = state.present && state.axes.length && state.combos.length
-    ? renderStatefulHtml(work, options, state)
-    : renderStaticHtml(work, options)
+    ? renderStatefulHtml(work, renderOptions, state)
+    : renderStaticHtml(work, renderOptions)
   if (layoutPlan) result.layoutPlan = layoutPlan
+  result.timings = timing.snapshot()
   return result
 }
 
@@ -412,6 +419,7 @@ function renderStaticHtml(spec, options = {}) {
     allowHtml = false,
     auditSource = null,
     auditAllow = [],
+    timing = null,
   } = options
 
   // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
@@ -426,12 +434,14 @@ function renderStaticHtml(spec, options = {}) {
       prepared.errors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
     }
   }
+  timing?.add('prepare')
   const validation = validateSpec(prepared.doc, { resolve: false })
   if (prepared.errors.length) {
     validation.errors.unshift(...prepared.errors)
     validation.bindingErrors = prepared.errors
   }
   if (prepared.warnings.length) validation.warnings.unshift(...prepared.warnings)
+  timing?.add('validate')
   if (validation.errors.length && !force) {
     const err = new Error(`spec 校验失败：\n- ${validation.errors.join('\n- ')}`)
     err.code = prepared.errors.length ? 'E_BINDING' : 'E_VALIDATE'
@@ -449,6 +459,7 @@ function renderStaticHtml(spec, options = {}) {
   // requireData 与 demo 互斥：只允许真实数据，缺就报错
   const filled = demo && !requireData ? fillDemo(doc) : JSON.parse(JSON.stringify(doc))
   const mergeResult = applyWidgetPatches(filled, data)
+  timing?.add('demo')
 
   if (requireData) {
     const missing = findMissingData(mergeResult.doc)
@@ -480,9 +491,11 @@ function renderStaticHtml(spec, options = {}) {
     }
   }
 
+  timing?.add('audit')
   const { html: widgetsHtml, charts, resolved, theme, links: orbitLinks } = renderStageBody(mergeResult.doc, { allowHtml })
   const rectIssues = checkRects(resolved)
   stageNotes(validation, resolved)
+  timing?.add('render')
 
   const widgetList = flattenWidgets(mergeResult.doc.layout)
   const totalWidgets = widgetList.length
@@ -557,6 +570,7 @@ function renderStaticHtml(spec, options = {}) {
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(theme.fx))};</script>`
+  timing?.add('assets')
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -591,6 +605,8 @@ ${fxTag}
 </body>
 </html>
 `
+
+  timing?.add('assemble')
 
   return {
     html,
@@ -630,6 +646,7 @@ function renderStatefulHtml(spec, options, state) {
     allowHtml = false,
     auditSource = null,
     auditAllow = [],
+    timing = null,
   } = options
 
   if (state.errors.length && !force) {
@@ -642,6 +659,7 @@ function renderStatefulHtml(spec, options, state) {
   const { defaultKey } = orderedCombos(state)
   const built = buildStateDocs(spec, state, data, { demo: demo && !requireData })
   const base = built[0]
+  timing?.add('state-expand')
 
   // 页脚、审计、绑定统计都按默认状态计算
   const totalWidgets = flattenWidgets(base.doc.layout).length
@@ -877,6 +895,7 @@ function renderStatefulHtml(spec, options, state) {
     if (Object.keys(ops).length) states[item.key].charts = ops
   }
 
+  timing?.add('render-states')
   if (bindingErrors.length) errors.unshift(...bindingErrors)
   if (errors.length && !force) {
     const err = new Error(`spec 校验失败：\n- ${errors.join('\n- ')}`)
@@ -1011,6 +1030,7 @@ function renderStatefulHtml(spec, options, state) {
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
   const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(baseTheme.fx))};</script>`
+  timing?.add('assets')
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1059,6 +1079,8 @@ ${fxTag}
     resolved: base.doc,
     theme: baseValidation?.theme || { id: baseTheme.id, label: baseTheme.label },
   }
+
+  timing?.add('assemble')
 
   return {
     html,
@@ -1264,6 +1286,7 @@ function usage() {
   --audit-source <file>  渲染前核对数字是否来自原始数据，对不上直接失败
   --audit-allow <a,b>    审计时明确允许的派生值
   --allow-html        跳过 custom 组件的 HTML/SVG 净化（仅限可信内容）
+  --timing            输出各阶段耗时（--json 时并入 timings）
   --json              以 JSON 输出结果（便于智能体解析）
   --vue               额外产出 Screen.vue
   --force             忽略 spec 校验错误强行渲染
@@ -1287,6 +1310,7 @@ function parseArgs(argv) {
     auditAllow: [],
     requirementsFile: null,
     layoutRecipe: null,
+    timing: false,
     json: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -1341,6 +1365,9 @@ function parseArgs(argv) {
         opts.layoutRecipe = id
         break
       }
+      case '--timing':
+        opts.timing = true
+        break
       case '--json':
         opts.json = true
         break
@@ -1469,9 +1496,11 @@ function main() {
   // HTML 就在 assets/ 目录里时，相对路径是 "."（同级），不是 "assets"
   const assetBase = nameDir === '.' ? 'assets' : path.posix.relative(nameDir, 'assets') || '.'
 
+  const timing = createTiming(opts.timing)
   const renderOptions = {
     data,
     demo: opts.demo,
+    timing,
     assetMode: opts.assetMode,
     assetBase,
     force: opts.force,
@@ -1546,6 +1575,9 @@ function main() {
   }
 
   const size = fs.statSync(htmlPath).size
+  timing.add('write')
+  const timings = timing.finish()
+  result.timings = timings
 
   if (opts.json) {
     console.log(JSON.stringify({
@@ -1570,6 +1602,7 @@ function main() {
       layoutRecipe: result.layoutPlan?.recipe || null,
       layoutPlan: result.layoutPlan || null,
       audit: result.audit,
+      ...(timings ? { timings } : {}),
       ...(requirements ? { requirements } : {}),
     }, null, 2))
     return
@@ -1616,6 +1649,9 @@ function main() {
   }
   if (result.rectIssues.length) {
     console.warn(`  ⚠ 尺寸：\n    - ${result.rectIssues.map(i => `${i.id}: ${i.message}`).join('\n    - ')}`)
+  }
+  if (timings) {
+    console.log(`  耗时：${timings.totalMs}ms（${timings.phases.map(p => `${p.phase} ${p.ms}ms`).join(' · ')}）`)
   }
   console.log('')
 }

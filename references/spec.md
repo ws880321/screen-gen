@@ -25,7 +25,7 @@
 
 ```json
 {
-  "version": 1,
+  "version": "1.0",
   "title": "智能运维告警中心",
   "subtitle": "ALARM OPERATIONS CENTER",
   "theme": "deep-space",
@@ -39,6 +39,7 @@
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
+| `version` | 是 | DSL 版本，当前必须是字符串 `"1.0"`；整数 `1` 或缺失会报 `DSL003` / `DSL060` |
 | `title` | 是 | 大屏标题，建议 6–16 个汉字 |
 | `subtitle` | 否 | 标题下的副标题，常用英文或拼音 |
 | `titleStyle` | 否 | 面板标题形态：`tick`（默认，渐变竖条）/ `underline`（下划线）/ `capsule`（胶囊） |
@@ -380,7 +381,7 @@
 
 - 支持**省级行政区**；`广东` 会自动归一为 `广东省`。地市边界内置 33 份省级文件，城市名写简称（`广州`）或全称（`广州市`）都能匹配。
 - **自动底图范围**：没有 `drill` 时按数据自动判断——`regions` / `points` / `pulse` 的行政区都在同一个省（如全是北京各区）就直接用该省地市底图，跨多省仍用全国图。需要覆盖时写 `scope: "china" | "province" | "auto"`（默认 `auto`）和 `province`（如 `"北京"`）。只有省份汇总、没有地市数值时，整省按单色显示并在图下标注省份数值；`hud.location` 只在没有可识别数据时兜底。
-- `links`（旧写法 `routes`）叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
+- `links` 叠加飞线（`lines` + 拖尾流光），端点写城市名（内置坐标表）或 `[经度, 纬度]`；仅全国视图显示：
   ```json
   "links": [
     { "from": "北京", "to": "深圳", "value": 1.8 },
@@ -1023,6 +1024,9 @@
 # 原始数据 → records JSON（CSV / TSV / JSON / JSONL / Markdown / 问答文本 / xlsx）
 node scripts/data.mjs raw.csv --out data.json
 
+# 组件字段速查（来自 schema + 注册表，不读源码）
+node scripts/describe.mjs [type] [--json] [--out catalog.json]
+
 # 校验（0 = 通过，1 = 有错误）
 node scripts/check.mjs screen.json [--data data.json]
 
@@ -1030,7 +1034,7 @@ node scripts/check.mjs screen.json [--data data.json]
 node scripts/verify.mjs screen.json --data data.json --out dist [--screenshot]
 
 # 渲染 HTML（默认离线内联 ECharts + 中国地图）
-node scripts/render.mjs screen.json --out dist
+node scripts/render.mjs screen.json --out dist [--timing --json]
 
 # 额外产出 Vue SFC（需要项目自己安装 echarts）
 node scripts/render.mjs screen.json --out dist --vue

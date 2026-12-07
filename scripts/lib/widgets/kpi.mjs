@@ -67,7 +67,6 @@ function Kpi(node, rect, ctx) {
 
 export default {
   type: 'kpi',
-  aliases: ['stat'],
   minSize: [150, 100],
   needsTitle: false,
   dataWidget: true,

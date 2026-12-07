@@ -24,6 +24,7 @@ import {
   writeRequirementsArtifacts,
 } from './lib/requirements.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
+import { createTiming } from './lib/timing.mjs'
 import { renderScreen } from './render.mjs'
 
 const CHROME_CANDIDATES = [
@@ -90,6 +91,7 @@ function usage() {
   --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
   --screenshot [file]    用本机 Chrome 截图（默认 <out>/screen.png）
   --force                忽略校验错误强行渲染（不建议）
+  --timing               输出各阶段耗时
   --json                 JSON 输出
   -h, --help             显示帮助
 `)
@@ -110,6 +112,7 @@ function parseArgs(argv) {
     screenshot: null,
     json: false,
     force: false,
+    timing: false,
   }
   let i = 0
   const value = (flag) => {
@@ -145,6 +148,7 @@ function parseArgs(argv) {
         opts.screenshot = next && !next.startsWith('-') ? argv[++i] : ''
         break
       }
+      case '--timing': opts.timing = true; break
       case '--json': opts.json = true; break
       case '-h':
       case '--help': usage(); process.exit(0); break
@@ -308,10 +312,12 @@ function main() {
 
   let renderResult = null
   let audit = null
+  const timing = createTiming(opts.timing)
   if ((!errors.length && requirementsPass) || opts.force) {
     try {
       const result = renderScreen(spec, {
         data,
+        timing,
         demo: opts.demo,
         auditSource: auditSettings.sourceText,
         auditAllow: auditSettings.allow,
@@ -322,6 +328,7 @@ function main() {
       fs.mkdirSync(outDir, { recursive: true })
       fs.writeFileSync(htmlPath, result.html, 'utf8')
       fs.writeFileSync(path.join(outDir, 'screen.json'), JSON.stringify(result.doc, null, 2), 'utf8')
+      timing.add('write')
       // 写盘成功后才标记产物，避免写失败后 statSync 再抛一次
       renderResult = result
     }
@@ -338,6 +345,7 @@ function main() {
   }
 
   const ok = errors.length === 0 && requirementsPass
+  const timings = timing.enabled ? timing.finish() : null
   const result = {
     ok,
     errors,
@@ -346,6 +354,7 @@ function main() {
     layoutRecipe: checked.autoLayout?.recipe || null,
     layoutPlan: checked.autoLayout || null,
     ...(requirements ? { requirements } : {}),
+    ...(timings ? { timings } : {}),
     audit: audit
       ? {
           sourceCount: audit.sourceCount,
@@ -405,6 +414,9 @@ function main() {
     if (warnings.length) {
       console.log(`⚠ 警告 ${warnings.length}：`)
       warnings.forEach(w => console.log(`  - ${w}`))
+    }
+    if (timings) {
+      console.log(`耗时：${timings.totalMs}ms（${timings.phases.map(p => `${p.phase} ${p.ms}ms`).join(' · ')}）`)
     }
     console.log(ok ? '\n结果：可以交付\n' : '\n结果：需要修复\n')
   }

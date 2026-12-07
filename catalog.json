@@ -1,0 +1,696 @@
+{
+  "dslVersion": "1.0",
+  "schemaSha256": "87c61a7b5c33e150d01ac0d4dbda2ae0a6c215a813e8fb826180d067f8541ad9",
+  "theme": {
+    "canonical": [
+      "deep-space",
+      "gov-steady",
+      "light-business",
+      "industrial-energy",
+      "carbon-green-energy",
+      "red-black",
+      "violet"
+    ],
+    "aliases": {
+      "tech-blue": "deep-space",
+      "ocean": "deep-space",
+      "crimson": "deep-space",
+      "navy-gold": "gov-steady",
+      "light": "light-business",
+      "amber": "industrial-energy",
+      "graphite": "industrial-energy",
+      "emerald": "carbon-green-energy"
+    }
+  },
+  "widgetTypes": [
+    "kpi",
+    "chart",
+    "map",
+    "rank",
+    "table",
+    "progress",
+    "timeline",
+    "status",
+    "list",
+    "flow",
+    "hero",
+    "text",
+    "custom",
+    "image"
+  ],
+  "schemaWidgetTypes": [
+    "kpi",
+    "chart",
+    "map",
+    "rank",
+    "table",
+    "progress",
+    "timeline",
+    "status",
+    "list",
+    "flow",
+    "hero",
+    "text",
+    "custom",
+    "image"
+  ],
+  "widgets": [
+    {
+      "type": "kpi",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "color",
+        "countUp",
+        "delta",
+        "deltaGood",
+        "deltaLabel",
+        "deltaTone",
+        "deltaUnit",
+        "hidden",
+        "hint",
+        "icon",
+        "id",
+        "spark",
+        "title",
+        "tone",
+        "trend",
+        "type",
+        "unit",
+        "value",
+        "weight"
+      ],
+      "dataShape": {
+        "value": "number | string",
+        "optional": [
+          "delta",
+          "unit",
+          "spark"
+        ]
+      },
+      "minSize": [
+        150,
+        100
+      ],
+      "needsTitle": false,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "chart",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "axisName",
+        "bare",
+        "bind",
+        "categories",
+        "chip",
+        "chipTone",
+        "chrome",
+        "color",
+        "half",
+        "hidden",
+        "icon",
+        "id",
+        "indicators",
+        "items",
+        "kind",
+        "legend",
+        "max",
+        "min",
+        "percent",
+        "series",
+        "smooth",
+        "stateAxis",
+        "title",
+        "total",
+        "trend",
+        "type",
+        "unit",
+        "value",
+        "weight",
+        "xName",
+        "yName"
+      ],
+      "dataShape": {
+        "categories": "array",
+        "series": "array",
+        "items": "array（pie/donut/funnel）"
+      },
+      "minSize": [
+        240,
+        150
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": true,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "map",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "drill",
+        "hidden",
+        "icon",
+        "id",
+        "labelTop",
+        "labels",
+        "links",
+        "points",
+        "province",
+        "pulse",
+        "regions",
+        "scope",
+        "title",
+        "tooltip",
+        "trend",
+        "type",
+        "weight",
+        "zoom"
+      ],
+      "dataShape": {
+        "regions": "array",
+        "points": "array",
+        "pulse": "array",
+        "links": "array"
+      },
+      "minSize": [
+        380,
+        280
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": true,
+        "mapExtras": true
+      }
+    },
+    {
+      "type": "rank",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "drill",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "max",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        260,
+        180
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": true,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "table",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "columns",
+        "export",
+        "groupBy",
+        "hidden",
+        "highlight",
+        "icon",
+        "id",
+        "pageSize",
+        "rowClick",
+        "rows",
+        "scroll",
+        "sort",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "rows": "array",
+        "columns": "array | number"
+      },
+      "minSize": [
+        320,
+        200
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "progress",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        240,
+        150
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "timeline",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        240,
+        170
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "status",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "columns",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        240,
+        150
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "list",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        280,
+        170
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "flow",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "direction",
+        "hidden",
+        "icon",
+        "id",
+        "items",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "items": "array"
+      },
+      "minSize": [
+        300,
+        120
+      ],
+      "needsTitle": true,
+      "dataWidget": true,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "hero",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "countUp",
+        "hidden",
+        "hint",
+        "icon",
+        "id",
+        "label",
+        "tabs",
+        "title",
+        "trend",
+        "type",
+        "unit",
+        "value",
+        "variant",
+        "weight"
+      ],
+      "dataShape": {
+        "value": "number | string",
+        "optional": [
+          "tabs"
+        ]
+      },
+      "minSize": [
+        280,
+        220
+      ],
+      "needsTitle": false,
+      "dataWidget": false,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "text",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "align",
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "color",
+        "content",
+        "hidden",
+        "icon",
+        "id",
+        "size",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "content": "string"
+      },
+      "minSize": [
+        100,
+        36
+      ],
+      "needsTitle": false,
+      "dataWidget": false,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "custom",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "hidden",
+        "html",
+        "icon",
+        "id",
+        "svg",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "html": "string",
+        "svg": "string"
+      },
+      "minSize": [
+        100,
+        60
+      ],
+      "needsTitle": false,
+      "dataWidget": false,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "image",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "bare",
+        "bind",
+        "chip",
+        "chipTone",
+        "chrome",
+        "fit",
+        "hidden",
+        "icon",
+        "id",
+        "src",
+        "title",
+        "trend",
+        "type",
+        "weight"
+      ],
+      "dataShape": {
+        "src": "string"
+      },
+      "minSize": [
+        100,
+        60
+      ],
+      "needsTitle": false,
+      "dataWidget": false,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    }
+  ]
+}

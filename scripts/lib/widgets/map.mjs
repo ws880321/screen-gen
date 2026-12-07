@@ -244,9 +244,9 @@ export default {
     }
     checkPoints(node.points, 'points')
     checkPoints(node.pulse, 'pulse')
-    const linkField = node.links !== undefined ? 'links' : (node.routes !== undefined ? 'routes' : null)
-    if (!linkField) return
-    const links = linkField === 'links' ? node.links : node.routes
+    const linkField = 'links'
+    const links = node.links
+    if (links === undefined) return
     if (!Array.isArray(links)) {
       warn(`${label}: ${linkField} 必须是数组，飞线将被忽略`)
       return
