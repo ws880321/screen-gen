@@ -138,6 +138,18 @@ python3.10 <screen-score>/scripts/generation_gate.py --result score/result.json 
 
 `generation_gate.py` / `screenshot_probe.py` 需要带 numpy + Pillow 的 Python（本机为 `python3.10`）。
 
+## 视觉回归与决策任务
+
+```bash
+# 首次建立基线（或确认改版）
+node scripts/visual-check.mjs --baseline demo/score-suite/visual-baseline --current demo/score-suite/visual-current --accept
+
+# 发布前对比；默认遮罩顶栏动态日期/时钟
+node scripts/visual-check.mjs --baseline demo/score-suite/visual-baseline --current demo/score-suite/visual-current --out visual-report.json
+```
+
+退出码 0 = 通过；差异超过阈值（默认 0.2%）时退出 1，并输出差异 bbox。人工验收方法见 [docs/design/decision-tasks.md](docs/design/decision-tasks.md)。
+
 ## 数据读取与派生
 
 用户给的文件通常不是渲染器要的形状。先统一转成 records：

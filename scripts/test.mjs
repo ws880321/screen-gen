@@ -9,11 +9,13 @@ import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { buildCoverageSpec, buildScoreResult } from './score-result.mjs'
+import { compareImages, decodePng } from './lib/png.mjs'
 import { RenderCache } from './lib/cache.mjs'
 import { convertCoord, gcj02ToWgs84, wgs84ToGcj02 } from './lib/coord.mjs'
 import { formatJson } from './lib/canonical.mjs'
@@ -1876,6 +1878,63 @@ test('tooltip 只允许出现在 map 组件', () => {
 })
 
 console.log('\n数据安全与契约')
+function tinyPng(width, height, pixels) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8
+  ihdr[9] = 6
+  const raw = Buffer.alloc(height * (1 + width * 4))
+  for (let y = 0; y < height; y += 1) {
+    raw[y * (1 + width * 4)] = 0
+    pixels.copy(raw, y * (1 + width * 4) + 1, y * width * 4, (y + 1) * width * 4)
+  }
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(data.length, 0)
+    head.write(type, 4, 'ascii')
+    return Buffer.concat([head, data, Buffer.alloc(4)])
+  }
+  return Buffer.concat([
+    signature,
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+test('视觉回归：PNG 解码与像素差异/遮罩', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-png-'))
+  try {
+    const basePixels = Buffer.from([
+      255, 0, 0, 255, 0, 255, 0, 255,
+      0, 0, 255, 255, 255, 255, 255, 255,
+    ])
+    const changed = Buffer.from(basePixels)
+    changed[0] = 0
+    const a = path.join(tmp, 'a.png')
+    const b = path.join(tmp, 'b.png')
+    fs.writeFileSync(a, tinyPng(2, 2, basePixels))
+    fs.writeFileSync(b, tinyPng(2, 2, changed))
+    const imageA = decodePng(a)
+    const imageB = decodePng(b)
+    assert.deepEqual([imageA.width, imageA.height], [2, 2])
+    assert.ok(compareImages(imageA, imageA, { threshold: 0 }).ok)
+    const diff = compareImages(imageA, imageB, { threshold: 0.001 })
+    assert.equal(diff.ok, false)
+    assert.ok(diff.diffPixels >= 1)
+    const masked = compareImages(imageA, imageB, {
+      threshold: 0.001,
+      masks: [{ x: 0, y: 0, w: 1, h: 1 }],
+    })
+    assert.ok(masked.ok, '遮罩区域内的差异不应计入')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test('score-result：spec 转 screen-score result / 多页覆盖合并', () => {
   const spec = loadExample('alarm-center')
   const result = buildScoreResult(spec)
