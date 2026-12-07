@@ -15,6 +15,8 @@ import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { formatJson } from './lib/canonical.mjs'
 import { buildCatalog, describeWidget } from './lib/catalog.mjs'
+import { applySpecPatch } from './lib/spec-patch.mjs'
+import { structuralDiff } from './lib/structural-diff.mjs'
 import { buildDslDocs } from './lib/docs.mjs'
 import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
@@ -640,6 +642,201 @@ test('docs/dsl.md 与 schema 同步且覆盖全部字段', () => {
   walk(schema)
   for (const key of keys) {
     assert.ok(markdown.includes(`\`${key}\``), `文档缺少字段 ${key}`)
+  }
+})
+
+console.log('\nW3：编辑 / diff / patch / 交付')
+
+test('edit：按组件 id 改值、dry-run 与 .bak', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-edit-'))
+  try {
+    const file = path.join(tmp, 'screen.json')
+    const original = {
+      version: '1.0',
+      title: '编辑',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '项' }] },
+    }
+    fs.writeFileSync(file, formatJson(original), 'utf8')
+    const before = fs.readFileSync(file, 'utf8')
+
+    const dry = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'edit.mjs'), file,
+      '--set', 'widgets.k1.value=42', '--dry-run', '--json'], { encoding: 'utf8' })
+    assert.equal(dry.status, 0, dry.stderr)
+    assert.equal(fs.readFileSync(file, 'utf8'), before, 'dry-run 不应写文件')
+
+    const applied = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'edit.mjs'), file,
+      '--set', 'widgets.k1.value=42', '--set', 'hud.left=编辑测试'], { encoding: 'utf8' })
+    assert.equal(applied.status, 0, applied.stderr)
+    const updated = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert.equal(updated.layout.children[0].value, 42)
+    assert.equal(updated.hud.left, '编辑测试')
+    assert.equal(fs.readFileSync(`${file}.bak`, 'utf8'), before, '缺少原文件备份')
+
+    const fmt = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fmt.mjs'), file, '--check'], { encoding: 'utf8' })
+    assert.equal(fmt.status, 0, 'edit 写入后应保持规范化')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('edit：校验失败不落盘', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-edit-bad-'))
+  try {
+    const file = path.join(tmp, 'screen.json')
+    fs.writeFileSync(file, formatJson({
+      version: '1.0',
+      title: '编辑',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] },
+    }), 'utf8')
+    const before = fs.readFileSync(file, 'utf8')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'edit.mjs'), file,
+      '--set', 'widgets.k1.bogus=1'], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    assert.ok(run.stderr.includes('DSL002'), run.stderr)
+    assert.equal(fs.readFileSync(file, 'utf8'), before, '校验失败不应改写原文件')
+    assert.ok(!fs.existsSync(`${file}.bak`), '校验失败不应产生备份')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('diff：忽略键序，数组按 id 匹配', () => {
+  const a = {
+    version: '1.0',
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }, { type: 'kpi', id: 'k2', value: 2 }] },
+  }
+  const reordered = {
+    layout: { children: [{ value: 1, id: 'k1', type: 'kpi' }, { value: 2, id: 'k2', type: 'kpi' }], type: 'row' },
+    title: 'x',
+    version: '1.0',
+  }
+  assert.deepEqual(structuralDiff(a, reordered), [], '键序/缩进不应产生 diff')
+  const b = JSON.parse(JSON.stringify(a))
+  b.layout.children.find(w => w.id === 'k2').value = 9
+  const changes = structuralDiff(a, b)
+  assert.equal(changes.length, 1)
+  assert.equal(changes[0].op, 'set')
+  assert.ok(changes[0].path.includes('[k2]'), changes[0].path)
+})
+
+test('patch：$set / $unset / 数组按 id 合并且不修改入参', () => {
+  const doc = {
+    version: '1.0',
+    title: 't',
+    hud: { left: 'a', right: 'b' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1, unit: '项' }] },
+  }
+  const snapshot = JSON.stringify(doc)
+  const result = applySpecPatch(doc, {
+    $set: { title: 'n', 'widgets.k1.value': 9 },
+    $unset: ['hud.left'],
+    $merge: { 'layout.children': [{ id: 'k1', unit: '单' }, { type: 'kpi', id: 'k2', value: 2 }] },
+  })
+  assert.deepEqual(result.errors, [])
+  assert.equal(result.doc.title, 'n')
+  assert.equal(result.doc.hud.left, undefined)
+  assert.equal(result.doc.hud.right, 'b')
+  const k1 = result.doc.layout.children.find(w => w.id === 'k1')
+  assert.equal(k1.value, 9)
+  assert.equal(k1.unit, '单', '$merge 应合并同 id 字段')
+  assert.ok(result.doc.layout.children.some(w => w.id === 'k2'), '$merge 应追加新 id')
+  assert.equal(JSON.stringify(doc), snapshot, '不应修改传入 doc')
+})
+
+test('render / check --patch 优先级高于 --data', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-patch-'))
+  try {
+    const spec = path.join(tmp, 'screen.json')
+    const data = path.join(tmp, 'data.json')
+    const patch = path.join(tmp, 'patch.json')
+    fs.writeFileSync(spec, formatJson({
+      version: '1.0',
+      title: '补丁',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '项' }] },
+    }), 'utf8')
+    fs.writeFileSync(data, JSON.stringify({ k1: { value: 500 } }), 'utf8')
+    fs.writeFileSync(patch, JSON.stringify({ $set: { 'widgets.k1.value': 123, title: '补丁标题' } }), 'utf8')
+
+    const out = path.join(tmp, 'dist')
+    const render = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), spec,
+      '--data', data, '--patch', patch, '--out', out, '--json'], { encoding: 'utf8' })
+    assert.equal(render.status, 0, render.stderr)
+    const resolved = JSON.parse(fs.readFileSync(path.join(out, 'screen.json'), 'utf8'))
+    assert.equal(resolved.title, '补丁标题')
+    assert.equal(resolved.layout.children[0].value, 123, '--patch 应覆盖 --data')
+
+    const check = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check.mjs'), spec,
+      '--data', data, '--patch', patch, '--json'], { encoding: 'utf8' })
+    assert.equal(check.status, 0, check.stdout + check.stderr)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deliver：产物、manifest 哈希、gzip 与需求门禁产物', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-'))
+  try {
+    const out = path.join(tmp, 'dist')
+    const requirements = path.join(tmp, 'requirements.json')
+    fs.writeFileSync(requirements, JSON.stringify({
+      id: 'w3',
+      title: 'W3 交付',
+      requirements: [{ id: 'R-1', must: true, checks: [{ type: 'component', types: ['kpi'], min: 1 }] }],
+    }), 'utf8')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'),
+      path.join(ROOT, 'examples', 'alarm-center.json'), '--out', out,
+      '--requirements', requirements, '--gzip', '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const result = JSON.parse(run.stdout)
+    assert.equal(result.ok, true)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.dslVersion, '1.0')
+    assert.equal(manifest.schemaSha256.length, 64)
+    assert.ok(manifest.generatedAt && !Number.isNaN(Date.parse(manifest.generatedAt)))
+    assert.equal(manifest.packageVersion, JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version)
+    assert.equal(manifest.dataProvenance, 'demo')
+    for (const artifact of manifest.artifacts) {
+      const file = path.join(out, artifact.path)
+      assert.ok(fs.existsSync(file), `缺少产物 ${artifact.path}`)
+      const bytes = fs.readFileSync(file)
+      assert.equal(bytes.length, artifact.bytes, `${artifact.path} 字节数不一致`)
+      assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), artifact.sha256, `${artifact.path} 哈希不一致`)
+    }
+    for (const name of ['index.html', 'screen.json', 'audit.json', 'README.txt', 'coverage.json', 'report.md', 'index.html.gz']) {
+      assert.ok(fs.existsSync(path.join(out, name)), `缺少 ${name}`)
+    }
+    const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+    assert.ok(!html.includes(manifest.generatedAt), 'generatedAt 不应进入 HTML')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deliver：需求门禁失败不产出 index.html', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-gate-'))
+  try {
+    const out = path.join(tmp, 'dist')
+    const requirements = path.join(tmp, 'requirements.json')
+    fs.writeFileSync(requirements, JSON.stringify({
+      id: 'w3-fail',
+      title: '门禁失败',
+      requirements: [{ id: 'R-X', must: true, checks: [{ type: 'component', types: ['chart'], kinds: ['radar'], min: 1 }] }],
+    }), 'utf8')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'),
+      path.join(ROOT, 'examples', 'alarm-center.json'), '--out', out,
+      '--requirements', requirements, '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    const payload = JSON.parse(run.stdout)
+    assert.equal(payload.ok, false)
+    assert.ok(!fs.existsSync(path.join(out, 'index.html')), '门禁失败不应产出 index.html')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
 

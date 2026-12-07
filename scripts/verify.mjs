@@ -14,9 +14,10 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadAuditConfig } from './lib/audit-config.mjs'
 import { structuredErrors } from './lib/errors.mjs'
+import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import {
   evaluateRequirements,
@@ -82,6 +83,7 @@ function usage() {
 
 选项:
   --data <file>          数据 JSON（datasets / records / 组件补丁）
+  --patch <file>         spec 补丁（$set / $unset / 数组按 id 合并），优先级最高
   --out <dir>            输出目录（默认 ./dist）
   --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝交付
   --requirements-out <file>  覆盖度产物 coverage.json（兼容 screen-score）
@@ -102,6 +104,7 @@ function parseArgs(argv) {
   const opts = {
     input: null,
     dataFile: null,
+    patchFile: null,
     outDir: 'dist',
     requirementsFile: null,
     requirementsOut: null,
@@ -125,6 +128,7 @@ function parseArgs(argv) {
     const arg = argv[i]
     switch (arg) {
       case '--data': opts.dataFile = value('--data'); break
+      case '--patch': opts.patchFile = value('--patch'); break
       case '--out': opts.outDir = value('--out'); break
       case '--requirements': opts.requirementsFile = value('--requirements'); break
       case '--requirements-out': opts.requirementsOut = value('--requirements-out'); break
@@ -187,7 +191,7 @@ function findChromes() {
   return list
 }
 
-function takeScreenshot(htmlPath, target) {
+export function takeScreenshot(htmlPath, target) {
   const chromes = findChromes()
   if (!chromes.length) {
     return { ok: false, error: '没有找到 Chrome/Chromium，可用 CHROME_PATH 指定可执行文件' }
@@ -264,10 +268,16 @@ function main() {
   const specPath = path.resolve(opts.input)
   let spec
   let data = null
+  let specPatch = null
   let auditSettings
   try {
     spec = readJson(specPath, 'spec')
     if (opts.dataFile) data = readJson(opts.dataFile, 'data')
+    if (opts.patchFile) {
+      const loaded = loadPatch(fs.readFileSync(path.resolve(opts.patchFile), 'utf8'))
+      if (loaded.error) throw new Error(loaded.error)
+      specPatch = loaded.patch
+    }
     auditSettings = loadAuditConfig(spec, specPath, {
       sourceFile: opts.auditSourceFile,
       allow: opts.auditAllow,
@@ -282,7 +292,8 @@ function main() {
   let requirements = null
   if (opts.requirementsFile) {
     try {
-      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+      const gateSpec = specPatch ? applySpecPatch(spec, specPatch).doc : spec
+      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
     }
     catch (e) {
       console.error(e.message)
@@ -301,7 +312,7 @@ function main() {
   }
 
   // 1. 结构与数据：有状态时逐组合校验（含 --data 补丁），否则退回单文档
-  const checked = prepareForCheck(spec, data, { demo: opts.demo, layoutRecipe: opts.layoutRecipe })
+  const checked = prepareForCheck(spec, data, { demo: opts.demo, layoutRecipe: opts.layoutRecipe, specPatch })
   const { errors, warnings, rectIssues, derived } = checked
   const requirementsPass = !requirements || requirements.pass
 
@@ -318,6 +329,7 @@ function main() {
     try {
       const result = renderScreen(spec, {
         data,
+        specPatch,
         timing,
         demo: opts.demo,
         auditSource: auditSettings.sourceText,
@@ -425,4 +437,6 @@ function main() {
   process.exit(ok ? 0 : 1)
 }
 
-main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main()
+}

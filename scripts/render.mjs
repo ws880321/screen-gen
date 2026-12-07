@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { auditDoc } from './lib/audit.mjs'
 import { loadAuditConfig } from './lib/audit-config.mjs'
 import { structuredErrors } from './lib/errors.mjs'
+import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
@@ -421,6 +422,7 @@ function renderStaticHtml(spec, options = {}) {
     auditSource = null,
     auditAllow = [],
     timing = null,
+    specPatch = null,
   } = options
 
   // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
@@ -435,7 +437,19 @@ function renderStaticHtml(spec, options = {}) {
       prepared.errors.push(`data.${id}.${field}: 不能在 --data 中改写 bind，请覆盖 datasets`)
     }
   }
+  // --patch 在 --data 之后、校验之前应用：补丁可以修复结构错误
+  let patchErrors = []
+  if (specPatch) {
+    const patched = applySpecPatch(prepared.doc, specPatch)
+    prepared.doc = patched.doc
+    patchErrors = patched.errors
+  }
   timing?.add('prepare')
+  if (patchErrors.length) {
+    const err = new Error(`spec 补丁失败：\n- ${patchErrors.join('\n- ')}`)
+    err.code = 'E_PATCH'
+    throw err
+  }
   const validation = validateSpec(prepared.doc, { resolve: false })
   if (prepared.errors.length) {
     validation.errors.unshift(...prepared.errors)
@@ -461,6 +475,18 @@ function renderStaticHtml(spec, options = {}) {
   const filled = demo && !requireData ? fillDemo(doc) : JSON.parse(JSON.stringify(doc))
   const mergeResult = applyWidgetPatches(filled, data)
   timing?.add('demo')
+
+  // 演示数据只补空值；再应用一次补丁保证 --patch 优先级最高（第二次忽略已删除字段）
+  if (specPatch) {
+    const patched = applySpecPatch(mergeResult.doc, specPatch, { ignoreUnsetMissing: true })
+    mergeResult.doc = patched.doc
+    if (patched.errors.length) {
+      const err = new Error(`spec 补丁失败：\n- ${patched.errors.join('\n- ')}`)
+      err.code = 'E_PATCH'
+      throw err
+    }
+    timing?.add('patch')
+  }
 
   if (requireData) {
     const missing = findMissingData(mergeResult.doc)
@@ -648,6 +674,7 @@ function renderStatefulHtml(spec, options, state) {
     auditSource = null,
     auditAllow = [],
     timing = null,
+    specPatch = null,
   } = options
 
   if (state.errors.length && !force) {
@@ -658,7 +685,7 @@ function renderStatefulHtml(spec, options, state) {
   }
 
   const { defaultKey } = orderedCombos(state)
-  const built = buildStateDocs(spec, state, data, { demo: demo && !requireData })
+  const built = buildStateDocs(spec, state, data, { demo: demo && !requireData, specPatch })
   const base = built[0]
   timing?.add('state-expand')
 
@@ -698,7 +725,8 @@ function renderStatefulHtml(spec, options, state) {
 
   let audit = null
   if (auditSource) {
-    const auditBase = applyWidgetPatches(jsonClone(base.prepared.doc), data).doc
+    let auditBase = applyWidgetPatches(jsonClone(base.prepared.doc), data).doc
+    if (specPatch) auditBase = applySpecPatch(auditBase, specPatch).doc
     const presetDataIds = new Set(flattenWidgets(auditBase.layout).filter(hasWidgetData).map(w => w.id))
     const allow = [...auditAllow, ...(base.prepared.derived?.numbers || [])]
     audit = auditDoc(auditBase, auditSource, { allow, only: presetDataIds })
@@ -1277,6 +1305,7 @@ function usage() {
   -o, --out <dir>     输出目录（默认 ./dist）
   --name <file>       HTML 文件名，须在 --out 内的相对路径（默认 index.html）
   --data <file>       组件数据 JSON（按组件 id 覆盖）
+  --patch <file>      spec 补丁（$set / $unset / 数组按 id 合并），优先级最高
   --cdn               ECharts 走 CDN（默认内联，可离线）
   --assets <mode>     inline（默认）/ cdn / shared；shared 把 ECharts 与地图
                       放到 <out>/assets，多个屏幕可共用同一份资源
@@ -1301,6 +1330,7 @@ function parseArgs(argv) {
     outDir: 'dist',
     name: 'index.html',
     dataFile: null,
+    patchFile: null,
     assetMode: 'inline',
     demo: true,
     vue: false,
@@ -1326,6 +1356,9 @@ function parseArgs(argv) {
         break
       case '--data':
         opts.dataFile = argv[++i]
+        break
+      case '--patch':
+        opts.patchFile = argv[++i]
         break
       case '--cdn':
         opts.assetMode = 'cdn'
@@ -1437,11 +1470,30 @@ function main() {
     }
   }
 
+  let specPatch = null
+  if (opts.patchFile) {
+    let text
+    try {
+      text = fs.readFileSync(path.resolve(opts.patchFile), 'utf8')
+    }
+    catch (e) {
+      console.error(`patch 读取失败：${e.message}`)
+      process.exit(2)
+    }
+    const loaded = loadPatch(text)
+    if (loaded.error) {
+      console.error(loaded.error)
+      process.exit(2)
+    }
+    specPatch = loaded.patch
+  }
+
   // 需求门禁（R1）：每条 must 需求必须完全覆盖，不通过默认拒绝渲染
   let requirements = null
   if (opts.requirementsFile) {
     try {
-      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+      const gateSpec = specPatch ? applySpecPatch(spec, specPatch).doc : spec
+      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
     }
     catch (e) {
       console.error(e.message)
@@ -1501,6 +1553,7 @@ function main() {
   const timing = createTiming(opts.timing)
   const renderOptions = {
     data,
+    specPatch,
     demo: opts.demo,
     timing,
     assetMode: opts.assetMode,

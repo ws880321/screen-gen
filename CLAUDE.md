@@ -18,7 +18,10 @@ node bin/screen-gen.mjs describe --out catalog.json
 node bin/screen-gen.mjs docs --out docs/dsl.md         # 生成 DSL 规范文档
 node bin/screen-gen.mjs fmt examples/alarm-center.json --check
 node bin/screen-gen.mjs lint examples/alarm-center.json --json
+node bin/screen-gen.mjs edit examples/alarm-center.json --set widgets.kpi-alarm.value=42 --dry-run
+node bin/screen-gen.mjs diff a.json b.json
 node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen --timing
+node bin/screen-gen.mjs deliver examples/alarm-center.json --out dist --gzip
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
 node bin/screen-gen.mjs plan requirements.md --out docs/plan   # numbered sections → page plan + requirements draft
 node bin/screen-gen.mjs data raw.csv --out data.json
@@ -83,7 +86,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 - Adding/removing a type requires updating `schemas/screen.schema.json` (`widget.type.enum`); `scripts/test.mjs` fails if registry and schema enum diverge.
 
 ### Schema is the single source of truth
-`schemas/screen.schema.json` (DSL `"1.0"`) defines allowed spec/widget/container fields. Since W1 it is split per widget type: `$defs.widgetBase` holds common fields, `$defs.widget<Kpi|Chart|…>` uses `allOf + unevaluatedProperties:false`, and `$defs.widget` is a `oneOf`. `lib/schema.mjs` derives `SPEC_KEYS`/`WIDGET_KEYS`/`WIDGET_KEYS_BY_TYPE`/`CONTAINER_KEYS`, `DSL_VERSION`, and `SCHEMA_SHA256` from it; `lib/catalog.mjs` builds `catalog.json` for `screen-gen describe`; `lib/docs.mjs` generates `docs/dsl.md` from the same schema; `lib/canonical.mjs` backs `fmt`; `lib/lint.mjs` adds stable rule codes (DSL001–DSL060) on top of `validateSpec`; `lib/errors.mjs` turns diagnostic strings into `{code,message,path?,hint?}` for `check`/`verify`/`render --json`. Validation is strict: `version` must be the string `"1.0"` (missing → `DSL003`, integer `1` → `DSL060`), unknown top-level fields → `DSL001`, unknown/type-mismatched widget fields → `DSL002` with nearest-field suggestions. Bad bind paths error, theme WCAG contrast below 3:1 errors (3–4.5:1 warns), color-blind simulation warnings, and layout capacity issues are surfaced via `checkRects`.
+`schemas/screen.schema.json` (DSL `"1.0"`) defines allowed spec/widget/container fields. Since W1 it is split per widget type: `$defs.widgetBase` holds common fields, `$defs.widget<Kpi|Chart|…>` uses `allOf + unevaluatedProperties:false`, and `$defs.widget` is a `oneOf`. `lib/schema.mjs` derives `SPEC_KEYS`/`WIDGET_KEYS`/`WIDGET_KEYS_BY_TYPE`/`CONTAINER_KEYS`, `DSL_VERSION`, and `SCHEMA_SHA256` from it; `lib/catalog.mjs` builds `catalog.json` for `screen-gen describe`; `lib/docs.mjs` generates `docs/dsl.md` from the same schema; `lib/canonical.mjs` backs `fmt`; `lib/lint.mjs` adds stable rule codes (DSL001–DSL060) on top of `validateSpec`; `lib/errors.mjs` turns diagnostic strings into `{code,message,path?,hint?}` for `check`/`verify`/`render --json`. W3 adds `lib/edit-path.mjs` (path grammar + `widgets.<id>` lookup), `lib/structural-diff.mjs` (`diff`, id-matched arrays), `lib/spec-patch.mjs` (`--patch` with `$set`/`$unset`/`$merge`, highest priority after `--data`), and `scripts/deliver.mjs` (verify + manifest/audit/README/gzip). Validation is strict: `version` must be the string `"1.0"` (missing → `DSL003`, integer `1` → `DSL060`), unknown top-level fields → `DSL001`, unknown/type-mismatched widget fields → `DSL002` with nearest-field suggestions. Bad bind paths error, theme WCAG contrast below 3:1 errors (3–4.5:1 warns), color-blind simulation warnings, and layout capacity issues are surfaced via `checkRects`.
 
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.

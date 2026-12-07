@@ -9,6 +9,7 @@ import { applyWidgetPatches, prepareDoc } from './bindings.mjs'
 import { fillDemo } from './demo.mjs'
 import { assignIds, resolveLayout } from './layout.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
+import { applySpecPatch } from './spec-patch.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
 import { checkRects, validateSpec } from './validate.mjs'
 
@@ -54,13 +55,20 @@ export function buildStateDocs(spec, state, data, options = {}) {
       patch = applyWidgetPatches(doc, data)
       doc = patch.doc
     }
+    const patchErrors = patchDataErrors(patch)
+    // spec 补丁优先级最高：在演示数据与 --data 之后应用
+    if (options.specPatch) {
+      const patched = applySpecPatch(doc, options.specPatch)
+      doc = patched.doc
+      patchErrors.push(...patched.errors.map(error => `patch: ${error}`))
+    }
     return {
       key: stateKey(names, values),
       values,
       doc,
       prepared,
       patch,
-      patchErrors: patchDataErrors(patch),
+      patchErrors,
     }
   })
 }
@@ -124,7 +132,7 @@ export function prepareForCheck(spec, data, options = {}) {
       result.errors.push(line)
     }
 
-    buildStateDocs(spec, state, data, { demo }).forEach((item, index) => {
+    buildStateDocs(spec, state, data, { demo, specPatch: options.specPatch }).forEach((item, index) => {
       for (const line of item.prepared.errors) pushError(line)
       for (const line of item.patchErrors) pushError(line)
       if (index === 0) {
@@ -170,6 +178,11 @@ export function prepareForCheck(spec, data, options = {}) {
   const patched = data ? applyWidgetPatches(prepared.doc, data) : null
   const dataErrors = patched ? patchDataErrors(patched) : []
   result.layoutDoc = prepared.doc
+  if (options.specPatch) {
+    const resultPatch = applySpecPatch(result.layoutDoc, options.specPatch)
+    result.layoutDoc = resultPatch.doc
+    dataErrors.push(...resultPatch.errors.map(error => `patch: ${error}`))
+  }
   result.validation = validateSpec(result.layoutDoc, { resolve: false })
   result.infos = result.validation.infos
   result.warnings = [...prepared.warnings, ...result.validation.warnings]

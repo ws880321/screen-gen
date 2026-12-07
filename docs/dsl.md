@@ -628,14 +628,33 @@
 | DSL050 | warn | state 组合数偏多 |
 | DSL060 | error | 已移除的旧写法（routes / stat / chart / 整数 version） |
 
+## spec 补丁（--patch）
+
+补丁优先级最高：inline → bind → datasets → `--data` → `--patch`。
+
+```json
+{
+  "$set":   { "title": "新标题", "widgets.kpi-1.value": 42 },
+  "$unset": ["hud.left"],
+  "$merge": { "layout.children": [{ "id": "kpi-1", "unit": "单" }] }
+}
+```
+
+- `$set`：路径 → 新值；`widgets.<id>.<field>` 按组件 id 定位。
+- `$unset`：移除字段（路径必须存在）。
+- `$merge`：目标必须是数组；每项带 `id`，同 id 合并字段，新 id 追加。
+
 ## 命令
 
 ```bash
 screen-gen describe [type] [--json] [--out catalog.json]
 screen-gen fmt screen.json [--check]
 screen-gen lint screen.json [--json]
-screen-gen check screen.json
-screen-gen render screen.json --out dist [--timing --json]
+screen-gen edit screen.json --set widgets.kpi-1.value=42 [--unset hud.left] [--dry-run]
+screen-gen diff old.json new.json [--json]
+screen-gen check screen.json [--data data.json] [--patch patch.json]
+screen-gen render screen.json --out dist [--patch patch.json] [--timing --json]
+screen-gen deliver screen.json --out dist [--gzip] [--requirements requirements.json]
 ```
 
 组件共 14 类；字段以本页与 `schemas/screen.schema.json` 为准。

@@ -25,6 +25,9 @@ const SCRIPTS = {
   docs: 'scripts/docs.mjs',
   fmt: 'scripts/fmt.mjs',
   lint: 'scripts/lint.mjs',
+  edit: 'scripts/edit.mjs',
+  diff: 'scripts/diff.mjs',
+  deliver: 'scripts/deliver.mjs',
   data: 'scripts/data.mjs',
   render: 'scripts/render.mjs',
   showcase: 'scripts/showcase.mjs',
@@ -44,6 +47,9 @@ function usage() {
   screen-gen docs [--out docs/dsl.md] [--stdout]
   screen-gen fmt <screen.json> [--check] [--out <file>]
   screen-gen lint <screen.json> [--data data.json] [--json]
+  screen-gen edit <screen.json> --set <path>=<value> [--unset <path>] [--dry-run]
+  screen-gen diff <old.json> <new.json> [--json]
+  screen-gen deliver <screen.json> --out dist [--data data.json] [--gzip] [--json]
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
@@ -60,6 +66,9 @@ function usage() {
   screen-gen describe --out catalog.json
   screen-gen fmt screen.json --check
   screen-gen lint screen.json --json
+  screen-gen edit screen.json --set widgets.kpi-1.value=42 --dry-run
+  screen-gen diff old.json new.json
+  screen-gen deliver screen.json --out dist --gzip
   screen-gen data raw.csv --out data.json
   screen-gen init demo --template operations
   screen-gen init demo --example alarm-center

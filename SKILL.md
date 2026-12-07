@@ -96,6 +96,11 @@ node bin/screen-gen.mjs describe --json --out catalog.json
 node bin/screen-gen.mjs fmt demo/screen.json --check
 node bin/screen-gen.mjs lint demo/screen.json --json
 node bin/screen-gen.mjs docs --out docs/dsl.md
+
+# 二次修改与交付
+node bin/screen-gen.mjs edit demo/screen.json --set widgets.kpi-alarm.value=42 --dry-run
+node bin/screen-gen.mjs diff old.json new.json
+node bin/screen-gen.mjs deliver demo/screen.json --out demo/dist --gzip
 ```
 
 产物 `demo/dist/index.html` 是单个自包含文件，可以直接双击打开，不联网也能显示图表和中国地图（ECharts 与地图数据已内联，不需要额外的 JS/CSS 资源）。
@@ -250,7 +255,23 @@ node bin/screen-gen.mjs verify screen.json --data data.json --requirements requi
 node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额外截一张 1920×1080
 ```
 
+交付打包（在 verify 基础上写 manifest / audit / README，可选 gzip）：
+
+```bash
+node bin/screen-gen.mjs deliver screen.json --data data.json --out dist --gzip
+```
+
 退出码 `0` 表示可以交付；`1` 表示有错误、数字对不上或需求门禁未通过。
+
+二次修改：
+
+```bash
+node bin/screen-gen.mjs edit screen.json --set widgets.kpi-1.value=42 --unset hud.left --dry-run
+node bin/screen-gen.mjs diff old.json new.json --json
+node bin/screen-gen.mjs render screen.json --patch patch.json --out dist
+```
+
+`--patch` 优先级最高（inline → bind → datasets → `--data` → `--patch`）：`$set` 改字段、`$unset` 删字段、`$merge` 按 `id` 合并数组项。路径支持 `widgets.<id>.<field>`，不依赖数组下标。
 
 默认产出**单个自包含 HTML**：ECharts、中国/省份地图数据与运行时全部内联，离线可用、`file://` 双击即可打开，不发任何网络请求。
 

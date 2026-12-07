@@ -1018,6 +1018,23 @@
 
 不传 `data` 时，渲染器给缺数据的组件补**确定性演示数据**，并在页脚标注「演示数据」。可以用 `--no-demo` 关闭。
 
+## spec 补丁（--patch）
+
+`--patch patch.json` 改的是 spec 本身（结构、标题、主题、kind 等），优先级最高：
+inline → bind → datasets → `--data` → `--patch`。
+
+```json
+{
+  "$set":   { "title": "新标题", "widgets.kpi-1.value": 42 },
+  "$unset": ["hud.left"],
+  "$merge": { "layout.children": [{ "id": "kpi-1", "unit": "单" }] }
+}
+```
+
+- 路径文法与 `edit` 相同：普通 JSON 路径或 `widgets.<id>.<field>`。
+- `$merge` 的目标必须是数组；每项带字符串 `id`，同 id 合并字段，新 id 追加。
+- 补丁应用后会重新校验；有 error 默认拒绝渲染（`--force` 可跳过）。
+
 ## 输出与命令
 
 ```bash
@@ -1032,11 +1049,19 @@ node scripts/docs.mjs [--out docs/dsl.md]
 node scripts/fmt.mjs screen.json [--check]
 node scripts/lint.mjs screen.json [--json]
 
+# 二次修改 / 比较 / spec 补丁
+node scripts/edit.mjs screen.json --set widgets.kpi-1.value=42 [--unset hud.left] [--dry-run]
+node scripts/diff.mjs old.json new.json [--json]
+node scripts/render.mjs screen.json --out dist --patch patch.json
+
 # 校验（0 = 通过，1 = 有错误）
-node scripts/check.mjs screen.json [--data data.json]
+node scripts/check.mjs screen.json [--data data.json] [--patch patch.json]
 
 # 交付前一次跑完：校验 + 审计 + 渲染（可选截图）
 node scripts/verify.mjs screen.json --data data.json --out dist [--screenshot]
+
+# 交付打包：verify + manifest/audit/README（可选 gzip）
+node scripts/deliver.mjs screen.json --data data.json --out dist [--gzip]
 
 # 渲染 HTML（默认离线内联 ECharts + 中国地图）
 node scripts/render.mjs screen.json --out dist [--timing --json]

@@ -18,12 +18,14 @@ import {
   writeRequirementsArtifacts,
 } from './lib/requirements.mjs'
 import { structuredErrors } from './lib/errors.mjs'
+import { loadPatch } from './lib/spec-patch.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 
 function parseArgs(argv) {
   const opts = {
     input: null,
     dataFile: null,
+    patchFile: null,
     requirementsFile: null,
     requirementsOut: null,
     requirementsMd: null,
@@ -33,6 +35,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--data') opts.dataFile = argv[++i]
+    else if (arg === '--patch') opts.patchFile = argv[++i]
     else if (arg === '--requirements') opts.requirementsFile = argv[++i]
     else if (arg === '--requirements-out') opts.requirementsOut = argv[++i]
     else if (arg === '--requirements-md') opts.requirementsMd = argv[++i]
@@ -46,7 +49,7 @@ function parseArgs(argv) {
     }
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -57,7 +60,7 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
     process.exit(2)
   }
   if ((opts.requirementsOut || opts.requirementsMd) && !opts.requirementsFile) {
@@ -109,7 +112,23 @@ function main() {
     }
   }
 
-  const checked = prepareForCheck(spec, data, { demo: true, layoutRecipe: opts.layoutRecipe })
+  let specPatch = null
+  if (opts.patchFile) {
+    try {
+      const loaded = loadPatch(fs.readFileSync(path.resolve(opts.patchFile), 'utf8'))
+      if (loaded.error) {
+        console.error(loaded.error)
+        process.exit(2)
+      }
+      specPatch = loaded.patch
+    }
+    catch (e) {
+      console.error(`patch 读取失败：${e.message}`)
+      process.exit(2)
+    }
+  }
+
+  const checked = prepareForCheck(spec, data, { demo: true, layoutRecipe: opts.layoutRecipe, specPatch })
   const { layoutDoc, validation, errors, warnings, infos, rectIssues, autoLayout } = checked
   const ok = errors.length === 0 && (!requirements || requirements.pass)
 
