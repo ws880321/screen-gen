@@ -57,6 +57,8 @@ function componentOf(node, rect) {
     option: {
       ...(node.title ? { title: node.title } : {}),
       ...(node.kind ? { kind: node.kind } : {}),
+      ...(node.drill ? { drill: node.drill } : {}),
+      ...(node.stateAxis ? { stateAxis: node.stateAxis } : {}),
     },
   }
 }

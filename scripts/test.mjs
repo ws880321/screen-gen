@@ -1945,6 +1945,14 @@ test('score-result：带 --data 时 bind 能正常解析', () => {
   const result = buildScoreResult(spec, data)
   assert.deepEqual(result.pageErrors, [])
   assert.equal(result.components.find(item => item.id === 'k1').viewComName, 'GoKpiCard')
+
+  const drilled = buildScoreResult({
+    version: '1.0',
+    title: '下钻',
+    state: { axes: { province: { control: 'drill', default: '全国', allKey: '全国', options: ['全国', '广东'] } } },
+    layout: { type: 'row', children: [{ type: 'map', id: 'm1', title: '地图', drill: 'province', regions: [{ name: '广东', value: 1 }] }] },
+  })
+  assert.equal(drilled.components.find(item => item.id === 'm1').option.drill, 'province')
 })
 
 test('score-result：spec 转 screen-score result / 多页覆盖合并', () => {
