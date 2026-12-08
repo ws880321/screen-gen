@@ -108,6 +108,27 @@
     "hud": {
       "$ref": "#/$defs/hud"
     },
+    "header": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left"
+          ],
+          "description": "center 默认居中标题；left 标题左对齐，配合 nav:\"center\" 做“标题左 / 页签中 / 时钟右”"
+        },
+        "titleMaxWidth": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 900,
+          "description": "左对齐标题最大宽度"
+        }
+      },
+      "additionalProperties": false,
+      "description": "顶部标题区布局"
+    },
     "footer": {
       "type": "string",
       "description": "左下角说明"
@@ -349,6 +370,52 @@
       "additionalProperties": false,
       "description": "数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖"
     },
+    "live": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "gateway",
+            "client"
+          ],
+          "description": "实时方式：gateway 由同源服务定时重建 HTML；client 由产物内拉取同源接口（支持 kpi/metrics/progress/text/chart/rank/status/list/timeline/table(scroll:none)，不支持 state）"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "同源网关拉取的业务接口 URL（服务端请求，密钥只放服务端环境变量）"
+        },
+        "intervalMs": {
+          "type": "number",
+          "minimum": 100,
+          "description": "网关拉取并重建的间隔（毫秒），默认 60000"
+        },
+        "pollMs": {
+          "type": "number",
+          "minimum": 500,
+          "description": "浏览器轮询 /live/version 的间隔（毫秒），默认 2000"
+        },
+        "auth": {
+          "type": "string",
+          "enum": [
+            "server",
+            "same-origin",
+            "none"
+          ],
+          "description": "鉴权位置：server 由网关带 token（默认）；same-origin 浏览器同源；none 无鉴权"
+        },
+        "fallback": {
+          "type": "string",
+          "enum": [
+            "last-good",
+            "snapshot"
+          ],
+          "description": "接口失败时的回退：last-good 保留上次成功快照（默认）"
+        }
+      },
+      "additionalProperties": false,
+      "description": "实时数据配置：screen-gen serve --live 读取；产物本身仍是离线快照，仅 live 预览页放开 connect-src 'self'"
+    },
     "mode": {
       "type": "string",
       "enum": [
@@ -380,6 +447,15 @@
             "chart"
           ],
           "description": "segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换"
+        },
+        "nav": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "description": "segment 轴渲染到顶栏左侧/中间/右侧；左侧默认筛选，中间视图页签，右侧状态"
         },
         "default": {
           "type": [
@@ -429,6 +505,10 @@
               }
             ]
           }
+        },
+        "resetDrill": {
+          "type": "boolean",
+          "description": "切换该 segment 轴时是否把 drill 轴复位到聚合态；默认 true"
         }
       },
       "additionalProperties": false
@@ -512,6 +592,10 @@
         },
         "dataStatus": {
           "$ref": "#/properties/dataStatus"
+        },
+        "hint": {
+          "type": "string",
+          "description": "选项按钮的悬停提示（原生 title）"
         }
       },
       "additionalProperties": false
@@ -827,6 +911,53 @@
             "$ref": "#/$defs/layoutNode"
           },
           "description": "浮层组件；每项用 rect 指定屏幕坐标（px 或 %）"
+        },
+        "safeArea": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "y": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "w": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "h": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "description": "地图主显示区（px 或 %，相对舞台）；浮层若覆盖此区域，check 直接报错。省略时按中央 18.75%/9.63%/62.5%/59.26% 计算"
         }
       },
       "additionalProperties": false
@@ -869,6 +1000,10 @@
         },
         "children": {
           "$ref": "#/$defs/children"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用"
         }
       },
       "additionalProperties": false
@@ -926,6 +1061,10 @@
         },
         "children": {
           "$ref": "#/$defs/children"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用"
         }
       },
       "additionalProperties": false
@@ -976,6 +1115,10 @@
             "$ref": "#/$defs/layoutNode"
           },
           "description": "环绕项：按角度均分在中心四周；空间不足时自动退化为栅格"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用"
         }
       },
       "additionalProperties": false
@@ -1010,6 +1153,14 @@
         "title": {
           "type": "string",
           "maxLength": 30
+        },
+        "emptyText": {
+          "type": "string",
+          "description": "无数据时显示的主文案，默认“暂无数据”"
+        },
+        "emptyHint": {
+          "type": "string",
+          "description": "无数据时的补充说明"
         },
         "icon": {
           "type": "string",
@@ -1224,6 +1375,10 @@
               "minimum": 1,
               "maximum": 6,
               "description": "列数；2 列适合 2×3，3 列适合 3×2"
+            },
+            "linkGroup": {
+              "type": "string",
+              "description": "与同组 chart 做悬停联动"
             }
           },
           "required": [
@@ -1297,6 +1452,7 @@
                 "ring",
                 "scatter",
                 "funnel",
+                "heatmap",
                 "combo"
               ]
             },
@@ -1323,6 +1479,16 @@
                   "number"
                 ]
               }
+            },
+            "yCategories": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "description": "heatmap 纵轴类目（区县/对象），series.data 用 [xIndex, yIndex, value]"
             },
             "series": {
               "type": "array",
@@ -1395,6 +1561,61 @@
             "stateAxis": {
               "type": "string",
               "description": "chart 专用：点击类目时写入的 control:\"chart\" 状态轴名"
+            },
+            "markPoint": {
+              "oneOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              ],
+              "description": "ECharts markPoint 配置；数组项可写 { series, data } 指定系列"
+            },
+            "markLine": {
+              "oneOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              ],
+              "description": "ECharts markLine 配置；数组项可写 { series, data } 指定系列"
+            },
+            "selectedYear": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "在 combo/line/bar 上标出该 x 类目的竖线（通常由 state option 覆盖）"
+            },
+            "yMin": {
+              "type": "number",
+              "description": "左轴最小值"
+            },
+            "yMax": {
+              "type": "number",
+              "description": "左轴最大值"
+            },
+            "y2Min": {
+              "type": "number",
+              "description": "右轴最小值"
+            },
+            "y2Max": {
+              "type": "number",
+              "description": "右轴最大值"
+            },
+            "linkGroup": {
+              "type": "string",
+              "description": "与同组 metrics 做悬停联动"
             }
           },
           "required": [
@@ -1426,6 +1647,18 @@
                 "province"
               ],
               "description": "地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图"
+            },
+            "geo": {
+              "type": "string",
+              "description": "assets/geo/<geo>.json 中的自定义 GeoJSON 名称（如 hangzhou），优先于 scope"
+            },
+            "focusDrill": {
+              "type": "boolean",
+              "description": "下钻选中区县/地市时聚焦该区域并压暗其它区域；默认 true"
+            },
+            "dimOthers": {
+              "type": "boolean",
+              "description": "聚焦时是否压暗非选中区域；默认 true"
             },
             "coord": {
               "type": "string",
@@ -1701,6 +1934,51 @@
             },
             "tooltip": {
               "$ref": "#/$defs/mapTooltip"
+            },
+            "pieces": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "分段 visualMap：ECharts pieces 数组；写入后图例改为分段"
+            },
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "field"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "pieces": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "digits": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6,
+                    "description": "tooltip 小数位"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "地图头部指标切换：regions[].fields 中可切换着色的字段"
+            },
+            "shadow": {
+              "type": "boolean",
+              "description": "false 时关闭地图底色/边界阴影，只保留单层地图"
             }
           },
           "required": [
@@ -1835,6 +2113,27 @@
                   }
                 }
               ]
+            },
+            "rowHeight": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 40,
+              "description": "表格行高（px），默认 30；窄面板可调到 26–28 放下更多行"
+            },
+            "sortable": {
+              "type": "boolean",
+              "description": "表头点击本地排序；仅 scroll:\"none\" 支持"
+            },
+            "selected": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "高亮行：与 selectedField 匹配的行加 is-selected（不覆盖 highlight 语义色）"
+            },
+            "selectedField": {
+              "type": "string",
+              "description": "高亮行匹配字段，默认 year"
             }
           },
           "required": [
@@ -2115,6 +2414,34 @@
                 "cover",
                 "contain"
               ]
+            },
+            "media": {
+              "type": "string",
+              "enum": [
+                "image",
+                "video"
+              ],
+              "description": "image 默认；video 渲染静音循环视频，适合 stage 全屏底图"
+            },
+            "poster": {
+              "type": "string",
+              "description": "video 封面图"
+            },
+            "autoplay": {
+              "type": "boolean",
+              "description": "video 是否自动播放，默认 true"
+            },
+            "loop": {
+              "type": "boolean",
+              "description": "video 是否循环，默认 true"
+            },
+            "muted": {
+              "type": "boolean",
+              "description": "video 是否静音，默认 true"
+            },
+            "controls": {
+              "type": "boolean",
+              "description": "video 是否显示控制条，默认 false"
             }
           },
           "required": [

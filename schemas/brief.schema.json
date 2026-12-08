@@ -13,6 +13,9 @@
       "type": "string",
       "const": "1.0"
     },
+    "id": {
+      "type": "string"
+    },
     "mode": {
       "type": "string",
       "enum": [
@@ -27,6 +30,7 @@
         "map-center",
         "comparison",
         "detail",
+        "review",
         "custom"
       ]
     },
@@ -37,11 +41,47 @@
     "subtitle": {
       "type": "string"
     },
+    "titleStyle": {
+      "type": "string",
+      "enum": [
+        "tick",
+        "underline",
+        "capsule"
+      ]
+    },
+    "density": {
+      "type": "string",
+      "enum": [
+        "comfortable",
+        "compact"
+      ]
+    },
+    "decor": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "none",
+        "grid",
+        "star"
+      ]
+    },
+    "fx": {
+      "type": "string",
+      "enum": [
+        "off",
+        "calm",
+        "standard",
+        "intense"
+      ]
+    },
     "theme": {
       "type": [
         "string",
         "object"
       ]
+    },
+    "themePanel": {
+      "type": "object"
     },
     "stage": {
       "type": "object"
@@ -65,6 +105,9 @@
       "type": "object"
     },
     "state": {
+      "type": "object"
+    },
+    "live": {
       "type": "object"
     },
     "motion": {

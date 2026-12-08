@@ -116,6 +116,82 @@ export function validateSpec(spec, options = {}) {
     }
   }
 
+  if (spec.live !== undefined) {
+    const live = spec.live
+    if (!live || typeof live !== 'object' || Array.isArray(live)) {
+      err('live 必须是对象：{ mode, endpoint, intervalMs, pollMs, auth, fallback }')
+    }
+    else {
+      const liveKeys = ['mode', 'endpoint', 'intervalMs', 'pollMs', 'auth', 'fallback']
+      for (const key of Object.keys(live)) {
+        if (!liveKeys.includes(key)) {
+          const hint = nearestField(key, new Set(liveKeys))
+          err(`live 未知字段 "${key}"${hint ? `；是否想写 "${hint}"` : ''}（可用：${liveKeys.join(', ')}）`)
+        }
+      }
+      if (live.mode !== undefined && !['gateway', 'client'].includes(live.mode)) {
+        err(`live.mode 只能是 gateway / client，当前 "${live.mode}"`)
+      }
+      if (live.endpoint !== undefined && (typeof live.endpoint !== 'string' || !live.endpoint.trim())) {
+        err('live.endpoint 必须是非空字符串（URL 或相对 spec 的 JSON 文件路径）')
+      }
+      if (live.intervalMs !== undefined && !(typeof live.intervalMs === 'number' && live.intervalMs >= 100)) {
+        err('live.intervalMs 必须是 ≥100 的毫秒数')
+      }
+      if (live.pollMs !== undefined && !(typeof live.pollMs === 'number' && live.pollMs >= 500)) {
+        err('live.pollMs 必须是 ≥500 的毫秒数')
+      }
+      if (live.auth !== undefined && !['server', 'same-origin', 'none'].includes(live.auth)) {
+        err('live.auth 只能是 server / same-origin / none')
+      }
+      if (live.fallback !== undefined && !['last-good', 'snapshot'].includes(live.fallback)) {
+        err('live.fallback 只能是 last-good / snapshot')
+      }
+      if (live.mode === 'client') {
+        if (!live.endpoint) err('live.mode:"client" 必须配置 live.endpoint（同源接口）')
+        else if (/^https?:\/\//i.test(String(live.endpoint))) {
+          warn('client 模式接口必须同源：绝对 URL 会被 connect-src \'self\' 拦截，请走同源代理')
+        }
+        if (live.auth === 'server') {
+          err('client 模式不内嵌 token：live.auth 只能是 same-origin / none')
+        }
+        const axes = spec.state?.axes && typeof spec.state.axes === 'object' ? spec.state.axes : null
+        if (axes && Object.keys(axes).length) {
+          err('client 模式暂不支持 state；请使用 gateway，或拆成单状态屏')
+        }
+        const allowed = new Set(['kpi', 'metrics', 'progress', 'text', 'chart', 'rank', 'status', 'list', 'timeline', 'table'])
+        const layout = spec.layout && typeof spec.layout === 'object'
+          ? spec.layout
+          : { type: 'row', children: Array.isArray(spec.widgets) ? spec.widgets : [] }
+        const unsupported = new Set()
+        for (const widget of flattenWidgets(layout)) {
+          if (!widget || !widget.type) continue
+          if (!allowed.has(widget.type)) {
+            unsupported.add(widget.type)
+            continue
+          }
+          if (widget.type === 'table') {
+            const label = widget.id || widget.title || 'table'
+            if ((widget.scroll || 'marquee') !== 'none') {
+              err(`client 模式 table 只支持 scroll:"none"（${label} 当前是 ${widget.scroll || 'marquee'}）`)
+            }
+            if (widget.rowClick !== undefined && widget.rowClick !== false) {
+              err(`client 模式 table 不支持 rowClick（${label}）`)
+            }
+            if (widget.export) err(`client 模式 table 不支持 export（${label}）`)
+            if (widget.rowDrill !== undefined) err(`client 模式 table 不支持 rowDrill（${label}）`)
+            if (widget.groupBy !== undefined) err(`client 模式 table 不支持 groupBy（请在接口里预先分组；${label}）`)
+            if (widget.highlight) err(`client 模式 table 不支持 highlight（请用 gateway；${label}）`)
+            if (widget.sort) err(`client 模式 table 不支持 sort（请在接口里预先排序；${label}）`)
+          }
+        }
+        if (unsupported.size) {
+          err(`client 模式暂不支持组件：${[...unsupported].sort().join(' / ')}（请使用 gateway）`)
+        }
+      }
+    }
+  }
+
   let themeInfo = null
   let themeValid = !(typeof spec.theme === 'string' && spec.theme && !isKnownTheme(spec.theme))
   if (themeValid && spec.theme != null && typeof spec.theme !== 'string' && typeof spec.theme !== 'object') {
@@ -252,8 +328,39 @@ export function validateSpec(spec, options = {}) {
         if (!node.base) err(`${path}: stage 缺少 base（铺满内容区的底图组件）`)
         if (node.overlay !== undefined && !Array.isArray(node.overlay)) err(`${path}: stage.overlay 必须是数组`)
         if (node.base) walk(node.base, `${path}.base`, depth + 1)
+        const isMapBase = node.base?.type === 'map'
+        const design = resolveStage(spec)
+        const length = (value, total) => {
+          if (typeof value === 'number' && Number.isFinite(value)) return value
+          if (typeof value === 'string' && value.trim().endsWith('%')) return (Number.parseFloat(value) / 100) * total
+          return Number(value)
+        }
+        const safe = isMapBase
+          ? (node.safeArea || { x: '18.75%', y: '9.63%', w: '62.5%', h: '59.26%' })
+          : null
+        const safeRect = safe ? {
+          x: length(safe.x, design.width),
+          y: length(safe.y, design.height),
+          w: length(safe.w, design.width),
+          h: length(safe.h, design.height),
+        } : null
         ;(node.overlay || []).forEach((item, i) => {
           if (!item?.rect) err(`${path}.overlay[${i}]: 浮层缺少 rect`)
+          if (safeRect && item.rect) {
+            const r = {
+              x: length(item.rect.x, design.width),
+              y: length(item.rect.y, design.height),
+              w: length(item.rect.w, design.width),
+              h: length(item.rect.h, design.height),
+            }
+            const overlap = Math.max(0, Math.min(r.x + r.w, safeRect.x + safeRect.w) - Math.max(r.x, safeRect.x))
+              * Math.max(0, Math.min(r.y + r.h, safeRect.y + safeRect.h) - Math.max(r.y, safeRect.y))
+            if (overlap > 0) {
+              const message = `${path}.overlay[${i}]: 浮层覆盖地图主显示区（safeArea）；请把浮层移到边缘，或显式缩小 stage.safeArea`
+              if (node.safeArea !== undefined) err(message)
+              else warn(message)
+            }
+          }
           walk(item, `${path}.overlay[${i}]`, depth + 1)
         })
         return

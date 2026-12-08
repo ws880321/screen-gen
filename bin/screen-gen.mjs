@@ -37,6 +37,7 @@ const SCRIPTS = {
   audit: 'scripts/audit.mjs',
   verify: 'scripts/verify.mjs',
   serve: 'scripts/serve.mjs',
+  live: 'scripts/live.mjs',
 }
 
 function usage() {
@@ -45,7 +46,7 @@ function usage() {
 用法:
   screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
   screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
-  screen-gen brief <brief.json> --out screen.json [--requirements requirements.json]
+  screen-gen brief <brief.json> --out screen.json [--requirements requirements.json] [--check]
   screen-gen describe [type] [--json] [--out catalog.json]
   screen-gen docs [--out docs/dsl.md] [--stdout]
   screen-gen fmt <screen.json> [--check] [--out <file>]
@@ -54,7 +55,7 @@ function usage() {
   screen-gen diff <old.json> <new.json> [--json]
   screen-gen deliver <screen.json> --out dist [--data data.json] [--gzip] [--pages] [--zip] [--check] [--json]
   screen-gen dev <screen.json> [--out dist] [--port 8080]
-  screen-gen brief brief.json --out screen.json --requirements requirements.json
+  screen-gen brief brief.json --out screen.json --requirements requirements.json --check
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
@@ -63,6 +64,8 @@ function usage() {
   screen-gen showcase [dir] [--out <dir>] [--json]
   screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]
   screen-gen serve <dir> [--port 8080]
+  screen-gen serve <screen.json> --out dist --live [--source <url|file|api>] [--interval 60]
+  screen-gen live <screen.json> [--out dist] [--source <url|file|api>] [--interval 60] [--port 8080] [--once]
   screen-gen --version
 
 示例:
@@ -88,6 +91,8 @@ function usage() {
   screen-gen render demo/screen.json --out demo/dist
   screen-gen render a.json --out dist --name a.html --assets shared
   screen-gen serve demo/dist
+  screen-gen serve demo/screen.json --out dist --live --source http://127.0.0.1:9000/snapshot --interval 60
+  screen-gen live demo/screen.json --out dist --source data.json --once
 `)
 }
 

@@ -1,0 +1,395 @@
+{
+  "version": "1.0",
+  "title": "北京能源和碳排放 GIS",
+  "subtitle": "BEIJING DIGITAL TWIN · SINGLE-LAYER GIS",
+  "theme": "deep-space",
+  "fx": "standard",
+  "header": {
+    "layout": "left",
+    "titleMaxWidth": 620
+  },
+  "hud": {
+    "right": "2026 年度",
+    "date": true,
+    "weather": false
+  },
+  "footer": "北京 16 区 · 全屏 GIS · 数据为模拟",
+  "footerRight": "监测点位 1,286 · 数据延迟 12s",
+  "dataStatus": {
+    "asOf": "2026-12-03 10:38",
+    "versionLabel": "实时",
+    "version": "live",
+    "sources": [
+      {
+        "name": "城市碳排监测平台",
+        "latency": "12s"
+      }
+    ]
+  },
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "text",
+      "id": "bg",
+      "content": " ",
+      "bare": true
+    },
+    "overlay": [
+      {
+        "type": "map",
+        "id": "scene",
+        "title": "",
+        "scope": "province",
+        "province": "北京",
+        "bleed": true,
+        "labels": false,
+        "roam": false,
+        "bind": {
+          "regions": "map.regions"
+        },
+        "tooltip": {
+          "fields": [
+            {
+              "key": "value",
+              "label": "碳排放量",
+              "unit": "万吨",
+              "digits": 0
+            },
+            {
+              "key": "rank",
+              "label": "全市排名",
+              "digits": 0
+            }
+          ]
+        },
+        "pieces": [
+          {
+            "max": 500,
+            "label": "<500"
+          },
+          {
+            "min": 500,
+            "max": 1000,
+            "label": "500–1000"
+          },
+          {
+            "min": 1000,
+            "max": 1500,
+            "label": "1000–1500"
+          },
+          {
+            "min": 1500,
+            "max": 2000,
+            "label": "1500–2000"
+          },
+          {
+            "min": 2000,
+            "label": "≥2000"
+          }
+        ],
+        "callout": [
+          {
+            "name": "顺义区",
+            "lng": 116.7265,
+            "lat": 40.1524,
+            "text": "顺义区 2,501",
+            "dx": 5,
+            "dy": -8
+          },
+          {
+            "name": "朝阳区",
+            "lng": 116.5137,
+            "lat": 39.9511,
+            "text": "朝阳区 1,802",
+            "dx": 7,
+            "dy": -3
+          },
+          {
+            "name": "海淀区",
+            "lng": 116.2333,
+            "lat": 40.0269,
+            "text": "海淀区 1,520",
+            "dx": -8,
+            "dy": -5
+          },
+          {
+            "name": "通州区",
+            "lng": 116.733,
+            "lat": 39.8035,
+            "text": "通州区 1,214",
+            "dx": -12,
+            "dy": -8
+          },
+          {
+            "name": "大兴区",
+            "lng": 116.419,
+            "lat": 39.6478,
+            "text": "大兴区 1,108",
+            "dx": 6,
+            "dy": -22
+          },
+          {
+            "name": "昌平区",
+            "lng": 116.2106,
+            "lat": 40.2155,
+            "text": "昌平区 1,024",
+            "dx": -7,
+            "dy": -1
+          },
+          {
+            "name": "房山区",
+            "lng": 115.854,
+            "lat": 39.7192,
+            "text": "房山区 918",
+            "dx": -6,
+            "dy": -8
+          },
+          {
+            "name": "丰台区",
+            "lng": 116.2503,
+            "lat": 39.8357,
+            "text": "丰台区 812",
+            "dx": -5,
+            "dy": -6
+          },
+          {
+            "name": "门头沟区",
+            "lng": 115.7917,
+            "lat": 39.9941,
+            "text": "门头沟区 604",
+            "dx": -7,
+            "dy": 1
+          }
+        ],
+        "zoom": 1.0,
+        "shadow": false,
+        "rect": {
+          "x": 360,
+          "y": 120,
+          "w": 1200,
+          "h": 660
+        },
+        "panel": "none"
+      },
+      {
+        "type": "col",
+        "gap": 9,
+        "rect": {
+          "x": 24,
+          "y": 104,
+          "w": 336,
+          "h": 932
+        },
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-total",
+            "title": "碳排放总量",
+            "weight": 120,
+            "bind": {
+              "value": "left.kpi1.value",
+              "delta": "left.kpi1.delta",
+              "spark": "left.kpi1.spark"
+            },
+            "unit": "万吨",
+            "deltaLabel": "较去年同期回落",
+            "deltaGood": false,
+            "hint": "2026 年 1-12 月"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-intensity",
+            "title": "碳排放强度",
+            "weight": 120,
+            "bind": {
+              "value": "left.kpi2.value",
+              "delta": "left.kpi2.delta",
+              "spark": "left.kpi2.spark"
+            },
+            "unit": "吨/万元",
+            "deltaLabel": "持续低于年度目标",
+            "deltaGood": false,
+            "hint": "单位 GDP"
+          },
+          {
+            "type": "progress",
+            "id": "energy-mix",
+            "title": "能源结构 ENERGY MIX",
+            "weight": 225,
+            "panel": "translucent",
+            "bind": {
+              "items": "left.energyItems"
+            }
+          },
+          {
+            "type": "metrics",
+            "id": "key-metrics",
+            "title": "关键指标 KEY METRICS",
+            "weight": 225,
+            "columns": 3,
+            "panel": "translucent",
+            "bind": {
+              "items": "left.keyItems"
+            }
+          },
+          {
+            "type": "chart",
+            "id": "monthly-trend",
+            "title": "月度排放走势 MONTHLY TREND",
+            "kind": "area",
+            "weight": 206,
+            "panel": "translucent",
+            "bind": {
+              "categories": "left.trend.categories",
+              "series": "left.trend.series",
+              "markLine": "left.trend.markLine"
+            },
+            "yName": "万吨CO₂",
+            "legend": false
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 10,
+        "rect": {
+          "x": 380,
+          "y": 840,
+          "w": 1170,
+          "h": 196
+        },
+        "children": [
+          {
+            "type": "chart",
+            "id": "source-donut",
+            "title": "碳排构成 BY SOURCE",
+            "kind": "donut",
+            "weight": 1,
+            "panel": "translucent",
+            "bind": {
+              "items": "bottom.donutItems"
+            },
+            "legend": true
+          },
+          {
+            "type": "chart",
+            "id": "peak-path",
+            "title": "达峰路径 PEAK PATHWAY",
+            "kind": "area",
+            "weight": 1,
+            "panel": "translucent",
+            "bind": {
+              "categories": "bottom.peak.categories",
+              "series": "bottom.peak.series",
+              "markLine": "bottom.peak.markLine"
+            },
+            "yName": "亿吨CO₂",
+            "legend": false
+          },
+          {
+            "type": "progress",
+            "id": "actions",
+            "title": "减碳行动 ACTIONS",
+            "weight": 1,
+            "panel": "translucent",
+            "bind": {
+              "items": "bottom.actions"
+            }
+          }
+        ]
+      },
+      {
+        "type": "col",
+        "gap": 9,
+        "rect": {
+          "x": 1560,
+          "y": 104,
+          "w": 336,
+          "h": 932
+        },
+        "children": [
+          {
+            "type": "chart",
+            "id": "district-rank",
+            "title": "区级排放量 TOP 8",
+            "kind": "horizontalBar",
+            "weight": 239,
+            "panel": "translucent",
+            "bind": {
+              "categories": "right.rank.categories",
+              "series": "right.rank.series"
+            },
+            "xName": "万吨CO₂",
+            "legend": false
+          },
+          {
+            "type": "progress",
+            "id": "sector",
+            "title": "重点行业排放 BY SECTOR",
+            "weight": 220,
+            "panel": "translucent",
+            "bind": {
+              "items": "right.industryItems"
+            }
+          },
+          {
+            "type": "table",
+            "id": "yoy",
+            "title": "区级同比变化 YEAR ON YEAR",
+            "weight": 218,
+            "panel": "translucent",
+            "bind": {
+              "rows": "right.yoyRows"
+            },
+            "columns": [
+              {
+                "key": "district",
+                "label": "区县"
+              },
+              {
+                "key": "change",
+                "label": "同比 2025",
+                "align": "right"
+              }
+            ],
+            "scroll": "none",
+            "pageSize": 7,
+            "rowHeight": 20
+          },
+          {
+            "type": "list",
+            "id": "alerts",
+            "title": "实时告警 ALERTS",
+            "weight": 228,
+            "panel": "translucent",
+            "bind": {
+              "items": "right.alerts"
+            }
+          }
+        ]
+      }
+    ],
+    "safeArea": {
+      "x": "18.75%",
+      "y": "9.63%",
+      "w": "62.5%",
+      "h": "59.26%"
+    }
+  },
+  "state": {
+    "axes": {
+      "view": {
+        "control": "segment",
+        "label": "视图",
+        "nav": "center",
+        "default": "总览预测",
+        "options": [
+          "总览预测",
+          "能源结构",
+          "影响因素",
+          "数据指标"
+        ]
+      }
+    }
+  }
+}

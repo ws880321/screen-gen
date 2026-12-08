@@ -40,7 +40,7 @@ function Kpi(node, rect, ctx) {
     deltaHtml = `<div class="kpi-meta"><span class="kpi-delta-label">${esc(node.hint)}</span></div>`
   }
 
-  const spark = Array.isArray(node.spark) && node.spark.length > 1 && rect.h >= 140
+  const spark = Array.isArray(node.spark) && node.spark.length > 1 && rect.h >= 112
   let sparkHtml = ''
   if (spark) {
     const el = `spark-${node.id}`
@@ -112,7 +112,9 @@ export default {
       warn(`${label}: value "${node.value}" 不是可解析的数值，审计将无法核对`)
     }
     const numeric = typeof node.value === 'number' ? node.value : Number(node.value)
-    if (node.unit === '%' && Number.isFinite(numeric) && (numeric > 100 || numeric < 0)) {
+    // 同比/增速本身可以是负值；只有占比类百分比才要求 0–100
+    const changeMetric = /同比|增速|增长|变化|波动|差/.test(String(node.title || ''))
+    if (node.unit === '%' && Number.isFinite(numeric) && (numeric > 100 || (numeric < 0 && !changeMetric))) {
       warn(`${label}: 百分比 value ${node.value} 超出 0–100，请确认单位或口径`)
     }
     if (node.spark !== undefined) {

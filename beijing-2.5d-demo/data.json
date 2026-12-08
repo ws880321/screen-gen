@@ -1,0 +1,470 @@
+{
+  "datasets": {
+    "left": {
+      "kpi1": {
+        "value": 12633.85,
+        "delta": -2.3,
+        "spark": [
+          1040,
+          1012,
+          988,
+          1025,
+          1090,
+          1140,
+          1188,
+          1210,
+          1198,
+          1160,
+          1120,
+          1080
+        ]
+      },
+      "kpi2": {
+        "value": 0.24,
+        "delta": -1.8,
+        "spark": [
+          0.27,
+          0.26,
+          0.265,
+          0.258,
+          0.251,
+          0.248,
+          0.245,
+          0.243,
+          0.241,
+          0.239,
+          0.238,
+          0.24
+        ]
+      },
+      "energyItems": [
+        {
+          "value": 42.0,
+          "unit": "%",
+          "name": "煤炭"
+        },
+        {
+          "value": 28.0,
+          "unit": "%",
+          "name": "电力"
+        },
+        {
+          "value": 18.0,
+          "unit": "%",
+          "name": "汽油"
+        },
+        {
+          "value": 12.0,
+          "unit": "%",
+          "name": "天然气"
+        }
+      ],
+      "keyItems": [
+        {
+          "label": "非化石能源占比",
+          "value": 25.8,
+          "unit": "%",
+          "delta": 1.9
+        },
+        {
+          "label": "单位GDP能耗",
+          "value": 0.31,
+          "unit": "吨标煤",
+          "delta": -3.4,
+          "deltaGood": false
+        },
+        {
+          "label": "碳汇量",
+          "value": 96.2,
+          "unit": "万吨",
+          "delta": 5.1
+        },
+        {
+          "label": "绿电交易量",
+          "value": 48.6,
+          "unit": "亿kWh",
+          "delta": 12.4
+        },
+        {
+          "label": "达峰进度",
+          "value": 78.2,
+          "unit": "%",
+          "delta": 0.4
+        },
+        {
+          "label": "监测在线率",
+          "value": 98.6,
+          "unit": "%",
+          "delta": 0.6
+        }
+      ],
+      "trend": {
+        "categories": [
+          "1月",
+          "2月",
+          "3月",
+          "4月",
+          "5月",
+          "6月",
+          "7月",
+          "8月",
+          "9月",
+          "10月",
+          "11月",
+          "12月"
+        ],
+        "series": [
+          {
+            "name": "月度排放",
+            "data": [
+              760,
+              720,
+              700,
+              760,
+              900,
+              1120,
+              1210,
+              1180,
+              1020,
+              1080,
+              1240,
+              1110
+            ]
+          }
+        ],
+        "markLine": {
+          "symbol": "none",
+          "data": [
+            {
+              "yAxis": 970,
+              "name": "月均线",
+              "lineStyle": {
+                "color": "#ffc14d",
+                "type": "dashed",
+                "width": 1
+              },
+              "label": {
+                "show": true,
+                "formatter": "月均线 970",
+                "color": "#ffc14d",
+                "fontSize": 10
+              }
+            }
+          ]
+        }
+      }
+    },
+    "right": {
+      "rank": {
+        "categories": [
+          "顺义区",
+          "朝阳区",
+          "海淀区",
+          "通州区",
+          "大兴区",
+          "昌平区",
+          "房山区",
+          "丰台区"
+        ],
+        "series": [
+          {
+            "name": "排放量",
+            "data": [
+              2501,
+              1802,
+              1520,
+              1214,
+              1108,
+              1024,
+              918,
+              812
+            ]
+          }
+        ]
+      },
+      "industryItems": [
+        {
+          "value": 32.1,
+          "unit": "%",
+          "name": "电力热力"
+        },
+        {
+          "value": 24.3,
+          "unit": "%",
+          "name": "交通运输"
+        },
+        {
+          "value": 19.6,
+          "unit": "%",
+          "name": "制造业"
+        },
+        {
+          "value": 14.2,
+          "unit": "%",
+          "name": "建筑"
+        },
+        {
+          "value": 9.8,
+          "unit": "%",
+          "name": "居民生活"
+        }
+      ],
+      "yoyRows": [
+        {
+          "district": "大兴区",
+          "change": "▼ 6.2%"
+        },
+        {
+          "district": "通州区",
+          "change": "▼ 4.8%"
+        },
+        {
+          "district": "昌平区",
+          "change": "▼ 2.4%"
+        },
+        {
+          "district": "石景山区",
+          "change": "▼ 1.2%"
+        },
+        {
+          "district": "密云区",
+          "change": "▼ 0.8%"
+        },
+        {
+          "district": "房山区",
+          "change": "▲ 1.6%"
+        },
+        {
+          "district": "顺义区",
+          "change": "▲ 3.1%"
+        }
+      ],
+      "alerts": [
+        {
+          "level": "critical",
+          "time": "10:42",
+          "text": "顺义区排放强度连续 3 日高于阈值 · 已推送属地"
+        },
+        {
+          "level": "major",
+          "time": "10:39",
+          "text": "通州区 2 号站点数据延迟 12 分钟 · 自动化重连中"
+        },
+        {
+          "level": "major",
+          "time": "10:36",
+          "text": "密云区 3 号监测点离线 8 分钟"
+        },
+        {
+          "level": "minor",
+          "time": "10:30",
+          "text": "全市非化石能源占比 25.8% · 完成年度 98.4%"
+        }
+      ]
+    },
+    "bottom": {
+      "donutItems": [
+        {
+          "name": "能源",
+          "value": 38.5
+        },
+        {
+          "name": "工业",
+          "value": 27.1
+        },
+        {
+          "name": "交通",
+          "value": 17.3
+        },
+        {
+          "name": "建筑",
+          "value": 10.4
+        },
+        {
+          "name": "居民",
+          "value": 6.8
+        }
+      ],
+      "peak": {
+        "categories": [
+          "2021",
+          "2024",
+          "2027",
+          "2030",
+          "2033",
+          "2036"
+        ],
+        "series": [
+          {
+            "name": "碳排放",
+            "data": [
+              9.2,
+              10.4,
+              11.2,
+              12.1,
+              13.1,
+              13.4
+            ]
+          }
+        ],
+        "markLine": {
+          "symbol": "none",
+          "data": [
+            {
+              "yAxis": 13.14,
+              "name": "达峰 13.14",
+              "lineStyle": {
+                "color": "#ffc14d",
+                "type": "dashed"
+              },
+              "label": {
+                "show": true,
+                "formatter": "达峰 13.14",
+                "color": "#ffc14d",
+                "fontSize": 10
+              }
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "value": 86,
+          "unit": "%",
+          "name": "工业余热回收"
+        },
+        {
+          "value": 72,
+          "unit": "%",
+          "name": "建筑光伏改造"
+        },
+        {
+          "value": 64,
+          "unit": "%",
+          "name": "公交全面电动化"
+        },
+        {
+          "value": 58,
+          "unit": "%",
+          "name": "林业碳汇扩容"
+        }
+      ]
+    },
+    "map": {
+      "regions": [
+        {
+          "name": "东城区",
+          "value": 312,
+          "fields": {
+            "rank": 1
+          }
+        },
+        {
+          "name": "西城区",
+          "value": 486,
+          "fields": {
+            "rank": 2
+          }
+        },
+        {
+          "name": "朝阳区",
+          "value": 1802,
+          "fields": {
+            "rank": 3
+          }
+        },
+        {
+          "name": "丰台区",
+          "value": 812,
+          "fields": {
+            "rank": 4
+          }
+        },
+        {
+          "name": "石景山区",
+          "value": 268,
+          "fields": {
+            "rank": 5
+          }
+        },
+        {
+          "name": "海淀区",
+          "value": 1520,
+          "fields": {
+            "rank": 6
+          }
+        },
+        {
+          "name": "门头沟区",
+          "value": 304,
+          "fields": {
+            "rank": 7
+          }
+        },
+        {
+          "name": "房山区",
+          "value": 918,
+          "fields": {
+            "rank": 8
+          }
+        },
+        {
+          "name": "通州区",
+          "value": 1214,
+          "fields": {
+            "rank": 9
+          }
+        },
+        {
+          "name": "顺义区",
+          "value": 2501,
+          "fields": {
+            "rank": 10
+          }
+        },
+        {
+          "name": "昌平区",
+          "value": 1024,
+          "fields": {
+            "rank": 11
+          }
+        },
+        {
+          "name": "大兴区",
+          "value": 1108,
+          "fields": {
+            "rank": 12
+          }
+        },
+        {
+          "name": "怀柔区",
+          "value": 286,
+          "fields": {
+            "rank": 13
+          }
+        },
+        {
+          "name": "平谷区",
+          "value": 242,
+          "fields": {
+            "rank": 14
+          }
+        },
+        {
+          "name": "密云区",
+          "value": 316,
+          "fields": {
+            "rank": 15
+          }
+        },
+        {
+          "name": "延庆区",
+          "value": 198,
+          "fields": {
+            "rank": 16
+          }
+        }
+      ]
+    }
+  }
+}

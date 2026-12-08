@@ -104,6 +104,10 @@ function bootScreen(options) {
   var cleanupTasks = [];
   var charts = {};
   var carouselTimers = {};
+  var mapMetricState = {};
+  var tableSortState = {};
+  // 客户端 live 模式通过这个钩子取图表实例做增量 setOption
+  window.__SCREEN_GET_CHART__ = function (elId) { return charts[elId] || null; };
 
   function stopCarousel(elId) {
     if (carouselTimers[elId]) {
@@ -278,6 +282,12 @@ function bootScreen(options) {
       registerProvinceMap(adcode, window.__GEO_PROVINCES__[adcode]);
     });
   }
+  if (window.__GEO_CUSTOM__) {
+    Object.keys(window.__GEO_CUSTOM__).forEach(function (name) {
+      try { echarts.registerMap('custom-' + name, window.__GEO_CUSTOM__[name]); }
+      catch (err) { console.error('[screen-gen] 自定义地图注册失败', name, err); }
+    });
+  }
 
   var chartList = Array.isArray(window.__SCREEN_CHARTS__) ? window.__SCREEN_CHARTS__ : [];
   chartList.forEach(function (item) {
@@ -348,7 +358,12 @@ function bootScreen(options) {
         if (option.series[i] && option.series[i].map) names.push(option.series[i].map);
       }
     }
-    if (option.geo && option.geo.map) names.push(option.geo.map);
+    if (Array.isArray(option.geo)) {
+      for (var g = 0; g < option.geo.length; g += 1) {
+        if (option.geo[g] && option.geo[g].map) names.push(option.geo[g].map);
+      }
+    }
+    else if (option.geo && option.geo.map) names.push(option.geo.map);
     return names;
   }
 
@@ -410,6 +425,55 @@ function bootScreen(options) {
     if (inst.getZr) {
       inst.getZr().on('globalout', function () { linkHighlight(''); });
     }
+  }
+
+  function linkGroupOf(el) {
+    var section = el && el.closest ? el.closest('[data-link-group]') : null;
+    return section ? section.getAttribute('data-link-group') : '';
+  }
+
+  function markLinkedCells(group, key, on) {
+    var cells = doc.querySelectorAll('[data-link-key]');
+    for (var i = 0; i < cells.length; i += 1) {
+      var cell = cells[i];
+      var owner = cell.closest('[data-link-group]');
+      if (!owner || owner.getAttribute('data-link-group') !== group) continue;
+      if (on && cell.getAttribute('data-link-key') === key) cell.classList.add('is-linked');
+      else cell.classList.remove('is-linked');
+    }
+  }
+
+  function highlightChartByKey(group, key, on) {
+    var sections = doc.querySelectorAll('[data-link-group]');
+    for (var i = 0; i < sections.length; i += 1) {
+      var section = sections[i];
+      if (section.getAttribute('data-link-group') !== group) continue;
+      var el = section.querySelector('.echart');
+      if (!el) continue;
+      var inst = window.__SCREEN_GET_CHART__ ? window.__SCREEN_GET_CHART__(el.id) : null;
+      if (!inst) continue;
+      var option = inst.getOption();
+      var data = (option.series && option.series[0] && option.series[0].data) || [];
+      var index = -1;
+      for (var j = 0; j < data.length; j += 1) {
+        if (String(data[j].name) === String(key)) { index = j; break; }
+      }
+      if (index < 0) continue;
+      inst.dispatchAction(on
+        ? { type: 'highlight', seriesIndex: 0, dataIndex: index }
+        : { type: 'downplay', seriesIndex: 0, dataIndex: index });
+    }
+  }
+
+  function bindChartLink(el, inst) {
+    var group = linkGroupOf(el);
+    if (!group) return;
+    inst.on('mouseover', function (params) {
+      if (!params || params.name == null) return;
+      markLinkedCells(group, params.name, true);
+    });
+    inst.on('mouseout', function () { markLinkedCells(group, '', false); });
+    if (inst.getZr) inst.getZr().on('globalout', function () { markLinkedCells(group, '', false); });
   }
 
   function bindChartState(elId, inst) {
@@ -554,6 +618,7 @@ function bootScreen(options) {
       bindChartDrill(elId, inst);
       bindChartState(elId, inst);
       bindMapHover(inst);
+      bindChartLink(el, inst);
       return inst;
     }
     catch (err) {
@@ -737,6 +802,20 @@ function bootScreen(options) {
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  add(doc, 'mouseover', function (event) {
+    var cell = event.target && event.target.closest ? event.target.closest('[data-link-key]') : null;
+    if (!cell) return;
+    var group = linkGroupOf(cell);
+    if (!group) return;
+    highlightChartByKey(group, cell.getAttribute('data-link-key'), true);
+  });
+  add(doc, 'mouseout', function (event) {
+    var cell = event.target && event.target.closest ? event.target.closest('[data-link-key]') : null;
+    if (!cell) return;
+    var group = linkGroupOf(cell);
+    if (!group) return;
+    highlightChartByKey(group, cell.getAttribute('data-link-key'), false);
+  });
   add(doc, 'click', function (event) {
     var target = event.target;
     if (!target || !target.closest) return;
@@ -1122,6 +1201,8 @@ function bootScreen(options) {
         try { charts[id].resize(); } catch (err) { /* ignore */ }
       });
     });
+    restoreMapMetrics();
+    restoreTableSorts();
   }
 
   var values = valuesFromHash();
@@ -1146,8 +1227,10 @@ function bootScreen(options) {
     for (var k in values) next[k] = values[k];
     next[axisName] = resolved;
     if (axis.control !== 'drill') {
-      // 切换 segment 时所有下钻轴回到聚合态
-      for (var i = 0; i < drillAxes.length; i += 1) next[drillAxes[i].name] = aggregateOf(drillAxes[i]);
+      // 切换 segment 时默认把所有下钻轴复位；resetDrill:false 可保留当前省份
+      if (axis.resetDrill !== false) {
+        for (var i = 0; i < drillAxes.length; i += 1) next[drillAxes[i].name] = aggregateOf(drillAxes[i]);
+      }
     }
     else {
       // 换到另一个省/市时，子轴回到「全部」，避免沿用上一个父级的城市
@@ -1157,6 +1240,148 @@ function bootScreen(options) {
     if (!payload.states[key]) return;
     values = next;
     applyState(key, { updateHash: true });
+  }
+
+  function applyMapMetric(widget, field) {
+    var id = widget.getAttribute('data-id');
+    var script = widget.querySelector('script.map-metric-data');
+    if (!script) return false;
+    var config;
+    try { config = JSON.parse(script.textContent || '{}'); }
+    catch (e) { return false; }
+    var metric = null;
+    for (var i = 0; i < (config.metrics || []).length; i += 1) {
+      if (config.metrics[i] && config.metrics[i].field === field) { metric = config.metrics[i]; break; }
+    }
+    if (!metric) return false;
+    var inst = window.__SCREEN_GET_CHART__ ? window.__SCREEN_GET_CHART__('chart-' + id) : null;
+    if (!inst) return false;
+    var fields = config.tooltipFields || [];
+    function fmt(value, digits, unit) {
+      if (value == null || value === '') return '—';
+      var num = Number(value);
+      if (!isFinite(num)) return String(value);
+      var places = Number.isInteger(digits) ? digits : 1;
+      var text = num.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places });
+      return unit ? (unit === '%' ? text + '%' : text + ' ' + unit) : text;
+    }
+    var data = (config.regions || []).map(function (region) {
+      var value = field === 'value' ? region.value : (region.fields ? region.fields[field] : null);
+      var tip = [];
+      if (metric.label) tip.push(metric.label + '：' + fmt(value, metric.digits, metric.unit));
+      for (var j = 0; j < fields.length; j += 1) {
+        var f = fields[j];
+        if (!f || f.key === field) continue;
+        var other = f.key === 'value' ? region.value : (region.fields ? region.fields[f.key] : null);
+        if (other == null) continue;
+        tip.push(f.label + '：' + fmt(other, f.digits, f.unit));
+      }
+      var item = { name: region.name, value: value, __tip: tip };
+      if (config.focusName && region.name !== config.focusName) item.itemStyle = { opacity: 0.2 };
+      return item;
+    });
+    var option = inst.getOption();
+    var vm = Array.isArray(option.visualMap) ? option.visualMap[0] : option.visualMap;
+    var pieces = metric.pieces && metric.pieces.length ? metric.pieces : null;
+    var nextVm = {
+      show: vm ? vm.show : true,
+      left: vm ? vm.left : 12,
+      bottom: vm ? vm.bottom : 10,
+      orient: vm ? vm.orient : 'vertical',
+      textStyle: vm ? vm.textStyle : undefined,
+      inRange: vm ? vm.inRange : undefined,
+    };
+    if (pieces) {
+      nextVm.type = 'piecewise';
+      nextVm.pieces = pieces;
+      nextVm.itemWidth = 14;
+      nextVm.itemHeight = 14;
+    }
+    else {
+      nextVm.type = 'continuous';
+      nextVm.min = metric.min;
+      nextVm.max = metric.max;
+      nextVm.itemWidth = 9;
+      nextVm.itemHeight = 70;
+      if (vm && vm.text) nextVm.text = vm.text;
+    }
+    inst.setOption({ visualMap: nextVm, series: [{ data: data }] }, { replaceMerge: ['visualMap'] });
+    var titleEl = widget.querySelector('.w-title > span');
+    if (titleEl && metric.title) titleEl.textContent = metric.title;
+    var buttons = widget.querySelectorAll('[data-map-metric]');
+    for (var k = 0; k < buttons.length; k += 1) {
+      if (buttons[k].getAttribute('data-map-metric') === field) buttons[k].classList.add('is-active');
+      else buttons[k].classList.remove('is-active');
+    }
+    return true;
+  }
+
+  function switchMapMetric(button) {
+    var widget = button.closest('[data-id]');
+    if (!widget) return;
+    var field = button.getAttribute('data-map-metric');
+    if (applyMapMetric(widget, field)) mapMetricState[widget.getAttribute('data-id')] = field;
+  }
+
+  function restoreMapMetrics() {
+    var scripts = doc.querySelectorAll('script.map-metric-data');
+    for (var i = 0; i < scripts.length; i += 1) {
+      var widget = scripts[i].closest('[data-id]');
+      if (!widget) continue;
+      var field = mapMetricState[widget.getAttribute('data-id')];
+      if (field) applyMapMetric(widget, field);
+    }
+  }
+
+  function applyTableSort(widget, header, index, dir) {
+    var track = widget.querySelector('.tbl-scroll .tbl-track');
+    if (!track) return false;
+    var rows = Array.prototype.slice.call(track.querySelectorAll('.tbl-row'));
+    rows.sort(function (a, b) {
+      var ac = a.children[index];
+      var bc = b.children[index];
+      var av = ac ? ac.getAttribute('data-sort-value') : '';
+      var bv = bc ? bc.getAttribute('data-sort-value') : '';
+      var an = Number(av);
+      var bn = Number(bv);
+      var aNum = av !== '' && av != null && isFinite(an);
+      var bNum = bv !== '' && bv != null && isFinite(bn);
+      if (aNum && bNum) return dir === 'asc' ? an - bn : bn - an;
+      var cmp = String(av).localeCompare(String(bv), 'zh-Hans-CN');
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    rows.forEach(function (row) { track.appendChild(row); });
+    var heads = widget.querySelectorAll('[data-sort-key]');
+    for (var i = 0; i < heads.length; i += 1) {
+      heads[i].classList.remove('is-sorted');
+      heads[i].removeAttribute('data-sort-dir');
+    }
+    if (header) {
+      header.classList.add('is-sorted');
+      header.setAttribute('data-sort-dir', dir);
+    }
+    return true;
+  }
+
+  function sortTable(header) {
+    var widget = header.closest('[data-id]');
+    if (!widget) return;
+    var index = Number(header.getAttribute('data-sort-index'));
+    if (!isFinite(index)) return;
+    var dir = header.getAttribute('data-sort-dir') === 'asc' ? 'desc' : 'asc';
+    if (!applyTableSort(widget, header, index, dir)) return;
+    tableSortState[widget.getAttribute('data-id')] = { index: index, dir: dir };
+  }
+
+  function restoreTableSorts() {
+    var widgets = doc.querySelectorAll('[data-id]');
+    for (var i = 0; i < widgets.length; i += 1) {
+      var widget = widgets[i];
+      var saved = tableSortState[widget.getAttribute('data-id')];
+      if (!saved) continue;
+      var header = widget.querySelector('[data-sort-index="' + saved.index + '"]');
+      if (header) applyTableSort(widget, header, saved.index, saved.dir);
+    }
   }
 
   function drillBack() {
@@ -1184,6 +1409,16 @@ function bootScreen(options) {
     var back = target.closest('#state-back');
     if (back) {
       drillBack();
+      return;
+    }
+    var metricBtn = target.closest('[data-map-metric]');
+    if (metricBtn) {
+      switchMapMetric(metricBtn);
+      return;
+    }
+    var sortHead = target.closest('[data-sort-key]');
+    if (sortHead) {
+      sortTable(sortHead);
       return;
     }
     var item = target.closest('[data-drill-value]');

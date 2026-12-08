@@ -1,0 +1,512 @@
+{
+  "input": {
+    "screenshot": "dist/screen.png",
+    "size": [
+      1920,
+      1080
+    ]
+  },
+  "checks": {
+    "SC-OVERLAY": {
+      "detected": true,
+      "regions": [
+        {
+          "bbox": [
+            1608,
+            110,
+            92,
+            32
+          ],
+          "borderY": [
+            110,
+            142
+          ],
+          "interiorLum": 44.3,
+          "surroundLum": 17.1,
+          "diff": 27.2,
+          "brightFrac": 0.07
+        },
+        {
+          "bbox": [
+            1572,
+            352,
+            42,
+            23
+          ],
+          "borderY": [
+            352,
+            375
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.102
+        },
+        {
+          "bbox": [
+            1572,
+            352,
+            42,
+            24
+          ],
+          "borderY": [
+            352,
+            376
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.1
+        },
+        {
+          "bbox": [
+            1572,
+            352,
+            42,
+            25
+          ],
+          "borderY": [
+            352,
+            377
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.098
+        },
+        {
+          "bbox": [
+            1572,
+            353,
+            41,
+            22
+          ],
+          "borderY": [
+            353,
+            375
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.099
+        },
+        {
+          "bbox": [
+            1572,
+            353,
+            41,
+            23
+          ],
+          "borderY": [
+            353,
+            376
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.097
+        },
+        {
+          "bbox": [
+            1572,
+            353,
+            41,
+            24
+          ],
+          "borderY": [
+            353,
+            377
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.095
+        },
+        {
+          "bbox": [
+            1571,
+            354,
+            41,
+            21
+          ],
+          "borderY": [
+            354,
+            375
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.095
+        },
+        {
+          "bbox": [
+            1571,
+            354,
+            41,
+            22
+          ],
+          "borderY": [
+            354,
+            376
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.093
+        },
+        {
+          "bbox": [
+            1571,
+            354,
+            41,
+            23
+          ],
+          "borderY": [
+            354,
+            377
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.091
+        },
+        {
+          "bbox": [
+            1571,
+            354,
+            41,
+            24
+          ],
+          "borderY": [
+            354,
+            378
+          ],
+          "interiorLum": 86.8,
+          "surroundLum": 32.2,
+          "diff": 54.7,
+          "brightFrac": 0.088
+        },
+        {
+          "bbox": [
+            741,
+            747,
+            80,
+            15
+          ],
+          "borderY": [
+            747,
+            762
+          ],
+          "interiorLum": 60.3,
+          "surroundLum": 21.4,
+          "diff": 39.0,
+          "brightFrac": 0.093
+        }
+      ],
+      "candidateCode": "V03",
+      "severity": "严重",
+      "needsManualReview": false,
+      "note": "命中两条平行短边框线围出的小矩形，且浮在文字行中部（非表头栏）：静态交付截图不应有 hover 残留。仍需看图确认。"
+    },
+    "SC-CONTRAST": {
+      "detected": true,
+      "bands": [
+        {
+          "band": [
+            19,
+            55
+          ],
+          "textLum": 204.6,
+          "bgLum": 16.2,
+          "contrastRatio": 9.9,
+          "pass": true
+        },
+        {
+          "band": [
+            60,
+            85
+          ],
+          "textLum": 173.7,
+          "bgLum": 18.3,
+          "contrastRatio": 7.67,
+          "pass": true
+        },
+        {
+          "band": [
+            115,
+            202
+          ],
+          "textLum": 201.1,
+          "bgLum": 24.0,
+          "contrastRatio": 7.12,
+          "pass": true
+        },
+        {
+          "band": [
+            206,
+            216
+          ],
+          "textLum": 171.0,
+          "bgLum": 22.1,
+          "contrastRatio": 6.49,
+          "pass": true
+        },
+        {
+          "band": [
+            286,
+            302
+          ],
+          "textLum": 185.3,
+          "bgLum": 37.7,
+          "contrastRatio": 4.45,
+          "pass": false
+        },
+        {
+          "band": [
+            344,
+            353
+          ],
+          "textLum": 166.6,
+          "bgLum": 31.2,
+          "contrastRatio": 4.74,
+          "pass": true
+        },
+        {
+          "band": [
+            363,
+            628
+          ],
+          "textLum": 163.4,
+          "bgLum": 27.2,
+          "contrastRatio": 5.24,
+          "pass": true
+        },
+        {
+          "band": [
+            641,
+            648
+          ],
+          "textLum": 170.5,
+          "bgLum": 25.5,
+          "contrastRatio": 5.75,
+          "pass": true
+        },
+        {
+          "band": [
+            654,
+            661
+          ],
+          "textLum": 158.1,
+          "bgLum": 24.9,
+          "contrastRatio": 5.45,
+          "pass": true
+        },
+        {
+          "band": [
+            706,
+            719
+          ],
+          "textLum": 186.5,
+          "bgLum": 34.3,
+          "contrastRatio": 4.87,
+          "pass": true
+        },
+        {
+          "band": [
+            751,
+            843
+          ],
+          "textLum": 180.3,
+          "bgLum": 29.5,
+          "contrastRatio": 5.37,
+          "pass": true
+        },
+        {
+          "band": [
+            849,
+            859
+          ],
+          "textLum": 175.8,
+          "bgLum": 29.4,
+          "contrastRatio": 5.25,
+          "pass": true
+        },
+        {
+          "band": [
+            861,
+            902
+          ],
+          "textLum": 184.8,
+          "bgLum": 30.5,
+          "contrastRatio": 5.35,
+          "pass": true
+        },
+        {
+          "band": [
+            913,
+            932
+          ],
+          "textLum": 182.0,
+          "bgLum": 25.7,
+          "contrastRatio": 6.09,
+          "pass": true
+        },
+        {
+          "band": [
+            934,
+            966
+          ],
+          "textLum": 180.7,
+          "bgLum": 26.7,
+          "contrastRatio": 5.85,
+          "pass": true
+        },
+        {
+          "band": [
+            969,
+            978
+          ],
+          "textLum": 191.6,
+          "bgLum": 27.8,
+          "contrastRatio": 6.0,
+          "pass": true
+        },
+        {
+          "band": [
+            996,
+            1005
+          ],
+          "textLum": 189.2,
+          "bgLum": 26.1,
+          "contrastRatio": 6.25,
+          "pass": true
+        },
+        {
+          "band": [
+            1015,
+            1032
+          ],
+          "textLum": 176.6,
+          "bgLum": 23.4,
+          "contrastRatio": 6.39,
+          "pass": true
+        },
+        {
+          "band": [
+            1056,
+            1063
+          ],
+          "textLum": 152.0,
+          "bgLum": 14.7,
+          "contrastRatio": 7.98,
+          "pass": true
+        }
+      ],
+      "weakBands": [
+        {
+          "band": [
+            286,
+            302
+          ],
+          "textLum": 185.3,
+          "bgLum": 37.7,
+          "contrastRatio": 4.45,
+          "pass": false
+        }
+      ],
+      "candidateCode": "V07",
+      "severity": "一般",
+      "needsManualReview": true,
+      "note": "对比度按 WCAG 4.5:1 粗判；表头若仅略低于正文可不扣分，以看图为准。"
+    },
+    "SC-SEMANTIC-COLOR": {
+      "detected": false,
+      "warmRatio": 0.04022,
+      "greenRatio": 0.00286,
+      "candidateCode": null,
+      "severity": "一般",
+      "needsManualReview": true,
+      "note": "几乎无暖色/绿色强调色：可能语义列（严重/一般/提示、处置中/已恢复）全渲染成白色。需结合表格 colorField 与看图确认。"
+    },
+    "SC-CLIP": {
+      "detected": true,
+      "lastBand": [
+        1056,
+        1063
+      ],
+      "bottomGap": 17,
+      "borderNearBelow": null,
+      "candidateCode": "V03",
+      "severity": "轻微",
+      "needsManualReview": true,
+      "note": "末行文字带贴近图像底边或面板边框，可能裁切；需看图确认。"
+    },
+    "SC-BLANK-PANEL": {
+      "detected": false,
+      "regions": [],
+      "candidateCode": null,
+      "severity": "严重",
+      "needsManualReview": true,
+      "note": "大片低方差无内容矩形，疑似数据面板渲染失败（空面板）。确认非有意留白占位后记 C03。"
+    },
+    "SC-NO-CONTAINER": {
+      "detected": true,
+      "regions": [
+        {
+          "bbox": [
+            31,
+            19,
+            1857,
+            37
+          ],
+          "panelBg": 25.0,
+          "localBg": 14.5,
+          "diff": 10.5
+        }
+      ],
+      "panelBg": 25.0,
+      "candidateCode": "V08",
+      "severity": "一般",
+      "needsManualReview": true,
+      "note": "文字块周围是画布底色而非面板底色，疑似缺背景边框容器、悬空突兀。看图确认非有意无边框设计后记 V08。"
+    },
+    "SC-TAB-CLIP": {
+      "detected": false,
+      "denseRows": [],
+      "maxRunsPerRow": 0,
+      "minGapToBottom": 1080,
+      "candidateCode": null,
+      "secondaryCode": null,
+      "severity": "一般",
+      "needsManualReview": true,
+      "note": "底部控件条标签密集、贴底、疑似展示不全或拥挤。看图确认裁切/不可读后记 V03（截断重叠）并关联 I04（控件可读性）。"
+    }
+  },
+  "candidateCodes": [
+    "V03",
+    "V07",
+    "V08"
+  ],
+  "needsManualReview": [
+    "SC-CONTRAST",
+    "SC-SEMANTIC-COLOR",
+    "SC-CLIP",
+    "SC-BLANK-PANEL",
+    "SC-NO-CONTAINER",
+    "SC-TAB-CLIP"
+  ],
+  "summary": {
+    "detectedChecks": [
+      "SC-OVERLAY",
+      "SC-CONTRAST",
+      "SC-CLIP",
+      "SC-NO-CONTAINER"
+    ],
+    "candidateCodes": [
+      "V03",
+      "V07",
+      "V08"
+    ]
+  },
+  "integration": "机器采证，不直接定分；V03/V07/V01 候选须结合 screenshot-checklist.md 看图复核。"
+}

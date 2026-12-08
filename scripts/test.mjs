@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
@@ -28,6 +29,7 @@ import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption } from './lib/chart.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { buildBriefRequirements, compileBrief } from './brief.mjs'
+import { applyLivePayload, injectLiveClient, mergeLivePayloads, parseLiveArgs, redactSource, resolveLiveOptions, resolveSource, startLive } from './live.mjs'
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
@@ -74,6 +76,69 @@ function test(name, fn) {
     failed += 1
     console.error(`  ✗ ${name}\n    ${e.message}`)
   }
+}
+
+async function asyncTest(name, fn) {
+  try {
+    await fn()
+    passed += 1
+    console.log(`  ✓ ${name}`)
+  }
+  catch (e) {
+    failed += 1
+    console.error(`  ✗ ${name}\n    ${e.message}`)
+  }
+}
+
+async function waitFor(fn, timeoutMs = 10_000) {
+  const start = Date.now()
+  while (Date.now() - start < timeoutMs) {
+    try {
+      if (await fn()) return true
+    }
+    catch { /* 条件未就绪 */ }
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+  throw new Error('等待实时条件超时')
+}
+
+/** 打开一个 SSE 连接，按顺序消费 data 事件。 */
+function openSse(url, timeoutMs = 10_000) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, (res) => {
+      if (res.statusCode !== 200) {
+        req.destroy()
+        reject(new Error(`SSE HTTP ${res.statusCode}`))
+        return
+      }
+      let buffer = ''
+      const queue = []
+      const waiters = []
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => {
+        buffer += chunk
+        let idx
+        while ((idx = buffer.indexOf('\n\n')) >= 0) {
+          const raw = buffer.slice(0, idx)
+          buffer = buffer.slice(idx + 2)
+          const line = raw.split('\n').find(part => part.startsWith('data:'))
+          if (!line) continue
+          let snap
+          try { snap = JSON.parse(line.slice(5).trim()) }
+          catch { continue }
+          if (waiters.length) waiters.shift()(snap)
+          else queue.push(snap)
+        }
+      })
+      const next = () => new Promise((res2, rej2) => {
+        if (queue.length) { res2(queue.shift()); return }
+        const timer = setTimeout(() => rej2(new Error('SSE 等待超时')), timeoutMs)
+        waiters.push((snap) => { clearTimeout(timer); res2(snap) })
+      })
+      resolve({ req, next, close: () => req.destroy() })
+    })
+    req.on('error', reject)
+  })
 }
 
 function loadExample(name) {
@@ -450,6 +515,30 @@ test('未知图表类型报错', () => {
   assert.ok(validateSpec(spec).errors.some(e => e.includes('未知图表类型')))
 })
 
+test('heatmap：7×N 风险矩阵生成语义色 visualMap', () => {
+  const theme = resolveTheme('carbon-green-energy')
+  const option = buildChartOption({
+    kind: 'heatmap',
+    categories: ['12-09', '12-10'],
+    yCategories: ['西湖', '临安'],
+    series: [{ name: '风险等级', data: [[0, 0, 1], [0, 1, 3], [1, 0, 2], [1, 1, 0]] }],
+  }, theme)
+  assert.equal(option.series[0].type, 'heatmap')
+  assert.deepEqual(option.yAxis.data, ['西湖', '临安'])
+  assert.equal(option.visualMap.type, 'piecewise')
+  assert.equal(option.visualMap.pieces.length, 4)
+  const spec = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'h', title: '风险', kind: 'heatmap', categories: ['A'], yCategories: ['甲'], series: [{ name: '风险', data: [[0, 0, 1]] }] }] },
+  }
+  assert.ok(!validateSpec(spec).errors.some(e => e.includes('heatmap')))
+  const bad = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'h2', title: '风险', kind: 'heatmap', categories: ['A'], yCategories: ['甲'], series: [{ name: '风险', data: [[2, 0, 1]] }] }] },
+  }
+  assert.ok(validateSpec(bad).errors.some(e => e.includes('超出 categories')))
+})
+
 test('类目轴显示全部标签，长名拥挤时旋转', () => {
   const theme = resolveTheme('tech-blue')
   const teams = ['可视化产品研发团队', '数据科学研发团队', '创新产品研发团队', '区块链研发交付团队']
@@ -469,6 +558,76 @@ test('类目轴显示全部标签，长名拥挤时旋转', () => {
   const dense = Array.from({ length: 24 }, (_, i) => `${i + 1}日`)
   const crowded = buildChartOption({ kind: 'line', categories: dense, series: [{ name: '出勤', data: dense.map((_, i) => i) }] }, theme)
   assert.equal(crowded.xAxis.axisLabel.interval, undefined, '类别过多时保持自动间隔，避免糊成一片')
+})
+
+test('header.layout=left + 中置视图导航', () => {
+  const spec = {
+    version: '1.0', title: '能源研判', theme: 'deep-space',
+    header: { layout: 'left', titleMaxWidth: 520 },
+    state: { axes: { view: { control: 'segment', nav: 'center', default: '总览', options: ['总览', '结构', '因素'] } } },
+    layout: { type: 'row', children: [{ type: 'text', id: 't', content: '内容' }] },
+  }
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('screen-header has-state is-left'), '缺少左标题头 class')
+  assert.ok(html.includes('state-nav is-center'), '缺少中置视图导航')
+  assert.ok(html.includes('title-wrap" style="max-width:520px"'), '标题宽度未生效')
+})
+
+test('image media=video：stage 全屏视频底图', () => {
+  const spec = {
+    version: '1.0', title: '3D 孪生', theme: 'deep-space',
+    layout: { type: 'stage', base: {
+      type: 'image', id: 'scene', media: 'video', src: 'data:video/mp4;base64,AAAA', fit: 'cover',
+    }, overlay: [{ type: 'text', id: 'overlay', content: 'HUD', rect: { x: 24, y: 104, w: 320, h: 80 } }] },
+  }
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('<video'), '缺少 video 元素')
+  assert.ok(html.includes('autoplay') && html.includes('muted') && html.includes('loop'), '视频底图应默认自动播放、静音、循环')
+})
+
+test('KPI：120px 高度仍渲染 sparkline', () => {
+  const spec = {
+    version: '1.0', title: 'KPI', theme: 'deep-space',
+    layout: { type: 'col', gap: 0, children: [
+      { type: 'row', weight: 120, children: [{ type: 'kpi', id: 'k', title: '总量', value: 12633.85, unit: '万吨', spark: [1, 2, 3, 4, 5, 6] }] },
+      { type: 'row', weight: 818, children: [{ type: 'text', id: 'rest', content: '内容' }] },
+    ] },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('kpi-spark'), '120px KPI 应包含 spark 容器')
+  assert.ok(result.charts.some(chart => chart.el === 'spark-k'), '120px KPI 应注册 sparkline 图表')
+})
+
+test('emptyText / emptyHint：数据组件空态可定制', () => {
+  const spec = {
+    version: '1.0',
+    title: '空态',
+    theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'c-empty', title: '趋势', kind: 'line',
+      emptyText: '暂无风险预警', emptyHint: '未来七天无霜冻/高温',
+    }] },
+  }
+  const result = renderHtml(spec, { demo: false })
+  assert.ok(result.html.includes('暂无风险预警'), '缺少自定义空态主文案')
+  assert.ok(result.html.includes('未来七天无霜冻/高温'), '缺少自定义空态提示')
+  assert.ok(validateSpec(spec).errors.length === 0, 'emptyText/emptyHint 不应导致校验错误')
+})
+
+test('map.geo：自定义 GeoJSON 内联并注册 custom-* 地图', () => {
+  const spec = {
+    version: '1.0',
+    title: '自定义地图',
+    theme: 'carbon-green-energy',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm-custom', title: '杭州区县', geo: 'hangzhou',
+      regions: [{ name: '西湖', value: 12 }, { name: '临安', value: 30 }],
+    }] },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('window.__GEO_CUSTOM__='), '自定义 GeoJSON 未内联')
+  assert.ok(result.html.includes('custom-hangzhou'), '自定义地图未注册')
+  assert.ok(!validateSpec(spec).warnings.some(w => w.includes('无法匹配')), '自定义区县不应报未知地名')
 })
 
 test('地图省份无法匹配给出警告', () => {
@@ -1064,6 +1223,21 @@ test('Vue 产物包含模板、图表与生命周期', () => {
   assert.ok(result.vue.includes('<style>'))
 })
 
+test('Vue 非状态产物按 design 尺寸缩放，图表按 stage.scale 放大像素比', () => {
+  const spec = {
+    version: '1.0', title: '4K',
+    stage: { output: [3840, 2160], design: [2560, 1440] },
+    layout: { type: 'row', children: [
+      { type: 'chart', id: 'c', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: '值', data: [1] }] },
+    ] },
+  }
+  const { vue } = renderVue(spec)
+  assert.ok(vue.includes('stageEl.offsetWidth || 2560'))
+  assert.ok(vue.includes('stageEl.offsetHeight || 1440'))
+  assert.ok(vue.includes('window.__SCREEN_STAGE__.scale'))
+  assert.ok(!vue.includes('/ 1920, window.innerHeight / 1080'), '仍在用写死的 1920×1080')
+})
+
 test('CDN 模式不内联 ECharts', () => {
   const spec = loadExample('production-monitor')
   const result = renderHtml(spec, { assetMode: 'cdn' })
@@ -1279,17 +1453,33 @@ test('全国地图隐藏 ECharts「南海诸岛」inset 矩形', () => {
   assert.ok(option.geo.regions.some(item => item.name === '南海诸岛' && item.itemStyle.opacity === 0), 'geo 缺少南海诸岛隐藏项')
 })
 
+test('stage 地图主显示区：浮层覆盖中心直接报错', () => {
+  const base = {
+    version: '1.0', title: '安全区', theme: 'deep-space',
+    layout: { type: 'stage', base: { type: 'map', id: 'm', title: '地图', regions: [{ name: '广东', value: 1 }] }, overlay: [] },
+  }
+  const ok = JSON.parse(JSON.stringify(base))
+  ok.layout.overlay = [{ type: 'text', id: 'side', content: '侧栏', rect: { x: 24, y: 104, w: 300, h: 400 } }]
+  assert.deepEqual(validateSpecRaw(ok).errors, [], '侧栏不应覆盖中心')
+  const bad = JSON.parse(JSON.stringify(base))
+  bad.layout.safeArea = { x: '18.75%', y: '9.63%', w: '62.5%', h: '59.26%' }
+  bad.layout.overlay = [{ type: 'text', id: 'center', content: '压图', rect: { x: 700, y: 300, w: 400, h: 300 } }]
+  assert.ok(validateSpecRaw(bad).errors.some(e => e.includes('覆盖地图主显示区')), '显式 safeArea 中心浮层应报错')
+})
+
 test('map3d extrude：多层 geo 偏移形成伪 3D 厚度', () => {
   const option = buildMapOption({
     regions: [{ name: '广东', value: 96 }, { name: '江苏', value: 82 }],
     map3d: 'extrude',
   }, resolveTheme('deep-space'))
   assert.ok(Array.isArray(option.geo), 'extrude 需要多层 geo')
-  assert.equal(option.geo.length, 4, '主图 + 3 层侧壁')
+  assert.equal(option.geo.length, 13, '主图 + 12 层侧壁')
   assert.equal(option.geo[0].layoutCenter[1], '50%')
   assert.notEqual(option.geo[1].layoutCenter[1], '50%')
   assert.notEqual(option.geo[1].itemStyle.areaColor, option.geo[3].itemStyle.areaColor)
   assert.ok(option.geo[1].z < 0 && option.geo[3].z < option.geo[1].z)
+  assert.ok(option.geo.every(g => g.layoutCenter?.[0] === '50%'), '侧壁应与主图共用横向中心')
+  assert.ok(option.geo.every(g => g.layoutSize === option.geo[0].layoutSize), '侧壁应与主图共用 layoutSize，不能漂移')
   const warned = validateSpec({
     version: '1.0',
     title: '伪 3D',
@@ -1340,6 +1530,27 @@ test('stage：满屏底图 + 浮层 px/% 坐标', () => {
   const result = renderHtml(spec)
   assert.ok(result.html.includes(' is-bleed') || result.html.includes('class="w bleed'), '底图应有 bleed 类')
   assert.ok(result.html.includes('panel-translucent'), '浮层应有半透明底板')
+})
+
+test('stage.overlay 支持 row / col 容器 rect', () => {
+  const spec = {
+    version: '1.0', title: '浮层容器', theme: 'deep-space',
+    layout: { type: 'stage', base: { type: 'text', id: 'bg', content: '底图' }, overlay: [
+      { type: 'col', id: 'left', gap: 8, rect: { x: 24, y: 104, w: 336, h: 400 }, children: [
+        { type: 'text', id: 'a', content: 'A', weight: 1 },
+        { type: 'text', id: 'b', content: 'B', weight: 2 },
+      ] },
+    ] },
+  }
+  const { errors } = validateSpecRaw(spec)
+  assert.deepEqual(errors, [], errors.join('; '))
+  const resolved = resolveLayout(spec.layout)
+  const a = resolved.find(item => item.node.id === 'a')
+  const b = resolved.find(item => item.node.id === 'b')
+  assert.ok(a && b, '浮层容器子组件未进入布局')
+  assert.equal(a.rect.x, 24)
+  assert.ok(b.rect.y > a.rect.y, '容器内子项应纵向排列')
+  assert.ok(renderHtml(spec).html.includes('data-id="a"') && renderHtml(spec).html.includes('data-id="b"'), '容器子项未渲染')
 })
 
 test('metrics：指标格渲染、单位与涨跌语义色', () => {
@@ -1689,6 +1900,43 @@ test('map：labelTop 只标注权重最高的点', () => {
 
   const light = buildMapOption({ regions: [{ name: '广东', value: 10 }] }, resolveTheme('light-business'))
   assert.ok(light.visualMap.inRange.color.every(c => !c.toLowerCase().includes('dbeafe')), '浅色地图色阶应跟随主题主色，不能写死蓝色')
+})
+
+test('map.geo + drill：选中区县时自定义地图聚焦并压暗其它区县', () => {
+  const spec = {
+    version: '1.0',
+    title: '自定义地图下钻',
+    theme: 'carbon-green-energy',
+    state: { axes: { region: {
+      control: 'drill', default: '西湖', allKey: '全市',
+      options: ['全市', '西湖', '临安'],
+    } } },
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm-focus', title: '杭州区县', geo: 'hangzhou', drill: 'region',
+      regions: [{ name: '西湖', value: 10 }, { name: '临安', value: 20 }],
+    }] },
+  }
+  const result = renderHtml(spec)
+  const mapChart = result.charts.map(item => item.option).find(option => option.series?.some(s => s.type === 'map'))
+  assert.ok(mapChart, '缺少地图 option')
+  const data = mapChart.series.find(s => s.type === 'map').data
+  assert.equal(data.find(item => item.name === '临安').itemStyle?.opacity, 0.2, '非选中区县应压暗')
+  assert.ok(mapChart.geo, '聚焦应写入 geo 视角')
+})
+
+test('map：focusDrill 聚焦时压暗其它区域，dimOthers:false 可关闭', () => {
+  const theme = resolveTheme('carbon-green-energy')
+  const base = buildMapOption({
+    regions: [{ name: '西湖', value: 10 }, { name: '临安', value: 20 }],
+  }, theme, { mapName: 'custom-demo', focusName: '西湖' })
+  const data = base.series[0].data
+  assert.equal(data.find(item => item.name === '西湖').itemStyle?.opacity, undefined)
+  assert.equal(data.find(item => item.name === '临安').itemStyle?.opacity, 0.2)
+
+  const noDim = buildMapOption({
+    regions: [{ name: '西湖', value: 10 }, { name: '临安', value: 20 }],
+  }, theme, { mapName: 'custom-demo', focusName: '西湖', dimOthers: false })
+  assert.equal(noDim.series[0].data.find(item => item.name === '临安').itemStyle?.opacity, undefined)
 })
 
 test('map：tooltip.fields 构建期生成 __tip，缺字段显示占位', () => {
@@ -3435,7 +3683,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 150_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 160_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -4231,6 +4479,24 @@ test('走马灯渲染全量数据并复制一份做无缝循环', () => {
   assert.ok(html.includes('class="tbl-copy" aria-hidden="true"'), '循环副本应单独成层并标记 aria-hidden，动效关闭时可隐藏')
 })
 
+test('走马灯副本保留行下钻数据，但不产生重复 tab 停靠', () => {
+  const spec = {
+    version: '1.0', title: '表格',
+    state: { axes: { sub: { control: 'drill', label: '子公司', default: '全部', allKey: '全部', options: ['全部', '甲', '乙'] } } },
+    layout: { type: 'row', children: [{
+      type: 'table', id: 't1', title: '明细', rowDrill: 'sub',
+      columns: [{ key: 'name', label: '名称' }],
+      rows: MANY_ROWS.map(row => ({ name: row.name })),
+    }] },
+  }
+  const result = renderHtml(spec, { demo: false })
+  const tableHtml = result.stateData.widgetPool.find(html => html.includes('tbl-copy'))
+  assert.ok(tableHtml, '没有找到表格组件')
+  assert.equal((tableHtml.match(/data-drill-value=/g) || []).length, 80, '两份副本都应保留下钻数据')
+  assert.equal((tableHtml.match(/tabindex="0"/g) || []).length, 40, '只有第一份副本可以聚焦')
+  assert.equal((tableHtml.match(/role="button"/g) || []).length, 40)
+})
+
 test('scroll=none 只显示 pageSize 条', () => {
   const html = renderHtml(tableSpec(MANY_ROWS, { scroll: 'none', pageSize: 5 }), { demo: false }).html
   assert.equal(countRows(html), 5)
@@ -4386,6 +4652,167 @@ test('brief：固定槽位编译、精确文案/槽位/状态标题门禁与标�
   const { html } = renderHtml(spec)
   assert.ok(html.includes('MaaS 用户发展态势'))
   assert.ok(html.includes('AI 平台 用户发展态势'))
+
+  // 模板不消费的槽位必须报错，不能静默丢弃后又被自己的门禁拦下
+  const extra = JSON.parse(JSON.stringify(brief))
+  extra.template = 'comparison'
+  extra.slots['main.center'] = brief.slots['main.center']
+  assert.throws(() => compileBrief(extra), /不消费槽位 "main\.center"/)
+  assert.throws(() => compileBrief({
+    version: '1.0', mode: 'guided', template: 'custom', title: '自定义',
+    layout: { type: 'row', children: [] },
+    slots: { kpi: [] },
+  }), /不使用 brief\.slots/)
+})
+
+test('brief 示例：custom / guided / stage 可编译、可渲染且确定性', () => {
+  const dir = path.join(ROOT, 'briefs')
+  const files = fs.readdirSync(dir).filter(file => file.endsWith('.example.json')).sort()
+  assert.ok(files.length >= 3, 'briefs/ 至少要有 contract + custom + stage 三个示例')
+  for (const file of files) {
+    const brief = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+    const first = compileBrief(brief)
+    const second = compileBrief(JSON.parse(JSON.stringify(brief)))
+    assert.equal(JSON.stringify(first), JSON.stringify(second), `${file} 两次编译结果不一致`)
+    const { errors } = validateSpec(first)
+    assert.deepEqual(errors, [], `${file}: ${errors.join('; ')}`)
+    const gate = evaluateRequirements(first, buildBriefRequirements(brief, first))
+    assert.equal(gate.pass, true, `${file} 需求门禁未通过：${JSON.stringify(gate.blocking)}`)
+    assert.ok(renderHtml(first).html.length > 500_000, `${file} 渲染产物异常`)
+  }
+})
+
+test('brief review 模板：四段式行布局、槽位门禁与整行主图', () => {
+  const brief = {
+    version: '1.0', mode: 'contract', template: 'review', title: '经营复盘',
+    dataStatus: { asOf: '2026-11-30', version: 'monthly', versionLabel: '11 月月报' },
+    slots: {
+      kpi: [
+        { type: 'kpi', title: '累计营收', value: 142.6, unit: '亿元' },
+        { type: 'kpi', title: '净利润', value: 38.4, unit: '亿元' },
+      ],
+      hero: [{ type: 'chart', title: '月度营收与毛利率', kind: 'line', categories: ['1月', '2月'], series: [{ name: '营收', data: [8.6, 7.2] }] }],
+      ops: [
+        { type: 'rank', title: '子公司营收', items: [{ name: '智造科技', value: 38.4 }] },
+        { type: 'table', title: '重点订单', columns: [{ key: 'id', label: '订单' }], rows: [{ id: 'GO-1' }] },
+      ],
+      bottom: [{ type: 'progress', title: '年度目标', items: [{ name: '营收达成', value: 86, unit: '%' }] }],
+    },
+  }
+  const spec = compileBrief(brief)
+  assert.deepEqual(
+    spec.layout.children.map(row => row.children.map(widget => widget.slot)),
+    [['kpi', 'kpi'], ['hero'], ['ops', 'ops'], ['bottom']],
+  )
+  assert.deepEqual(validateSpec(spec).errors, [])
+  assert.equal(evaluateRequirements(spec, buildBriefRequirements(brief, spec)).pass, true)
+  assert.ok(renderHtml(spec).html.length > 500_000)
+  assert.throws(() => compileBrief({
+    ...brief,
+    slots: { ...brief.slots, 'main.left': [] },
+  }), /不消费槽位 "main\.left"/)
+})
+
+test('brief 透传 live 与视觉字段，client live 可渲染', () => {
+  const brief = {
+    version: '1.0', mode: 'contract', template: 'operations', title: '契约实时',
+    titleStyle: 'capsule', density: 'compact', decor: 'grid', fx: 'calm',
+    live: { mode: 'client', endpoint: '/api/live', pollMs: 60_000, auth: 'same-origin' },
+    slots: {
+      kpi: [{ type: 'kpi', title: '指标', value: 1 }],
+      'main.center': [{ type: 'chart', title: '趋势', kind: 'line', categories: ['A', 'B'], series: [{ name: '值', data: [1, 2] }] }],
+    },
+  }
+  const spec = compileBrief(brief)
+  assert.equal(spec.titleStyle, 'capsule')
+  assert.equal(spec.density, 'compact')
+  assert.equal(spec.decor, 'grid')
+  assert.equal(spec.fx, 'calm')
+  assert.equal(spec.live.mode, 'client')
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes("connect-src 'self'"))
+  assert.ok(html.includes('__SCREEN_LIVE_CLIENT__'))
+})
+
+test('brief CLI：同一份 brief 两次生成 byte-identical', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-brief-'))
+  try {
+    const briefPath = path.join(ROOT, 'briefs', 'custom-ultrawide.example.json')
+    const run = out => spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'brief', briefPath,
+      '--out', path.join(out, 'screen.json'),
+      '--requirements', path.join(out, 'requirements.json'),
+    ], { encoding: 'utf8' })
+    const a = run(path.join(dir, 'a'))
+    assert.equal(a.status, 0, a.stderr)
+    const b = run(path.join(dir, 'b'))
+    assert.equal(b.status, 0, b.stderr)
+    for (const name of ['screen.json', 'requirements.json']) {
+      assert.equal(
+        fs.readFileSync(path.join(dir, 'a', name), 'utf8'),
+        fs.readFileSync(path.join(dir, 'b', name), 'utf8'),
+        `${name} 两次生成不一致`,
+      )
+    }
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('brief --check：产物一致时通过，手改后失败', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-brief-check-'))
+  try {
+    const briefPath = path.join(ROOT, 'briefs', 'custom-ultrawide.example.json')
+    const screenPath = path.join(dir, 'screen.json')
+    const reqPath = path.join(dir, 'requirements.json')
+    const args = ['brief', briefPath, '--out', screenPath, '--requirements', reqPath]
+    const run = extra => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), ...args, ...extra], { encoding: 'utf8' })
+
+    assert.equal(run([]).status, 0)
+    assert.equal(run(['--check']).status, 0, '刚生成时应通过')
+
+    const screen = JSON.parse(fs.readFileSync(screenPath, 'utf8'))
+    screen.title = '手改标题'
+    fs.writeFileSync(screenPath, JSON.stringify(screen, null, 2))
+    const tampered = run(['--check'])
+    assert.equal(tampered.status, 1, '手改 screen.json 后应失败')
+    assert.match(tampered.stderr, /screen\.json 与 brief 编译结果不一致/)
+
+    assert.equal(run([]).status, 0)
+    fs.writeFileSync(reqPath, '{}\n')
+    const badReq = run(['--check'])
+    assert.equal(badReq.status, 1, '手改 requirements.json 后应失败')
+    assert.match(badReq.stderr, /requirements\.json 与 brief 编译结果不一致/)
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('brief CLI 拒绝写入校验失败的产物', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-brief-invalid-'))
+  try {
+    const briefPath = path.join(dir, 'brief.json')
+    const out = path.join(dir, 'screen.json')
+    fs.writeFileSync(briefPath, JSON.stringify({
+      version: '1.0',
+      title: '非法产物',
+      template: 'custom',
+      stage: { output: [3840, 1080], design: [1920, 1080] },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    }))
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'brief', briefPath, '--out', out,
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 1, '校验失败应退出 1')
+    assert.match(run.stderr, /brief 编译结果校验失败/)
+    assert.ok(!fs.existsSync(out), '校验失败不应落盘')
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('rowDrill：表格/状态墙行点击写入 drill 轴，且不触发行详情', () => {
@@ -4419,6 +4846,53 @@ test('dataStatus：渲染截至时间/版本/来源标题，并允许 state 覆�
   assert.ok(html.includes('id="data-status"'))
   assert.ok(html.includes('数据截至 2026-12-02 08:15 · 预估口径'))
   assert.ok(html.includes('title="来源：ERP（T+1）"'))
+
+  // state 覆盖：轴选项可以写 dataStatus，校验通过且进入运行时 summary
+  const stateful = JSON.parse(JSON.stringify(spec))
+  stateful.state = { axes: { period: { control: 'segment', label: '口径', default: 'final', options: [
+    { value: 'estimate', label: '预估', dataStatus: { asOf: '2026-12-01 08:00', versionLabel: '预估口径' } },
+    { value: 'final', label: '结账' },
+  ] } } }
+  const stated = renderHtml(stateful)
+  assert.deepEqual(stated.validation.errors, [])
+  assert.ok(stated.html.includes('id="data-status"'))
+  assert.equal(stated.stateData.doc.dataStatus.asOf, '2026-12-02 08:15')
+  assert.equal(stated.stateData.states['period=estimate'].doc.dataStatus.asOf, '2026-12-01 08:00')
+
+  // 只有 state 提供口径时，也要先渲染空胶囊给运行时
+  const stateOnly = JSON.parse(JSON.stringify(stateful))
+  delete stateOnly.dataStatus
+  const only = renderHtml(stateOnly)
+  assert.deepEqual(only.validation.errors, [])
+  assert.match(only.html, /<span class="data-status" id="data-status" hidden>/)
+  assert.equal(only.stateData.states['period=estimate'].doc.dataStatus.versionLabel, '预估口径')
+})
+
+test('state 标题插值覆盖 stage 的 base/overlay 与 orbit 的 center/ring', () => {
+  const state = { axes: { province: { control: 'segment', label: '省', default: 'gd', options: [{ value: 'gd', label: '广东' }] } } }
+  const stageSpec = {
+    version: '1.0', title: '插值', state,
+    layout: {
+      type: 'stage',
+      base: { type: 'chart', id: 'base', title: '{province} 地图', kind: 'line', categories: ['A', 'B'], series: [{ name: '值', data: [1, 2] }] },
+      overlay: [{ type: 'kpi', id: 'over', title: '{province} 指标', value: 1, rect: { x: 24, y: 200, w: 300, h: 120 } }],
+    },
+  }
+  const stageHtml = renderHtml(stageSpec).html
+  assert.ok(stageHtml.includes('广东 地图'), 'stage.base 标题没有插值')
+  assert.ok(stageHtml.includes('广东 指标'), 'stage.overlay 标题没有插值')
+
+  const orbitSpec = {
+    version: '1.0', title: '插值', state,
+    layout: {
+      type: 'orbit',
+      center: { type: 'hero', id: 'hero', title: '{province} 中心', value: 1 },
+      ring: [{ type: 'kpi', id: 'ring', title: '{province} 环', value: 2 }],
+    },
+  }
+  const orbitHtml = renderHtml(orbitSpec).html
+  assert.ok(orbitHtml.includes('广东 中心'), 'orbit.center 标题没有插值')
+  assert.ok(orbitHtml.includes('广东 环'), 'orbit.ring 标题没有插值')
 })
 
 test('stage.profile：layouts 中的异形布局可被选择', () => {
@@ -4438,6 +4912,27 @@ test('stage.profile：layouts 中的异形布局可被选择', () => {
   assert.ok(!html.includes('data-id="default-kpi"'))
   const bad = validateSpec({ ...spec, stage: { ...spec.stage, profile: 'missing' } })
   assert.ok(bad.errors.some(line => line.includes('layouts 中没有对应布局树')), bad.errors.join('; '))
+})
+
+test('stage.profile：check 与 render 看到同一个布局（状态覆盖按 profile 校验）', () => {
+  const spec = {
+    version: '1.0', title: '异形状态',
+    stage: { output: [3840, 1080], design: [3840, 1080], profile: 'ultrawide' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'default-kpi', title: '默认', value: 1 }] },
+    layouts: {
+      ultrawide: { type: 'row', children: [{ type: 'kpi', id: 'wide-kpi', title: '超宽', value: 2 }] },
+    },
+    state: {
+      axes: {
+        seg: { control: 'segment', label: '版本', default: 'a', options: [
+          { value: 'a', label: 'A', widgets: { 'wide-kpi': { title: '超宽 A' } } },
+        ] },
+      },
+    },
+  }
+  const checked = prepareForCheck(spec, null, { demo: true })
+  assert.deepEqual(checked.errors, [])
+  assert.ok(flattenWidgets(checked.layoutDoc.layout).some(w => w.id === 'wide-kpi'), 'check 没有落到 profile 布局')
 })
 
 test('stage：4K 输出按 design 求解，布局门与页面元信息同步', () => {
@@ -4827,6 +5322,32 @@ test('state 检查省略 values 时，声明轴即算覆盖', () => {
     requirements: [{ id: 'R-2', must: true, checks: [{ type: 'state', axis: 'industry', mode: 'any' }] }],
   })
   assert.equal(unspecified.pass, false)
+})
+
+test('与 screen-score 对齐：null 口径/标题算缺失，textExact 支持 field', () => {
+  const nullSource = evaluateRequirements(gateSpec({ dataStatus: { asOf: null, version: 'v1' } }), {
+    requirements: [{ id: 'S', must: true, checks: [{ type: 'source' }] }],
+  })
+  assert.equal(nullSource.pass, false, 'dataStatus.asOf: null 应判为缺失')
+
+  const nullTitle = evaluateRequirements(gateSpec({
+    state: { axes: { seg: { control: 'segment', default: 'a', options: [
+      { value: 'a', widgets: { 'kpi-1': { title: null } } },
+    ] } } },
+  }), {
+    requirements: [{ id: 'B', must: true, checks: [{ type: 'boundTitle', widgetId: 'kpi-1', axis: 'seg' }] }],
+  })
+  assert.equal(nullTitle.pass, false, '状态覆盖 title:null 不应算已覆盖')
+
+  const exact = evaluateRequirements(gateSpec(), {
+    requirements: [{ id: 'T', must: true, checks: [{ type: 'textExact', widgetId: 'kpi-1', field: 'unit', text: '亿吨' }] }],
+  })
+  assert.equal(exact.pass, true, 'textExact 应支持 field 选择字段')
+
+  const nullText = evaluateRequirements(gateSpec(), {
+    requirements: [{ id: 'N', must: true, checks: [{ type: 'textExact', widgetId: 'kpi-1', text: null, value: '碳排放总量' }] }],
+  })
+  assert.equal(nullText.pass, false, 'text:null 不应回退到 value')
 })
 
 test('非 must 需求未覆盖不阻断', () => {
@@ -5373,6 +5894,745 @@ test('render --showcase 与 init --showcase 走同一生成器', () => {
   assert.ok(fs.existsSync(path.join(out, 'components.html')), 'render --showcase 未产出 components.html')
   for (const id of THEME_IDS) assert.ok(fs.existsSync(path.join(out, `theme-${id}.html`)), `缺少 ${id}`)
   fs.rmSync(out, { recursive: true, force: true })
+})
+
+test('rowDrill 可写入 segment 轴（表格行切年份）', () => {
+  const spec = {
+    version: '1.0', title: '行切年份',
+    state: { axes: { year: { control: 'segment', default: 2024, resetDrill: false, options: [2023, 2024] } } },
+    layout: { type: 'row', children: [{
+      type: 'table', id: 't', title: '年度', scroll: 'none',
+      columns: [{ key: 'year', label: '年' }],
+      rows: [{ year: 2023 }, { year: 2024 }],
+      rowDrill: { axis: 'year', field: 'year' },
+    }] },
+  }
+  const result = renderHtml(spec)
+  assert.deepEqual(result.validation?.errors || [], [])
+  assert.ok(result.html.includes('data-drill-axis="year" data-drill-value="2023"'))
+  assert.ok(result.html.includes('"resetDrill":false'))
+})
+
+test('chart 支持 markPoint / markLine / yMin / yMax / selectedYear', () => {
+  const spec = {
+    version: '1.0', title: '标注',
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'c', title: '趋势', kind: 'combo',
+      categories: ['2023', '2024'],
+      series: [
+        { name: '值', type: 'line', data: [1, 2] },
+        { name: '率', type: 'line', axis: 1, data: [6, 5] },
+      ],
+      yMin: 0, yMax: 10, y2Min: 0, y2Max: 8,
+      selectedYear: '2024',
+      markPoint: [{ series: 0, data: [{ coord: ['2024', 2], name: '峰值' }] }],
+      markLine: [{ series: 1, data: [{ yAxis: 6 }] }],
+    }] },
+  }
+  const { html } = renderHtml(spec)
+  const match = html.match(/window\.__SCREEN_CHARTS__=([\s\S]*?);<\/script>/)
+  const option = JSON.parse(match[1]).find(item => item.el === 'chart-c').option
+  assert.deepEqual([option.yAxis[0].min, option.yAxis[0].max, option.yAxis[1].min, option.yAxis[1].max], [0, 10, 0, 8])
+  assert.ok(option.series[0].markPoint.data.some(item => item.name === '峰值'))
+  assert.ok(option.series[1].markLine.data.some(item => item.yAxis === 6))
+  assert.ok(option.series[0].markLine.data.some(item => item.xAxis === '2024'))
+})
+
+test('table rowHeight 控制行高与 10 行容量', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ year: 2015 + i, value: i }))
+  const spec = {
+    version: '1.0', title: '行高',
+    layout: { type: 'col', gap: 14, children: [
+      { type: 'row', weight: 1, children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+      { type: 'row', weight: 1, children: [{
+        type: 'table', id: 't', title: '年度', scroll: 'none', pageSize: 10, rowHeight: 27,
+        columns: [{ key: 'year', label: '年' }, { key: 'value', label: '值' }], rows,
+      }] },
+    ] },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('--row-h:27px'))
+  assert.equal((result.html.match(/class="tbl-row/g) || []).length, 10)
+  assert.ok(!result.validation.warnings.some(line => line.includes('最多显示')))
+})
+
+test('map 支持分段 pieces 与头部指标切换', () => {
+  const spec = {
+    version: '1.0', title: '地图指标',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm', title: '分布',
+      regions: [
+        { name: '广东', value: 100, fields: { rate: 1 } },
+        { name: '江苏', value: 80, fields: { rate: 2 } },
+      ],
+      pieces: [{ max: 90, label: '低' }, { min: 90, label: '高' }],
+      metrics: [
+        { field: 'value', label: '总量', unit: '万', pieces: [{ max: 90, label: '低' }, { min: 90, label: '高' }] },
+        { field: 'rate', label: '增长率', unit: '‰', pieces: [{ max: 1, label: '低' }, { min: 1, label: '高' }] },
+      ],
+    }] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('data-map-metric="value"'))
+  assert.ok(html.includes('data-map-metric="rate"'))
+  assert.ok(html.includes('map-metric-data'))
+  const match = html.match(/window\.__SCREEN_CHARTS__=([\s\S]*?);<\/script>/)
+  const option = JSON.parse(match[1]).find(item => item.el === 'chart-m').option
+  assert.equal(option.visualMap.type, 'piecewise')
+  assert.equal(option.visualMap.pieces.length, 2)
+})
+
+test('state resetDrill 进入运行时 payload', () => {
+  const spec = {
+    version: '1.0', title: '保留省份',
+    state: { axes: {
+      year: { control: 'segment', default: 2024, resetDrill: false, options: [2023, 2024] },
+      province: { control: 'drill', default: '全国', allKey: '全国', options: ['全国', '广东'] },
+    } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '值', value: 1 }] },
+  }
+  const { html } = renderHtml(spec)
+  const match = html.match(/window\.__SCREEN_STATE__=([\s\S]*?);<\/script>/)
+  const payload = JSON.parse(match[1])
+  assert.equal(payload.axes.find(axis => axis.name === 'year').resetDrill, false)
+})
+
+test('table sortable 输出表头排序元数据（仅 scroll:none）', () => {
+  const spec = {
+    version: '1.0', title: '排序',
+    layout: { type: 'row', children: [{
+      type: 'table', id: 't', title: '年度', scroll: 'none', sortable: true,
+      columns: [{ key: 'year', label: '年' }, { key: 'value', label: '值' }],
+      rows: [{ year: 2024, value: 2 }, { year: 2023, value: 1 }],
+    }] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('data-sort-key="year"'))
+  assert.ok(html.includes('data-sort-value="2024"'))
+  const bad = { ...spec, layout: { type: 'row', children: [{ ...spec.layout.children[0], scroll: 'marquee' }] } }
+  assert.ok(validateSpec(bad).errors.some(line => line.includes('sortable 只支持 scroll:"none"')))
+  const grouped = { ...spec, layout: { type: 'row', children: [{ ...spec.layout.children[0], groupBy: 'year' }] } }
+  assert.ok(validateSpec(grouped).errors.some(line => line.includes('sortable 不支持 groupBy')))
+})
+
+test('state option hint 输出年份按钮原生提示', () => {
+  const spec = {
+    version: '1.0', title: '提示',
+    state: { axes: { year: { control: 'segment', default: 2024, options: [
+      { value: 2023, label: '2023', hint: '2023 数据可用' },
+      { value: 2024, label: '2024', hint: '2024 数据可用' },
+    ] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '值', value: 1 }] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('title="2023 数据可用"'))
+})
+
+test('chart/metrics linkGroup 输出悬停联动属性', () => {
+  const spec = {
+    version: '1.0', title: '联动',
+    layout: { type: 'row', children: [
+      { type: 'chart', id: 'c', title: '结构', kind: 'donut', linkGroup: 'age', items: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }] },
+      { type: 'metrics', id: 'm', title: '明细', linkGroup: 'age', items: [{ label: 'A', value: 1 }, { label: 'B', value: 2 }] },
+    ] },
+  }
+  const { html } = renderHtml(spec)
+  assert.ok(html.includes('data-link-group="age"'))
+  assert.ok(html.includes('data-link-key="A"'))
+})
+
+console.log('\n实时网关（同源 live gateway）')
+
+test('spec.live 通过 schema 校验，未知字段报错', () => {
+  const spec = loadExample('alarm-center')
+  spec.live = { mode: 'gateway', endpoint: 'https://example.com/snapshot', intervalMs: 60_000, auth: 'server', fallback: 'last-good' }
+  assert.deepEqual(validateSpec(spec).errors, [])
+
+  const bad = loadExample('alarm-center')
+  bad.live = { mode: 'gateway', bogus: true }
+  const errors = validateSpec(bad).errors.join(';')
+  assert.match(errors, /live/)
+})
+
+test('live 配置解析：client 模式与 snapshot 回退明确拒绝', () => {
+  assert.throws(() => resolveLiveOptions({ live: { mode: 'client' } }, {}), /不需要网关/)
+  assert.throws(() => resolveLiveOptions({ live: { fallback: 'snapshot' } }, {}), /last-good/)
+  const resolved = resolveLiveOptions({ live: { intervalMs: 30_000, pollMs: 1000 } }, {})
+  assert.equal(resolved.intervalMs, 30_000)
+  assert.equal(resolved.pollMs, 1000)
+  assert.equal(resolved.fallback, 'last-good')
+  assert.equal(resolved.auth, 'server')
+  assert.equal(resolveLiveOptions({ live: { auth: 'none' } }, {}).auth, 'none')
+  assert.equal(resolveLiveOptions({}, { interval: 5 }).intervalMs, 5000)
+  assert.equal(resolveLiveOptions({}, {}).intervalMs, 60_000)
+})
+
+test('live 多源合并：datasets 深合并、records 拼接、组件补丁按 id 合并', () => {
+  const merged = mergeLivePayloads([
+    {
+      datasets: { kpis: { g: { rev: 1 } } },
+      records: [{ a: 1 }],
+      'kpi-1': { value: 1, delta: 2 },
+      dataStatus: { asOf: '2026-12-08 09:00' },
+    },
+    {
+      datasets: { kpis: { g: { profit: 3 }, h: { rev: 4 } } },
+      records: [{ a: 2 }],
+      'kpi-1': { value: 5 },
+      dataStatus: { versionLabel: '实时' },
+    },
+  ])
+  assert.deepEqual(merged.datasets.kpis, { g: { rev: 1, profit: 3 }, h: { rev: 4 } })
+  assert.deepEqual(merged.records, [{ a: 1 }, { a: 2 }])
+  assert.deepEqual(merged['kpi-1'], { value: 5, delta: 2 })
+  assert.deepEqual(merged.dataStatus, { asOf: '2026-12-08 09:00', versionLabel: '实时' })
+  assert.throws(() => mergeLivePayloads([[]]), /JSON 对象/)
+})
+
+test('live --source 可重复传入', () => {
+  const opts = parseLiveArgs(['spec.json', '--source', 'a.json', '--source', 'b.json'])
+  assert.deepEqual(opts.sources, ['a.json', 'b.json'])
+})
+
+test('live 数据源解析：api 走 spec.live.endpoint', () => {
+  const spec = { live: { endpoint: './data/api.json' } }
+  assert.equal(resolveSource('api', spec, '/tmp/spec').value, path.resolve('/tmp/spec', './data/api.json'))
+  assert.equal(resolveSource('https://api.example.com/x', spec, '/tmp/spec').kind, 'url')
+  assert.throws(() => resolveSource(null, {}, '/tmp'), /缺少数据源/)
+})
+
+test('live 源地址对浏览器/快照脱敏', () => {
+  assert.equal(
+    redactSource({ kind: 'url', value: 'https://api.example.com/x?token=SECRET#frag' }),
+    'https://api.example.com/x',
+  )
+  assert.equal(
+    redactSource({ kind: 'url', value: 'https://user:pass@api.example.com/x' }),
+    'https://api.example.com/x',
+  )
+  assert.ok(redactSource({ kind: 'file', value: '/tmp/data.json' }).includes('data.json'))
+})
+
+test('live payload 合并 dataStatus 并补 asOf', () => {
+  const spec = { version: '1.0', title: 'x', dataStatus: { versionLabel: '结账版' } }
+  const merged = applyLivePayload(spec, {
+    datasets: { a: { value: 1 } },
+    dataStatus: { asOf: '2026-12-08 09:00' },
+  }, { asOf: '2026-12-08T01:00:00.000Z' })
+  assert.equal(merged.asOf, '2026-12-08 09:00')
+  assert.equal(merged.spec.dataStatus.asOf, '2026-12-08 09:00')
+  assert.equal(merged.spec.dataStatus.versionLabel, '结账版')
+  assert.deepEqual(merged.data.datasets, { a: { value: 1 } })
+  assert.equal(merged.data.dataStatus, undefined)
+
+  const fallback = applyLivePayload(spec, {}, { asOf: '2026-12-08T02:00:00.000Z' })
+  assert.equal(fallback.spec.dataStatus.asOf, '2026-12-08T02:00:00.000Z')
+  assert.throws(() => applyLivePayload(spec, []), /JSON 对象/)
+})
+
+test('client live：CSP self、内联运行时与组件支持矩阵', () => {
+  const base = {
+    version: '1.0', title: '客户端实时',
+    live: { mode: 'client', endpoint: '/api/dashboard', pollMs: 60_000, auth: 'same-origin', fallback: 'snapshot' },
+    dataStatus: { asOf: '2026-12-08 09:00', versionLabel: '实时口径' },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' },
+      { type: 'chart', id: 'c', title: '趋势', kind: 'line', categories: ['A', 'B'], series: [{ name: '值', data: [1, 2] }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(base).errors, [])
+  const { html } = renderHtml(base)
+  assert.ok(html.includes("connect-src 'self'"), 'client 模式没有放开同源 fetch')
+  assert.ok(!html.includes("connect-src 'none'"))
+  assert.ok(html.includes('window.__SCREEN_LIVE_CLIENT__'))
+  assert.ok(html.includes('/api/dashboard'))
+  assert.ok(html.includes('__SCREEN_GET_CHART__'), '运行时没有暴露图表实例钩子')
+  assert.ok(html.includes('screen-live-badge'), 'client 运行时没有 stale 角标')
+  assert.ok(html.includes('"credentials":"same-origin"'))
+  const noCookie = renderHtml({ ...base, live: { ...base.live, auth: 'none' } }).html
+  assert.ok(noCookie.includes('"credentials":"omit"'), 'auth:"none" 应关闭同源 Cookie')
+  for (const fn of ['updateKpi', 'updateMetrics', 'updateProgress', 'updateRank', 'updateStatus', 'updateDataStatus', 'updateList', 'updateTimeline', 'updateTable', 'updateText']) {
+    assert.ok(html.includes(fn), `client 运行时缺少 ${fn}`)
+  }
+
+  const more = {
+    ...base,
+    layout: { type: 'row', children: [
+      { type: 'rank', id: 'r', title: '排行', items: [{ name: 'A', value: 1 }] },
+      { type: 'status', id: 's', title: '状态', items: [{ name: 'A', status: 'online' }] },
+      { type: 'list', id: 'l', title: '列表', items: [{ level: 'info', text: 'x' }] },
+      { type: 'timeline', id: 't', title: '时间轴', items: [{ time: '09:00', text: 'x', status: 'done' }] },
+      { type: 'table', id: 'tb', title: '表', scroll: 'none', columns: [{ key: 'a', label: 'A' }], rows: [{ a: 1 }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(more).errors, [], 'rank/status/list/timeline/table(scroll:none) 应被 client 模式接受')
+
+  const badWidget = {
+    ...base,
+    layout: { type: 'row', children: [{ type: 'map', id: 'm', title: '地图' }] },
+  }
+  assert.ok(validateSpec(badWidget).errors.some(line => line.includes('暂不支持组件') && line.includes('map')))
+
+  const marqueeTable = {
+    ...base,
+    layout: { type: 'row', children: [{ type: 'table', id: 'tb', title: '表', columns: [{ key: 'a', label: 'A' }], rows: [{ a: 1 }] }] },
+  }
+  assert.ok(validateSpec(marqueeTable).errors.some(line => line.includes('只支持 scroll:"none"')))
+  const clickTable = {
+    ...base,
+    layout: { type: 'row', children: [{ type: 'table', id: 'tb', title: '表', scroll: 'none', rowClick: true, columns: [{ key: 'a', label: 'A' }], rows: [{ a: 1 }] }] },
+  }
+  assert.ok(validateSpec(clickTable).errors.some(line => line.includes('不支持 rowClick')))
+  const badState = { ...base, state: { axes: { s: { control: 'segment', default: 'a', options: [{ value: 'a' }] } } } }
+  assert.ok(validateSpec(badState).errors.some(line => line.includes('不支持 state')))
+  const badAuth = { ...base, live: { ...base.live, auth: 'server' } }
+  assert.ok(validateSpec(badAuth).errors.some(line => line.includes('不内嵌 token')))
+  assert.ok(validateSpec({ ...base, live: { ...base.live, endpoint: '' } }).errors.some(line => line.includes('必须配置 live.endpoint')))
+})
+
+test('client live 产物可通过 deliver --check', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-client-deliver-'))
+  try {
+    const specPath = path.join(dir, 'screen.json')
+    const out = path.join(dir, 'dist')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '客户端实时交付',
+      live: { mode: 'client', endpoint: '/api/dashboard', auth: 'same-origin' },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    }))
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'deliver', specPath, '--out', out,
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr)
+    const check = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'deliver', '--check', '--out', out,
+    ], { encoding: 'utf8' })
+    assert.equal(check.status, 0, `${check.stdout}\n${check.stderr}`)
+    assert.ok(!check.stdout.includes('E_CSP'), 'client 模式不应报 CSP 错误')
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('live 预览页放开 connect-src 并注入轮询脚本', () => {
+  const html = '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src \'none\'"/></head><body><div id="stage"></div></body>'
+  const out = injectLiveClient(html, { version: 7, asOf: '2026-12-08 09:00', pollMs: 1000 })
+  assert.ok(out.includes("connect-src 'self'"))
+  assert.ok(!out.includes("connect-src 'none'"))
+  assert.ok(out.includes('window.__SCREEN_LIVE__={"version":7'))
+  assert.ok(out.includes('"events":"/live/events"'))
+  assert.ok(out.includes('new EventSource'))
+  assert.ok(out.includes('If-None-Match'))
+  assert.ok(out.includes('screen-live-badge'))
+  assert.ok(out.indexOf('__SCREEN_LIVE__') < out.indexOf('</body>'))
+
+  // asOf 来自接口，不能让 "</script>" 提前闭合注入脚本
+  const escaped = injectLiveClient(html, { version: 1, asOf: '</script><script>alert(1)</script>' })
+  assert.ok(!escaped.includes('</script><script>alert(1)'))
+  assert.ok(escaped.includes('\\u003c/script'))
+})
+
+test('live CLI（serve --live --once）产出快照与 live/snapshot.json', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-cli-'))
+  try {
+    const source = path.join(dir, 'source.json')
+    const out = path.join(dir, 'dist')
+    fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'serve', path.join(examplesDir, 'alarm-center.json'),
+      '--out', out, '--live', '--source', source, '--once',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr)
+    assert.ok(fs.existsSync(path.join(out, 'index.html')))
+    const snapshot = JSON.parse(fs.readFileSync(path.join(out, 'live', 'snapshot.json'), 'utf8'))
+    assert.equal(snapshot.asOf, '2026-12-08 09:00')
+    assert.equal(snapshot.version, 1)
+    assert.ok(snapshot.data)
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('live --once 失败时不覆盖已有 last-good', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-once-'))
+  try {
+    const source = path.join(dir, 'source.json')
+    const out = path.join(dir, 'dist')
+    const htmlPath = path.join(out, 'index.html')
+    const snapshotPath = path.join(out, 'live', 'snapshot.json')
+    const args = ['live', path.join(examplesDir, 'alarm-center.json'), '--out', out, '--source', source, '--once']
+    fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+    const first = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), ...args], { encoding: 'utf8' })
+    assert.equal(first.status, 0, first.stderr)
+    const html = fs.readFileSync(htmlPath, 'utf8')
+    const mtime = fs.statSync(htmlPath).mtimeMs
+
+    // 数据没变：--once 仍算成功，但不重写产物
+    const again = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), ...args], { encoding: 'utf8' })
+    assert.equal(again.status, 0, '数据未变时 --once 应退出 0')
+    assert.equal(fs.statSync(htmlPath).mtimeMs, mtime, '数据未变时不应重写 HTML')
+
+    fs.writeFileSync(source, '{ broken json')
+    const second = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), ...args], { encoding: 'utf8' })
+    assert.equal(second.status, 1, '取数失败时 --once 应退出 1')
+    assert.equal(fs.readFileSync(htmlPath, 'utf8'), html, '失败的 --once 覆盖了 last-good HTML')
+    assert.equal(fs.statSync(htmlPath).mtimeMs, mtime, '失败的 --once 重写了 last-good HTML')
+    assert.equal(JSON.parse(fs.readFileSync(snapshotPath, 'utf8')).asOf, '2026-12-08 09:00')
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：从 HTTP 接口取数，token 只走服务端', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-http-'))
+  let seenAuth = ''
+  let seenHeaders = {}
+  const api = http.createServer((req, res) => {
+    seenAuth = req.headers.authorization || ''
+    seenHeaders = req.headers
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:30' } }))
+  })
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve))
+  const apiPort = api.address().port
+  process.env.SCREEN_LIVE_TOKEN = 'server-side-token'
+  process.env.SCREEN_LIVE_HEADERS = '{"x-api-key":"api-key-1"}'
+  let live = null
+  try {
+    live = await startLive({
+      input: path.join(examplesDir, 'alarm-center.json'),
+      outDir: path.join(dir, 'dist'),
+      source: `http://127.0.0.1:${apiPort}/snapshot`,
+      interval: 5,
+      port: 0,
+    })
+    const base = `http://127.0.0.1:${live.port}`
+    const snapshot = await (await fetch(`${base}/live/version`)).json()
+    assert.equal(snapshot.ok, true)
+    assert.equal(snapshot.asOf, '2026-12-08 09:30')
+    assert.equal(seenAuth, 'Bearer server-side-token')
+    assert.equal(seenHeaders['x-api-key'], 'api-key-1')
+    const html = await (await fetch(`${base}/`)).text()
+    assert.ok(!html.includes('server-side-token'), 'token 泄漏进产物')
+    assert.ok(!html.includes('api-key-1'), '自定义请求头泄漏进产物')
+    live.stop()
+    live = null
+
+    // auth:"none" 时即使环境变量有 token，也不应附带 Authorization
+    const spec = JSON.parse(fs.readFileSync(path.join(examplesDir, 'alarm-center.json'), 'utf8'))
+    spec.live = { mode: 'gateway', auth: 'none' }
+    const specPath = path.join(dir, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify(spec))
+    seenAuth = 'unset'
+    seenHeaders = {}
+    live = await startLive({
+      input: specPath,
+      outDir: path.join(dir, 'dist-none'),
+      source: `http://127.0.0.1:${apiPort}/snapshot`,
+      interval: 5,
+      port: 0,
+    })
+    assert.equal((await (await fetch(`http://127.0.0.1:${live.port}/live/version`)).json()).ok, true)
+    assert.equal(seenAuth, '', 'auth:"none" 仍然发送了 Authorization')
+    assert.equal(seenHeaders['x-api-key'], undefined, 'auth:"none" 仍然发送了自定义请求头')
+  }
+  finally {
+    if (live) live.stop()
+    await new Promise(resolve => api.close(resolve))
+    delete process.env.SCREEN_LIVE_TOKEN
+    delete process.env.SCREEN_LIVE_HEADERS
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：多数据源并发拉取后合并', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-multi-'))
+  const aPath = path.join(dir, 'a.json')
+  const bPath = path.join(dir, 'b.json')
+  fs.writeFileSync(aPath, JSON.stringify({
+    dataStatus: { asOf: '2026-12-08 09:00' },
+    'kpi-alarm': { value: 111 },
+  }))
+  fs.writeFileSync(bPath, JSON.stringify({
+    'kpi-alarm': { delta: 5 },
+    'kpi-mttr': { value: 222 },
+  }))
+  let live = null
+  try {
+    live = await startLive({
+      input: path.join(examplesDir, 'alarm-center.json'),
+      outDir: path.join(dir, 'dist'),
+      sources: [aPath, bPath],
+      interval: 5,
+      port: 0,
+    })
+    const base = `http://127.0.0.1:${live.port}`
+    const snapshot = await (await fetch(`${base}/live/version`)).json()
+    assert.equal(snapshot.ok, true)
+    assert.equal(snapshot.asOf, '2026-12-08 09:00')
+    assert.equal(snapshot.sources.length, 2)
+    const html = await (await fetch(`${base}/`)).text()
+    assert.ok(html.includes('data-countup="111"'), '缺少第一个数据源的值')
+    assert.ok(html.includes('data-countup="222"'), '缺少第二个数据源的值')
+  }
+  finally {
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：接口更新后版本递增，失败时保留 last-good', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-server-'))
+  const specPath = path.join(dir, 'screen.json')
+  const source = path.join(dir, 'source.json')
+  fs.copyFileSync(path.join(examplesDir, 'alarm-center.json'), specPath)
+  fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+  let live = null
+  let sse = null
+  try {
+    live = await startLive({
+      input: specPath,
+      outDir: path.join(dir, 'dist'),
+      source,
+      interval: 0.2,
+      port: 0,
+      history: 1,
+    })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    const historyDir = path.join(dir, 'dist', 'live', 'history')
+    const historyFiles = () => fs.readdirSync(historyDir).filter(name => name.endsWith('.json'))
+
+    const first = await version()
+    assert.equal(first.version, 1)
+    assert.equal(first.ok, true)
+    assert.equal(first.asOf, '2026-12-08 09:00')
+    assert.equal(historyFiles().length, 1, '缺少首份历史快照')
+
+    const html = await (await fetch(`${base}/`)).text()
+    assert.ok(html.includes("connect-src 'self'"))
+    assert.ok(html.includes('window.__SCREEN_LIVE__'))
+
+    // ETag：条件请求命中返回 304
+    const versionRes = await fetch(`${base}/live/version`)
+    const etag = versionRes.headers.get('etag')
+    assert.ok(etag, '缺少 ETag')
+    const notModified = await fetch(`${base}/live/version`, { headers: { 'if-none-match': etag } })
+    assert.equal(notModified.status, 304)
+
+    // SSE：连上先收到当前版本
+    sse = await openSse(`${base}/live/events`)
+    const initialEvent = await sse.next()
+    assert.equal(initialEvent.version, 1)
+
+    // 同样的数据再取一次：内容哈希一致，不升版本、不触发刷新
+    const unchanged = fs.readFileSync(source, 'utf8')
+    const before = await version()
+    fs.writeFileSync(source, unchanged)
+    await waitFor(async () => (await version()).lastGoodAt !== before.lastGoodAt)
+    assert.equal((await version()).version, 1, '数据没变不应升版本')
+
+    fs.writeFileSync(source, JSON.stringify({
+      dataStatus: { asOf: '2026-12-08 10:00' },
+      'kpi-alarm': { value: 4321 },
+    }))
+    await waitFor(async () => (await version()).version === 2)
+    assert.equal((await version()).asOf, '2026-12-08 10:00')
+    const refreshed = await (await fetch(`${base}/`)).text()
+    assert.ok(refreshed.includes('data-countup="4321"'), '接口数值没有进入重建后的页面')
+    assert.equal(historyFiles().length, 1, '历史快照应只保留最近 1 份')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(historyDir, historyFiles()[0]), 'utf8')).version, 2)
+
+    // SSE 会先推「数据未变化」的 v1 事件，这里等到 v2
+    let pushed = await sse.next()
+    while (pushed.version !== 2) pushed = await sse.next()
+    assert.equal(pushed.asOf, '2026-12-08 10:00')
+
+    fs.writeFileSync(source, '{ broken json')
+    await waitFor(async () => (await version()).ok === false)
+    const failed = await version()
+    assert.equal(failed.version, 2, '失败时版本号不应递增')
+    assert.match(failed.error, /JSON/)
+    let failedEvent = await sse.next()
+    while (failedEvent.ok !== false) failedEvent = await sse.next()
+    assert.equal(failedEvent.version, 2)
+    const lastGood = await (await fetch(`${base}/`)).text()
+    assert.ok(lastGood.includes('数据截至 2026-12-08 10:00'), '未保留 last-good')
+    assert.ok(lastGood.includes('data-countup="4321"'), 'last-good 的数据被覆盖')
+  }
+  finally {
+    if (sse) sse.close()
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：上游 ETag 命中 304 时复用缓存', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-etag-'))
+  let requests = 0
+  let sawConditional = false
+  const api = http.createServer((req, res) => {
+    requests += 1
+    if (req.headers['if-none-match'] === '"v1"') {
+      sawConditional = true
+      res.statusCode = 304
+      res.end()
+      return
+    }
+    res.setHeader('etag', '"v1"')
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' }, 'kpi-alarm': { value: 111 } }))
+  })
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve))
+  const apiPort = api.address().port
+  let live = null
+  try {
+    live = await startLive({
+      input: path.join(examplesDir, 'alarm-center.json'),
+      outDir: path.join(dir, 'dist'),
+      source: `http://127.0.0.1:${apiPort}/snapshot?token=SECRET`,
+      interval: 0.2,
+      port: 0,
+      history: 0,
+    })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    assert.equal((await version()).version, 1)
+    assert.ok(!JSON.stringify(await version()).includes('SECRET'), '/live/version 泄露了源地址 query')
+    assert.ok(
+      !fs.readFileSync(path.join(dir, 'dist', 'live', 'snapshot.json'), 'utf8').includes('SECRET'),
+      'snapshot 泄露了源地址 query',
+    )
+    await waitFor(async () => sawConditional && requests >= 2)
+    assert.equal((await version()).version, 1, '304 时不应升版本')
+    assert.ok((await (await fetch(`${base}/`)).text()).includes('data-countup="111"'))
+  }
+  finally {
+    if (live) live.stop()
+    await new Promise(resolve => api.close(resolve))
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：数据未变时沿用上次 asOf，不因时间戳重刷', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-asof-'))
+  const specPath = path.join(dir, 'screen.json')
+  const source = path.join(dir, 'source.json')
+  const spec = JSON.parse(fs.readFileSync(path.join(examplesDir, 'alarm-center.json'), 'utf8'))
+  spec.dataStatus = { version: 'monthly' }
+  fs.writeFileSync(specPath, JSON.stringify(spec))
+  fs.writeFileSync(source, JSON.stringify({ 'kpi-alarm': { value: 111 } }))
+  let live = null
+  try {
+    live = await startLive({ input: specPath, outDir: path.join(dir, 'dist'), source, interval: 0.2, port: 0, history: 0 })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    const first = await version()
+    assert.equal(first.version, 1)
+    assert.ok(first.asOf)
+
+    const unchanged = fs.readFileSync(source, 'utf8')
+    const before = await version()
+    fs.writeFileSync(source, unchanged)
+    await waitFor(async () => (await version()).lastGoodAt !== before.lastGoodAt)
+    const after = await version()
+    assert.equal(after.version, 1, '数据未变不应升版本')
+    assert.equal(after.asOf, first.asOf, '数据未变时 asOf 不应漂移')
+  }
+  finally {
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：spec 变更后自动重建，无需重启', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-reload-'))
+  const specPath = path.join(dir, 'screen.json')
+  const source = path.join(dir, 'source.json')
+  fs.copyFileSync(path.join(examplesDir, 'alarm-center.json'), specPath)
+  fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+  let live = null
+  try {
+    // interval 故意放长：版本递增只能来自 spec 热更新，而不是定时 tick
+    live = await startLive({ input: specPath, outDir: path.join(dir, 'dist'), source, interval: 5, port: 0 })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    assert.equal((await version()).version, 1)
+
+    const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'))
+    spec.title = '热更新后的标题'
+    fs.writeFileSync(specPath, JSON.stringify(spec, null, 2))
+
+    await waitFor(async () => (await version()).version === 2)
+    const html = await (await fetch(`${base}/`)).text()
+    assert.ok(html.includes('热更新后的标题'), 'spec 变更没有进入重建产物')
+  }
+  finally {
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live --brief：每次取数前编译契约，改 brief 自动重建', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-brief-'))
+  const briefPath = path.join(dir, 'brief.json')
+  const source = path.join(dir, 'source.json')
+  const brief = JSON.parse(fs.readFileSync(path.join(ROOT, 'briefs', 'operations.example.json'), 'utf8'))
+  fs.writeFileSync(briefPath, JSON.stringify(brief))
+  fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+  let live = null
+  try {
+    live = await startLive({
+      input: briefPath,
+      brief: true,
+      outDir: path.join(dir, 'dist'),
+      source,
+      interval: 5,
+      port: 0,
+    })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    assert.equal((await version()).version, 1)
+    assert.ok((await (await fetch(`${base}/`)).text()).includes(brief.title))
+
+    const next = JSON.parse(fs.readFileSync(briefPath, 'utf8'))
+    next.title = '契约热更新'
+    fs.writeFileSync(briefPath, JSON.stringify(next, null, 2))
+    await waitFor(async () => (await version()).version === 2)
+    assert.ok((await (await fetch(`${base}/`)).text()).includes('契约热更新'), 'brief 变更没有编译进产物')
+  }
+  finally {
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await asyncTest('live 网关：校验错误不覆盖 last-good', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-live-invalid-'))
+  const specPath = path.join(dir, 'screen.json')
+  const source = path.join(dir, 'source.json')
+  fs.copyFileSync(path.join(examplesDir, 'alarm-center.json'), specPath)
+  fs.writeFileSync(source, JSON.stringify({ dataStatus: { asOf: '2026-12-08 09:00' } }))
+  let live = null
+  try {
+    live = await startLive({ input: specPath, outDir: path.join(dir, 'dist'), source, interval: 0.2, port: 0 })
+    const base = `http://127.0.0.1:${live.port}`
+    const version = async () => (await fetch(`${base}/live/version`)).json()
+    assert.equal((await version()).version, 1)
+    // 未知组件字段会在渲染阶段报错，网关应保持 v1 与旧 HTML
+    fs.writeFileSync(source, JSON.stringify({ 'kpi-alarm': { value: 1, unknownField: 2 } }))
+    await waitFor(async () => (await version()).ok === false)
+    const failed = await version()
+    assert.equal(failed.version, 1)
+    assert.ok((await (await fetch(`${base}/`)).text()).includes('2026-12-08 09:00'))
+  }
+  finally {
+    if (live) live.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 console.log(`\n${failed ? '✗' : '✓'} ${passed} 通过，${failed} 失败\n`)

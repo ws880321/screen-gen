@@ -1,0 +1,73 @@
+{
+  "decision": "pass",
+  "score": 97.7,
+  "scoreKind": "final",
+  "grade": "改后可用",
+  "profile": "presentation",
+  "blockingCodes": [],
+  "rule1": {
+    "name": "完全覆盖",
+    "pass": true,
+    "summary": null
+  },
+  "reasons": [
+    "A05 信息架构 非壳层组件仅 0 个（需确认是否用户显式要求少组件）",
+    "证据不足维度已封顶：质量验证≤70、修改迭代≤60",
+    "[截图探针] SC-OVERLAY → V03（区域 [1608, 110, 92, 32]，[1572, 352, 42, 23]）",
+    "[截图探针] SC-CONTRAST → V07；需人工看图复核",
+    "[截图探针] SC-CLIP → V03；需人工看图复核",
+    "[截图探针] SC-NO-CONTAINER → V08（区域 [31, 19, 1857, 37]）；需人工看图复核"
+  ],
+  "repairInstructions": [
+    {
+      "code": "V03",
+      "action": "文字重叠/截断/贴底拥挤：截图前移开鼠标 blur；底部控件条改顶部 pill 或面板内，避免占用明细区",
+      "target": "截图采集/视觉门禁"
+    },
+    {
+      "code": "V07",
+      "action": "次级文字对比度不足：抬高前景对比度或换字重",
+      "target": "视觉门禁"
+    },
+    {
+      "code": "V08",
+      "action": "文字块悬空无容器：为说明/注释补带背景边框的面板包裹，或并入相邻面板",
+      "target": "视觉门禁"
+    }
+  ],
+  "receipt": {
+    "warnings": [],
+    "gateDecision": "pass",
+    "needsManualReview": [
+      {
+        "item": "控件变量绑定是否真实生效",
+        "reason": "截图与 option.variable 只能证明控件存在，不能证明事件已绑定",
+        "relatedCodes": [
+          "I04"
+        ]
+      }
+    ],
+    "screenshotProbe": {
+      "candidateCodes": [
+        "V03",
+        "V07",
+        "V08"
+      ],
+      "needsManualReview": [
+        "SC-CONTRAST",
+        "SC-SEMANTIC-COLOR",
+        "SC-CLIP",
+        "SC-BLANK-PANEL",
+        "SC-NO-CONTAINER",
+        "SC-TAB-CLIP"
+      ],
+      "detectedChecks": [
+        "SC-OVERLAY",
+        "SC-CONTRAST",
+        "SC-CLIP",
+        "SC-NO-CONTAINER"
+      ]
+    }
+  },
+  "integration": "见 references/integration.md；本脚本不修改平台代码。"
+}

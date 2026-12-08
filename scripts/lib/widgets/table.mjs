@@ -1,9 +1,14 @@
 import { numberItem } from '../collect-shared.mjs'
 import { SYSTEMS, int, pick } from '../demo-shared.mjs'
 import { parseNumber } from '../numbers.mjs'
-import { esc, panel, rowDrillAttrs } from './shared.mjs'
+import { attr, esc, panel, rowDrillAttrs } from './shared.mjs'
 
 const ROW_H = 30
+
+function rowHeightOf(node) {
+  const value = Number(node?.rowHeight)
+  return Number.isFinite(value) ? Math.max(20, Math.min(40, value)) : ROW_H
+}
 const SCROLL_MODES = new Set(['marquee', 'paged', 'none'])
 const TONE_TEXT = { bad: '异常', warn: '警示', ok: '正常' }
 
@@ -14,7 +19,7 @@ function jsonForHtml(value) {
 
 function maxAtOnce(node, rect) {
   const available = rect.h - (node.title ? 46 : 10) - 32
-  return Math.max(1, Math.floor(available / ROW_H))
+  return Math.max(1, Math.floor(available / rowHeightOf(node)))
 }
 
 /** 请求的 pageSize 不能超过一屏能放下的行数，否则超出部分永远不可见 */
@@ -93,7 +98,7 @@ function buildEntries(rows, groupBy) {
   return entries
 }
 
-function renderEntries(entries, columns, highlight, clickable, rowDrill) {
+function renderEntries(entries, columns, highlight, clickable, rowDrill, decorative = false, sortable = false, selected = null, selectedField = 'year') {
   return entries.map((entry) => {
     if (entry.kind === 'group') {
       return `<div class="tbl-group"><span>${esc(entry.name || '（空）')}</span><i>${entry.count} 条</i></div>`
@@ -101,10 +106,12 @@ function renderEntries(entries, columns, highlight, clickable, rowDrill) {
     const row = entry.row
     const tone = rowTone(row, highlight)
     const rowAttr = clickable && entry.index !== undefined ? ` data-row="${entry.index}"` : ''
-    const drillAttr = rowDrillAttrs({ rowDrill }, row)
+    const selectedClass = selected != null && String(row[selectedField]) === String(selected) ? ' is-selected' : ''
+    // 走马灯的重复副本是 aria-hidden 的装饰层：保留点击数据，但不给 tabindex/role，避免重复 tab 停靠
+    const drillAttr = rowDrillAttrs({ rowDrill }, row, { focusable: !decorative })
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
     // 着色规则同时补一段隐藏文字，色觉障碍 / 读屏用户不依赖颜色也能拿到严重度
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${clickable || rowDrill ? ' is-clickable' : ''}"${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}" style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${selectedClass}${clickable || rowDrill ? ' is-clickable' : ''}"${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}"${sortable ? ` data-sort-value="${attr(row[c.key] ?? '')}"` : ''} style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
   }).join('')
 }
 
@@ -112,9 +119,10 @@ function Table(node, rect, ctx) {
   const columns = node.columns || []
   const rows = sortRows(node.rows || [], node.sort)
   const cols = columns.map(c => (Number.isFinite(c.width) ? `${c.width}px` : '1fr')).join(' ')
-  const head = columns.map(c => `<span class="tbl-cell" style="text-align:${c.align || 'left'}">${esc(c.label ?? c.key)}</span>`).join('')
 
   const mode = SCROLL_MODES.has(node.scroll) ? node.scroll : 'marquee'
+  const sortable = node.sortable === true && mode === 'none'
+  const head = columns.map((c, index) => `<span class="tbl-cell${sortable ? ' is-sortable' : ''}" style="text-align:${c.align || 'left'}"${sortable ? ` data-sort-key="${attr(c.key)}" data-sort-index="${index}"` : ''}>${esc(c.label ?? c.key)}</span>`).join('')
   const atOnce = maxAtOnce(node, rect)
   const pageSize = clampPageSize(node, atOnce)
   const entries = buildEntries(rows, node.groupBy)
@@ -129,14 +137,14 @@ function Table(node, rect, ctx) {
   let body
   if (mode === 'none') {
     const shown = entries.slice(0, pageSize)
-    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill)}</div>`
+    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill, false, sortable, node.selected, node.selectedField || 'year')}</div>`
   }
   else if (mode === 'paged' && overflow) {
     const pages = []
     for (let i = 0; i < entries.length; i += pageSize) pages.push(entries.slice(i, i + pageSize))
     const uid = `t${++ctx.seq}`
     // 每页固定高度，轨道按“页高”平移；用 px 而不是 %，因为 % 相对整条轨道而不是一页
-    const pageH = pageSize * ROW_H
+    const pageH = pageSize * rowHeightOf(node)
     const frames = pages
       .map((_, i) => `${((i * 100) / pages.length).toFixed(2)}%{transform:translateY(-${i * pageH}px)}`)
       .join('')
@@ -144,17 +152,20 @@ function Table(node, rect, ctx) {
       .tbl-paged-${uid}{position:relative;height:${pageH}px;overflow:hidden}
       .tbl-paged-${uid} .tbl-track{animation:tbl-page-${uid} ${pages.length * 4}s step-end infinite}
       .tbl-paged-${uid} .tbl-page{height:${pageH}px}</style>`
-    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill)}</div>`).join('')
+    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year')}</div>`).join('')
     body = `${style}<div class="tbl-paged tbl-paged-${uid}"><div class="tbl-track">${pageHtml}</div></div>`
   }
   else {
     // 默认走马灯：复制全量数据做无缝循环。副本单独包一层，动效关闭时只留第一份并可手动滚动，
     // 否则仍会看到重复数据、且超出可视区的行永远不可达
     const dur = Math.max(8, (entries.length * 1.2).toFixed(1))
-    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill)
+    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year')
+    const copyDecor = overflow
+      ? renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, true, false, node.selected, node.selectedField || 'year')
+      : ''
     body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">`
       + `<div class="tbl-copy">${copy}</div>`
-      + (overflow ? `<div class="tbl-copy" aria-hidden="true">${copy}</div>` : '')
+      + (overflow ? `<div class="tbl-copy" aria-hidden="true">${copyDecor}</div>` : '')
       + '</div>'
   }
 
@@ -171,7 +182,7 @@ function Table(node, rect, ctx) {
     ? '<button type="button" class="w-action" data-export="1" title="导出 CSV">导出</button>'
     : ''
 
-  const html = `<div class="tbl${clickable || rowDrill ? ' is-clickable' : ''}"${clickable && !rowDrill ? ' data-row-click="1"' : ''} style="--cols:${cols}">`
+  const html = `<div class="tbl${clickable || rowDrill ? ' is-clickable' : ''}"${clickable && !rowDrill ? ' data-row-click="1"' : ''} style="--cols:${cols};--row-h:${rowHeightOf(node)}px">`
     + `<div class="tbl-head">${head}</div>`
     + `<div class="tbl-scroll">${body}</div>`
     + '</div>'
@@ -223,6 +234,17 @@ export default {
     if (node.scroll && !SCROLL_MODES.has(node.scroll)) err(`${label}: scroll 只能是 marquee / paged / none`)
     if (node.pageSize !== undefined && (!Number.isFinite(node.pageSize) || node.pageSize <= 0)) {
       err(`${label}: pageSize 必须是正整数`)
+    }
+    if (node.sortable !== undefined && typeof node.sortable !== 'boolean') {
+      err(`${label}: sortable 必须是布尔值`)
+    }
+    if (node.sortable === true && node.scroll !== 'none') {
+      err(`${label}: sortable 只支持 scroll:"none"（其它滚动模式有副本行，排序会错位）`)
+    }
+    if (node.sortable === true && node.groupBy) err(`${label}: sortable 不支持 groupBy（排序会打乱分组）`)
+    if (node.sortable === true && node.export) err(`${label}: sortable 不支持 export（导出顺序与本地排序不一致）`)
+    if (node.sortable === true && node.pageSize && node.rows?.length > node.pageSize) {
+      warn(`${label}: sortable 只排序当前可见的 ${node.pageSize} 行，隐藏行不参与排序`)
     }
     if (node.groupBy !== undefined && typeof node.groupBy !== 'string') err(`${label}: groupBy 必须是字段名`)
     if (node.export !== undefined && node.export !== true && node.export !== false && typeof node.export !== 'string') {

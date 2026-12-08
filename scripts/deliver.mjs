@@ -159,9 +159,15 @@ function stripVendor(html) {
   }
 }
 
-function scanSecurity(html) {
+function scanSecurity(html, options = {}) {
+  const liveClient = options.liveClient === true
   const issues = []
-  if (!/connect-src\s+'none'/.test(html)) {
+  if (liveClient) {
+    if (!/connect-src\s+'self'/.test(html)) {
+      issues.push("E_CSP: client 模式需要 connect-src 'self' 才能拉取同源接口")
+    }
+  }
+  else if (!/connect-src\s+'none'/.test(html)) {
     issues.push("E_CSP: 缺少 connect-src 'none'，产物可能发起网络请求")
   }
   const body = stripVendor(html)
@@ -170,7 +176,7 @@ function scanSecurity(html) {
     [/<link[^>]+href\s*=\s*["']https?:\/\//i, '外部样式'],
     [/<img[^>]+src\s*=\s*["']https?:\/\//i, '外部图片'],
     [/url\(\s*["']?https?:\/\//i, '外部 CSS 资源'],
-    [/\bfetch\s*\(/, 'fetch 调用'],
+    ...(liveClient ? [] : [[/\bfetch\s*\(/, 'fetch 调用']]),
     [/\bWebSocket\s*\(/, 'WebSocket 调用'],
     [/import\s*\(\s*["']https?:\/\//i, '远程动态 import'],
   ]
@@ -214,9 +220,15 @@ export function checkDelivery(outDir) {
     })
   }
   const manifestOk = artifacts.every(item => item.ok)
+  let liveClient = false
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(outDir, 'screen.json'), 'utf8'))
+    liveClient = doc?.live?.mode === 'client'
+  }
+  catch { /* 没有 screen.json 时按离线产物处理 */ }
   const htmlPath = path.join(outDir, 'index.html')
   const security = fs.existsSync(htmlPath)
-    ? scanSecurity(fs.readFileSync(htmlPath, 'utf8'))
+    ? scanSecurity(fs.readFileSync(htmlPath, 'utf8'), { liveClient })
     : { ok: false, issues: ['E_SECURITY: 缺少 index.html'] }
   const issues = [
     ...artifacts.filter(item => !item.ok).map(item => `E_MANIFEST: ${item.path} ${item.issue || '哈希/字节不一致'}`),

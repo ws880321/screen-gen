@@ -62,7 +62,9 @@ export function renderWidget(node, rect, ctx) {
   }
   // --no-demo 且没有真实数据：明确显示空状态，不渲染空图或 undefined
   if (isDataWidget(node.type) && !hasWidgetData(node)) {
-    return panel(node, rect, '<div class="placeholder">暂无数据</div>', ctx, { className: `w-${node.type}` })
+    const text = node.emptyText || '暂无数据'
+    const hint = node.emptyHint ? `<div class="empty-hint">${esc(node.emptyHint)}</div>` : ''
+    return panel(node, rect, `<div class="placeholder">${esc(text)}${hint}</div>`, ctx, { className: `w-${node.type}` })
   }
   const def = getWidgetDef(node.type)
   if (!def) {

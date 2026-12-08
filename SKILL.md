@@ -76,13 +76,14 @@ node bin/screen-gen.mjs brief brief.json --out screen.json --requirements requir
 node bin/screen-gen.mjs check screen.json --data data.json --requirements requirements.json
 ```
 
-- `brief.json` 固定 template + slots（KPI / main.left / main.center / main.right / bottom），组件 id 稳定生成；
+- `brief.json` 固定 template + slots，组件 id 稳定生成：`operations` / `map-center` / `comparison` / `detail` 用 `main.left` / `main.center` / `main.right` / `bottom`；`review` 用四段式 `kpi` / `hero` / `ops` / `bottom`；
 - 标题原文进 brief，状态标题用 `{axis}`；
-- `dataStatus` 写截至时间、版本、来源；
-- `--requirements` 自动生成 `textExact / slot / boundTitle / source` 检查；
+- `dataStatus` 写截至时间、版本、来源；视觉字段 `titleStyle` / `density` / `decor` / `fx` / `themePanel` 和 `live` 都可以直接写在 brief 里；
+- `--requirements` 自动生成 `textExact / slot / boundTitle / state / source` 检查（`source` 默认校验 `dataStatus.asOf` 与 `version`）；
+- `--check` 只编译比较不写盘：CI / 提交前确认 `screen.json`、`requirements.json` 与 brief 逐字节一致，防止手改漂移；写盘前会跑完整校验，非法产物直接拒绝；
 - 特殊结构用 `template:"custom"` + `brief.layout`，或继续用 Free 模式直接写 `screen.json`。
 
-示例：`briefs/operations.example.json`，说明：`references/brief.md`。
+示例：`briefs/operations.example.json`（contract 三栏）、`briefs/custom-ultrawide.example.json`（guided + custom + 32:9）、`briefs/guided-stage.example.json`（guided + stage + 2K 原生输出）；说明：`references/brief.md`。
 
 ## 30 秒上手
 
@@ -256,7 +257,7 @@ node bin/screen-gen.mjs check screen.json --requirements docs/quality/requiremen
 ```
 
 - 规则 R1：清单里每条 `must: true` 必须达到 `full`；`partial` / `none` 都算未覆盖，直接失败。
-- 检查类型与 screen-score 一致：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values，省略 values 时要求该轴已声明）、`manual`（永不判 full）。
+- 检查类型共 9 种，字段与判定与 screen-score 对齐：`component`、`field` / `text`、`textExact`、`slot`、`boundTitle`、`source`、`state`、`manual`。`textExact` 用 `widgetId` + `text`（可选 `field`，默认 `title`）；`slot` 按组件 `slot` 计数；`boundTitle` 要求标题含 `{axis}` 或每个状态都覆盖标题；`source` 默认要求 `dataStatus.asOf` 与 `version`；`manual` 永不判 full。完整字段与判定见 [references/brief.md](references/brief.md#检查类型与判定)。
 - `check` / `verify` 可加 `--requirements-out coverage.json` / `--requirements-md report.md` 落盘门禁结果；字段与 screen-score 的 `coverage.json` 对齐（`summary.substantiveCoverageRate` / `repairInstructions` / `blocking`），可直接交给下游 `generation_gate.py` / `extract_evidence.py` 消费。
 - 需求清单自身的问题（空 `checks`、未知检查类型、空 `terms`、缺 `axis`）以 ⚠ 提示输出，不影响退出码，但要当成清单写错来修。
 - 未通过时 `check` / `render` / `verify` 退出码均为 1；`render` / `verify` 默认不产出 HTML，确实要先看画面再加 `--force`。
@@ -373,9 +374,34 @@ node bin/screen-gen.mjs render screen.json --patch patch.json --out dist
 - KPI/stat 的 `value` 可以是 number 或已带单位的字符串（`"1.2万"`）；图表 `series` 必须是 number。
 - 字段名写错会直接报错（例如 `catagories`），不会再静默回退到演示数据。
 
-用户给接口地址：**你先取数**（curl / 脚本），转成 JSON 再传入。产物里不允许出现 `fetch`、WebSocket、Token。
+用户给接口地址：**你先取数**（curl / 脚本），转成 JSON 再传入。静态产物里不允许出现 `fetch`、WebSocket、Token。
+
+**需要页面持续跟随接口变化时**，用同源实时网关，不要手改产物：
+
+```bash
+node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
+  --source https://api.example.com/dashboard/snapshot --interval 60 --port 8080
+```
+
+- 网关在服务端定时取数 → 重建 HTML → 原子替换；上游支持 ETag 时自动条件请求（304 复用缓存），内容哈希不变时跳过版本递增（数据没变不刷新，asOf 不漂移）。浏览器优先用 SSE `/live/events` 接收版本事件，不支持时轮询 `/live/version`（ETag/304）；版本变化自动刷新，失败保留 last-good 并显示 stale 角标。
+- 接口返回与 `--data` 同构的 JSON（`datasets` / `records` / 组件 id 补丁）；可选 `dataStatus.asOf` 更新页脚口径。`--source` 可重复，多源并发合并（datasets 深合并、records 拼接），任一源失败整轮保留 last-good。
+- 鉴权只在服务端：`SCREEN_LIVE_TOKEN`（Bearer）与 `SCREEN_LIVE_HEADERS`（JSON 对象，附加/覆盖请求头）；落盘产物仍是离线快照（`connect-src 'none'`），只有网关返回的预览页放开 `'self'`。
+- 输入是 `brief.json` 时加 `--brief`：每次取数前重新编译契约，改 brief 自动重建。
+- `--once` 适合 cron 定时重建；运行中改 spec/brief 会自动重建，不用重启；`--history <n>` 保留最近 N 份变化快照（默认 20，0 关闭）。默认值写在 spec 的 `live` 字段，CLI 参数优先。
+- `live.mode: "client"` 不走网关：产物内拉取同源接口，支持 `kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`），不支持 `state`；接口返回已解析的组件字段（不跑 derive），细节见 [references/spec.md](references/spec.md#客户端模式livemode-client)。
 
 ---
+
+## 扩展能力速记
+
+- 二维风险矩阵用 `chart kind: "heatmap"`（`categories` × `yCategories`，值 0–3）。
+- 区县/园区级底图用 `map.geo: "<name>"`，GeoJSON 放 `assets/geo/<name>.json`；`regions` 名称与 GeoJSON 一致。下钻聚焦用 `focusDrill`（默认开），压暗非选中区县用 `dimOthers`。
+- 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。
+- 无数据空态用组件级 `emptyText` / `emptyHint`，不要手写占位 HTML。
+- 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。顶部“标题左/页签中/时钟右”用 `header.layout:"left"` + 轴 `nav:"center"`。
+- KPI 在 120px 高度即可显示 sparkline（compact 18px）。
+- 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时遵守 `safeArea`；显式写 `safeArea` 时遮挡会直接报错。
+- `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。
 
 ## 设计默认值（照做就不难看）
 
@@ -444,5 +470,6 @@ node bin/screen-gen.mjs render screen.json --patch patch.json --out dist
 - ❌ 不生成 A/B 多套方案，除非用户明确要求对比。
 - ✅ 默认离线：ECharts 与中国地图内联在 HTML 里。
 - ✅ 状态切换 / 下钻 / 同页换整套布局写在 `state` 里，构建期展开，产物仍是单个离线 HTML。
+- ✅ 页面需要持续跟随接口变化时用 `serve --live` 同源网关（服务端取数、重建、轮询刷新）；不要手写 `fetch` 塞进产物，也不要把 token 写进 spec。
 - ✅ 默认演示数据；真实数据必须来自用户或用户提供的接口。
 - ✅ 有疑问先看 `references/`，不要猜字段名。

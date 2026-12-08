@@ -3,20 +3,30 @@
  * 视觉回归：对比 baseline 与 current 目录下的同名截图。
  *
  * 用法：
- *   node scripts/visual-check.mjs --baseline <dir> --current <dir> [--out report.json]
+ *   node scripts/visual-check.mjs --baseline <dir> --current <dir> [--out report.json] [--mask-scale 1.5]
  *   node scripts/visual-check.mjs --baseline <dir> --current <dir> --accept
  *
- * 默认遮罩顶栏左右两侧的动态日期/时钟；标题区仍参与对比。
+ * 默认遮罩顶栏左右两侧的动态日期/时钟；遮罩按截图高度 / 1080 缩放，
+ * 设计高度不是 1080 时用 --mask-scale 显式指定。标题区仍参与对比。
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { compareImages, decodePng } from './lib/png.mjs'
 
-const DEFAULT_MASKS = [
-  { x: 0, y: 0, w: 520, h: 92 },
-  { x: 1400, y: 0, w: 520, h: 92 },
-]
+/**
+ * 顶栏左右动态区按 1080 设计高度缩放：16:9 与 32:9 都能覆盖到时钟/HUD，
+ * 又不会把标题带一起遮掉。设计高度不是 1080 时用 --mask-scale 显式指定。
+ */
+function defaultMasks(width, height, override) {
+  const f = Number.isFinite(override) && override > 0 ? override : (height || 1080) / 1080
+  const w = Math.round(520 * f)
+  const h = Math.round(92 * f)
+  return [
+    { x: 0, y: 0, w, h },
+    { x: Math.max(0, width - w), y: 0, w, h },
+  ]
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -26,6 +36,7 @@ function parseArgs(argv) {
     threshold: 0.002,
     pixelThreshold: 16,
     masks: [],
+    maskScale: null,
     noMask: false,
     accept: false,
   }
@@ -43,6 +54,14 @@ function parseArgs(argv) {
         process.exit(2)
       }
       opts.masks.push({ x, y, w, h })
+    }
+    else if (arg === '--mask-scale') {
+      const scale = Number(argv[++i])
+      if (!(Number.isFinite(scale) && scale > 0)) {
+        console.error('--mask-scale 必须是正数')
+        process.exit(2)
+      }
+      opts.maskScale = scale
     }
     else if (arg === '--no-mask') opts.noMask = true
     else if (arg === '--accept') opts.accept = true
@@ -82,7 +101,6 @@ function main() {
     return
   }
 
-  const masks = opts.noMask ? [] : [...DEFAULT_MASKS, ...opts.masks]
   const results = []
   let failed = 0
   for (const name of files) {
@@ -95,6 +113,7 @@ function main() {
     }
     const baseline = decodePng(baselinePath)
     const current = decodePng(path.join(currentDir, name))
+    const masks = opts.noMask ? [] : [...defaultMasks(baseline.width, baseline.height, opts.maskScale), ...opts.masks]
     const diff = compareImages(baseline, current, { ...opts, masks })
     results.push({ name, ...diff })
     const tag = diff.ok ? '✓' : '✗'
@@ -106,7 +125,7 @@ function main() {
     ok: failed === 0,
     threshold: opts.threshold,
     pixelThreshold: opts.pixelThreshold,
-    masks,
+    masks: opts.noMask ? [] : { auto: 'height/1080', scale: opts.maskScale, custom: opts.masks },
     files: results,
   }
   if (opts.out) {

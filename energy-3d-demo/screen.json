@@ -1,0 +1,79 @@
+{
+  "version": "1.0",
+  "title": "能源和碳排放形势研判分析",
+  "subtitle": "DIGITAL TWIN · CARBON EMISSIONS COMMAND CENTER",
+  "theme": "deep-space",
+  "fx": "standard",
+  "header": { "layout": "left", "titleMaxWidth": 620 },
+  "hud": {
+    "right": "2026 年度",
+    "date": true,
+    "weather": false
+  },
+  "footer": "排放源 2,501 万吨CO₂ · 朝阳区 1,802 · 海淀区 1,520 · 通州区 1,214 · 大兴区 1,108 · 丰台区 812",
+  "footerRight": "监测点位 1,286 · 数据延迟 12s",
+  "dataStatus": { "asOf": "2026-12-03 10:38", "versionLabel": "实时", "version": "live", "sources": [{ "name": "城市碳排监测平台", "latency": "12s" }] },
+  "state": {
+    "axes": {
+      "view": {
+        "control": "segment", "label": "视图", "nav": "center", "default": "总览预测",
+        "options": ["总览预测", "能源结构", "影响因素", "数据指标"]
+      }
+    }
+  },
+  "layout": {
+    "type": "stage",
+    "base": { "type": "image", "id": "scene", "src": "3d-scene.png", "fit": "cover", "bleed": true },
+    "overlay": [
+      {
+        "type": "col", "gap": 9,
+        "rect": { "x": 24, "y": 104, "w": 336, "h": 932 },
+        "children": [
+          { "type": "kpi", "id": "kpi-total", "title": "碳排放总量", "weight": 120,
+            "bind": { "value": "left.kpi1.value", "delta": "left.kpi1.delta", "spark": "left.kpi1.spark" },
+            "unit": "万吨", "deltaLabel": "较去年同期回落", "deltaGood": false, "hint": "2026 年 1-12 月" },
+          { "type": "kpi", "id": "kpi-intensity", "title": "碳排放强度", "weight": 120,
+            "bind": { "value": "left.kpi2.value", "delta": "left.kpi2.delta", "spark": "left.kpi2.spark" },
+            "unit": "吨/万元", "deltaLabel": "持续低于年度目标", "deltaGood": false, "hint": "单位 GDP" },
+          { "type": "progress", "id": "energy-mix", "title": "能源结构 ENERGY MIX", "weight": 225, "panel": "translucent",
+            "bind": { "items": "left.energyItems" } },
+          { "type": "metrics", "id": "key-metrics", "title": "关键指标 KEY METRICS", "weight": 225, "columns": 3, "panel": "translucent",
+            "bind": { "items": "left.keyItems" } },
+          { "type": "chart", "id": "monthly-trend", "title": "月度排放走势 MONTHLY TREND", "kind": "area", "weight": 206, "panel": "translucent",
+            "bind": { "categories": "left.trend.categories", "series": "left.trend.series", "markLine": "left.trend.markLine" },
+            "yName": "万吨CO₂", "legend": false }
+        ]
+      },
+      {
+        "type": "row", "gap": 10,
+        "rect": { "x": 380, "y": 840, "w": 1170, "h": 196 },
+        "children": [
+          { "type": "chart", "id": "source-donut", "title": "碳排构成 BY SOURCE", "kind": "donut", "weight": 1, "panel": "translucent",
+            "bind": { "items": "bottom.donutItems" }, "legend": true },
+          { "type": "chart", "id": "peak-path", "title": "达峰路径 PEAK PATHWAY", "kind": "area", "weight": 1, "panel": "translucent",
+            "bind": { "categories": "bottom.peak.categories", "series": "bottom.peak.series", "markLine": "bottom.peak.markLine" },
+            "yName": "亿吨CO₂", "legend": false },
+          { "type": "progress", "id": "actions", "title": "减碳行动 ACTIONS", "weight": 1, "panel": "translucent",
+            "bind": { "items": "bottom.actions" } }
+        ]
+      },
+      {
+        "type": "col", "gap": 9,
+        "rect": { "x": 1560, "y": 104, "w": 336, "h": 932 },
+        "children": [
+          { "type": "chart", "id": "district-rank", "title": "区级排放量 TOP 8", "kind": "horizontalBar", "weight": 239, "panel": "translucent",
+            "bind": { "categories": "right.rank.categories", "series": "right.rank.series" },
+            "xName": "万吨CO₂", "legend": false },
+          { "type": "progress", "id": "sector", "title": "重点行业排放 BY SECTOR", "weight": 220, "panel": "translucent",
+            "bind": { "items": "right.industryItems" } },
+          { "type": "table", "id": "yoy", "title": "区级同比变化 YEAR ON YEAR", "weight": 218, "panel": "translucent",
+            "bind": { "rows": "right.yoyRows" },
+            "columns": [{ "key": "district", "label": "区县" }, { "key": "change", "label": "同比 2025", "align": "right" }],
+            "scroll": "none", "pageSize": 7, "rowHeight": 20 },
+          { "type": "list", "id": "alerts", "title": "实时告警 ALERTS", "weight": 228, "panel": "translucent",
+            "bind": { "items": "right.alerts" } }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "input": {
+    "result": "screen.json",
+    "requirements": "requirements-map.json",
+    "id": null,
+    "componentMap": "/Users/wangshuai/.claude/skills/screen-score/scripts/../assets/component-types.json",
+    "componentMapLoaded": true,
+    "coverage": "coverage.json"
+  },
+  "summary": {
+    "ok": null,
+    "componentCount": 0,
+    "canvas": [
+      1920.0,
+      1080.0
+    ],
+    "chartTypes": [],
+    "controlCount": 0,
+    "warningCount": 0,
+    "pageErrorCount": 0,
+    "attempts": 0,
+    "durationMs": null
+  },
+  "evidence": [
+    {
+      "id": "E-OK",
+      "value": null,
+      "note": "Generation result ok flag"
+    },
+    {
+      "id": "E-COVERAGE",
+      "value": {
+        "pass": true,
+        "full": 8,
+        "partial": 0,
+        "none": 7,
+        "blocking": []
+      },
+      "note": "Rule R1 full-coverage gate"
+    },
+    {
+      "id": "E-COMP-COUNT",
+      "value": 0,
+      "note": "Component count including shell/decor"
+    },
+    {
+      "id": "E-ATTEMPTS",
+      "value": 0,
+      "note": "Retry/self-repair attempts"
+    },
+    {
+      "id": "E-WARNINGS",
+      "value": [],
+      "note": "Warning codes"
+    },
+    {
+      "id": "E-PAGE-ERRORS",
+      "value": [],
+      "note": "Runtime/page errors"
+    },
+    {
+      "id": "E-CANVAS",
+      "value": {
+        "width": 1920.0,
+        "height": 1080.0
+      },
+      "note": "Canvas from GoPage"
+    },
+    {
+      "id": "E-OOB",
+      "value": [],
+      "note": "Components exceeding canvas"
+    },
+    {
+      "id": "E-MINSIZE",
+      "value": [],
+      "note": "Components below profile minimum size"
+    },
+    {
+      "id": "E-OVERLAP",
+      "value": [],
+      "note": "Non-composite overlaps above 60%"
+    },
+    {
+      "id": "E-HERO",
+      "value": {
+        "ratio": null,
+        "largest": null
+      },
+      "note": "Largest / second largest data panel area"
+    },
+    {
+      "id": "E-COMP-TYPES",
+      "value": {
+        "groups": {},
+        "views": {}
+      },
+      "note": "Component type inventory"
+    },
+    {
+      "id": "E-CHART-TYPES",
+      "value": [],
+      "note": "Chart types present"
+    },
+    {
+      "id": "E-CONTROLS",
+      "value": [],
+      "note": "Visible filter/period controls"
+    },
+    {
+      "id": "E-DRILL",
+      "value": true,
+      "note": "Drill/linked-interaction markers found"
+    },
+    {
+      "id": "E-PROMPT",
+      "value": "",
+      "note": "Requirement prompt (truncated)"
+    },
+    {
+      "id": "E-MUSTINCLUDE",
+      "value": [],
+      "note": "Requirement mustInclude coverage (heuristic)"
+    },
+    {
+      "id": "E-INTERACTIONS",
+      "value": [],
+      "note": "Interaction coverage by visible control labels"
+    },
+    {
+      "id": "E-UNITS",
+      "value": [],
+      "note": "Distinct KPI/field units"
+    },
+    {
+      "id": "E-PLACEHOLDER",
+      "value": [],
+      "note": "Placeholder text markers"
+    },
+    {
+      "id": "E-SENSITIVE",
+      "value": [],
+      "note": "Sensitive field markers"
+    },
+    {
+      "id": "E-ROWS-LITERAL",
+      "value": [],
+      "note": "Literal rows embedded in output"
+    },
+    {
+      "id": "E-DEMO",
+      "value": {
+        "badgeCount": 0,
+        "warnings": []
+      },
+      "note": "Demo-data markers"
+    },
+    {
+      "id": "E-COMPOSITE",
+      "value": 0,
+      "note": "Composite panel count"
+    }
+  ],
+  "machineIssues": [
+    {
+      "code": "A05",
+      "dimension": "信息架构",
+      "severity": "一般",
+      "detail": "非壳层组件仅 0 个（需确认是否用户显式要求少组件）",
+      "evidence": [
+        "E-COMP-COUNT"
+      ]
+    }
+  ],
+  "needsManualReview": [
+    {
+      "item": "控件变量绑定是否真实生效",
+      "reason": "截图与 option.variable 只能证明控件存在，不能证明事件已绑定",
+      "relatedCodes": [
+        "I04"
+      ]
+    }
+  ]
+}

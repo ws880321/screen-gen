@@ -1,0 +1,299 @@
+{
+  "version": "1.0",
+  "title": "帮扶项目督办",
+  "subtitle": "RURAL REVITALIZATION PROJECTS · FOCUS VIEW",
+  "theme": "carbon-green-energy",
+  "fx": "calm",
+  "hud": {
+    "left": "杭州一县一品 · 项目督办",
+    "location": "杭州",
+    "right": "本月 · 11:20",
+    "date": false,
+    "weather": false
+  },
+  "footer": "模拟数据 · 2026-12-08 11:20 · V4 项目督办聚焦视图",
+  "footerRight": "RURAL PROJECTS · V4",
+  "dataStatus": {
+    "asOf": "2026-12-08 11:20",
+    "versionLabel": "模拟数据",
+    "version": "mock",
+    "sources": [
+      {
+        "name": "杭州市农业农村局（模拟）",
+        "latency": "日更"
+      }
+    ]
+  },
+  "state": {
+    "axes": {
+      "timeRange": {
+        "control": "segment",
+        "label": "时间范围",
+        "default": "本月",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "今日",
+            "label": "今日",
+            "hud": {
+              "right": "今日 · 11:20"
+            },
+            "hint": "仅统计 12-08 当日"
+          },
+          {
+            "value": "本月",
+            "label": "本月",
+            "hud": {
+              "right": "本月 · 11:20"
+            },
+            "hint": "统计 12-01 至 12-08"
+          },
+          {
+            "value": "本季",
+            "label": "本季",
+            "hud": {
+              "right": "本季 · 11:20"
+            },
+            "hint": "统计 10-01 至 12-08"
+          },
+          {
+            "value": "本年",
+            "label": "本年",
+            "hud": {
+              "right": "本年 · 11:20"
+            },
+            "hint": "统计 01-01 至 12-08"
+          }
+        ]
+      },
+      "region": {
+        "control": "drill",
+        "label": "区县",
+        "default": "全市",
+        "allKey": "全市",
+        "backLabel": "返回全市",
+        "options": [
+          {
+            "value": "全市",
+            "label": "全市",
+            "hud": {
+              "location": "杭州"
+            }
+          },
+          {
+            "value": "上城",
+            "label": "上城",
+            "hud": {
+              "location": "杭州 · 上城"
+            }
+          },
+          {
+            "value": "拱墅",
+            "label": "拱墅",
+            "hud": {
+              "location": "杭州 · 拱墅"
+            }
+          },
+          {
+            "value": "西湖",
+            "label": "西湖",
+            "hud": {
+              "location": "杭州 · 西湖"
+            }
+          },
+          {
+            "value": "滨江",
+            "label": "滨江",
+            "hud": {
+              "location": "杭州 · 滨江"
+            }
+          },
+          {
+            "value": "萧山",
+            "label": "萧山",
+            "hud": {
+              "location": "杭州 · 萧山"
+            }
+          },
+          {
+            "value": "余杭",
+            "label": "余杭",
+            "hud": {
+              "location": "杭州 · 余杭"
+            }
+          },
+          {
+            "value": "临平",
+            "label": "临平",
+            "hud": {
+              "location": "杭州 · 临平"
+            }
+          },
+          {
+            "value": "钱塘",
+            "label": "钱塘",
+            "hud": {
+              "location": "杭州 · 钱塘"
+            }
+          },
+          {
+            "value": "富阳",
+            "label": "富阳",
+            "hud": {
+              "location": "杭州 · 富阳"
+            }
+          },
+          {
+            "value": "临安",
+            "label": "临安",
+            "hud": {
+              "location": "杭州 · 临安"
+            }
+          },
+          {
+            "value": "桐庐",
+            "label": "桐庐",
+            "hud": {
+              "location": "杭州 · 桐庐"
+            }
+          },
+          {
+            "value": "淳安",
+            "label": "淳安",
+            "hud": {
+              "location": "杭州 · 淳安"
+            }
+          },
+          {
+            "value": "建德",
+            "label": "建德",
+            "hud": {
+              "location": "杭州 · 建德"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 8,
+    "children": [
+      {
+        "type": "row",
+        "weight": 120,
+        "gap": 8,
+        "children": [
+          {
+            "type": "metrics",
+            "id": "v4-kpi",
+            "title": "项目督办概览",
+            "weight": 1,
+            "columns": 4,
+            "bind": {
+              "items": "projects.{timeRange}.{region}.kpiItems"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 562,
+        "gap": 8,
+        "children": [
+          {
+            "type": "chart",
+            "id": "v4-dept",
+            "title": "主管部门 · 资金到位率与项目数",
+            "kind": "combo",
+            "weight": 12,
+            "bind": {
+              "categories": "projects.{timeRange}.{region}.deptCategories",
+              "series": "projects.{timeRange}.{region}.deptSeries"
+            },
+            "axisName": [
+              "到位率（%）",
+              "项目数（个）"
+            ],
+            "yMin": 0,
+            "yMax": 100,
+            "legend": true
+          },
+          {
+            "type": "chart",
+            "id": "v4-progress",
+            "title": "形象进度 vs 计划进度",
+            "kind": "combo",
+            "weight": 12,
+            "bind": {
+              "categories": "projects.{timeRange}.{region}.progressCategories",
+              "series": "projects.{timeRange}.{region}.progressSeries"
+            },
+            "axisName": [
+              "进度（%）",
+              ""
+            ],
+            "yMin": 0,
+            "yMax": 100,
+            "legend": true
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 240,
+        "gap": 8,
+        "children": [
+          {
+            "type": "table",
+            "id": "v4-table",
+            "title": "滞后项目清单 · 按进度差值升序",
+            "weight": 1,
+            "bind": {
+              "rows": "projects.{timeRange}.{region}.rows"
+            },
+            "columns": [
+              {
+                "key": "project",
+                "label": "项目"
+              },
+              {
+                "key": "dept",
+                "label": "主管部门"
+              },
+              {
+                "key": "arrivalRate",
+                "label": "到位率(%)",
+                "align": "right"
+              },
+              {
+                "key": "progress",
+                "label": "形象/计划(%)"
+              },
+              {
+                "key": "gap",
+                "label": "差值",
+                "align": "right"
+              },
+              {
+                "key": "reason",
+                "label": "滞后原因"
+              }
+            ],
+            "scroll": "none",
+            "pageSize": 4,
+            "rowHeight": 36,
+            "highlight": [
+              {
+                "field": "gap",
+                "op": "lt",
+                "value": -10,
+                "tone": "bad"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

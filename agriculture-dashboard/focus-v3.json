@@ -1,0 +1,299 @@
+{
+  "version": "1.0",
+  "title": "气象风险预警",
+  "subtitle": "AGRICULTURE WEATHER RISK · FOCUS VIEW",
+  "theme": "carbon-green-energy",
+  "fx": "calm",
+  "hud": {
+    "left": "杭州一县一品 · 气象预警",
+    "location": "杭州",
+    "right": "未来 7 天 · 11:20",
+    "date": false,
+    "weather": false
+  },
+  "footer": "模拟数据 · 2026-12-08 11:20 · V3 气象预警聚焦视图",
+  "footerRight": "AGRICULTURE WEATHER · V3",
+  "dataStatus": {
+    "asOf": "2026-12-08 11:20",
+    "versionLabel": "模拟数据",
+    "version": "mock",
+    "sources": [
+      {
+        "name": "杭州市农业农村局（模拟）",
+        "latency": "日更"
+      }
+    ]
+  },
+  "state": {
+    "axes": {
+      "crop": {
+        "control": "segment",
+        "label": "作物",
+        "default": "全部",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "全部",
+            "label": "全部"
+          },
+          {
+            "value": "西湖龙井",
+            "label": "西湖龙井"
+          },
+          {
+            "value": "临安山核桃",
+            "label": "临安山核桃"
+          },
+          {
+            "value": "建德草莓",
+            "label": "建德草莓"
+          },
+          {
+            "value": "千岛湖有机鱼",
+            "label": "千岛湖有机鱼"
+          }
+        ]
+      },
+      "region": {
+        "control": "drill",
+        "label": "区县",
+        "default": "全市",
+        "allKey": "全市",
+        "backLabel": "返回全市",
+        "options": [
+          {
+            "value": "全市",
+            "label": "全市",
+            "hud": {
+              "location": "杭州"
+            }
+          },
+          {
+            "value": "上城",
+            "label": "上城",
+            "hud": {
+              "location": "杭州 · 上城"
+            }
+          },
+          {
+            "value": "拱墅",
+            "label": "拱墅",
+            "hud": {
+              "location": "杭州 · 拱墅"
+            }
+          },
+          {
+            "value": "西湖",
+            "label": "西湖",
+            "hud": {
+              "location": "杭州 · 西湖"
+            }
+          },
+          {
+            "value": "滨江",
+            "label": "滨江",
+            "hud": {
+              "location": "杭州 · 滨江"
+            }
+          },
+          {
+            "value": "萧山",
+            "label": "萧山",
+            "hud": {
+              "location": "杭州 · 萧山"
+            }
+          },
+          {
+            "value": "余杭",
+            "label": "余杭",
+            "hud": {
+              "location": "杭州 · 余杭"
+            }
+          },
+          {
+            "value": "临平",
+            "label": "临平",
+            "hud": {
+              "location": "杭州 · 临平"
+            }
+          },
+          {
+            "value": "钱塘",
+            "label": "钱塘",
+            "hud": {
+              "location": "杭州 · 钱塘"
+            }
+          },
+          {
+            "value": "富阳",
+            "label": "富阳",
+            "hud": {
+              "location": "杭州 · 富阳"
+            }
+          },
+          {
+            "value": "临安",
+            "label": "临安",
+            "hud": {
+              "location": "杭州 · 临安"
+            }
+          },
+          {
+            "value": "桐庐",
+            "label": "桐庐",
+            "hud": {
+              "location": "杭州 · 桐庐"
+            }
+          },
+          {
+            "value": "淳安",
+            "label": "淳安",
+            "hud": {
+              "location": "杭州 · 淳安"
+            }
+          },
+          {
+            "value": "建德",
+            "label": "建德",
+            "hud": {
+              "location": "杭州 · 建德"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 8,
+    "children": [
+      {
+        "type": "row",
+        "weight": 120,
+        "gap": 8,
+        "children": [
+          {
+            "type": "metrics",
+            "id": "v3-summary",
+            "title": "未来 7 天预警概览",
+            "weight": 1,
+            "columns": 4,
+            "bind": {
+              "items": "warnings.{crop}.{region}.summaryItems"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 400,
+        "gap": 8,
+        "children": [
+          {
+            "type": "chart",
+            "id": "v3-frost",
+            "title": "霜冻风险矩阵 · 区县 × 日期",
+            "kind": "heatmap",
+            "weight": 12,
+            "legend": false,
+            "bind": {
+              "categories": "warnings.{crop}.{region}.frost.categories",
+              "yCategories": "warnings.{crop}.{region}.frost.yCategories",
+              "series": "warnings.{crop}.{region}.frost.series"
+            }
+          },
+          {
+            "type": "chart",
+            "id": "v3-heat",
+            "title": "高温风险矩阵 · 区县 × 日期",
+            "kind": "heatmap",
+            "weight": 12,
+            "legend": false,
+            "bind": {
+              "categories": "warnings.{crop}.{region}.heat.categories",
+              "yCategories": "warnings.{crop}.{region}.heat.yCategories",
+              "series": "warnings.{crop}.{region}.heat.series"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 402,
+        "gap": 8,
+        "children": [
+          {
+            "type": "chart",
+            "id": "v3-daily",
+            "title": "预计影响面积 · 按日",
+            "kind": "bar",
+            "weight": 12,
+            "bind": {
+              "categories": "warnings.{crop}.{region}.dailyCategories",
+              "series": "warnings.{crop}.{region}.dailySeries"
+            },
+            "yName": "亩"
+          },
+          {
+            "type": "table",
+            "id": "v3-table",
+            "title": "预警条目",
+            "weight": 12,
+            "bind": {
+              "rows": "warnings.{crop}.{region}.rows"
+            },
+            "columns": [
+              {
+                "key": "date",
+                "label": "日期"
+              },
+              {
+                "key": "region",
+                "label": "区县"
+              },
+              {
+                "key": "type",
+                "label": "类型"
+              },
+              {
+                "key": "level",
+                "label": "等级",
+                "align": "center"
+              },
+              {
+                "key": "area",
+                "label": "影响(亩)",
+                "align": "right"
+              },
+              {
+                "key": "crops",
+                "label": "涉及作物/品牌"
+              }
+            ],
+            "scroll": "none",
+            "pageSize": 7,
+            "rowHeight": 30,
+            "rowDrill": {
+              "axis": "region",
+              "field": "region"
+            },
+            "highlight": [
+              {
+                "field": "level",
+                "op": "eq",
+                "value": "高",
+                "tone": "bad"
+              },
+              {
+                "field": "level",
+                "op": "eq",
+                "value": "中",
+                "tone": "warn"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

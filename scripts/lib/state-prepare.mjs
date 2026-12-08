@@ -7,7 +7,7 @@
 
 import { applyWidgetPatches, prepareDoc } from './bindings.mjs'
 import { fillDemo } from './demo.mjs'
-import { assignIds, resolveDocLayout } from './layout.mjs'
+import { applyLayoutProfile, assignIds, resolveDocLayout } from './layout.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { applySpecPatch } from './spec-patch.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
@@ -79,6 +79,8 @@ export function buildStateDocs(spec, state, data, options = {}) {
  * 否则退回单文档校验。返回的错误/警告已经是最终文案。
  */
 export function prepareForCheck(spec, data, options = {}) {
+  // 先落到实际布局：check 与 render 必须看到同一套组件 id（stage.profile 会换 layout）
+  spec = applyLayoutProfile(JSON.parse(JSON.stringify(spec)))
   const demo = options.demo !== false
   let autoLayout = null
   try {

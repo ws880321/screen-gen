@@ -31,6 +31,17 @@ export function sanitizeHtml(input) {
 const SAFE_IMAGE = /^(?:https?:|data:image\/|file:|blob:|\/|\.{0,2}\/)/i
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
+const SAFE_MEDIA = /^(?:https?:|data:(?:image|video)\/|file:|blob:|\/|\.{0,2}\/)/i
+
+/** 图片/视频统一允许 http(s)、data:image|video、file、blob 和相对路径。 */
+export function safeMediaUrl(url) {
+  const text = String(url ?? '').trim()
+  if (!text) return ''
+  if (SAFE_MEDIA.test(text)) return text
+  if (HAS_SCHEME.test(text)) return ''
+  return text
+}
+
 /** 只允许 http(s)、data:image、file、blob 和相对路径。 */
 export function safeImageUrl(url) {
   const text = String(url ?? '').trim()

@@ -29,6 +29,7 @@ export const CHART_KINDS = [
   'ring',
   'scatter',
   'funnel',
+  'heatmap',
   'combo',
 ]
 
@@ -196,7 +197,7 @@ function buildChartOptionBody(widget, theme, size = {}) {
 }
 
 // 地图/飞线/特效散点做形变会糊成一团，只让数据类系列参与过渡
-const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap'])
+const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap', 'heatmap'])
 
 /**
  * 统一动效：入场补间更长、切状态走缓入缓出，数据系列开 universalTransition。
@@ -290,10 +291,79 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return scatterOption(widget, theme)
     case 'funnel':
       return funnelOption(widget, theme)
+    case 'heatmap':
+      return heatmapOption(widget, theme)
     case 'combo':
       return comboOption(widget, theme, size)
     default:
       return lineOption(widget, theme, false)
+  }
+}
+
+/**
+ * 热力矩阵：categories 是横轴（如未来 7 天），yCategories 是纵轴（如 13 个区县），
+ * series[0].data 使用 [xIndex, yIndex, value] 三元组。值域固定 0–3，
+ * 0 无风险 / 1 低 / 2 中 / 3 高，颜色直接取主题语义色，避免把风险等级画成装饰色。
+ */
+function heatmapOption(widget, theme) {
+  const categories = widget.categories || []
+  const yCategories = widget.yCategories || []
+  const series = (widget.series || []).map((s, i) => ({
+    name: s.name || `系列${i + 1}`,
+    type: 'heatmap',
+    data: s.data || [],
+    label: { show: false },
+    itemStyle: { borderColor: withAlpha(theme.bg, 0.72), borderWidth: 1 },
+    emphasis: {
+      itemStyle: {
+        borderColor: theme.text,
+        borderWidth: 1,
+        shadowBlur: 10,
+        shadowColor: withAlpha(theme.accent, 0.55),
+      },
+    },
+  }))
+  const pieces = [
+    { value: 0, label: '无', color: withAlpha(theme.text2, 0.14) },
+    { value: 1, label: '低', color: theme.ok },
+    { value: 2, label: '中', color: theme.warn },
+    { value: 3, label: '高', color: theme.bad },
+  ]
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    grid: { left: 64, right: 16, top: 12, bottom: 44, containLabel: false },
+    xAxis: {
+      type: 'category',
+      data: categories,
+      splitArea: { show: true, areaStyle: { color: [withAlpha(theme.accent, 0.03), 'transparent'] } },
+      axisLabel: baseText(theme),
+      axisLine: { show: false },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'category',
+      data: yCategories,
+      splitArea: { show: true, areaStyle: { color: [withAlpha(theme.accent, 0.03), 'transparent'] } },
+      axisLabel: baseText(theme),
+      axisLine: { show: false },
+      axisTick: { show: false },
+    },
+    visualMap: {
+      type: 'piecewise',
+      min: 0,
+      max: 3,
+      pieces,
+      orient: 'horizontal',
+      left: 'center',
+      bottom: 2,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 14,
+      textStyle: baseText(theme),
+      showLabel: true,
+    },
+    series,
   }
 }
 
@@ -334,6 +404,7 @@ function comboOption(widget, theme, size = {}) {
     }
     return item
   })
+  applyMarks(series, widget)
   const rightUsed = series.some(item => item.yAxisIndex === 1)
   const hasBar = specs.some(s => s.type !== 'line' && s.type !== 'area')
   const names = Array.isArray(widget.axisName) ? widget.axisName : []
@@ -372,7 +443,9 @@ function comboOption(widget, theme, size = {}) {
       // 右轴不再画一套网格线，避免和左轴叠成双层
       splitLine: { show: false },
     })
+    applyAxisRange(yAxis[1], widget, 'y2Min', 'y2Max')
   }
+  applyAxisRange(yAxis[0], widget, 'yMin', 'yMax')
   // 轴标题占顶部一行（左/右各一个），图例改到第二行，避免和右轴标题压在一起
   const gridTop = compact
     ? (showLegend ? 24 : 8)
@@ -410,6 +483,35 @@ function comboOption(widget, theme, size = {}) {
   }
 }
 
+/** 组合图/折线/柱状共用的标注与轴范围。 */
+function applyAxisRange(axis, widget, minKey, maxKey) {
+  if (Number.isFinite(widget[minKey])) axis.min = widget[minKey]
+  if (Number.isFinite(widget[maxKey])) axis.max = widget[maxKey]
+  return axis
+}
+
+function applyMarks(series, widget) {
+  const apply = (conf, key) => {
+    const list = Array.isArray(conf) ? conf : (conf ? [conf] : [])
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const index = Number.isInteger(item.series) ? item.series : 0
+      if (!series[index]) continue
+      const { series: _ignored, ...config } = item
+      series[index][key] = { ...(series[index][key] || {}), ...config }
+    }
+  }
+  apply(widget.markPoint, 'markPoint')
+  apply(widget.markLine, 'markLine')
+  if (widget.selectedYear !== undefined && series[0]) {
+    const line = series[0].markLine = series[0].markLine || {}
+    const data = Array.isArray(line.data) ? line.data.slice() : []
+    data.push({ xAxis: String(widget.selectedYear) })
+    line.data = data
+  }
+  return series
+}
+
 function lineOption(widget, theme, area) {
   const categories = widget.categories || []
   const series = (widget.series || []).map((s, i) => {
@@ -429,6 +531,7 @@ function lineOption(widget, theme, area) {
     }
   })
   const showLegend = widget.legend !== false && series.length > 1
+  applyMarks(series, widget)
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
@@ -443,7 +546,12 @@ function lineOption(widget, theme, area) {
       splitLine: { show: false },
       ...axisTitle(widget, theme, 'x'),
     },
-    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
+    yAxis: applyAxisRange(
+      { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
+      widget,
+      'yMin',
+      'yMax',
+    ),
     series,
   }
 }
@@ -464,6 +572,7 @@ function barOption(widget, theme, stacked) {
     data: s.data || [],
   }))
   const showLegend = widget.legend !== false && series.length > 1
+  applyMarks(series, widget)
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
@@ -477,7 +586,12 @@ function barOption(widget, theme, stacked) {
       splitLine: { show: false },
       ...axisTitle(widget, theme, 'x'),
     },
-    yAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
+    yAxis: applyAxisRange(
+      { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
+      widget,
+      'yMin',
+      'yMax',
+    ),
     series,
   }
 }
@@ -1204,6 +1318,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
   // 只有省级汇总时省图上没有地市数值：压暗内部界线当作一整块省域，
   // 否则二十多条高亮地市边界看着像叠了一堆图层
   const aggregateOnly = !!options.aggregateOnly
+  const dimOthers = options.dimOthers !== false
   const nameOf = typeof options.nameOf === 'function' ? options.nameOf : normalizeProvince
   const focusName = options.focusName != null
     ? String(options.focusName)
@@ -1237,7 +1352,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
     if (Number.isFinite(Number(r.delta))) item.delta = Number(r.delta)
     const tip = regionTip(r)
     if (tip) item.__tip = tip
-    if (focusName && name !== focusName) item.itemStyle = { opacity: 0.2 }
+    if (dimOthers && focusName && name !== focusName) item.itemStyle = { opacity: 0.2 }
     return item
   })
   // colorBy=delta：用同比变化做发散色阶，总量仍保留在 tooltip / 明细里
@@ -1589,16 +1704,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
       data: callouts.map(item => ({ name: item.text, value: [item.labelLng, item.labelLat] })),
     })
   }
+  const pieces = Array.isArray(widget.pieces) && widget.pieces.length ? widget.pieces : null
   const regionVisual = {
     // 省域汇总视图只有一个值，色阶没有意义
     show: widget.legend !== false && !focusValue && !aggregateOnly,
-    min,
-    max,
+    ...(pieces ? { type: 'piecewise', pieces } : { min, max }),
     left: 12,
     bottom: 10,
     orient: 'vertical',
-    itemWidth: 9,
-    itemHeight: 70,
+    ...(pieces ? { itemWidth: 14, itemHeight: 14 } : { itemWidth: 9, itemHeight: 70 }),
     text: useDelta ? ['增', '降'] : ['高', '低'],
     textStyle: { color: theme.text2, fontSize: 10 },
     inRange: { color: mapRange },
@@ -1655,32 +1769,39 @@ function buildMapOptionBase(widget, theme, options = {}) {
       itemStyle: {
         areaColor: 'transparent',
         borderColor: withAlpha(accent, 0.42),
-        shadowBlur: 6,
-        shadowColor: withAlpha(accent, 0.22),
+        shadowBlur: widget.shadow === false ? 0 : 6,
+        shadowColor: widget.shadow === false ? 'transparent' : withAlpha(accent, 0.22),
       },
       emphasis: { disabled: true },
     }
     if (extrude) {
       // 越往下的层越暗、偏移越大，形成类似拉伸厚度的侧壁
-      const layers = [1, 2, 3].map(depth => ({
+      const layers = Array.from({ length: 12 }, (_, i) => i + 1).map(depth => ({
         ...mainGeo,
+        zlevel: -1,
         z: -depth,
         roam: false,
         silent: true,
-        layoutCenter: ['50%', `${50 + depth * 0.55}%`],
+        layoutCenter: ['50%', `${50 + depth * 0.30}%`],
         itemStyle: {
           areaColor: mixColor(theme.panel, theme.bg, Math.min(0.9, depth * 0.26)),
-          borderColor: withAlpha(accent, 0.16),
-          shadowBlur: 8 + depth * 5,
-          shadowColor: withAlpha(theme.bg, 0.85),
+          borderColor: 'transparent',
+          borderWidth: 0,
+          shadowBlur: 0,
+          shadowColor: 'transparent',
         },
       }))
       option.geo = [mainGeo, ...layers]
       if (series[0]?.type === 'map') {
         series[0].itemStyle = {
           ...(series[0].itemStyle || {}),
-          shadowBlur: 18,
-          shadowColor: withAlpha(theme.bg, 0.72),
+          shadowBlur: 0,
+          shadowColor: 'transparent',
+        }
+        mainGeo.itemStyle = {
+          ...(mainGeo.itemStyle || {}),
+          shadowBlur: 0,
+          shadowColor: 'transparent',
         }
       }
     }

@@ -1,11 +1,22 @@
-import { safeImageUrl } from '../sanitize.mjs'
+import { safeImageUrl, safeMediaUrl } from '../sanitize.mjs'
 import { attr, nonEmpty, panel } from './shared.mjs'
 
 function Image(node, rect, ctx) {
-  const src = safeImageUrl(node.src)
-  const inner = src
-    ? `<img class="image" src="${attr(src)}" alt="${attr(node.title || '')}" style="object-fit:${attr(node.fit || 'cover')}"/>`
-    : '<div class="image-placeholder">IMAGE</div>'
+  const video = node.media === 'video'
+  const src = video ? safeMediaUrl(node.src) : safeImageUrl(node.src)
+  let inner = '<div class="image-placeholder">IMAGE</div>'
+  if (src) {
+    const fit = attr(node.fit || 'cover')
+    if (video) {
+      const poster = node.poster && safeImageUrl(node.poster) ? ` poster="${attr(safeImageUrl(node.poster))}"` : ''
+      const attrs = `${node.autoplay !== false ? ' autoplay' : ''}${node.muted !== false ? ' muted' : ''}`
+        + `${node.loop !== false ? ' loop' : ''}${node.controls === true ? ' controls' : ''} playsinline preload="metadata"`
+      inner = `<video class="image" src="${attr(src)}"${poster}${attrs} style="object-fit:${fit}"></video>`
+    }
+    else {
+      inner = `<img class="image" src="${attr(src)}" alt="${attr(node.title || '')}" style="object-fit:${fit}"/>`
+    }
+  }
   return panel(node, rect, inner, ctx, {
     bare: node.bare !== false,
     className: 'w-image',

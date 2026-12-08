@@ -1,0 +1,48 @@
+{
+  "channelContract": {
+    "edit": "在受约束编辑白名单内：可通过 DocEdit 就地执行，nodeId 取 ext.srcNodeId，改完重新编译。",
+    "regenerate": "字段不在白名单：需把约束写进提示词/生成规则后重新生成，不能就地改。",
+    "manual": "平台产品口径硬禁止（left/top/width/height/transformStyle/页面尺寸）：需改平台代码或人工处理，skill 只提示不执行。",
+    "densityGate": "按组件是否支持 density prop 自动分流：支持则 edit(density)，否则 regenerate(字号档)。"
+  },
+  "advice": [],
+  "unmatched": [
+    {
+      "code": "C03",
+      "reason": "no component matched in result.json"
+    },
+    {
+      "code": "A03",
+      "reason": "no component matched in result.json"
+    },
+    {
+      "code": "V05",
+      "reason": "no component matched in result.json"
+    },
+    {
+      "code": "I04",
+      "reason": "no rule in component-advice-rules.json"
+    },
+    {
+      "code": "I02",
+      "reason": "no rule in component-advice-rules.json"
+    },
+    {
+      "code": "D06",
+      "reason": "no rule in component-advice-rules.json"
+    },
+    {
+      "code": "L06",
+      "reason": "no component matched in result.json"
+    }
+  ],
+  "summary": {
+    "total": 0,
+    "byChannel": {
+      "edit": 0,
+      "regenerate": 0,
+      "manual": 0
+    },
+    "executableCount": 0
+  }
+}

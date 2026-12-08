@@ -1,0 +1,706 @@
+{
+  "version": "1.0",
+  "title": "中国近十年人口变化",
+  "subtitle": "CHINA POPULATION · {province}",
+  "theme": "gov-steady",
+  "fx": "calm",
+  "hud": {
+    "left": "人口变化监测",
+    "location": "中国",
+    "right": "2024 年度",
+    "date": false,
+    "weather": false
+  },
+  "footer": "模拟数据 · 2015—2024 年度 · 国家统计局口径（示例）",
+  "footerRight": "POPULATION REVIEW · 2015—2024",
+  "dataStatus": {
+    "asOf": "2024-12-31",
+    "versionLabel": "年度数据",
+    "sources": [
+      {
+        "name": "国家统计局（模拟）",
+        "latency": "年度"
+      }
+    ],
+    "version": "annual"
+  },
+  "state": {
+    "axes": {
+      "year": {
+        "control": "segment",
+        "label": "年份",
+        "default": 2024,
+        "options": [
+          {
+            "value": 2015,
+            "label": "2015",
+            "hud": {
+              "right": "2015 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2015
+              },
+              "table-annual": {
+                "selected": 2015
+              }
+            },
+            "hint": "2015 年度数据可用"
+          },
+          {
+            "value": 2016,
+            "label": "2016",
+            "hud": {
+              "right": "2016 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2016
+              },
+              "table-annual": {
+                "selected": 2016
+              }
+            },
+            "hint": "2016 年度数据可用"
+          },
+          {
+            "value": 2017,
+            "label": "2017",
+            "hud": {
+              "right": "2017 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2017
+              },
+              "table-annual": {
+                "selected": 2017
+              }
+            },
+            "hint": "2017 年度数据可用"
+          },
+          {
+            "value": 2018,
+            "label": "2018",
+            "hud": {
+              "right": "2018 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2018
+              },
+              "table-annual": {
+                "selected": 2018
+              }
+            },
+            "hint": "2018 年度数据可用"
+          },
+          {
+            "value": 2019,
+            "label": "2019",
+            "hud": {
+              "right": "2019 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2019
+              },
+              "table-annual": {
+                "selected": 2019
+              }
+            },
+            "hint": "2019 年度数据可用"
+          },
+          {
+            "value": 2020,
+            "label": "2020",
+            "hud": {
+              "right": "2020 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2020
+              },
+              "table-annual": {
+                "selected": 2020
+              }
+            },
+            "hint": "2020 年度数据可用"
+          },
+          {
+            "value": 2021,
+            "label": "2021",
+            "hud": {
+              "right": "2021 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2021
+              },
+              "table-annual": {
+                "selected": 2021
+              }
+            },
+            "hint": "2021 年度数据可用"
+          },
+          {
+            "value": 2022,
+            "label": "2022",
+            "hud": {
+              "right": "2022 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2022
+              },
+              "table-annual": {
+                "selected": 2022
+              }
+            },
+            "hint": "2022 年度数据可用"
+          },
+          {
+            "value": 2023,
+            "label": "2023",
+            "hud": {
+              "right": "2023 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2023
+              },
+              "table-annual": {
+                "selected": 2023
+              }
+            },
+            "hint": "2023 年度数据可用"
+          },
+          {
+            "value": 2024,
+            "label": "2024",
+            "hud": {
+              "right": "2024 年度"
+            },
+            "widgets": {
+              "chart-trend": {
+                "selectedYear": 2024
+              },
+              "table-annual": {
+                "selected": 2024
+              }
+            },
+            "hint": "2024 年度数据可用"
+          }
+        ],
+        "resetDrill": false
+      },
+      "province": {
+        "control": "drill",
+        "label": "区域",
+        "default": "全国",
+        "allKey": "全国",
+        "backLabel": "返回全国",
+        "options": [
+          {
+            "value": "全国",
+            "label": "全国"
+          },
+          {
+            "value": "北京",
+            "label": "北京"
+          },
+          {
+            "value": "天津",
+            "label": "天津"
+          },
+          {
+            "value": "河北",
+            "label": "河北"
+          },
+          {
+            "value": "山西",
+            "label": "山西"
+          },
+          {
+            "value": "内蒙古",
+            "label": "内蒙古"
+          },
+          {
+            "value": "辽宁",
+            "label": "辽宁"
+          },
+          {
+            "value": "吉林",
+            "label": "吉林"
+          },
+          {
+            "value": "黑龙江",
+            "label": "黑龙江"
+          },
+          {
+            "value": "上海",
+            "label": "上海"
+          },
+          {
+            "value": "江苏",
+            "label": "江苏"
+          },
+          {
+            "value": "浙江",
+            "label": "浙江"
+          },
+          {
+            "value": "安徽",
+            "label": "安徽"
+          },
+          {
+            "value": "福建",
+            "label": "福建"
+          },
+          {
+            "value": "江西",
+            "label": "江西"
+          },
+          {
+            "value": "山东",
+            "label": "山东"
+          },
+          {
+            "value": "河南",
+            "label": "河南"
+          },
+          {
+            "value": "湖北",
+            "label": "湖北"
+          },
+          {
+            "value": "湖南",
+            "label": "湖南"
+          },
+          {
+            "value": "广东",
+            "label": "广东"
+          },
+          {
+            "value": "广西",
+            "label": "广西"
+          },
+          {
+            "value": "海南",
+            "label": "海南"
+          },
+          {
+            "value": "重庆",
+            "label": "重庆"
+          },
+          {
+            "value": "四川",
+            "label": "四川"
+          },
+          {
+            "value": "贵州",
+            "label": "贵州"
+          },
+          {
+            "value": "云南",
+            "label": "云南"
+          },
+          {
+            "value": "西藏",
+            "label": "西藏"
+          },
+          {
+            "value": "陕西",
+            "label": "陕西"
+          },
+          {
+            "value": "甘肃",
+            "label": "甘肃"
+          },
+          {
+            "value": "青海",
+            "label": "青海"
+          },
+          {
+            "value": "宁夏",
+            "label": "宁夏"
+          },
+          {
+            "value": "新疆",
+            "label": "新疆"
+          }
+        ]
+      }
+    },
+    "scenes": [
+      {
+        "id": "national-peaks",
+        "when": {
+          "province": "全国"
+        },
+        "widgets": {
+          "chart-trend": {
+            "markPoint": [
+              {
+                "series": 0,
+                "data": [
+                  {
+                    "coord": [
+                      "2021",
+                      141260
+                    ],
+                    "name": "总人口峰值"
+                  }
+                ],
+                "symbolSize": 34
+              },
+              {
+                "series": 1,
+                "data": [
+                  {
+                    "coord": [
+                      "2022",
+                      -0.6
+                    ],
+                    "name": "首次转负"
+                  }
+                ],
+                "symbolSize": 34
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 156,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-total",
+            "title": "年末总人口",
+            "bind": {
+              "value": "indicators.{province}.{year}.totalPopulation"
+            },
+            "unit": "万人",
+            "hint": "{year} 年度"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-birth",
+            "title": "人口出生率",
+            "bind": {
+              "value": "indicators.{province}.{year}.birthRate"
+            },
+            "unit": "‰",
+            "hint": "{year} 年度"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-death",
+            "title": "人口死亡率",
+            "bind": {
+              "value": "indicators.{province}.{year}.deathRate"
+            },
+            "unit": "‰",
+            "hint": "{year} 年度"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-growth",
+            "title": "人口自然增长率",
+            "bind": {
+              "value": "indicators.{province}.{year}.naturalGrowthRate"
+            },
+            "unit": "‰",
+            "hint": "{year} 年度"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-urban",
+            "title": "城镇化率",
+            "bind": {
+              "value": "indicators.{province}.{year}.urbanizationRate"
+            },
+            "unit": "%",
+            "hint": "{year} 年度"
+          },
+          {
+            "type": "text",
+            "id": "text-turning",
+            "title": "拐点速览",
+            "size": "sm",
+            "bind": {
+              "content": "summary.{province}.text"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 404,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "chart-trend",
+            "title": "{province} · 近十年人口总量与自然增长率",
+            "kind": "combo",
+            "weight": 14,
+            "bind": {
+              "categories": "trend.{province}.categories",
+              "series": "trend.{province}.series"
+            },
+            "axisName": [
+              "年末总人口（万人）",
+              "自然增长率（‰）"
+            ],
+            "legend": true,
+            "smooth": false,
+            "yMin": 130000,
+            "yMax": 142000,
+            "y2Min": -2,
+            "y2Max": 6
+          },
+          {
+            "type": "map",
+            "id": "map-province",
+            "title": "{province}人口分布",
+            "weight": 10,
+            "bind": {
+              "regions": "mapByMetric.{year}.totalPopulation.regions"
+            },
+            "scope": "china",
+            "drill": "province",
+            "labels": false,
+            "labelTop": 5,
+            "zoom": 1.05,
+            "tooltip": {
+              "fields": [
+                {
+                  "key": "value",
+                  "label": "年末总人口",
+                  "unit": "万人"
+                },
+                {
+                  "key": "naturalGrowthRate",
+                  "label": "自然增长率",
+                  "unit": "‰",
+                  "digits": 1
+                }
+              ]
+            },
+            "pieces": [
+              {
+                "max": 1000,
+                "label": "<1000"
+              },
+              {
+                "min": 1000,
+                "max": 3000,
+                "label": "1000–3000"
+              },
+              {
+                "min": 3000,
+                "max": 6000,
+                "label": "3000–6000"
+              },
+              {
+                "min": 6000,
+                "max": 9000,
+                "label": "6000–9000"
+              },
+              {
+                "min": 9000,
+                "label": "≥9000"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "value",
+                "label": "总人口",
+                "unit": "万人",
+                "pieces": [
+                  {
+                    "max": 1000,
+                    "label": "<1000"
+                  },
+                  {
+                    "min": 1000,
+                    "max": 3000,
+                    "label": "1000–3000"
+                  },
+                  {
+                    "min": 3000,
+                    "max": 6000,
+                    "label": "3000–6000"
+                  },
+                  {
+                    "min": 6000,
+                    "max": 9000,
+                    "label": "6000–9000"
+                  },
+                  {
+                    "min": 9000,
+                    "label": "≥9000"
+                  }
+                ],
+                "digits": 0
+              },
+              {
+                "field": "naturalGrowthRate",
+                "label": "自然增长率",
+                "unit": "‰",
+                "pieces": [
+                  {
+                    "max": -2,
+                    "label": "< -2‰"
+                  },
+                  {
+                    "min": -2,
+                    "max": 0,
+                    "label": "-2–0‰"
+                  },
+                  {
+                    "min": 0,
+                    "max": 1,
+                    "label": "0–1‰"
+                  },
+                  {
+                    "min": 1,
+                    "label": "≥1‰"
+                  }
+                ],
+                "digits": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 348,
+        "gap": 14,
+        "children": [
+          {
+            "type": "col",
+            "weight": 9,
+            "gap": 10,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-age",
+                "title": "{province} 分年龄段结构",
+                "kind": "donut",
+                "weight": 1.25,
+                "bind": {
+                  "items": "age.{province}.{year}.chartItems"
+                },
+                "legend": true,
+                "linkGroup": "age"
+              },
+              {
+                "type": "metrics",
+                "id": "metrics-age",
+                "title": "{province} 年龄占比与同比",
+                "columns": 3,
+                "weight": 0.95,
+                "bind": {
+                  "items": "age.{province}.{year}.metricsItems"
+                },
+                "linkGroup": "age"
+              },
+              {
+                "type": "text",
+                "id": "text-age-sum",
+                "size": "sm",
+                "weight": 0.35,
+                "bind": {
+                  "content": "age.{province}.{year}.sumText"
+                },
+                "bare": false
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "id": "table-annual",
+            "title": "{province} · 近十年核心指标",
+            "weight": 10,
+            "bind": {
+              "rows": "annual.{province}.rows"
+            },
+            "columns": [
+              {
+                "key": "year",
+                "label": "年份",
+                "align": "center"
+              },
+              {
+                "key": "totalPopulation",
+                "label": "总人口(万人)",
+                "align": "right"
+              },
+              {
+                "key": "birthRate",
+                "label": "出生率(‰)",
+                "align": "right"
+              },
+              {
+                "key": "deathRate",
+                "label": "死亡率(‰)",
+                "align": "right"
+              },
+              {
+                "key": "naturalGrowthRate",
+                "label": "自然增长率(‰)",
+                "align": "right"
+              },
+              {
+                "key": "urbanizationRate",
+                "label": "城镇化率(%)",
+                "align": "right"
+              }
+            ],
+            "scroll": "none",
+            "pageSize": 10,
+            "highlight": {
+              "field": "naturalGrowthRate",
+              "op": "lt",
+              "value": 0,
+              "tone": "bad"
+            },
+            "rowHeight": 27,
+            "rowDrill": {
+              "axis": "year",
+              "field": "year"
+            },
+            "sortable": true
+          },
+          {
+            "type": "text",
+            "id": "text-defs",
+            "title": "指标口径",
+            "weight": 5,
+            "size": "sm",
+            "content": "年末总人口：年末常住总人口（万人）\n人口出生率：年内出生人口 ÷ 年平均常住人口（‰）\n人口死亡率：年内死亡人口 ÷ 年平均常住人口（‰）\n自然增长率：出生率 − 死亡率，接口直接返回（‰）\n城镇化率：城镇常住人口 ÷ 常住总人口（%）\n年龄占比：该年龄段人口 ÷ 常住总人口（%），三段合计 100%\n峰值口径：近十年序列中总人口最大值所在年份\n转负口径：自然增长率首次小于 0 的年份"
+          }
+        ]
+      }
+    ]
+  },
+  "live": {
+    "mode": "gateway",
+    "endpoint": "http://127.0.0.1:9000/api/dashboard/snapshot",
+    "intervalMs": 300000,
+    "auth": "none",
+    "fallback": "last-good"
+  }
+}

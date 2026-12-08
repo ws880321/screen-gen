@@ -26,11 +26,11 @@ const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
 const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
 const AXIS_KEYS = new Set([
   'control', 'label', 'default', 'backLabel', 'options',
-  'parent', 'fromGeo', 'provinces', 'cities', 'allKey',
+  'parent', 'fromGeo', 'provinces', 'cities', 'allKey', 'resetDrill', 'nav',
 ])
 const OVERRIDE_KEYS = new Set([
   'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
-  'hud', 'datasets', 'widgets', 'focus', 'layout', 'id', 'when',
+  'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'id', 'when',
 ])
 const MAX_STATES = 2048
 const WARN_STATES = 400
@@ -144,6 +144,9 @@ function checkOverrideShape(override, label, ids, errors) {
   }
   if (override.datasets !== undefined && !isPlainObject(override.datasets)) {
     errors.push(`${label}.datasets 必须是对象`)
+  }
+  if (override.dataStatus !== undefined && !isPlainObject(override.dataStatus)) {
+    errors.push(`${label}.dataStatus 必须是对象（{ asOf, version, versionLabel, sources }）`)
   }
   checkWidgetOverrides(override.widgets, ids, label, errors)
   if (override.focus !== undefined) {
@@ -347,6 +350,9 @@ export function analyzeState(spec) {
     if (axisRaw.allKey !== undefined && typeof axisRaw.allKey !== 'string' && typeof axisRaw.allKey !== 'number') {
       errors.push(`state.axes.${name}.allKey 必须是字符串或数字`)
     }
+    if (axisRaw.resetDrill !== undefined && typeof axisRaw.resetDrill !== 'boolean') {
+      errors.push(`state.axes.${name}.resetDrill 必须是布尔值`)
+    }
     if (axisRaw.provinces !== undefined && !Array.isArray(axisRaw.provinces)) {
       errors.push(`state.axes.${name}.provinces 必须是省份数组`)
     }
@@ -358,6 +364,7 @@ export function analyzeState(spec) {
       name,
       label: axisRaw.label || name,
       control: AXIS_CONTROLS.has(control) ? control : 'segment',
+      nav: ['left', 'center', 'right'].includes(axisRaw.nav) ? axisRaw.nav : null,
       parent,
       allKey: axisRaw.allKey === undefined || axisRaw.allKey === null ? null : axisRaw.allKey,
       fromGeo: axisRaw.fromGeo === true,
@@ -365,6 +372,7 @@ export function analyzeState(spec) {
       cities: normalizeCityWhitelist(axisRaw.cities, name, errors),
       default: axisRaw.default,
       backLabel: axisRaw.backLabel || (parent ? '返回省级' : '返回全国'),
+      resetDrill: axisRaw.resetDrill !== false,
       options: [],
       explicitOptions: false,
       depth: 0,
@@ -569,8 +577,8 @@ export function analyzeState(spec) {
       if (!axisName || !axisMap.has(axisName)) {
         errors.push(`${label}: rowDrill 引用了不存在的状态轴 "${axisName || ''}"`)
       }
-      else if (axisMap.get(axisName).control !== 'drill') {
-        errors.push(`${label}: rowDrill 轴 "${axisName}" 必须声明 control:"drill"`)
+      else if (!['drill', 'segment'].includes(axisMap.get(axisName).control)) {
+        errors.push(`${label}: rowDrill 轴 "${axisName}" 必须是 drill 或 segment 轴`)
       }
     }
   }
@@ -723,6 +731,17 @@ function interpolateStateText(doc, analysis, values) {
     if (!node || typeof node !== 'object') return
     for (const key of ['title', 'subtitle', 'hint']) {
       if (node[key] !== undefined) node[key] = replace(node[key])
+    }
+    // stage 的 base/overlay 与 orbit 的 center/ring 不挂在 children 上
+    if (node.type === 'stage') {
+      walk(node.base)
+      for (const item of node.overlay || []) walk(item)
+      return
+    }
+    if (node.type === 'orbit') {
+      walk(node.center)
+      for (const item of node.ring || []) walk(item)
+      return
     }
     for (const child of node.children || []) walk(child)
   }

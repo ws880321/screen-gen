@@ -1,7 +1,7 @@
 import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
 import { isNumericLike } from '../numbers.mjs'
-import { esc, panel } from './shared.mjs'
+import { attr, esc, panel } from './shared.mjs'
 
 const DEFAULT_LABELS = ['今日处理', '平均时长', '完成率', '异常数', '在线率', '满意度']
 
@@ -16,12 +16,13 @@ function Metrics(node, rect, ctx) {
     const deltaHtml = delta == null
       ? ''
       : `<div class="metric-delta is-${tone}">${arrow}${Math.abs(delta)}${esc(item.deltaUnit || '%')}</div>`
-    return `<div class="metric-cell">`
+    const linkKey = item.label ?? item.name ?? ''
+    return `<div class="metric-cell"${node.linkGroup ? ` data-link-key="${attr(linkKey)}"` : ''}>`
       + `<div class="metric-label">${esc(item.label ?? item.name ?? '')}</div>`
       + `<div class="metric-value">${esc(item.value ?? '--')}<small>${esc(item.unit || '')}</small></div>`
       + `${deltaHtml}</div>`
   }).join('')
-  return panel(node, rect, `<div class="metrics" style="--metric-columns:${columns}">${cells}</div>`, ctx, { className: 'w-metrics' })
+  return panel(node, rect, `<div class="metrics" style="--metric-columns:${columns}">${cells}</div>`, ctx, { className: 'w-metrics', linkGroup: node.linkGroup })
 }
 
 export default {
@@ -63,7 +64,8 @@ export default {
       if (item.value === undefined) err(`${label}: items[${i}] 缺少 value`)
       else if (!isNumericLike(item.value)) err(`${label}: items[${i}].value 必须是数字（当前 ${JSON.stringify(item.value)}）`)
       const itemValue = Number(item.value)
-      if (item.unit === '%' && Number.isFinite(itemValue) && (itemValue > 100 || itemValue < 0)) {
+      const changeMetric = /同比|增速|增长|变化|波动|差/.test(String(item.label || item.name || ''))
+      if (item.unit === '%' && Number.isFinite(itemValue) && (itemValue > 100 || (itemValue < 0 && !changeMetric))) {
         warn(`${label}: items[${i}] 百分比 ${item.value} 超出 0–100，请确认单位或口径`)
       }
       if (item.delta !== undefined && !Number.isFinite(item.delta)) err(`${label}: items[${i}].delta 必须是数字`)

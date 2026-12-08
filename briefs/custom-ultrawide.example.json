@@ -1,0 +1,96 @@
+{
+  "version": "1.0",
+  "id": "group-ultrawide",
+  "mode": "guided",
+  "template": "custom",
+  "title": "集团运营总览",
+  "subtitle": "GROUP OPERATIONS · 32:9",
+  "theme": "deep-space",
+  "stage": { "output": [3840, 1080], "design": [3840, 1080] },
+  "hud": { "left": "集团驾驶舱", "location": "中国", "right": "生产环境" },
+  "datasets": {
+    "monthly": {
+      "categories": ["8 月", "9 月", "10 月", "11 月", "12 月"],
+      "series": [{ "name": "营收", "data": [108, 112, 118, 121, 128.6] }]
+    }
+  },
+  "dataStatus": {
+    "asOf": "2026-12-08 08:00",
+    "version": "live",
+    "versionLabel": "实时口径",
+    "sources": [{ "name": "集团数据中台", "latency": "T+0" }]
+  },
+  "layout": {
+    "type": "row",
+    "gap": 16,
+    "children": [
+      {
+        "type": "col",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          { "type": "kpi", "id": "kpi-revenue", "title": "营业收入", "value": 128.6, "unit": "亿元", "delta": 6.2, "deltaLabel": "同比" },
+          { "type": "kpi", "id": "kpi-profit", "title": "净利润", "value": 18.4, "unit": "亿元", "delta": 3.1, "deltaLabel": "同比" },
+          { "type": "kpi", "id": "kpi-orders", "title": "订单量", "value": 42680, "unit": "单", "delta": -2.4, "deltaLabel": "环比" },
+          { "type": "kpi", "id": "kpi-rate", "title": "履约率", "value": 97.2, "unit": "%", "delta": 0.8, "deltaLabel": "环比" }
+        ]
+      },
+      {
+        "type": "col",
+        "weight": 2.4,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "chart-trend",
+            "title": "近 5 月营收趋势",
+            "kind": "line",
+            "bind": "monthly"
+          },
+          {
+            "type": "chart",
+            "id": "chart-mix",
+            "title": "业务结构",
+            "kind": "pie",
+            "items": [
+              { "name": "制造", "value": 42 },
+              { "name": "能源", "value": 28 },
+              { "name": "物流", "value": 18 },
+              { "name": "其他", "value": 12 }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "rank",
+        "weight": 1.1,
+        "id": "rank-subs",
+        "title": "子公司营收",
+        "items": [
+          { "name": "华东制造", "value": 42.6 },
+          { "name": "北方能源", "value": 31.2 },
+          { "name": "南方物流", "value": 24.8 },
+          { "name": "西部材料", "value": 18.4 }
+        ]
+      },
+      {
+        "type": "table",
+        "weight": 1.5,
+        "id": "table-orders",
+        "title": "重点订单",
+        "columns": [
+          { "key": "order", "label": "订单" },
+          { "key": "owner", "label": "负责人" },
+          { "key": "amount", "label": "金额（万元）", "align": "right" },
+          { "key": "status", "label": "状态" }
+        ],
+        "rows": [
+          { "order": "GO-2401", "owner": "华东制造", "amount": 8620, "status": "执行中" },
+          { "order": "GO-2402", "owner": "北方能源", "amount": 7340, "status": "已交付" },
+          { "order": "GO-2403", "owner": "南方物流", "amount": 5120, "status": "执行中" },
+          { "order": "GO-2404", "owner": "西部材料", "amount": 4380, "status": "待确认" }
+        ]
+      }
+    ]
+  }
+}

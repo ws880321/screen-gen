@@ -10,7 +10,7 @@
 - ✅ 相邻面板不出现两个完全相同的图表类型。
 - ✅ 每一行的高度与内容匹配：表格/列表行高足够，KPI 不被压扁。
 - ✅ 没有大片空白：底部一行要填满，或主动减少一行。
-- ✅ 有需求清单时，`--requirements` 门禁通过：每条 must 需求 `full`，`partial` / `none` 都算未覆盖。
+- ✅ 有需求清单时，`--requirements` 门禁通过：每条 must 需求 `full`，`partial` / `none` 都算未覆盖。检查类型与判定见 [brief.md](brief.md#检查类型与判定)；门禁结果可用 `--requirements-out coverage.json` / `--requirements-md report.md` 落盘。
 
 ## 2. 文案
 
@@ -79,6 +79,14 @@ node scripts/serve.mjs dist
 - ✅ 双击进入全屏正常。
 
 需要截图时只截 1920×1080 一张，按上面清单核对；不要裁图后反复读图。
+
+**实时网关（`serve --live`）额外验收**：
+
+- ✅ 接口正常：一个 `interval` 内 `/live/version` 版本递增，页面自动刷新，页脚 `asOf` 更新。
+- ✅ 接口失败：版本不递增，页面保留 last-good，右下角出现 stale 角标，不白屏。
+- ✅ 断网：静态快照仍可读；恢复后自动续更。
+- ✅ HTML 内无 token；只有网关返回的预览页 `connect-src 'self'`，落盘产物仍是 `'none'`。
+- ✅ 状态切换后仍取对应状态数据，不混用（state 矩阵由构建期生成，网关整页重建）。
 
 ## 7. 性能与离线
 

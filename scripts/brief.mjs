@@ -3,7 +3,7 @@
  * brief.json → screen.json 确定性编译器。
  *
  * brief 只描述内容与槽位，不描述自由布局：
- *   template: operations | map-center | comparison | detail
+ *   template: operations | map-center | comparison | detail | review | custom
  *   slots: kpi / main.left / main.center / main.right / bottom
  *
  * 同一份 brief 永远编译出同一棵布局树；组件 id 缺省时按槽位稳定生成。
@@ -12,12 +12,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { flattenWidgets } from './lib/layout.mjs'
+import { validateSpec } from './lib/validate.mjs'
 
 export const TEMPLATES = {
   operations: { label: '运维指挥', weights: { kpi: 0.62, main: 2.2, bottom: 0.9 }, columns: [['main.left', 1.15], ['main.center', 2.15], ['main.right', 1.15]] },
   'map-center': { label: '地图中心', weights: { kpi: 0.62, main: 2.3, bottom: 0.85 }, columns: [['main.left', 1.05], ['main.center', 2.45], ['main.right', 1.05]] },
   comparison: { label: '经营对比', weights: { kpi: 0.62, main: 2.2, bottom: 0.9 }, columns: [['main.left', 1.15], ['main.right', 1.15]] },
   detail: { label: '明细追踪', weights: { kpi: 0.62, main: 2.25, bottom: 0.85 }, columns: [['main.left', 1.35], ['main.right', 1.1]] },
+  // 四段式经营复盘：KPI / 主图整行 / 运营四栏 / 底部四栏，用于保留 PRD 的 Z-KPI→Z-HERO→Z-OPS→Z-BOT
+  review: {
+    label: '经营复盘',
+    rows: [
+      { slot: 'kpi', weight: 0.52 },
+      { slot: 'hero', weight: 0.97 },
+      { slot: 'ops', weight: 1.4 },
+      { slot: 'bottom', weight: 0.94 },
+    ],
+  },
 }
 
 const SLOT_PREFIX = {
@@ -25,6 +37,8 @@ const SLOT_PREFIX = {
   'main.left': 'left',
   'main.center': 'center',
   'main.right': 'right',
+  hero: 'hero',
+  ops: 'ops',
   bottom: 'bottom',
 }
 
@@ -48,6 +62,66 @@ function slotWidgets(brief, slot) {
   })
 }
 
+/** brief 中与布局无关的顶层字段，各模板共用。 */
+function baseSpec(brief, mode) {
+  return {
+    version: brief.version || '1.0',
+    mode,
+    title: brief.title,
+    ...(brief.subtitle ? { subtitle: brief.subtitle } : {}),
+    ...(brief.titleStyle ? { titleStyle: brief.titleStyle } : {}),
+    ...(brief.density ? { density: brief.density } : {}),
+    ...(brief.decor ? { decor: brief.decor } : {}),
+    ...(brief.fx ? { fx: brief.fx } : {}),
+    ...(brief.theme ? { theme: clone(brief.theme) } : {}),
+    ...(brief.themePanel ? { themePanel: clone(brief.themePanel) } : {}),
+    ...(brief.stage ? { stage: clone(brief.stage) } : {}),
+    ...(brief.hud ? { hud: clone(brief.hud) } : {}),
+    ...(brief.footer ? { footer: brief.footer } : {}),
+    ...(brief.footerRight ? { footerRight: brief.footerRight } : {}),
+    ...(brief.dataStatus ? { dataStatus: clone(brief.dataStatus) } : {}),
+    ...(brief.datasets ? { datasets: clone(brief.datasets) } : {}),
+    ...(brief.derive ? { derive: clone(brief.derive) } : {}),
+    ...(brief.state ? { state: clone(brief.state) } : {}),
+    ...(brief.live ? { live: clone(brief.live) } : {}),
+    ...(brief.motion ? { motion: clone(brief.motion) } : {}),
+    ...(brief.audit ? { audit: clone(brief.audit) } : {}),
+  }
+}
+
+/** 先做一次 id 唯一性检查，避免编译器产出不可渲染的 spec。 */
+function assertUniqueIds(spec) {
+  const ids = new Set()
+  const walk = node => {
+    if (!node || typeof node !== 'object') return
+    if (node.id) {
+      if (ids.has(node.id)) throw new Error(`brief 生成的组件 id 重复：${node.id}`)
+      ids.add(node.id)
+    }
+    for (const child of node.children || []) walk(child)
+  }
+  walk(spec.layout)
+}
+
+/** 行式模板（如 review）：每个槽位一行，槽内组件并排。 */
+function compileRowsTemplate(brief, tpl, mode) {
+  const consumed = new Set(tpl.rows.map(row => row.slot))
+  for (const slot of Object.keys(brief.slots || {})) {
+    if (!consumed.has(slot)) {
+      throw new Error(`template "${brief.template}" 不消费槽位 "${slot}"；可用：${[...consumed].join(' / ')}`)
+    }
+  }
+  const rows = tpl.rows.map(row => {
+    const widgets = slotWidgets(brief, row.slot)
+    if (!widgets.length) return null
+    return { type: 'row', weight: row.weight ?? 1, gap: 14, children: widgets }
+  }).filter(Boolean)
+  if (!rows.length) throw new Error('brief.slots 至少需要一个顶栏/主区/底栏槽位')
+  const spec = { ...baseSpec(brief, mode), layout: { type: 'col', gap: 14, children: rows } }
+  assertUniqueIds(spec)
+  return spec
+}
+
 /** 只接受契约字段；未知字段由后续 screen-gen check 兜底。 */
 export function compileBrief(brief) {
   if (!brief || typeof brief !== 'object' || Array.isArray(brief)) throw new Error('brief 必须是对象')
@@ -55,30 +129,25 @@ export function compileBrief(brief) {
   const template = brief.template || 'operations'
   const mode = brief.mode || (template === 'custom' ? 'guided' : 'contract')
   if (!['contract', 'guided'].includes(mode)) throw new Error('brief.mode 只能是 contract / guided；Free 模式请直接写 screen.json')
-  const tpl = TEMPLATES[template]
-  if (!tpl) throw new Error(`未知 template "${template}"，可选：${Object.keys(TEMPLATES).join(' / ')}`)
 
   if (template === 'custom') {
     if (!brief.layout || typeof brief.layout !== 'object') throw new Error('template:"custom" 时 brief.layout 必填')
-    const spec = {
-      version: brief.version || '1.0',
-      mode,
-      title: brief.title,
-      ...(brief.subtitle ? { subtitle: brief.subtitle } : {}),
-      ...(brief.theme ? { theme: clone(brief.theme) } : {}),
-      ...(brief.stage ? { stage: clone(brief.stage) } : {}),
-      ...(brief.hud ? { hud: clone(brief.hud) } : {}),
-      ...(brief.footer ? { footer: brief.footer } : {}),
-      ...(brief.footerRight ? { footerRight: brief.footerRight } : {}),
-      ...(brief.dataStatus ? { dataStatus: clone(brief.dataStatus) } : {}),
-      ...(brief.datasets ? { datasets: clone(brief.datasets) } : {}),
-      ...(brief.derive ? { derive: clone(brief.derive) } : {}),
-      ...(brief.state ? { state: clone(brief.state) } : {}),
-      ...(brief.motion ? { motion: clone(brief.motion) } : {}),
-      ...(brief.audit ? { audit: clone(brief.audit) } : {}),
-      layout: clone(brief.layout),
+    if (brief.slots && Object.keys(brief.slots).length) {
+      throw new Error('template:"custom" 不使用 brief.slots，请把组件写进 brief.layout')
     }
-    return spec
+    return { ...baseSpec(brief, mode), layout: clone(brief.layout) }
+  }
+
+  const tpl = TEMPLATES[template]
+  if (!tpl) throw new Error(`未知 template "${template}"，可选：${[...Object.keys(TEMPLATES), 'custom'].join(' / ')}`)
+  if (tpl.rows) return compileRowsTemplate(brief, tpl, mode)
+
+  // 模板没消费的槽位会被静默丢掉，最终需求门禁却仍要求它 → 直接报错
+  const consumed = new Set(['kpi', 'bottom', ...tpl.columns.map(([slot]) => slot)])
+  for (const slot of Object.keys(brief.slots || {})) {
+    if (!consumed.has(slot)) {
+      throw new Error(`template "${template}" 不消费槽位 "${slot}"；可用：${[...consumed].join(' / ')}`)
+    }
   }
 
   const kpi = slotWidgets(brief, 'kpi')
@@ -89,40 +158,11 @@ export function compileBrief(brief) {
   }).filter(Boolean)
   if (!columns.length) throw new Error('brief.slots 至少需要一个 main.* 栏位')
 
-  const root = {
-    version: brief.version || '1.0',
-    mode,
-    title: brief.title,
-    ...(brief.subtitle ? { subtitle: brief.subtitle } : {}),
-    ...(brief.theme ? { theme: clone(brief.theme) } : {}),
-    ...(brief.stage ? { stage: clone(brief.stage) } : {}),
-    ...(brief.hud ? { hud: clone(brief.hud) } : {}),
-    ...(brief.footer ? { footer: brief.footer } : {}),
-    ...(brief.footerRight ? { footerRight: brief.footerRight } : {}),
-    ...(brief.dataStatus ? { dataStatus: clone(brief.dataStatus) } : {}),
-    ...(brief.datasets ? { datasets: clone(brief.datasets) } : {}),
-    ...(brief.derive ? { derive: clone(brief.derive) } : {}),
-    ...(brief.state ? { state: clone(brief.state) } : {}),
-    ...(brief.motion ? { motion: clone(brief.motion) } : {}),
-    ...(brief.audit ? { audit: clone(brief.audit) } : {}),
-    layout: { type: 'col', gap: 14, children: [] },
-  }
-
+  const root = { ...baseSpec(brief, mode), layout: { type: 'col', gap: 14, children: [] } }
   if (kpi.length) root.layout.children.push({ type: 'row', weight: tpl.weights.kpi, gap: 14, children: kpi })
   root.layout.children.push({ type: 'row', weight: tpl.weights.main, gap: 14, children: columns })
   if (bottom.length) root.layout.children.push({ type: 'row', weight: tpl.weights.bottom, gap: 14, children: bottom })
-
-  // 先做一次 id 唯一性检查，避免编译器产出不可渲染的 spec
-  const ids = new Set()
-  const walk = node => {
-    if (!node || typeof node !== 'object') return
-    if (node.id) {
-      if (ids.has(node.id)) throw new Error(`brief 生成的组件 id 重复：${node.id}`)
-      ids.add(node.id)
-    }
-    for (const child of node.children || []) walk(child)
-  }
-  walk(root.layout)
+  assertUniqueIds(root)
   return root
 }
 
@@ -133,9 +173,8 @@ export function buildBriefRequirements(brief, spec) {
   const slots = brief.slots || {}
   for (const [slot, list] of Object.entries(slots)) {
     if (!Array.isArray(list) || !list.length) continue
-    const widgets = spec.layout && slot === 'kpi'
-      ? (spec.layout.children?.[0]?.children || [])
-      : (spec.layout?.children || []).flatMap(row => row.children || []).flatMap(col => col.children || [])
+    // 行式模板的槽位组件可能直接挂在 row 下，统一摊平再按 slot 过滤
+    const widgets = flattenWidgets(spec.layout)
     const ids = widgets.filter(w => w.slot === slot).map(w => w.id)
     requirements.push({
       id: `S-${slot}`,
@@ -164,6 +203,21 @@ export function buildBriefRequirements(brief, spec) {
       }
     }
   }
+  // brief 声明的状态轴必须原样进入产物；轴值集合也一并锁定
+  const axes = spec.state?.axes || {}
+  for (const [name, axis] of Object.entries(axes)) {
+    if (!axis || typeof axis !== 'object') continue
+    const values = (axis.options || [])
+      .map(option => (option && typeof option === 'object' ? option.value : option))
+      .filter(value => value !== undefined && value !== null && value !== '')
+      .map(String)
+    requirements.push({
+      id: `A-${name}`,
+      must: true,
+      text: values.length ? `状态轴 ${name} 覆盖 ${values.join(' / ')}` : `状态轴 ${name} 已声明`,
+      checks: [{ type: 'state', axis: name, ...(values.length ? { values, mode: 'all' } : {}) }],
+    })
+  }
   if (brief.dataStatus) {
     requirements.push({
       id: 'SRC',
@@ -176,11 +230,12 @@ export function buildBriefRequirements(brief, spec) {
 }
 
 function parseArgs(argv) {
-  const opts = { input: null, out: null, requirements: null }
+  const opts = { input: null, out: null, requirements: null, check: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') opts.out = argv[++i]
     else if (arg === '--requirements') opts.requirements = argv[++i]
+    else if (arg === '--check') opts.check = true
     else if (!arg.startsWith('-')) opts.input = arg
     else {
       console.error(`未知选项：${arg}`)
@@ -190,21 +245,66 @@ function parseArgs(argv) {
   return opts
 }
 
+function jsonText(value) {
+  return `${JSON.stringify(value, null, 2)}\n`
+}
+
+/** --check：只比较，不写盘；用于 CI / 提交前确认 brief 与产物没有漂移。 */
+function checkOutputs(opts, spec, requirements) {
+  const targets = [{ file: opts.out, content: jsonText(spec), label: 'screen.json' }]
+  if (opts.requirements) {
+    targets.push({ file: opts.requirements, content: jsonText(requirements), label: 'requirements.json' })
+  }
+  let failed = false
+  for (const target of targets) {
+    const resolved = path.resolve(target.file)
+    if (!fs.existsSync(resolved)) {
+      console.error(`✗ ${target.label} 不存在：${path.relative(process.cwd(), resolved)}`)
+      failed = true
+      continue
+    }
+    const actual = fs.readFileSync(resolved, 'utf8')
+    if (actual !== target.content) {
+      console.error(`✗ ${target.label} 与 brief 编译结果不一致：${path.relative(process.cwd(), resolved)}（请重新运行 brief，不要手改产物）`)
+      failed = true
+    }
+    else {
+      console.log(`✓ ${target.label} 字节一致：${path.relative(process.cwd(), resolved)}`)
+    }
+  }
+  return failed ? 1 : 0
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input || !opts.out) {
-    console.error('用法：node scripts/brief.mjs brief.json --out screen.json')
+    console.error('用法：node scripts/brief.mjs brief.json --out screen.json [--requirements requirements.json] [--check]')
     process.exit(2)
   }
   const brief = JSON.parse(fs.readFileSync(path.resolve(opts.input), 'utf8'))
   const spec = compileBrief(brief)
-  fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true })
-  fs.writeFileSync(path.resolve(opts.out), `${JSON.stringify(spec, null, 2)}\n`, 'utf8')
-  if (opts.requirements) {
-    fs.writeFileSync(path.resolve(opts.requirements), `${JSON.stringify(buildBriefRequirements(brief, spec), null, 2)}\n`, 'utf8')
+  const { errors } = validateSpec(spec)
+  if (errors.length) {
+    throw new Error(`brief 编译结果校验失败：\n${errors.map(line => `- ${line}`).join('\n')}`)
   }
-  const widgets = (spec.layout.children || []).reduce((n, row) => n + (row.children || []).reduce((m, c) => m + (c.children?.length || 1), 0), 0)
+  const requirements = opts.requirements ? buildBriefRequirements(brief, spec) : null
+  if (opts.check) process.exit(checkOutputs(opts, spec, requirements))
+  fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true })
+  fs.writeFileSync(path.resolve(opts.out), jsonText(spec), 'utf8')
+  if (requirements) {
+    fs.mkdirSync(path.dirname(path.resolve(opts.requirements)), { recursive: true })
+    fs.writeFileSync(path.resolve(opts.requirements), jsonText(requirements), 'utf8')
+  }
+  const widgets = flattenWidgets(spec.layout).length
   console.log(`✓ ${path.relative(process.cwd(), path.resolve(opts.out))}（${widgets} 个组件，template=${brief.template || 'operations'}）`)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main()
+  }
+  catch (e) {
+    console.error(`✗ ${e.message}`)
+    process.exit(1)
+  }
+}

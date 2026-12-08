@@ -45,6 +45,14 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 
 # 本地预览
 node bin/screen-gen.mjs serve demo/dist
+
+# 实时网关：接口变化后页面自动刷新（token 只放服务端）
+node bin/screen-gen.mjs serve demo/screen.json --out demo/dist --live \
+  --source https://api.example.com/dashboard/snapshot --interval 60
+
+# 客户端 live：静态产物自己拉同源接口（无需网关）
+# spec 里写 live.mode:"client" + endpoint，然后：
+node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 ```
 
 或者直接：
@@ -78,6 +86,8 @@ open /tmp/screen/index.html
 | `render --showcase [--out <dir>]` | 生成组件 / 主题预览目录（无需输入 spec） |
 | `showcase [dir] [--out <dir>] [--json]` | 同上的独立命令，默认输出 `dist/showcase` |
 | `serve <dir> [--port 8080]` | 本地静态预览 |
+| `serve <spec> --out <dir> --live [--brief] [--source <url\|file\|api>]... [--interval 60] [--history 20] [--port 8080]` | 同源实时网关：定时取数 → 重建；`--source` 可重复，多源并发合并（datasets 深合并、records 拼接）；页面经 SSE `/live/events`（或轮询 `/live/version` + ETag）自动刷新；失败保留 last-good |
+| `live <spec> [--out <dir>] [--brief] [--source <url\|file\|api>]... [--interval 60] [--history 20] [--once]` | 实时网关独立入口；`--once` 只重建一次（cron）；最近 N 份变化的快照写 `<out>/live/history/`，最新一份写 `<out>/live/snapshot.json` |
 | `--version` / `version` | 输出版本号 |
 
 示例名：`alarm-center`、`production-monitor`、`city-operations`、`dataset-operations`（数据集 + 绑定）、`named-grid`（命名网格）、`state-operations`（状态切换 + 省分下钻）、`system-switch`（同页整块换系统 + 城市光斑）、`city-drill`（省市级联下钻 + 组合图 + 树状派生）、`hud-command`（`chrome: "hud"` 视觉语言）、`auto-layout`（顶层 `widgets` + `layout: "auto"` 自动选型）、`orbit-command`（`orbit` 环绕容器 + 连接线）、`hero-orbit`（`hero` 中心件 + 自动布局环绕 + 平台切换 tabs）、`emergency-command`（`red-black` 主题 + 地图 `pulse` / `links`）、`violet-launch`（`violet` 主题 + `hero` 环绕）、`stage-command`（`stage` 满屏地图 + roam/热力/标注引线）。模板名：`operations`（运维）、`comparison`（对比）、`detail`（明细滚动）。
@@ -91,7 +101,7 @@ node bin/screen-gen.mjs check screen.json --requirements docs/quality/requiremen
 node bin/screen-gen.mjs render screen.json --out dist --requirements docs/quality/requirements-map.json
 ```
 
-清单格式与 `screen-score` 一致：每条 `must` 需求必须 `full`，`partial` / `none` 均不通过。检查类型：`component`（types / titleAny / kinds / min）、`field` / `text`（terms + mode）、`state`（axis + values；省略 values 时要求轴已声明）、`manual`（永不判 full）。未通过时退出码 1，`render` / `verify` 默认不产出 HTML，加 `--force` 可先看画面。
+字段名与聚合规则对齐 `screen-score`：每条 `must` 需求必须 `full`，`partial` / `none` 均不通过。检查类型共 9 种：`component`、`field` / `text`、`textExact`、`slot`、`boundTitle`、`source`、`state`、`manual`；字段与判定见 [references/brief.md](references/brief.md#检查类型与判定)。已知差异：给了 `--data` 时 `text` / `field` 会同时搜索数据文件，screen-score 只搜结果文档；组件池会摊平 `stage` / `orbit` 与状态布局。未通过时退出码 1，`render` / `verify` 默认不产出 HTML，加 `--force` 可先看画面。
 
 `check` / `verify` 还支持把结果落盘，字段与 screen-score 的 `coverage.json` 对齐：`--requirements-out coverage.json`（机读，含 `substantiveCoverageRate` / `repairInstructions` / `blocking`）和 `--requirements-md report.md`（人读报告）。需求清单自身的结构问题（空 `checks`、未知检查类型、空 `terms`、缺 `axis`）以 ⚠ 提示输出，不影响退出码。
 
@@ -121,7 +131,7 @@ node bin/screen-gen.mjs deliver screen.json --out dist --gzip --requirements req
 
 - `--pages`：按 `state` 分页轴写出 `page-<key>.html`
 - `--zip`：调用系统 `zip` 打包（不可用时保留目录并警告）
-- `deliver --check --out dist`：复核 manifest 哈希、HTML 外链、`fetch`/`WebSocket`、`eval`/`new Function` 与 `connect-src 'none'`
+- `deliver --check --out dist`：复核 manifest 哈希、HTML 外链、`fetch`/`WebSocket`、`eval`/`new Function` 与 `connect-src`（离线要求 `'none'`；client live 允许 `'self'` 与同源 `fetch`）
 
 开发循环：`screen-gen dev screen.json --out dist --port 8080`。渲染默认使用 `.screen-cache/` 增量缓存（`--no-cache` 关闭，`--cache-dir` 指定），缓存命中与全量渲染逐字节一致；`render --watch` 监听 spec/data/patch 变更。
 
@@ -255,7 +265,8 @@ screen-gen/
 │   ├── audit.mjs             # 数据溯源审计
 │   ├── data.mjs              # 任意格式 → records
 │   ├── verify.mjs            # 校验 + 审计 + 渲染 + 截图
-│   ├── serve.mjs             # 预览服务器
+│   ├── serve.mjs             # 预览服务器（--live 委托 live.mjs）
+│   ├── live.mjs              # 同源实时网关：定时取数 → 重建 → 版本轮询
 │   ├── test.mjs              # 自测
 │   └── lib/
 │       ├── ingest.mjs        # JSON/JSONL/CSV/表格/问答/xlsx 读取

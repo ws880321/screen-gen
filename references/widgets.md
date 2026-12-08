@@ -30,6 +30,12 @@
 
 ## 面板标题工具（所有有标题的组件通用）
 
+数据组件在无数据 / `--no-demo` 时默认显示「暂无数据」；需要业务空态时写 `emptyText` 和 `emptyHint`：
+
+```json
+{ "type": "chart", "id": "risk", "title": "未来七天预警", "emptyText": "未来七天无霜冻/高温风险", "emptyHint": "可切换到其他区县查看" }
+```
+
 标题栏右侧可以挂两样东西，不用为组件加专门字段：
 
 - `trend`：涨跌三角标，`{ "value": -8.6, "unit": "%", "label": "较昨日", "good": true }`。正数 ▲、负数 ▼，`good` 默认「涨为好」，`good: false` 用于「越低越好」的指标；`unit` 紧跟在数值后（如 `%`）。
@@ -45,7 +51,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `unit` 一定要写；`deltaLabel` 写清楚对比基准。
 - 指标「越小越好」（能耗、时长、故障率）时，`deltaGood: false`，下降才会显示绿色。
 - `tone` 用来给主数字上语义色：告警红、风险黄、正常绿。不要四个 KPI 全是红色。
-- `spark` 只在高度 ≥ 140px 时显示；高度不够时不要硬塞。spark / delta 的行为就是本节这些，不需要读渲染源码。
+- `spark` 在高度 ≥ 120px 时显示（compact 高度会缩到 18px）；低于 120px 不要硬塞。spark / delta 的行为就是本节这些，不需要读渲染源码。
 - 数字默认会滚动（只动数值、保留前后缀和小数位）；需要静止或截图定稿时写 `"countUp": false`，或顶层 `"motion": { "countUp": false }` 整屏关闭。
 
 好例子：
@@ -166,9 +172,19 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `stack` 写同一个组名即堆叠；堆叠柱旁边配一条总量折线最直观。
 - 不要超过 4 个系列；柱线混排时柱用 1–2 个、线用 1 个。
 
+### 热力矩阵（heatmap）
+
+- 用于「日期 × 区县」「时段 × 设备」这类二维风险/密度矩阵，比堆叠柱更容易看出局部热点。
+- `categories` 是横轴，`yCategories` 是纵轴；`series[0].data` 写 `[xIndex, yIndex, value]` 三元组。
+- 值域固定 **0–3**：`0 无 / 1 低 / 2 中 / 3 高`，渲染器自动生成语义色 visualMap（绿/黄/红），不要再自造色阶。
+- 单元格不要放长标签；详细字段放到下方表格或 tooltip。
+
 ## map
 
 - 大屏的视觉中心，给最大面积；建议 ≥ 500×320。
+- **自定义区县底图**：写 `"geo": "hangzhou"` 使用 `assets/geo/hangzhou.json`（同名格式可扩展）；`regions` 名称必须与 GeoJSON 的 `properties.name` 一致，优先于 `scope` / `province`，并可与 `drill` 组合实现区县点击下钻。
+- **下钻聚焦**：`focusDrill: true`（默认）在下钻选中区县/地市时自动缩放到该区域并把其它区域压暗；`dimOthers: false` 可只聚焦、不压暗。
+- **单层地图**：`shadow: false` 关掉地图底色/边界阴影；`zoom` 可整体缩小地图（含 callout），适合地图缩在中央、四周放面板的布局。
 - 支持省级 + 省内地市二级底图；名称写简称即可（`广东`、`内蒙古`、`广州`），城市写全称（`广州市`）也能匹配。
 - 没有 `drill` 时底图按数据自动选：所有行政区名都落在同一个省（如北京各区、杭州各区县）就用该省地市图，跨多省则用全国图；需要强制时写 `scope`（`auto` / `china` / `province`）+ `province`。只有省域汇总、没有地市数值时整省按单色显示并标注省份数值。
 - 数据值差异小的时候手动设 `min` / `max`，否则色阶会看不出差异。
@@ -204,7 +220,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
     "points": [{ "name": "深圳", "value": 86 }] }
   ```
   瓦片目录相对 `screen.json`，按 `{z}/{x}/{y}.png` 组织；`render` 需要 `--assets shared`，`deliver` 会自动复制到 `assets/tiles`；单文件 / Vue / 下钻视图会自动降级回 vector 并给出警告。当前按全国范围取瓦片，瓦片层为静态底图，数据点位与热力仍走 GCJ-02 坐标。
-- **伪 3D**：`map3d: "extrude"` 用多层 geo 偏移 + 阴影模拟拉伸厚度，纯 2D 离线实现；静态展示，`roam` 会被忽略（需真 3D 再评估 echarts-gl）。
+- **伪 3D**：`map3d: "extrude"` 用多层 geo 偏移 + 阴影模拟拉伸厚度，纯 2D 离线实现；静态展示，`roam` 会被忽略（需真 3D 再评估 echarts-gl）。支持带状态轴的省级地图；运行时会把 geo 数组里的每个 map 都注册。**侧壁层必须与主图共用 `layoutCenter` 横坐标和 `layoutSize`，只允许纵向小偏移；不允许横向/缩放漂移。**
 - **字段映射**：已有 `records` / `datasets` 时可直接写 `source`，把行映射成点位/热力/区域，不必先手工转 `points`：
   ```json
   { "type": "map", "source": {
@@ -286,8 +302,9 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 ## image
 
-- 现场画面、产品图、Logo。
+- 现场画面、产品图、Logo；也可作为 `stage.base` 的全屏 3D 场景底图。
 - `fit: "cover"` 铺满裁切；`contain` 完整显示留白。
+- `media: "video"` 渲染 `<video>`，默认 `autoplay muted loop`；用 `poster` 设置封面，`controls: true` 显示控制条。
 - 没有 `src` 时渲染占位块，check 会提示。
 
 ## 组件配额建议

@@ -6,7 +6,7 @@ import { allProvinces, fullCityName, provinceEntry, resolveCity } from '../geo-i
 import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-names.mjs'
 import { SCOPE_VALUES, inferMapScope } from '../map-scope.mjs'
 import { isNumericLike } from '../numbers.mjs'
-import { attr, chartEl, panel } from './shared.mjs'
+import { attr, chartEl, esc, panel } from './shared.mjs'
 
 let regionNamesCache = null
 /** 合法区域名：全部省 + 内置地市（简称与全称）。避免市级状态下按省份校验误报 */
@@ -26,6 +26,10 @@ function regionNames() {
   return names
 }
 
+function jsonForHtml(value) {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
+}
+
 function MapWidget(node, rect, ctx) {
   const rootAxis = node.drill ? ctx.axisByName?.get(node.drill) : null
   const provinceValue = rootAxis && ctx.stateValues ? ctx.stateValues[rootAxis.name] : null
@@ -36,6 +40,7 @@ function MapWidget(node, rect, ctx) {
   const cityKey = childAxis ? (childAxis.allKey ?? childAxis.default) : null
   const citySelected = !!childAxis && cityValue != null && String(cityValue) !== String(cityKey)
   const explicit = ctx.stateFocus || null
+  const focusDrill = node.focusDrill !== false
 
   let mapName = 'china'
   let nameOf = normalizeProvince
@@ -45,8 +50,25 @@ function MapWidget(node, rect, ctx) {
   let summaryOnly = false
   let focusProvince = null
   let scopeProvince = null
+  const customGeo = node.geo ? `custom-${node.geo}` : null
 
-  if (!rootAxis) {
+  if (customGeo) {
+    // 自定义 GeoJSON：区县名与数据里的简称一一对应，不再走省/市自动选图
+    mapName = customGeo
+    nameOf = raw => String(raw)
+    if (focusDrill && !atNation && provinceValue != null && String(provinceValue) !== String(nationKey)) {
+      const features = ctx.customFeatures ? ctx.customFeatures(node.geo) : []
+      const box = ctx.featuresBBox ? ctx.featuresBBox(features) : null
+      focusName = nameOf(provinceValue)
+      focus = ctx.focusFeature
+        ? ctx.focusFeature(features, focusName, explicit, {
+          nameOf: value => String(value),
+          baseSpan: box ? [box.spanLng, box.spanLat] : null,
+        })
+        : explicit
+    }
+  }
+  else if (!rootAxis) {
     // 没有 drill 轴时按数据范围挑底图：只有北京各区/北京一地时直接画北京
     const scopeInfo = inferMapScope(node, { hudLocation: ctx.hudLocation })
     if (scopeInfo.scope === 'province') {
@@ -84,7 +106,7 @@ function MapWidget(node, rect, ctx) {
     }
     if (mapName !== 'china') {
       nameOf = raw => (ctx.fullCityName ? ctx.fullCityName(raw, provinceValue) : String(raw))
-      if (citySelected) {
+      if (citySelected && focusDrill) {
         focusName = ctx.fullCityName ? ctx.fullCityName(cityValue, provinceValue) : String(cityValue)
         const features = ctx.provinceFeatures ? ctx.provinceFeatures(provinceValue) : []
         const box = ctx.featuresBBox ? ctx.featuresBBox(features) : null
@@ -114,6 +136,7 @@ function MapWidget(node, rect, ctx) {
     focusProvince: focusProvince || (atNation ? null : provinceValue),
     tileBase: ctx.tileBase,
     tileEnabled: !!(ctx.tilesEnabled || ctx.assetMode === 'shared'),
+    dimOthers: node.dimOthers !== false,
   })
   // 标题跟着下钻状态变：省图还写「全国…」会让人以为没切成功；
   // 「全国省分」是运营商口径，换省后「省分」也一起去掉
@@ -145,8 +168,38 @@ function MapWidget(node, rect, ctx) {
       + '<button type="button" data-map-action="out" aria-label="缩小">−</button>'
       + '<button type="button" data-map-action="reset" aria-label="复位">⤢</button></div>'
     : ''
-  return panel(view, rect, chartEl(view, rect, ctx, option, meta) + controls, ctx, {
+  const metrics = Array.isArray(node.metrics)
+    ? node.metrics.filter(item => item && typeof item.field === 'string')
+    : []
+  const tooltipFields = node.tooltip && Array.isArray(node.tooltip.fields) ? node.tooltip.fields : []
+  const metricData = metrics.length
+    ? {
+        title: view.title,
+        focusName,
+        metrics: metrics.map((item, index) => ({
+          ...item,
+          title: item.title || (index === 0
+            ? view.title
+            : String(view.title || '').replace('人口分布', `${item.label || item.field}分布`)),
+        })),
+        tooltipFields,
+        regions: (node.regions || []).map(region => ({
+          name: nameOf(region?.name),
+          value: region?.value,
+          fields: region?.fields || {},
+        })),
+      }
+    : null
+  const metricActions = metrics.map((item, index) => (
+    `<button type="button" class="w-action map-metric${index === 0 ? ' is-active' : ''}"`
+    + ` data-map-metric="${attr(item.field)}">${esc(item.label || item.field)}</button>`
+  )).join('')
+  const metricScript = metricData
+    ? `<script type="application/json" class="map-metric-data">${jsonForHtml(metricData)}</script>`
+    : ''
+  return panel(view, rect, chartEl(view, rect, ctx, option, meta) + metricScript + controls, ctx, {
     className: rootAxis ? 'w-map is-drillable' : 'w-map',
+    actions: metricActions || undefined,
   })
 }
 
@@ -166,6 +219,15 @@ export default {
     if (node.scope !== undefined && !SCOPE_VALUES.includes(node.scope)) {
       warn(`${label}: scope 只能是 ${SCOPE_VALUES.join(' / ')}，当前 ${JSON.stringify(node.scope)}`)
     }
+    if (node.focusDrill !== undefined && typeof node.focusDrill !== 'boolean') {
+      warn(`${label}: focusDrill 必须是布尔值`)
+    }
+    if (node.dimOthers !== undefined && typeof node.dimOthers !== 'boolean') {
+      warn(`${label}: dimOthers 必须是布尔值`)
+    }
+    if (node.shadow !== undefined && typeof node.shadow !== 'boolean') {
+      warn(`${label}: shadow 必须是布尔值`)
+    }
     const explicitTarget = node.province ? provinceEntry(node.province) : null
     if (node.province && !explicitTarget) {
       warn(`${label}: province「${node.province}」无法解析为省份，将按数据范围自动选底图`)
@@ -184,8 +246,9 @@ export default {
       info(`${label}: 未提供 regions，将使用内置演示数据`)
     }
     else {
+      // 自定义 GeoJSON 的区县名不在内置省市表里，按原样匹配，不做未知名称告警
       const known = regionNames()
-      const unknown = node.regions
+      const unknown = node.geo ? [] : node.regions
         .map(r => r?.name)
         .filter(name => name && !known.has(String(name)) && !known.has(normalizeProvince(name)))
       if (unknown.length) {

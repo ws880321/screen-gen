@@ -73,7 +73,7 @@ export function nonEmpty(value) {
 }
 
 /** 通用行下钻：rowDrill 支持字符串轴名或 { axis, field }。 */
-export function rowDrillAttrs(node, row) {
+export function rowDrillAttrs(node, row, options = {}) {
   if (!node?.rowDrill) return ''
   const cfg = typeof node.rowDrill === 'string'
     ? { axis: node.rowDrill, field: 'name' }
@@ -82,7 +82,11 @@ export function rowDrillAttrs(node, row) {
   const field = cfg.field || 'name'
   const value = row?.[field]
   if (value === undefined || value === null || value === '') return ''
-  return ` data-drill-axis="${attr(cfg.axis)}" data-drill-value="${attr(value)}" tabindex="0" role="button" aria-label="下钻到 ${attr(value)}"`
+  const base = ` data-drill-axis="${attr(cfg.axis)}" data-drill-value="${attr(value)}"`
+  // focusable:false 用于 aria-hidden 的走马灯副本，避免重复 tab 停靠
+  return options.focusable === false
+    ? base
+    : `${base} tabindex="0" role="button" aria-label="下钻到 ${attr(value)}"`
 }
 
 export function panel(node, rect, body, ctx, opts = {}) {
@@ -111,7 +115,8 @@ export function panel(node, rect, body, ctx, opts = {}) {
     ? `<em class="w-chip is-${CHIP_TONES.has(node.chipTone) ? node.chipTone : 'accent'}">${esc(node.chip)}</em>`
     : ''
   const tools = trend || chip ? `<span class="w-tools">${trend}${chip}</span>` : ''
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}">`
+  const linkGroup = opts.linkGroup ? ` data-link-group="${attr(opts.linkGroup)}"` : ''
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}"${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
     + `${hasTitle ? `<div class="w-title${tools || actions ? ' has-tools' : ''}">${badge}${iconPlate(node.icon)}<span>${esc(node.title)}</span>${tools}${actions}</div>` : ''}`
     + `<div class="w-body">${body}</div>`

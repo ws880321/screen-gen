@@ -1,0 +1,279 @@
+{
+  "version": "1.0",
+  "title": "农机作业调度",
+  "subtitle": "AGRICULTURE MACHINERY · FOCUS VIEW",
+  "theme": "carbon-green-energy",
+  "fx": "calm",
+  "hud": {
+    "left": "杭州一县一品 · 农机调度",
+    "location": "杭州",
+    "right": "当日 · 11:20",
+    "date": false,
+    "weather": false
+  },
+  "footer": "模拟数据 · 2026-12-08 11:20 · V2 农机调度聚焦视图",
+  "footerRight": "AGRICULTURE MACHINERY · V2",
+  "dataStatus": {
+    "asOf": "2026-12-08 11:20",
+    "versionLabel": "模拟数据",
+    "version": "mock",
+    "sources": [
+      {
+        "name": "杭州市农业农村局（模拟）",
+        "latency": "日更"
+      }
+    ]
+  },
+  "state": {
+    "axes": {
+      "crop": {
+        "control": "segment",
+        "label": "作物",
+        "default": "全部",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "全部",
+            "label": "全部"
+          },
+          {
+            "value": "西湖龙井",
+            "label": "西湖龙井"
+          },
+          {
+            "value": "临安山核桃",
+            "label": "临安山核桃"
+          },
+          {
+            "value": "建德草莓",
+            "label": "建德草莓"
+          },
+          {
+            "value": "千岛湖有机鱼",
+            "label": "千岛湖有机鱼"
+          }
+        ]
+      },
+      "region": {
+        "control": "drill",
+        "label": "区县",
+        "default": "全市",
+        "allKey": "全市",
+        "backLabel": "返回全市",
+        "options": [
+          {
+            "value": "全市",
+            "label": "全市",
+            "hud": {
+              "location": "杭州"
+            }
+          },
+          {
+            "value": "上城",
+            "label": "上城",
+            "hud": {
+              "location": "杭州 · 上城"
+            }
+          },
+          {
+            "value": "拱墅",
+            "label": "拱墅",
+            "hud": {
+              "location": "杭州 · 拱墅"
+            }
+          },
+          {
+            "value": "西湖",
+            "label": "西湖",
+            "hud": {
+              "location": "杭州 · 西湖"
+            }
+          },
+          {
+            "value": "滨江",
+            "label": "滨江",
+            "hud": {
+              "location": "杭州 · 滨江"
+            }
+          },
+          {
+            "value": "萧山",
+            "label": "萧山",
+            "hud": {
+              "location": "杭州 · 萧山"
+            }
+          },
+          {
+            "value": "余杭",
+            "label": "余杭",
+            "hud": {
+              "location": "杭州 · 余杭"
+            }
+          },
+          {
+            "value": "临平",
+            "label": "临平",
+            "hud": {
+              "location": "杭州 · 临平"
+            }
+          },
+          {
+            "value": "钱塘",
+            "label": "钱塘",
+            "hud": {
+              "location": "杭州 · 钱塘"
+            }
+          },
+          {
+            "value": "富阳",
+            "label": "富阳",
+            "hud": {
+              "location": "杭州 · 富阳"
+            }
+          },
+          {
+            "value": "临安",
+            "label": "临安",
+            "hud": {
+              "location": "杭州 · 临安"
+            }
+          },
+          {
+            "value": "桐庐",
+            "label": "桐庐",
+            "hud": {
+              "location": "杭州 · 桐庐"
+            }
+          },
+          {
+            "value": "淳安",
+            "label": "淳安",
+            "hud": {
+              "location": "杭州 · 淳安"
+            }
+          },
+          {
+            "value": "建德",
+            "label": "建德",
+            "hud": {
+              "location": "杭州 · 建德"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 8,
+    "children": [
+      {
+        "type": "row",
+        "weight": 240,
+        "gap": 8,
+        "children": [
+          {
+            "type": "chart",
+            "id": "v2-ring",
+            "title": "完成率 · 当日实时",
+            "kind": "ring",
+            "weight": 4,
+            "bind": {
+              "value": "machinery.{crop}.{region}.completionRate"
+            },
+            "max": 100,
+            "unit": "%"
+          },
+          {
+            "type": "metrics",
+            "id": "v2-metrics",
+            "title": "农机作业 · 6 项指标",
+            "weight": 20,
+            "columns": 3,
+            "bind": {
+              "items": "machinery.{crop}.{region}.items"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 690,
+        "gap": 8,
+        "children": [
+          {
+            "type": "table",
+            "id": "v2-table",
+            "title": "区县农机明细",
+            "weight": 14,
+            "bind": {
+              "rows": "machineryTable.{crop}.rows"
+            },
+            "columns": [
+              {
+                "key": "region",
+                "label": "区县"
+              },
+              {
+                "key": "plannedArea",
+                "label": "计划(亩)",
+                "align": "right"
+              },
+              {
+                "key": "actualArea",
+                "label": "实际(亩)",
+                "align": "right"
+              },
+              {
+                "key": "completionRate",
+                "label": "完成率(%)",
+                "align": "right"
+              },
+              {
+                "key": "operatorOnDuty",
+                "label": "机手(人)",
+                "align": "right"
+              },
+              {
+                "key": "availableMachines",
+                "label": "农机(台)",
+                "align": "right"
+              },
+              {
+                "key": "crossRegionPendingArea",
+                "label": "跨区未完成(亩)",
+                "align": "right"
+              }
+            ],
+            "scroll": "none",
+            "pageSize": 13,
+            "rowHeight": 40,
+            "rowDrill": {
+              "axis": "region",
+              "field": "region"
+            },
+            "highlight": [
+              {
+                "field": "completionRate",
+                "op": "lt",
+                "value": 60,
+                "tone": "bad"
+              }
+            ]
+          },
+          {
+            "type": "rank",
+            "id": "v2-rank",
+            "title": "完成率排行 · 区县",
+            "weight": 10,
+            "bind": {
+              "items": "machineryRankAll.{crop}.items"
+            },
+            "drill": "region",
+            "max": 100
+          }
+        ]
+      }
+    ]
+  }
+}

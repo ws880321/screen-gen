@@ -326,13 +326,13 @@
 
 ## 9. 满屏舞台（stage）
 
-地图/主视觉铺满内容区，其余面板用屏幕坐标压在上面。适合 GIS 一张图、数字孪生、指挥驾驶舱。
+地图/主视觉/图片/视频铺满内容区，其余面板用屏幕坐标压在上面。适合 GIS 一张图、数字孪生、指挥驾驶舱。
 
 ```json
 {
   "layout": {
     "type": "stage",
-    "base": { "type": "map", "id": "map-main", "title": "区域态势", "bleed": true, "roam": true },
+    "base": { "type": "image", "id": "scene", "media": "video", "src": "scene.mp4", "fit": "cover" },
     "overlay": [
       { "type": "kpi", "id": "kpi-1", "title": "事件总量", "value": 1286,
         "rect": { "x": 24, "y": 104, "w": 300, "h": 110 }, "panel": "translucent" },
@@ -344,8 +344,12 @@
 ```
 
 - `rect` 是设计舞台坐标（默认 1920×1080；`stage.design` 可改），支持 px 数字或百分比字符串。
+- `overlay` 的每一项可以是单个组件，也可以是 **row / col 容器**；容器同样写 `rect`，内部再按 `weight` 分配。左侧指标列、右侧告警列、底部三卡这种结构直接用容器，不要拆成十几个绝对定位组件。
+- **地图主显示区保护**：`stage.base` 是 `map` 时，浮层不能覆盖中央 `safeArea`（默认 `18.75% / 9.63% / 62.5% / 59.26%`）。未显式写 `safeArea` 时 `check` 给 warning；显式写 `stage.safeArea` 后覆盖直接 error。类 3D 大屏的左右栏、底部栏应放在安全区外。
 - `panel`：`solid`（默认）/ `translucent`（半透明磨砂）/ `none`（无底板）。
+- `base` 可以是 `map`、`image` 或 `media:"video"` 的 image；静态 3D 场景用图片/视频铺满，HUD 用 overlay 压在上面。
 - `bleed: true` 的底图去掉面板内边距、边框与阴影，图表直接铺满。
+- 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left"}`，视图轴写 `"nav": "center"`。
 - 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。
 
 ## 选择建议

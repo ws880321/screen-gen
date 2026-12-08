@@ -10,7 +10,7 @@ function Chart(node, rect, ctx) {
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
   const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
   const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
-  return panel(node, rect, chartEl(node, rect, ctx, option, meta), ctx, { className: 'w-chart' })
+  return panel(node, rect, chartEl(node, rect, ctx, option, meta), ctx, { className: 'w-chart', linkGroup: node.linkGroup })
 }
 
 function Pie(node, rect, ctx) {
@@ -41,7 +41,7 @@ function Pie(node, rect, ctx) {
     : ''
   const label = attr(node.title || '图表')
   const body = `<div class="pie-wrap${stacked ? ' is-stacked' : ''}"><div class="echart" id="${attr(el)}" role="img" aria-label="${label}"></div>${legend}</div>`
-  return panel(node, rect, body, ctx, { className: 'w-chart w-pie' })
+  return panel(node, rect, body, ctx, { className: 'w-chart w-pie', linkGroup: node.linkGroup })
 }
 
 const PIE_KINDS = new Set(['pie', 'donut', 'funnel'])
@@ -64,6 +64,11 @@ export default {
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
     if (PIE_KINDS.has(kind)) return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'scatter') return hasSeriesData(node.series)
+    if (kind === 'heatmap') {
+      return Array.isArray(node.categories) && node.categories.length > 0
+        && Array.isArray(node.yCategories) && node.yCategories.length > 0
+        && hasSeriesData(node.series)
+    }
     return Array.isArray(node.categories) && node.categories.length > 0 && hasSeriesData(node.series)
   },
   demo(w, rand) {
@@ -106,6 +111,16 @@ export default {
           w.series = [{
             name: '样本',
             data: Array.from({ length: 26 }, () => [int(rand, 10, 100), int(rand, 10, 100)]),
+          }]
+        }
+        return
+      case 'heatmap':
+        if (!w.categories?.length) w.categories = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+        if (!w.yCategories?.length) w.yCategories = ZONES.slice(0, 8)
+        if (!w.series?.length) {
+          w.series = [{
+            name: '风险等级',
+            data: w.categories.flatMap((_, x) => w.yCategories.map((__, y) => [x, y, int(rand, 0, 3)])),
           }]
         }
         return
@@ -205,6 +220,26 @@ export default {
     }
     if ((kind === 'gauge' || kind === 'ring') && node.value !== undefined && !isNumericLike(node.value)) {
       err(`${label}: ${kind} 的 value 必须是数字或可解析的数值字符串`)
+    }
+    if (kind === 'heatmap') {
+      if (!Array.isArray(node.yCategories) || node.yCategories.length === 0) {
+        warn(`${label}: heatmap 缺少 yCategories，纵轴会为空`)
+      }
+      if (Array.isArray(node.categories) && Array.isArray(node.yCategories) && node.series) {
+        const maxX = node.categories.length - 1
+        const maxY = node.yCategories.length - 1
+        node.series.forEach((series, si) => {
+          for (const [pi, point] of (series.data || []).entries()) {
+            if (!Array.isArray(point) || point.length < 2) continue
+            if (!Number.isInteger(Number(point[0])) || !Number.isInteger(Number(point[1]))) {
+              err(`${label}: series[${si}].data[${pi}] 的 x/y 必须是整数索引`)
+            }
+            else if (Number(point[0]) < 0 || Number(point[0]) > maxX || Number(point[1]) < 0 || Number(point[1]) > maxY) {
+              err(`${label}: series[${si}].data[${pi}] 的 x/y 超出 categories/yCategories 范围`)
+            }
+          }
+        })
+      }
     }
     if (kind === 'mirrorBar' && node.series && node.series.length !== 2) {
       err(`${label}: mirrorBar 需要两条系列（左侧男性 / 右侧女性），当前 ${node.series.length} 条`)

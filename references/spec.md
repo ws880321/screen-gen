@@ -12,8 +12,9 @@
 4. [组件字段](#组件字段)
 5. [数据集与绑定](#数据集与绑定)
 6. [交互状态](#交互状态)
-7. [数据覆盖](#数据覆盖)
-8. [输出与命令](#输出与命令)
+7. [实时数据（live）](#实时数据live)
+8. [数据覆盖](#数据覆盖)
+9. [输出与命令](#输出与命令)
 
 ## 坐标系统
 
@@ -51,6 +52,7 @@
 | `stage` | 否 | 原生分辨率与设计基准：`{ output: [宽,高], design: [宽,高], density }`；缺省 1920×1080 |
 | `size` | 否 | 旧字段，等价于 `stage.output` 但已弃用；建议使用 `stage` |
 | `dataStatus` | 否 | 数据截至/版本/来源元数据：`{ asOf, version, versionLabel, sources: [{ name, latency }] }`，自动渲染为页脚口径胶囊 |
+| `live` | 否 | 实时数据配置：`{ mode, endpoint, intervalMs, pollMs, auth, fallback }`，由 `screen-gen serve --live` 使用；见 [实时数据](#实时数据live) |
 | `layouts` | 否 | 按 `stage.profile` 选择的备选布局树，用于异形屏 |
 | `hud.left` | 否 | 左上角状态文字，默认「实时监控」 |
 | `hud.location` | 否 | 左上角位置文字，可选 |
@@ -388,6 +390,9 @@
 | `area` / `smooth` | 布尔 | `false` | 折线平滑 / 面积（`type: "area"` 亦可） |
 | `axisName` | `[左轴名, 右轴名]` | 无 | 仅 `combo` 生效；写了右轴名但没有 `axis:1` 系列会告警，其它图型上写会告警并忽略 |
 
+- `linkGroup`: 与同组 `metrics` 做悬停联动（图表扇区 ↔ 指标卡），两边写同一个字符串。
+- `markPoint` / `markLine`: ECharts 标注配置；数组项写 `{ "series": 0, ... }` 可指定系列，`selectedYear` 在类目轴上画所选年份竖线。
+- `yMin` / `yMax` / `y2Min` / `y2Max`: combo 左/右轴范围；单轴图用 `yMin` / `yMax`。人口、GDP 这类大基数序列可设非零基线，避免折线贴平。
 - `stateAxis`: 图表类目点击轴名。点击类目后把轴切到对应值，再点一次回到 `allKey`；轴必须声明 `control: "chart"`，见 [图表点击轴](#图表点击轴)。配合 `derive.filter` 的 `{轴名}` 插值即可联动过滤表格 / KPI。
 
 **尺寸**：普通图表 ≥ 260×160；地图 ≥ 380×280。雷达/仪表/漏斗在 400×200 以下会很挤。
@@ -416,6 +421,8 @@
   ]
   ```
   `value` 可选，控制线宽（1–2.4）。两者同时写时以 `links` 为准；端点解析不到时 `check` 会告警并丢弃该条。
+- `pieces`: 分段视觉映射（ECharts `pieces`），图例从连续条改为区间块。
+- `metrics`: 地图头部指标切换，形如 `[{ "field": "naturalGrowthRate", "label": "自然增长率", "unit": "‰", "pieces": [...] }]`；`regions[].fields` 提供候选值，点击只更新地图，不重建页面/不改变状态。
 - `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
   ```json
   "tooltip": { "fields": [
@@ -484,6 +491,8 @@
 - `groupBy`: 按字段插入组标题行，组名和条数会自动显示。
 - `sort`: `{ "key": "output", "dir": "desc" }`，也支持数组做多级排序。
 - `highlight`: `{ "field": "status", "op": "eq", "value": "故障", "tone": "bad" }`，`op` 支持 `eq/ne/gt/gte/lt/lte/contains/exists`，`tone` 为 `bad/warn/ok`；可传数组。
+- `rowHeight`: 行高（px，20–40），默认 30；窄面板用 26–28 可以多放 1–2 行。
+- `sortable`: 表头点击本地排序，仅 `scroll:"none"` 支持；配合 `rowDrill` 时行下钻属性会随行移动。
 - `export`: `true` 或文件名（可带中文）。标题栏右上出现「导出」按钮，把当前状态下的表格行下载为 CSV（带 BOM，Excel 直接打开不乱码）。
 - `rowClick`: `true` 或 `{ "title": "...", "subtitle": "...", "note": "..." }`。点击行打开只读详情抽屉，列出该行全部字段、当前筛选上下文，并提供「复制口径」。
 
@@ -983,14 +992,18 @@
 |------|------|
 | `axes` | 状态轴对象，键是轴名（bind 里的 `{轴名}` 就用它） |
 | `axes.<name>.control` | `segment`（顶部按钮组，默认）、`drill`（地图/排行点击）或 `chart`（图表类目点击）。drill 轴可以多层，用 `parent` 串起来 |
+| `axes.<name>.nav` | `left` / `center` / `right`：把 segment 轴渲染到顶部左/中/右；中间适合视图页签，右侧适合状态切换；不写时留在左侧筛选区 |
 | `axes.<name>.default` | 默认值，必须在 options 里；省略取第一个选项 |
 | `axes.<name>.label` | 按钮文案 / 范围标签，默认轴名 |
 | `axes.<name>.allKey` | 聚合态取值（省级通常是 `全国`，市级是 `全部`）；不写时 drill 轴默认用 `default` 作为聚合态 |
 | `axes.<name>.backLabel` | drill 轴的返回按钮文案；子轴默认「返回省级」，顶层默认「返回全国」 |
 | `axes.<name>.parent` | 父 drill 轴名。声明后选项由父轴当前值 + 地市边界生成，不能再写 `options` |
+| `rowDrill` | 组件行点击写入的轴；支持 `drill` 与 `segment` 轴（segment 轴可做表格行切年份） |
 | `axes.<name>.fromGeo` | `true` 时从内置地市边界取选项（省份简称 / 地市简称） |
 | `axes.<name>.provinces` | 顶层 drill 轴的下钻白名单（省份数组）；也是组合数的收窄手段 |
 | `axes.<name>.cities` | 子级地市白名单（数组或 `{ 省: [城市] }`），用于避免展开全省地市导致状态组合爆炸 |
+| `axes.<name>.resetDrill` | `false` 时切换该 segment 轴保留当前 drill 省份；默认 `true`（复位到聚合态） |
+| `axes.<name>.options[].hint` | 选项按钮的原生悬停提示（`title`），可用于年份数据可用性 |
 | `axes.<name>.options` | 手写选项数组，可以写字符串、数字，或 `{ value, label, ...覆盖 }`；值不能重复，每轴最多 64 项 |
 | `scenes` | 条件覆盖：`when: { 轴名: 值 \| "*" }`，命中后按数组顺序应用，后面的覆盖前面的 |
 
@@ -1020,6 +1033,7 @@
 限制与建议：
 
 - 组合数按轴树展开（父轴值 → 子轴选项），不是全量笛卡尔积。超过 2048 个直接报错，超过 400 个会警告（产物会明显变大）；用 `provinces` / `cities` 白名单收窄。
+- 多视图 + 多筛选时组合数容易到 1000+（例如 4 视图 × 4 时间 × 5 作物 × 14 区县 = 1120）；构建期逐组合克隆数据，需给 Node 加 `NODE_OPTIONS=--max-old-space-size=8192`，并优先考虑客户端布局切换。
 - 每个组合都会完整校验一遍；`check` / `verify` 的错误按文案去重，不会因为状态多而刷屏。
 - 同一个布局内组件 id 必须唯一；不同布局之间可以复用同一个 id（例如 `kpi-users` 在两个系统里表示同名指标），渲染器按「当前布局」解析。
 - 整块换布局会让该状态无法复用主布局的图表实例，切换时有一次重建开销；两个系统结构接近时优先用 `widgets` 覆盖。
@@ -1028,6 +1042,16 @@
 
 完整示例见 [examples/state-operations.json](../examples/state-operations.json)。
 
+
+### 顶部标题区（header）
+
+```json
+{ "header": { "layout": "left", "titleMaxWidth": 640 } }
+```
+
+- `layout: "left"`：标题/副标题左对齐，隐藏左侧 HUD 的日期/位置；视图轴配 `nav: "center"` 后形成“标题左 / 页签中 / 时钟右”。
+- `layout` 默认 `center`，保持原来的居中标题。
+- `titleMaxWidth` 控制左标题最大宽度，默认 640。
 
 ### 数据版本与口径（dataStatus）
 
@@ -1048,6 +1072,118 @@
 - 页脚自动出现「数据截至 … · 预估口径」胶囊；来源写入 `title`。
 - 版本切换继续用 `state` 轴：轴选项/场景可以覆盖 `dataStatus`，同时用 `datasets` 覆盖结账版数据，避免两版混算。
 - `asOf` 是数据截止时间，不会覆盖浏览器实时时钟；两者同时显示。
+
+## 实时数据（live）
+
+默认产物是**生成时快照**：构建期取数、固化进单文件 HTML，`connect-src 'none'`，打开后不再联网。需要页面持续跟随接口变化时，用同源实时网关，不要往产物里写 `fetch`：
+
+```bash
+screen-gen serve screen.json --out dist --live \
+  --source https://api.example.com/dashboard/snapshot --interval 60 --port 8080
+```
+
+输入是 brief 时加 `--brief`，网关会在每次取数前重新编译契约；改 `brief.json` 会自动重建：
+
+```bash
+screen-gen serve brief.json --out dist --live --brief \
+  --source https://api.example.com/dashboard/snapshot --interval 60
+```
+
+`--source` 可以重复：多个源并发拉取，按参数顺序合并。`datasets` 深合并、`records` 拼接、`dataStatus` 浅合并、组件补丁按 id 合并（后面的源覆盖同名字段）；任一源失败整轮失败，保留 last-good，不出现半新半旧。
+
+```bash
+screen-gen serve screen.json --out dist --live \
+  --source https://api.example.com/kpi --source https://api.example.com/orders --interval 60
+```
+
+spec 里可以写好默认值，CLI 参数优先：
+
+```json
+{
+  "live": {
+    "mode": "gateway",
+    "endpoint": "https://api.example.com/dashboard/snapshot",
+    "intervalMs": 60000,
+    "pollMs": 2000,
+    "auth": "server",
+    "fallback": "last-good"
+  }
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `mode` | `gateway`（默认，同源网关定时重建）/ `client`（产物内拉取同源接口，v1 支持 KPI/metrics/progress/text/chart） |
+| `endpoint` | 网关拉取的 URL；相对路径按 spec 所在目录解析，便于本地文件联调。CLI `--source` 优先，`--source api` 表示用这个值 |
+| `intervalMs` | 取数并重建的间隔，默认 60000；CLI `--interval` 以秒为单位 |
+| `pollMs` | 浏览器轮询 `/live/version` 的间隔，默认 2000 |
+| `auth` | `server`（默认，网关带 `SCREEN_LIVE_TOKEN`）/ `same-origin` / `none`。网关只在 `server` 时附带 token，`same-origin` 属于 P1 客户端模式 |
+| `fallback` | gateway 只支持 `last-good`（默认，失败保留上次成功快照）；`snapshot` 属于 P1 客户端模式，网关会直接拒绝 |
+
+**数据源契约**：接口返回一个 JSON 对象，字段与 `--data` 完全一致（`datasets` / `records` / 组件 id 补丁）；额外的 `dataStatus` 会浅合并进 spec，接口没给 `asOf` 时自动用抓取时间，页脚口径胶囊随之更新。
+
+**运行方式**：
+
+1. 网关定时取数 → `renderScreen` 重建 → 原子替换 `<out>/index.html` 与 `<out>/screen.json`。
+2. 上游响应带 `ETag` 时，下一轮自动带 `If-None-Match`；304 直接复用缓存 payload。重建结果与上一次内容哈希一致时**不升版本、不重写文件**，页脚 `asOf` 也不会因为抓取时间变化而漂移。
+3. 浏览器预览页优先用 SSE `/live/events` 接收版本事件；没有 `EventSource` 时退化为轮询 `/live/version`（支持 ETag / `If-None-Match`，未变化返回 304）。版本变化就 `location.reload()`；失败时页面保留 last-good，右下角显示 stale 角标。SSE 断线由浏览器自动重连，低频轮询兜底并负责「服务不可达」提示。
+4. 每次内容变化的成功快照写 `<out>/live/snapshot.json`（`version` / `asOf` / `fetchedAt` / `data`）；同时按 `--history <n>`（默认 20，0 关闭）保留最近 N 份到 `<out>/live/history/`，可回溯。
+5. 运行中修改 spec（`screen.json`）会自动重新加载并立即重建，不用重启网关；spec 解析失败时继续使用旧 spec。
+6. `--once` 只执行一次取数重建，适合 cron；失败退出码 1，不会覆盖已有产物。
+
+**安全与 CSP**：
+
+- Token 只从服务端环境变量 `SCREEN_LIVE_TOKEN` 读取，以 `Authorization: Bearer …` 转发，永不写进 HTML。
+- 其他鉴权头用服务端环境变量 `SCREEN_LIVE_HEADERS`（JSON 对象），如 `{"X-Api-Key":"…"}`；仅在 `live.auth:"server"` 时发送，`auth:"none"` 时不带任何鉴权头。
+- 落盘产物保持离线快照语义（`connect-src 'none'`）；只有网关返回的预览页把 CSP 改为 `connect-src 'self'`，并注入轮询脚本。
+- 网关只监听 `127.0.0.1`（可用 `--host` 改），跨域请求由服务端完成，浏览器不直连业务接口。
+
+### 客户端模式（`live.mode: "client"`）
+
+产物内嵌初始快照，浏览器每 `pollMs` 拉一次同源接口，增量更新组件；不经过网关。
+
+```json
+{
+  "live": {
+    "mode": "client",
+    "endpoint": "/api/dashboard/live",
+    "pollMs": 60000,
+    "auth": "same-origin",
+    "fallback": "snapshot"
+  }
+}
+```
+
+接口返回**已解析的组件字段**，不在浏览器端跑 derive / bind：
+
+```json
+{
+  "asOf": "2026-12-08 09:30",
+  "dataStatus": { "asOf": "2026-12-08 09:30", "versionLabel": "实时口径" },
+  "widgets": {
+    "kpi-1": { "value": 42, "delta": 3.1, "unit": "%", "title": "在线率" },
+    "metrics-1": { "items": [{ "label": "今日处理", "value": 128, "unit": "单" }], "columns": 3 },
+    "progress-1": { "items": [{ "name": "年度目标", "value": 86 }] },
+    "text-1": { "content": "..." },
+    "table-1": {
+      "columns": [{ "key": "id", "label": "订单", "align": "left" }],
+      "rows": [{ "id": "SO-1" }]
+    }
+  },
+  "charts": {
+    "chart-1": { "...": "完整 ECharts option" }
+  }
+}
+```
+
+- 支持组件：`kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`，不支持 `rowClick` / `export` / `rowDrill` / `groupBy` / `highlight` / `sort`，分组/排序/高亮请在接口侧预计算）；其他类型（map / hero / flow / image / custom 等）会在 `check` 时直接报错，请改用 gateway。
+- 不支持 `state`；多状态屏请用 gateway。
+- `metrics` 可在 payload 里带 `columns`（1–6）；省略时按 items 数推断（>6 为 3 列，否则 2 列）。
+- `auth` 只能是 `same-origin` / `none`，不内嵌 token；写成 `server` 会报错。`none` 使用 `credentials:"omit"`，不发送同源 Cookie。
+- 产物 CSP 为 `connect-src 'self'`；接口必须同源（跨域请用同源代理）。
+- 失败时保留内嵌快照并显示 stale 角标；首屏还没成功取过数时保持静默。
+- 页面不可见时暂停轮询，回到前台立即补一次；单次请求 10s 超时，避免请求堆积。
+- `deliver --check` 对 client 模式放行 `connect-src 'self'` 与同源 `fetch`，仍会拦截外链 / WebSocket / eval。
 
 ## 数据覆盖
 
@@ -1135,6 +1271,10 @@ node scripts/render.mjs screen.json --out dist --name alarm.html --assets shared
 
 # 本地预览
 node scripts/serve.mjs dist --port 8080
+
+# 同源实时网关：定时取数 → 重建 → 页面自动刷新
+node scripts/serve.mjs screen.json --out dist --live --source https://api.example.com/snapshot --interval 60
+node scripts/live.mjs screen.json --out dist --source data.json --once   # 只重建一次（cron）
 ```
 
 `--name` 只接受 `--out` 内的相对路径（可以带子目录，如 `screens/alarm.html`）；绝对路径或含 `..` 的写法直接退出码 2，避免写到输出目录之外。`--vue` 产物自包含，和 `--assets shared` 同时出现时自动回退为内联资源。

@@ -12,7 +12,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { flattenWidgets } from './layout.mjs'
+import { applyLayoutProfile, flattenWidgets } from './layout.mjs'
 
 const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual']
 
@@ -25,7 +25,9 @@ export function loadRequirements(file) {
   }
 }
 
-function collectWidgets(spec) {
+function collectWidgets(rawSpec) {
+  // stage.profile 会换掉 layout；需求门禁必须看实际渲染的那棵树
+  const spec = applyLayoutProfile(rawSpec)
   const out = []
   const seen = new Set()
   const add = (layout) => {
@@ -176,7 +178,8 @@ function runCheck(check, ctx) {
     const target = check.widgetId || check.id
     const widget = target ? ctx.widgets.find(w => w.id === target) : null
     if (!widget) return { pass: false, detail: `找不到组件 ${target || '（未指定 widgetId）'}` }
-    const expected = check.text ?? check.value
+    // 与 screen-score 一致：显式写 text:null 不算回退到 value
+    const expected = Object.prototype.hasOwnProperty.call(check, 'text') ? check.text : check.value
     const actual = widget[check.field || 'title']
     const pass = normalizeText(actual) === normalizeText(expected)
     return { pass, detail: pass ? `「${expected}」精确匹配` : `实际「${actual ?? ''}」≠ 期望「${expected ?? ''}」` }
@@ -186,7 +189,9 @@ function runCheck(check, ctx) {
     const slot = String(check.slot || '')
     const types = check.types || []
     const minimum = Number(check.min) || 1
-    const matched = ctx.widgets.filter(w => w.slot === slot && (!types.length || types.includes(w.type)))
+    // 平台 components 形态会把 slot 包在 option 里；screen.json 用顶层 slot
+    const slotOf = w => w.slot ?? w.option?.slot
+    const matched = ctx.widgets.filter(w => slotOf(w) === slot && (!types.length || types.includes(w.type)))
     return { pass: matched.length >= minimum, detail: `槽位 ${slot || '（未指定）'} 命中 ${matched.length} 个` }
   }
 
@@ -199,7 +204,7 @@ function runCheck(check, ctx) {
     }
     const options = ctx.spec?.state?.axes?.[axis]?.options || []
     const covered = options.length > 0 && options.every(option => (
-      option && typeof option === 'object' && option.widgets?.[check.widgetId]?.title !== undefined
+      option && typeof option === 'object' && option.widgets?.[check.widgetId]?.title != null
     ))
     return { pass: covered, detail: covered ? `每个「${axis}」状态都有标题覆盖` : `标题未绑定 {${axis}}，且状态选项没有逐个覆盖` }
   }
@@ -207,7 +212,8 @@ function runCheck(check, ctx) {
   if (type === 'source') {
     const meta = ctx.spec?.dataStatus || {}
     const requires = check.requires || check.require || ['asOf', 'version']
-    const missing = requires.filter(key => meta[key] === undefined || meta[key] === '')
+    // JSON null 也算缺失，与 screen-score coverage_check.py 一致
+    const missing = requires.filter(key => meta[key] === undefined || meta[key] === null || meta[key] === '')
     return { pass: missing.length === 0, detail: missing.length ? `缺少 dataStatus.${missing.join('、')}` : '数据口径字段完整' }
   }
 

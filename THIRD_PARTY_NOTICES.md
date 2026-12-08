@@ -35,6 +35,14 @@ Apache ECharts 的版权归 Apache Software Foundation 及贡献者所有。使�
 
 > 该数据与 `assets/china.json` 适用同样的合规提示：仅适合内部演示；对外发布涉及国界的地图需使用经自然资源部审核的标准地图并标注审图号。
 
+
+## 杭州区县自定义 GeoJSON
+
+- 文件：`assets/geo/hangzhou.json`
+- 内容：杭州市 13 个区县边界，`properties.name` 转为简称（上城 / 拱墅 / 西湖 / 滨江 / 萧山 / 余杭 / 临平 / 钱塘 / 富阳 / 临安 / 桐庐 / 淳安 / 建德）。
+- 来源：Aliyun DataV.GeoAtlas `https://geo.datav.aliyun.com/areas_v3/bound/330100_full.json`。
+- 用途：`map.geo: "hangzhou"` 的面板级自定义底图；与内置省市数据适用同样的内部演示合规提示。
+
 ## 字体
 
 不包含任何网络字体。产物使用系统中文字体栈（PingFang SC / Microsoft YaHei / Noto Sans SC 等），标题优先使用系统宋体（Songti SC / Noto Serif SC / SimSun）。

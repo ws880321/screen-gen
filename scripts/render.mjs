@@ -26,6 +26,7 @@ import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.m
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { STAGE, applyLayoutProfile, assignIds, flattenWidgets, frameFor, resolveDocLayout, resolveLayout, resolveStage, stageCssVars } from './lib/layout.mjs'
+import { clientLiveTag } from './lib/client-live.mjs'
 import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
@@ -187,6 +188,38 @@ function safeJson(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
+/** 自定义 GeoJSON：从 assets/geo/<name>.json 读取，和内置省图一样内联。 */
+function customGeoKeys(widgets) {
+  const keys = new Set()
+  for (const node of widgets || []) {
+    if (node && node.type === 'map' && typeof node.geo === 'string' && node.geo) keys.add(node.geo)
+  }
+  return [...keys]
+}
+
+function customGeoTag(keys) {
+  if (!keys || !keys.length) return ''
+  const maps = {}
+  for (const key of keys) {
+    maps[key] = JSON.parse(readAsset(`geo/${key}.json`))
+  }
+  return `<script>window.__GEO_CUSTOM__=${safeJson(maps)};</script>`
+}
+
+const customFeatureCache = new Map()
+function customGeoFeatures(name) {
+  if (!name) return []
+  if (!customFeatureCache.has(name)) {
+    try {
+      customFeatureCache.set(name, JSON.parse(readAsset(`geo/${name}.json`)).features || [])
+    }
+    catch {
+      customFeatureCache.set(name, [])
+    }
+  }
+  return customFeatureCache.get(name)
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -198,18 +231,22 @@ function escapeHtml(value) {
 /* ---------------- 骨架 ---------------- */
 
 function renderStateControls(state, hiddenAxes = []) {
-  const groups = state.axes
-    .filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
-    .map(axis => `<div class="seg" role="group" aria-label="${escapeHtml(axis.label)}">`
-      + axis.options.map(option => {
-        const active = String(option.value) === String(axis.default)
-        return `<button type="button" class="seg-btn${active ? ' is-active' : ''}"`
-          + ` data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}"`
-          + ` aria-pressed="${active}">${escapeHtml(option.label)}</button>`
-      }).join('')
-      + '</div>')
-    .join('')
-  return groups ? `<div class="state-controls" id="state-controls">${groups}</div>` : ''
+  const groupHtml = axis => `<div class="seg" role="group" aria-label="${escapeHtml(axis.label)}">`
+    + axis.options.map(option => {
+      const active = String(option.value) === String(axis.default)
+      const hint = option.hint ? ` title="${escapeHtml(option.hint)}"` : ''
+      return `<button type="button" class="seg-btn${active ? ' is-active' : ''}"`
+        + ` data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}"`
+        + ` aria-pressed="${active}"${hint}>${escapeHtml(option.label)}</button>`
+    }).join('')
+    + '</div>'
+  const usable = state.axes.filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
+  const left = usable.filter(axis => !axis.nav).map(groupHtml).join('')
+  const center = usable.filter(axis => axis.nav === 'center').map(groupHtml).join('')
+  const right = usable.filter(axis => axis.nav === 'right').map(groupHtml).join('')
+  return (left ? `<div class="state-controls" id="state-controls">${left}</div>` : '')
+    + (center ? `<div class="state-nav is-center" id="state-nav-center">${center}</div>` : '')
+    + (right ? `<div class="state-nav" id="state-nav">${right}</div>` : '')
 }
 
 /** 天气默认值：不联网，显示演示值，页脚会标注 */
@@ -291,9 +328,13 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     ? `<span class="scope-chip" id="scope-chip" hidden><b id="scope-label"></b></span>`
       + `<button type="button" class="state-back" id="state-back" hidden>${escapeHtml(backLabel)}</button>`
     : ''
-  return `<header class="screen-header${state ? ' has-state' : ''}">`
+  const headerLayout = spec.header && spec.header.layout === 'left' ? ' is-left' : ''
+  const titleStyle = spec.header && spec.header.titleMaxWidth
+    ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
+    : ''
+  return `<header class="screen-header${state ? ' has-state' : ''}${headerLayout}" data-header-layout="${headerLayout ? 'left' : 'center'}">`
     + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
-    + `<div class="title-wrap"><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
+    + `<div class="title-wrap"${titleStyle}><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
     + `<div class="hud hud-right">${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
     + `${state ? renderStateControls(state, hiddenAxes) : ''}`
     + '</header>'
@@ -348,11 +389,20 @@ function dataStatusTitle(spec) {
   return '来源：' + sources.map(source => `${source.name}${source.latency ? `（${source.latency}）` : ''}`).join(' · ')
 }
 
+/** 状态轴/场景可能供给 dataStatus；有的话必须先渲染一个空胶囊给运行时更新。 */
+function stateSuppliesDataStatus(spec) {
+  const owns = node => !!node && typeof node === 'object' && !Array.isArray(node) && node.dataStatus !== undefined
+  for (const axis of Object.values(spec?.state?.axes || {})) {
+    if ((axis?.options || []).some(owns)) return true
+  }
+  return (spec?.state?.scenes || []).some(owns)
+}
+
 function renderDataStatus(spec) {
   const text = dataStatusText(spec)
-  if (!text) return ''
   const title = dataStatusTitle(spec)
-  return `<span class="data-status" id="data-status"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`
+  if (!text && !stateSuppliesDataStatus(spec)) return ''
+  return `<span class="data-status" id="data-status"${text ? '' : ' hidden'}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`
 }
 
 function renderFooter(spec, stats = {}) {
@@ -413,6 +463,9 @@ function renderStageBody(doc, options = {}) {
     assetMode: options.assetMode,
     tilesEnabled: options.tilesEnabled,
     tileBase: options.assetBase,
+    focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts),
+    featuresBBox,
+    customFeatures: customGeoFeatures,
   }
   const cache = options.cache || null
   const widgets = resolved
@@ -469,6 +522,7 @@ function docSummary(doc, footerStats) {
     hud: doc.hud || {},
     footer: doc.footer || footerText(doc, footerStats),
     footerRight: doc.footerRight || footerRightText(doc),
+    dataStatus: doc.dataStatus || null,
   }
 }
 
@@ -481,6 +535,8 @@ function diffSummary(base, next) {
   for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
     if (!deepEqual(base[key], next[key])) out[key] = next[key]
   }
+  // dataStatus 整块覆盖；状态没有口径时写 null，运行时会隐藏胶囊
+  if (!deepEqual(base.dataStatus, next.dataStatus)) out.dataStatus = next.dataStatus || null
   if (!deepEqual(base.hud, next.hud)) {
     const hud = { ...next.hud }
     for (const key of Object.keys(base.hud || {})) {
@@ -709,6 +765,8 @@ function renderStaticHtml(spec, options = {}) {
       geoTag = `<script>${inline}</script>`
     }
   }
+  const customKeys = customGeoKeys(widgetList)
+  if (customKeys.length) geoTag += customGeoTag(customKeys)
 
   // shared 模式要允许加载同目录脚本（file:// 下 'self' 可能不匹配，补 file:）
   const scriptSrc = assetMode === 'cdn'
@@ -718,6 +776,9 @@ function renderStaticHtml(spec, options = {}) {
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
   const stageTag = `<script>window.__SCREEN_STAGE__=${safeJson({ width: stage.width, height: stage.height, outputWidth: stage.outputWidth, outputHeight: stage.outputHeight, scale: stage.scale })};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(theme.fx))};</script>`
+  // client live 模式需要同源 fetch；普通离线产物保持 connect-src 'none'
+  const clientLive = spec.live?.mode === 'client'
+  const connectSrc = clientLive ? "'self'" : "'none'"
   timing?.add('assets')
 
   const html = `<!DOCTYPE html>
@@ -726,7 +787,7 @@ function renderStaticHtml(spec, options = {}) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="generator" content="screen-gen"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
 :root{${themeCssVars(theme)}${stageCssVars(stage)}}
@@ -751,6 +812,7 @@ ${stageTag}
 ${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen();</script>
+${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
 `
@@ -991,6 +1053,7 @@ function renderStatefulHtml(spec, options, state) {
       focusFor: (value, explicit) => focusForRegion(chinaFeatures(), value, explicit),
       focusFeature: (features, value, explicit, options) => focusForFeature(features, value, explicit, options),
       featuresBBox,
+      customFeatures: customGeoFeatures,
       provinceFeatures,
       hasProvinceGeo,
       mapNameFor,
@@ -1109,6 +1172,7 @@ function renderStatefulHtml(spec, options, state) {
       depth: axis.depth || 0,
       parent: axis.parent || null,
       allKey: axis.allKey === undefined ? null : axis.allKey,
+      resetDrill: axis.resetDrill !== false,
       values: axis.options.map(option => option.value),
       labels: Object.fromEntries(axis.options.map(option => [String(option.value), option.label])),
       // 图表点击给的是类目名（label），需要反查到轴取值
@@ -1198,10 +1262,13 @@ function renderStatefulHtml(spec, options, state) {
       geoTag = `<script>${inline}</script>`
     }
   }
+  const customKeys = customGeoKeys(built.flatMap(item => flattenWidgets(item.doc.layout)))
+  if (customKeys.length) geoTag += customGeoTag(customKeys)
 
   const scriptSrc = assetMode === 'cdn'
     ? `'unsafe-inline' ${ECHARTS_CDN}`
     : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
+  const connectSrc = spec.live?.mode === 'client' ? "'self'" : "'none'"
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
   const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
@@ -1215,7 +1282,7 @@ function renderStatefulHtml(spec, options, state) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="generator" content="screen-gen"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src 'none'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
 <title>${escapeHtml(base.doc.title || '数据大屏')}</title>
 <style>
 :root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}}
@@ -1336,7 +1403,9 @@ ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
     try {
       const el = document.getElementById(item.el)
       if (!el) throw new Error('找不到图表容器 ' + item.el)
-      const chart = echarts.init(el, null, { renderer: 'canvas' })
+      // 与 HTML 运行时一致：按 stage.scale 放大像素比，2K/4K 图表不发虚
+      const dpr = Math.min(3, Math.max(window.devicePixelRatio || 1, (window.__SCREEN_STAGE__.scale || 1) * (window.devicePixelRatio || 1)))
+      const chart = echarts.init(el, null, { renderer: 'canvas', devicePixelRatio: dpr })
       chart.setOption(installMapTooltip(item.option))
       instances.push(chart)
     }
@@ -1348,13 +1417,17 @@ ${hasMap ? '  echarts.registerMap(\'china\', chinaGeo)' : ''}
       if (el) el.innerHTML = '<div class="chart-error">图表渲染失败<br/><small>' + message + '</small></div>'
     }
   }
-  const stage = document.getElementById('stage')
+  const stageEl = document.getElementById('stage')
   onResize = () => {
-    if (stage) stage.style.transform = 'scale(' + Math.min(window.innerWidth / 1920, window.innerHeight / 1080) + ')'
+    if (!stageEl) return
+    // 设计尺寸可能不是 1920×1080（stage.design），按实际盒子宽度缩放
+    const w = stageEl.offsetWidth || ${stage.width}
+    const h = stageEl.offsetHeight || ${stage.height}
+    stageEl.style.transform = 'scale(' + Math.min(window.innerWidth / w, window.innerHeight / h) + ')'
   }
   onResize()
   window.addEventListener('resize', onResize)
-  animateCounts(stage)
+  animateCounts(stageEl)
 
   const clock = document.getElementById('clock')
   const dateEl = document.getElementById('hud-date')
@@ -1441,7 +1514,7 @@ ${SCREEN_CSS}
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const stage = resolveStage(doc)
   const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location }
+  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location, customFeatures: customGeoFeatures, focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts), featuresBBox }
   const links = renderOrbitLinks(resolved.connectors, stage)
   const widgets = resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
   return links ? `${links}\n${widgets}` : widgets
@@ -1633,6 +1706,10 @@ function main() {
   catch (e) {
     console.error(`spec JSON 解析失败：${e.message}`)
     process.exit(2)
+  }
+
+  if (opts.vue && spec.live?.mode === 'client') {
+    console.warn('提示：client live 模式只支持 HTML 产物；Screen.vue 需要自行接数据')
   }
 
   let data = null

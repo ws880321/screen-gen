@@ -23,6 +23,7 @@
     "score-result": "node scripts/score-result.mjs",
     "showcase": "node scripts/showcase.mjs",
     "serve": "node scripts/serve.mjs",
+    "live": "node scripts/live.mjs",
     "test": "node scripts/test.mjs",
     "verify": "node scripts/verify.mjs",
     "visual": "node scripts/visual-check.mjs",

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`screen-gen` is a zero-dependency Node.js (>=18, ESM) CLI/skill that compiles a declarative `screen.json` into a self-contained 1920×1080 dashboard: offline HTML by default, optional Vue SFC. No build step, no `npm install`, no runtime network — the artifact is static HTML/CSS/JS. `SKILL.md` is the agent-facing usage contract; `references/*.md` hold the detailed spec/widget/theme/data/quality docs.
+`screen-gen` is a zero-dependency Node.js (>=18, ESM) CLI/skill that compiles a declarative `screen.json` into a self-contained 1920×1080 dashboard: offline HTML by default, optional Vue SFC. No build step, no `npm install` — the default artifact is static HTML/CSS/JS with no runtime network; `live.mode:"client"` is the explicit exception (same-origin polling only). `SKILL.md` is the agent-facing usage contract; `references/*.md` hold the detailed spec/widget/theme/data/quality docs.
 
 ## Commands
 
@@ -24,6 +24,8 @@ node bin/screen-gen.mjs render examples/alarm-center.json --out /tmp/screen --ti
 node bin/screen-gen.mjs deliver examples/alarm-center.json --out dist --gzip --check
 node bin/screen-gen.mjs deliver --check --out dist
 node bin/screen-gen.mjs dev examples/alarm-center.json --out dist --port 8080
+node bin/screen-gen.mjs serve examples/alarm-center.json --out dist --live --source <url|file|api> --interval 60
+node bin/screen-gen.mjs live examples/alarm-center.json --out dist --source data.json --once
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
 node bin/screen-gen.mjs plan requirements.md --out docs/plan   # numbered sections → page plan + requirements draft
 node bin/screen-gen.mjs data raw.csv --out data.json
@@ -69,6 +71,9 @@ node bin/screen-gen.mjs serve dist --port 8080
 - Orbit connectors are also per-state: `render.mjs` emits a `<svg class="orbit-links">` overlay plus `payload.baseConnectors` / `states[key].connectors`; runtime redraws the lines on `applyState`. CSS (`.orbit-links line`) gets stroke/opacity from `--fx-*` tokens so `fx=off` / `?still` / reduced motion still honor the effect level.
 - Province/city drill uses `assets/provinces/index.json` + `<adcode>.json` (33 provinces) resolved via `lib/geo-index.mjs` and `lib/map-names.mjs`.
 
+### 实时网关（live）
+`scripts/live.mjs` 实现 P0 同源网关（`serve --live` 委托到这里）：定时 `fetch`/读文件 → `renderScreen` 重建 → 原子替换 `index.html`/`screen.json`，并把每次成功快照写到 `<out>/live/snapshot.json`。浏览器端不直连业务接口；网关返回的预览页由 `injectLiveClient` 放开 `connect-src 'self'` 并注入版本轮询（`/live/version`），失败时页面保留 last-good 并显示 stale 角标。落盘产物仍是离线快照（`connect-src 'none'`）。数据源契约与 `--data` 同构，可带 `dataStatus`（`applyLivePayload` 合并并补 `asOf`）；`--source` 可重复，`mergeLivePayloads` 并发合并多源。网关支持上游 ETag/304（复用缓存 payload）、SSE `/live/events` 与 `/live/version` ETag、`--history`、spec/brief 热更新、`SCREEN_LIVE_HEADERS`；数据不变时 `asOf` 不漂移。`live.mode:"client"` 不走网关：`lib/client-live.mjs` 给静态产物注入同源轮询运行时（支持 kpi/metrics/progress/text/chart/rank/status/list/timeline/table(scroll:none)，不支持 state），CSP 改为 `connect-src 'self'`，`deliver --check` 对 client 模式放行同源 fetch。`resolveLiveOptions` 拒绝 client 模式（提示直接 render）。静态服务共用 `scripts/lib/static.mjs`。`--once` 供 cron 使用。
+
 ### Data ingest, derive, bind, audit
 - `scripts/data.mjs` + `lib/ingest.mjs`: JSON/JSONL/CSV/TSV/`;`/`|`/Markdown tables/Q&A text/xlsx → `{records,format,count,fields}`. `--expand <field>` explodes JSON stored in cells.
 - `derive`: filter/groupBy/sum/count/avg/min/max/distinct/compute/select/pluck/sort/limit/shape (incl. `shape:"tree"` for province→city). Expressions use a whitelist evaluator (arithmetic, `{field}`, `round/abs/min/max`), never `eval`.
@@ -81,6 +86,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 
 ### Widget registry
 - Each type lives in `lib/widgets/<type>.mjs` exporting a def (`type/aliases/minSize/needsTitle/dataWidget/render/hasData/demo/validate/numbers`), registered in `lib/widgets/index.mjs` `DEFS`. Render/demo/validate/audit all read this registry — there are no per-stage switches.
+- Newer DSL knobs: `chart.markPoint/markLine/selectedYear/yMin/yMax/y2Min/y2Max`; `map.pieces`（分段 visualMap）与 `map.metrics`（组件头部指标切换，运行期只更新地图）；`table.rowHeight` / `table.sortable`（仅 scroll:none）；`chart/metrics.linkGroup`（悬停联动）；`state.axes.*.resetDrill`（segment 切换保留 drill）；`state.axes.*.options[].hint`（按钮原生提示）；`rowDrill` 可写 segment 轴。
 - `hero` (`lib/widgets/hero.mjs`) is a CSS-only visual anchor (`ring`/`orb`/`pedestal`) with arc-arranged `tabs`; tabs are `.seg-btn` elements whose `data-axis`/`data-value` reuse the existing runtime state delegation, so they write top-level `state` axes without extra JS. `recipes.mjs` detects `hasHero` and builds an `orbit` tree (`hero-orbit`).
 - Map extras are renderer-side only: `points` (accent effectScatter), `pulse` (separate bad-color effectScatter with faster ripple), `links` (curved flow lines), `heatmap`, `callout` (label + leader line), `points[].category` coloring, `roam` (with corner controls in `runtime.mjs`), `colorBy: "delta"` diverging region coloring with `topChange` outlines, map-hover → rank highlight, `basemap: none`, and `coord` conversion via `lib/coord.mjs` (WGS84/GCJ-02/BD-09, GCJ-02 is the built-in boundary system), and `map3d: "extrude"` (stacked `geo` layers offset downward with darker side walls; static, roam ignored). `basemap: "tiles"` uses a local XYZ directory (`tiles`, `tileZoom`); `render --assets shared`/`deliver` copy it to `assets/tiles`, while inline/Vue/drill views fall back to vector with a warning. `runtime.mjs` mounts a `.tile-layer` under the chart and reprojects tiles through `convertToPixel({geoIndex:0})` on `georoam`. `lib/map-source.mjs` resolves `map.source` field mappings from `datasets.records` into `points`/`heatmap`/`regions`/`pulse` inside `prepareDoc`, before bindings.
 - Layout containers are `row`/`col`/`grid`/`orbit`/`stage`; `stage` (`lib/layout.mjs`) lets a `bleed` base map fill the content area while `overlay` widgets use px or % `rect` screen coordinates. `panel: "translucent" | "none"` and component `density: "compact"` are renderer/CSS-level.
@@ -94,7 +100,7 @@ node bin/screen-gen.mjs serve dist --port 8080
 
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.
-- Artifact CSP forbids network (`connect-src 'none'`); never emit `fetch`/WebSocket/tokens into output.
+- 离线产物 CSP `connect-src 'none'`，不写 `fetch` / WebSocket / token。唯一例外：`live.mode:"client"` 允许同源 `fetch`（`connect-src 'self'`）；仍禁止 token、跨域请求与 WebSocket。
 - `docs/plans/2026-12-04-screen-components-hud-restyle.md` is the classic 2.0 redesign plan. The platform kit is retired, themes are 7 canonical packs (`deep-space` default; `red-black`/`violet` added) with legacy ids as aliases, and the visual layer includes glass panels, chart theme helpers, `bar3d`, `flow`, half gauges, and map point labels.
 - `docs/plans/2026-12-04-adaptive-layout-and-component-plan.md` is the adaptive-layout plan; M1–M6 are done (auto layout/recipes, `orbit`, `hero`, map `pulse`/`links` + 2 themes, showcase generator, final regression/docs/mirrors/version v0.7.0).
 - Watch the name collisions: `scripts/data.mjs` (CLI ingest) vs `scripts/lib/data.mjs` (missing-data checks); `scripts/lib/widgets.mjs` (shim) vs `scripts/lib/widgets/` (registry).

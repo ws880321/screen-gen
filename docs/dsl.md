@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`51660617eba46ed6123ff2322c0f33740c6cba0b740e2bce445f688e9629f8e6`
+> DSL 版本：`1.0` · schema sha256：`e1e722f552ba304a10de3ef107fe81ce88796edabc60a28b69a59f926d35aa3c`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -37,6 +37,7 @@
 | `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
 | `size` | 否 | `object` | 旧字段，等价于 stage.output 但保留兼容；建议使用 stage |
 | `hud` | 否 | `hud` |  |
+| `header` | 否 | `object` | 顶部标题区布局 |
 | `footer` | 否 | `string` | 左下角说明 |
 | `footerRight` | 否 | `string` | 右下角说明 |
 | `motion` | 否 | `object` | 动效开关 |
@@ -49,6 +50,7 @@
 | `stage` | 否 | `object` | 原生分辨率与设计基准：output 决定清晰度，design 决定信息容量 |
 | `layouts` | 否 | `object` | 按 stage.profile 选择的备选布局树，用于异形屏/多宽高比 |
 | `dataStatus` | 否 | `object` | 数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖 |
+| `live` | 否 | `object` | 实时数据配置：screen-gen serve --live 读取；产物本身仍是离线快照，仅 live 预览页放开 connect-src 'self' |
 | `mode` | 否 | `contract` / `guided` / `free` | 工作模式：contract 固定槽位/模板；guided 自定义槽位；free 直接 screen.json |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
@@ -64,6 +66,7 @@
 | `weight` | 否 | `number` | 父容器内的比例权重 |
 | `id` | 否 | `string` |  |
 | `children` | 是 | `children` |  |
+| `rect` | 否 | `stageRect` | stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用 |
 
 ### grid
 
@@ -77,6 +80,7 @@
 | `rows` | 否 | `trackList` |  |
 | `areas` | 否 | array<array<`string`> \| `string`> | 命名区域矩阵；同名单元格合并，. 表示空格 |
 | `children` | 是 | `children` |  |
+| `rect` | 否 | `stageRect` | stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用 |
 
 ### orbit
 
@@ -89,6 +93,7 @@
 | `startAngle` | 否 | `number` | 首个环绕项的角度（度），默认 -90（正上方） |
 | `center` | 是 | `layoutNode` | 中心组件：占短边约 44% 的方形区域 |
 | `ring` | 是 | array<`layoutNode`> | 环绕项：按角度均分在中心四周；空间不足时自动退化为栅格 |
+| `rect` | 否 | `stageRect` | stage 浮层中容器的屏幕坐标；只在 stage.overlay 使用 |
 
 `layout` 节点也可以是组件本身；容器通过 `children` / `center` + `ring` 嵌套。
 
@@ -101,6 +106,8 @@
 | `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `hero` / `text` / `custom` / `image` |  |
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
+| `emptyText` | 否 | `string` | 无数据时显示的主文案，默认“暂无数据” |
+| `emptyHint` | 否 | `string` | 无数据时的补充说明 |
 | `icon` | 否 | `alert` / `shield` / `server` / `chart` / `map` / `users` / `database` / `cpu` / `network` / `clock` / `target` / `gauge` | 标题前的六边形图标铭牌（可选） |
 | `trend` | 否 | `trend` |  |
 | `chip` | 否 | `string` | 标题栏右侧状态胶囊文案，如“实时”“异常” |
@@ -146,11 +153,12 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `combo` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `combo` |  |
 | `value` | 否 | number \| string | gauge / ring 的单值 |
 | `unit` | 否 | `string` | gauge / ring 单位 |
 | `color` | 否 | `string` | gauge / ring 主色 |
 | `categories` | 否 | array<string \| number> |  |
+| `yCategories` | 否 | array<string \| number> | heatmap 纵轴类目（区县/对象），series.data 用 [xIndex, yIndex, value] |
 | `series` | 否 | array<`series`> |  |
 | `axisName` | 否 | array<`string`> | combo 图的轴标题：[左轴, 右轴] |
 | `items` | 否 | array<`item`> |  |
@@ -165,6 +173,14 @@
 | `half` | 否 | `boolean` | gauge 画半圆（180°→0°），矮面板更透气 |
 | `percent` | 否 | `boolean` | stackedHorizontalBar 按类目归一化到 100% |
 | `stateAxis` | 否 | `string` | chart 专用：点击类目时写入的 control:"chart" 状态轴名 |
+| `markPoint` | 否 | `object` \| array<`object`> | ECharts markPoint 配置；数组项可写 { series, data } 指定系列 |
+| `markLine` | 否 | `object` \| array<`object`> | ECharts markLine 配置；数组项可写 { series, data } 指定系列 |
+| `selectedYear` | 否 | string \| number | 在 combo/line/bar 上标出该 x 类目的竖线（通常由 state option 覆盖） |
+| `yMin` | 否 | `number` | 左轴最小值 |
+| `yMax` | 否 | `number` | 左轴最大值 |
+| `y2Min` | 否 | `number` | 右轴最小值 |
+| `y2Max` | 否 | `number` | 右轴最大值 |
+| `linkGroup` | 否 | `string` | 与同组 metrics 做悬停联动 |
 
 #### chart.indicators
 
@@ -182,6 +198,9 @@
 | `type` | 是 | `"map"` |  |
 | `drill` | 否 | `string` | 点击地图省份时写入的状态轴名 |
 | `scope` | 否 | `auto` / `china` / `province` | 地图底图范围：auto 按数据自动判断（默认），china 全国，province 省图 |
+| `geo` | 否 | `string` | assets/geo/<geo>.json 中的自定义 GeoJSON 名称（如 hangzhou），优先于 scope |
+| `focusDrill` | 否 | `boolean` | 下钻选中区县/地市时聚焦该区域并压暗其它区域；默认 true |
+| `dimOthers` | 否 | `boolean` | 聚焦时是否压暗非选中区域；默认 true |
 | `coord` | 否 | `gcj02` / `wgs84` / `bd09` | 数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系） |
 | `colorBy` | 否 | `value` / `delta` | 区域着色：value 总量（默认）/ delta 同比变化（发散色阶） |
 | `deltaGood` | 否 | `boolean` | colorBy=delta 时上升是否为好，默认 false（上升标红） |
@@ -206,6 +225,9 @@
 | `maxZoom` | 否 | `number` | 最大缩放倍数 |
 | `labelTop` | 否 | `integer` | 地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标 |
 | `tooltip` | 否 | `mapTooltip` |  |
+| `pieces` | 否 | array<`object`> | 分段 visualMap：ECharts pieces 数组；写入后图例改为分段 |
+| `metrics` | 否 | array<`object`> | 地图头部指标切换：regions[].fields 中可切换着色的字段 |
+| `shadow` | 否 | `boolean` | false 时关闭地图底色/边界阴影，只保留单层地图 |
 
 #### map.source
 
@@ -254,6 +276,16 @@
 | `color` | 否 | `string` |  |
 | `fields` | 否 | `object` | 地图 Tooltip 的附加字段，由 derive tree 的 carry 带出 |
 
+#### map.metrics
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `field` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `unit` | 否 | `string` |  |
+| `pieces` | 否 | array<`object`> |  |
+| `digits` | 否 | `integer` | tooltip 小数位 |
+
 ### rank
 
 > 需要标题 · 需要数据 · 最小尺寸 260×180
@@ -281,6 +313,10 @@
 | `rowClick` | 否 | `boolean` \| `object` | 点击表格行打开只读详情抽屉；对象可自定义标题/副标题/说明 |
 | `sort` | 否 | `sortSpec` |  |
 | `highlight` | 否 | `highlightRule` \| array<`highlightRule`> |  |
+| `rowHeight` | 否 | `number` | 表格行高（px），默认 30；窄面板可调到 26–28 放下更多行 |
+| `sortable` | 否 | `boolean` | 表头点击本地排序；仅 scroll:"none" 支持 |
+| `selected` | 否 | string \| number | 高亮行：与 selectedField 匹配的行加 is-selected（不覆盖 highlight 语义色） |
+| `selectedField` | 否 | `string` | 高亮行匹配字段，默认 year |
 
 #### table.rowClick
 
@@ -299,6 +335,7 @@
 | `type` | 是 | `"metrics"` |  |
 | `items` | 否 | array<`metricItem`> |  |
 | `columns` | 否 | `number` | 列数；2 列适合 2×3，3 列适合 3×2 |
+| `linkGroup` | 否 | `string` | 与同组 chart 做悬停联动 |
 
 ### progress
 
@@ -393,6 +430,12 @@
 | `type` | 是 | `"image"` |  |
 | `src` | 否 | `string` |  |
 | `fit` | 否 | `cover` / `contain` |  |
+| `media` | 否 | `image` / `video` | image 默认；video 渲染静音循环视频，适合 stage 全屏底图 |
+| `poster` | 否 | `string` | video 封面图 |
+| `autoplay` | 否 | `boolean` | video 是否自动播放，默认 true |
+| `loop` | 否 | `boolean` | video 是否循环，默认 true |
+| `muted` | 否 | `boolean` | video 是否静音，默认 true |
+| `controls` | 否 | `boolean` | video 是否显示控制条，默认 false |
 
 ## 交互状态
 
@@ -402,10 +445,12 @@
 |------|------|------|------|
 | `label` | 否 | `string` | 控件分组标题 |
 | `control` | 否 | `segment` / `drill` / `chart` | segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换 |
+| `nav` | 否 | `left` / `center` / `right` | segment 轴渲染到顶栏左侧/中间/右侧；左侧默认筛选，中间视图页签，右侧状态 |
 | `default` | 否 | string \| number | 默认值，省略时取第一个选项 |
 | `backLabel` | 否 | `string` | 下钻轴的返回按钮文字，默认「返回全国」 |
 | `cities` | 否 | array<`string`> \| `object` | 子级地市白名单：数组对全部省生效，对象按省名分别指定；用于避免全省地市全部展开 |
 | `options` | 是 | array<`string` \| `number` \| `stateOption`> |  |
+| `resetDrill` | 否 | `boolean` | 切换该 segment 轴时是否把 drill 轴复位到聚合态；默认 true |
 
 ### state.axes.<name>.options[] 对象形式
 
@@ -425,6 +470,7 @@
 | `layout` | 否 | `layoutNode` | 整块替换布局：同一页切换不同系统/场景 |
 | `focus` | 否 | `object` | 下钻时地图中心与缩放，省略则按省份轮廓自动计算 |
 | `dataStatus` | 否 | `#/properties/dataStatus` |  |
+| `hint` | 否 | `string` | 选项按钮的悬停提示（原生 title） |
 
 #### stateOption.focus
 
@@ -506,6 +552,13 @@
 | `width` | 否 | `number` |  |
 | `height` | 否 | `number` |  |
 
+### header
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `layout` | 否 | `center` / `left` | center 默认居中标题；left 标题左对齐，配合 nav:"center" 做“标题左 / 页签中 / 时钟右” |
+| `titleMaxWidth` | 否 | `number` | 左对齐标题最大宽度 |
+
 ### motion
 
 | 字段 | 必填 | 类型 | 说明 |
@@ -566,6 +619,17 @@
 | `name` | 否 | `string` |  |
 | `latency` | 否 | `string` |  |
 | `asOf` | 否 | `string` |  |
+
+### live
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `mode` | 否 | `gateway` / `client` | 实时方式：gateway 由同源服务定时重建 HTML；client 由产物内拉取同源接口（支持 kpi/metrics/progress/text/chart/rank/status/list/timeline/table(scroll:none)，不支持 state） |
+| `endpoint` | 否 | `string` | 同源网关拉取的业务接口 URL（服务端请求，密钥只放服务端环境变量） |
+| `intervalMs` | 否 | `number` | 网关拉取并重建的间隔（毫秒），默认 60000 |
+| `pollMs` | 否 | `number` | 浏览器轮询 /live/version 的间隔（毫秒），默认 2000 |
+| `auth` | 否 | `server` / `same-origin` / `none` | 鉴权位置：server 由网关带 token（默认）；same-origin 浏览器同源；none 无鉴权 |
+| `fallback` | 否 | `last-good` / `snapshot` | 接口失败时的回退：last-good 保留上次成功快照（默认） |
 
 ### hud
 
@@ -630,6 +694,16 @@
 | `gap` | 否 | `number` |  |
 | `base` | 是 | `layoutNode` | 铺满内容区的底图/主组件 |
 | `overlay` | 否 | array<`layoutNode`> | 浮层组件；每项用 rect 指定屏幕坐标（px 或 %） |
+| `safeArea` | 否 | `object` | 地图主显示区（px 或 %，相对舞台）；浮层若覆盖此区域，check 直接报错。省略时按中央 18.75%/9.63%/62.5%/59.26% 计算 |
+
+#### stageContainer.safeArea
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `x` | 否 | `number` \| `string` |  |
+| `y` | 否 | `number` \| `string` |  |
+| `w` | 否 | `number` \| `string` |  |
+| `h` | 否 | `number` \| `string` |  |
 
 ### metricItem
 

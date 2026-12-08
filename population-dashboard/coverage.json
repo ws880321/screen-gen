@@ -1,0 +1,358 @@
+{
+  "input": {
+    "requirements": "population-2015-2024",
+    "title": "中国近十年人口变化大屏 · 需求覆盖清单",
+    "result": "screen.json",
+    "screenSpec": true
+  },
+  "rule": "R1 完全覆盖：每条 must 需求必须达到 full，partial / none 均不通过",
+  "summary": {
+    "total": 17,
+    "must": 17,
+    "full": 17,
+    "partial": 0,
+    "none": 0,
+    "fullCoverageRate": 1.0,
+    "substantiveCoverageRate": 1.0,
+    "allMustFull": true,
+    "pass": true
+  },
+  "blocking": [],
+  "requirements": [
+    {
+      "id": "F-1",
+      "section": "功能点 F-1 核心指标",
+      "text": "5 张核心指标卡：年末总人口、出生率、死亡率、自然增长率、城镇化率",
+      "must": true,
+      "status": "full",
+      "passedChecks": 6,
+      "totalChecks": 6,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 5 个（kpi-total, kpi-birth, kpi-death, kpi-growth, kpi-urban）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（kpi-total）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（kpi-birth）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（kpi-death）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（kpi-growth）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（kpi-urban）",
+          "pass": true
+        }
+      ],
+      "repair": "补齐 5 张 KPI 并绑定对应字段"
+    },
+    {
+      "id": "F-2",
+      "section": "功能点 F-2 趋势与拐点",
+      "text": "近十年双轴趋势图与拐点速览卡",
+      "must": true,
+      "status": "full",
+      "passedChecks": 2,
+      "totalChecks": 2,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（chart-trend）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（text-turning）",
+          "pass": true
+        }
+      ],
+      "repair": "补双轴趋势与拐点结论卡"
+    },
+    {
+      "id": "F-3",
+      "section": "功能点 F-3 年龄结构",
+      "text": "分年龄段环形图与占比同比",
+      "must": true,
+      "status": "full",
+      "passedChecks": 2,
+      "totalChecks": 2,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（chart-age）",
+          "pass": true
+        },
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（metrics-age）",
+          "pass": true
+        }
+      ],
+      "repair": "补年龄段环形图与占比同比指标"
+    },
+    {
+      "id": "F-4",
+      "section": "功能点 F-4 分省地图",
+      "text": "分省人口分布地图，支持省份下钻与返回全国",
+      "must": true,
+      "status": "full",
+      "passedChecks": 2,
+      "totalChecks": 2,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（map-province）",
+          "pass": true
+        },
+        {
+          "check": "state",
+          "detail": "轴 province 命中 全国、北京、广东、新疆；可用 上海、云南、全国、内蒙古、北京、吉林、四川、天津、宁夏、安徽、山东、山西、广东、广西、新疆、江苏、江西、河北、河南、浙江、海南、湖北、湖南、甘肃、福建、西藏、贵州、辽宁、重庆、陕西、青海、黑龙江",
+          "pass": true
+        }
+      ],
+      "repair": "补省级地图与 province drill 轴"
+    },
+    {
+      "id": "F-5",
+      "section": "功能点 F-5 年份筛选",
+      "text": "年份筛选 2015—2024，默认 2024",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "state",
+          "detail": "轴 year 命中 2015、2016、2017、2018、2019、2020、2021、2022、2023、2024；可用 2015、2016、2017、2018、2019、2020、2021、2022、2023、2024",
+          "pass": true
+        }
+      ],
+      "repair": "补 year segment 轴 10 个年份"
+    },
+    {
+      "id": "C-7",
+      "section": "组件 C-7 明细表",
+      "text": "近十年核心指标明细表：年份、总人口、出生率、死亡率、自然增长率、城镇化率",
+      "must": true,
+      "status": "full",
+      "passedChecks": 2,
+      "totalChecks": 2,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（table-annual）",
+          "pass": true
+        },
+        {
+          "check": "field",
+          "detail": "命中 年份、总人口、出生率、死亡率、自然增长率、城镇化率；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "补 10 行 6 列明细表"
+    },
+    {
+      "id": "C-8",
+      "section": "组件 C-8 指标口径",
+      "text": "指标口径说明面板",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "component",
+          "detail": "命中组件 1 个（text-defs）",
+          "pass": true
+        }
+      ],
+      "repair": "补指标口径说明面板"
+    },
+    {
+      "id": "DATA-1",
+      "section": "数据口径",
+      "text": "页脚展示数据截至时间与版本",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "source",
+          "detail": "数据口径字段完整",
+          "pass": true
+        }
+      ],
+      "repair": "补 dataStatus.asOf 与 version"
+    },
+    {
+      "id": "X-1",
+      "section": "增强项 地图指标切换",
+      "text": "地图着色指标可在总人口 / 自然增长率之间切换，且不改变 region",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 metrics、naturalGrowthRate；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "地图头部提供总人口/自然增长率切换"
+    },
+    {
+      "id": "X-2",
+      "section": "增强项 表格行点击",
+      "text": "表格行点击等价于切换年份",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 rowDrill；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "让 rowDrill 支持 segment 轴，或为表格加独立年份写入通道"
+    },
+    {
+      "id": "X-3",
+      "section": "增强项 趋势标注",
+      "text": "趋势图标注峰值点、转负点与所选年份参考线",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 markPoint、selectedYear；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "为 chart 组件增加 markPoint / markLine 字段并在渲染器生成标注"
+    },
+    {
+      "id": "X-4",
+      "section": "增强项 运行时刷新",
+      "text": "5 分钟定时刷新，失败保留上一次成功数据并提示",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 intervalMs、fallback；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "用 serve --live 以 5 分钟间隔重建，失败保留 last-good"
+    },
+    {
+      "id": "X-5",
+      "section": "增强项 API 接入",
+      "text": "8 个取数接口运行时接入",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 api/dashboard/snapshot；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "BFF 聚合 8 个接口，gateway 从 /api/dashboard/snapshot 取数"
+    },
+    {
+      "id": "X-6",
+      "section": "增强项 数据质量提示",
+      "text": "年龄段占比合计偏离 100% 超过 ±0.1% 时提示",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 sumText；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "在 age 组件内增加占比合计校验提示"
+    },
+    {
+      "id": "X-7",
+      "section": "增强项 年份可用性",
+      "text": "年份控件悬停显示该年数据可用性",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 hint；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "接入 /api/population/years 的 available 标记"
+    },
+    {
+      "id": "X-8",
+      "section": "增强项 表格表头排序",
+      "text": "明细表表头点击本地排序",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 sortable；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "表格加 sortable:true（仅 scroll:none）"
+    },
+    {
+      "id": "X-9",
+      "section": "增强项 年龄图联动",
+      "text": "环形图扇区与占比明细悬停联动高亮",
+      "must": true,
+      "status": "full",
+      "passedChecks": 1,
+      "totalChecks": 1,
+      "matched": [
+        {
+          "check": "field",
+          "detail": "命中 linkGroup；缺失 无",
+          "pass": true
+        }
+      ],
+      "repair": "chart/metrics 写同一 linkGroup"
+    }
+  ],
+  "repairInstructions": []
+}

@@ -1,0 +1,1032 @@
+{
+  "version": "1.0",
+  "title": "杭州一县一品农业调度",
+  "subtitle": "HANGZHOU AGRICULTURE · ONE COUNTY ONE PRODUCT",
+  "theme": "carbon-green-energy",
+  "fx": "calm",
+  "hud": {
+    "left": "农业产业与乡村振兴",
+    "location": "杭州",
+    "right": "本月 · 11:20",
+    "date": false,
+    "weather": false
+  },
+  "footer": "模拟数据 · 数据更新 2026-12-08 11:20 · 杭州市农业农村局（示例）",
+  "footerRight": "AGRICULTURE COMMAND · 2026",
+  "dataStatus": {
+    "asOf": "2026-12-08 11:20",
+    "versionLabel": "模拟数据",
+    "version": "mock",
+    "sources": [
+      {
+        "name": "杭州市农业农村局（模拟）",
+        "latency": "日更"
+      }
+    ]
+  },
+  "state": {
+    "axes": {
+      "timeRange": {
+        "control": "segment",
+        "label": "时间范围",
+        "default": "本月",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "今日",
+            "label": "今日",
+            "hud": {
+              "right": "今日 · 11:20"
+            },
+            "hint": "仅统计 12-08 当日"
+          },
+          {
+            "value": "本月",
+            "label": "本月",
+            "hud": {
+              "right": "本月 · 11:20"
+            },
+            "hint": "统计 12-01 至 12-08"
+          },
+          {
+            "value": "本季",
+            "label": "本季",
+            "hud": {
+              "right": "本季 · 11:20"
+            },
+            "hint": "统计 10-01 至 12-08"
+          },
+          {
+            "value": "本年",
+            "label": "本年",
+            "hud": {
+              "right": "本年 · 11:20"
+            },
+            "hint": "统计 01-01 至 12-08"
+          }
+        ]
+      },
+      "crop": {
+        "control": "segment",
+        "label": "作物",
+        "default": "全部",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "全部",
+            "label": "全部"
+          },
+          {
+            "value": "西湖龙井",
+            "label": "西湖龙井"
+          },
+          {
+            "value": "临安山核桃",
+            "label": "临安山核桃"
+          },
+          {
+            "value": "建德草莓",
+            "label": "建德草莓"
+          },
+          {
+            "value": "千岛湖有机鱼",
+            "label": "千岛湖有机鱼"
+          }
+        ]
+      },
+      "region": {
+        "control": "drill",
+        "label": "区县",
+        "default": "全市",
+        "allKey": "全市",
+        "backLabel": "返回全市",
+        "options": [
+          {
+            "value": "全市",
+            "label": "全市",
+            "hud": {
+              "location": "杭州"
+            }
+          },
+          {
+            "value": "上城",
+            "label": "上城",
+            "hud": {
+              "location": "杭州 · 上城"
+            }
+          },
+          {
+            "value": "拱墅",
+            "label": "拱墅",
+            "hud": {
+              "location": "杭州 · 拱墅"
+            }
+          },
+          {
+            "value": "西湖",
+            "label": "西湖",
+            "hud": {
+              "location": "杭州 · 西湖"
+            }
+          },
+          {
+            "value": "滨江",
+            "label": "滨江",
+            "hud": {
+              "location": "杭州 · 滨江"
+            }
+          },
+          {
+            "value": "萧山",
+            "label": "萧山",
+            "hud": {
+              "location": "杭州 · 萧山"
+            }
+          },
+          {
+            "value": "余杭",
+            "label": "余杭",
+            "hud": {
+              "location": "杭州 · 余杭"
+            }
+          },
+          {
+            "value": "临平",
+            "label": "临平",
+            "hud": {
+              "location": "杭州 · 临平"
+            }
+          },
+          {
+            "value": "钱塘",
+            "label": "钱塘",
+            "hud": {
+              "location": "杭州 · 钱塘"
+            }
+          },
+          {
+            "value": "富阳",
+            "label": "富阳",
+            "hud": {
+              "location": "杭州 · 富阳"
+            }
+          },
+          {
+            "value": "临安",
+            "label": "临安",
+            "hud": {
+              "location": "杭州 · 临安"
+            }
+          },
+          {
+            "value": "桐庐",
+            "label": "桐庐",
+            "hud": {
+              "location": "杭州 · 桐庐"
+            }
+          },
+          {
+            "value": "淳安",
+            "label": "淳安",
+            "hud": {
+              "location": "杭州 · 淳安"
+            }
+          },
+          {
+            "value": "建德",
+            "label": "建德",
+            "hud": {
+              "location": "杭州 · 建德"
+            }
+          }
+        ]
+      },
+      "view": {
+        "control": "segment",
+        "label": "视图",
+        "default": "总览",
+        "nav": "right",
+        "resetDrill": false,
+        "options": [
+          {
+            "value": "总览",
+            "label": "总览"
+          },
+          {
+            "value": "农机",
+            "label": "农机",
+            "layout": {
+              "type": "col",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "row",
+                  "weight": 240,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "chart",
+                      "id": "v2-ring",
+                      "title": "完成率 · 当日实时",
+                      "kind": "ring",
+                      "weight": 4,
+                      "bind": {
+                        "value": "machinery.{crop}.{region}.completionRate"
+                      },
+                      "max": 100,
+                      "unit": "%"
+                    },
+                    {
+                      "type": "metrics",
+                      "id": "v2-metrics",
+                      "title": "农机作业 · 6 项指标",
+                      "weight": 20,
+                      "columns": 3,
+                      "bind": {
+                        "items": "machinery.{crop}.{region}.items"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "row",
+                  "weight": 690,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "table",
+                      "id": "v2-table",
+                      "title": "区县农机明细",
+                      "weight": 14,
+                      "bind": {
+                        "rows": "machineryTable.{crop}.rows"
+                      },
+                      "columns": [
+                        {
+                          "key": "region",
+                          "label": "区县"
+                        },
+                        {
+                          "key": "plannedArea",
+                          "label": "计划(亩)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "actualArea",
+                          "label": "实际(亩)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "completionRate",
+                          "label": "完成率(%)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "operatorOnDuty",
+                          "label": "机手(人)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "availableMachines",
+                          "label": "农机(台)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "crossRegionPendingArea",
+                          "label": "跨区未完成(亩)",
+                          "align": "right"
+                        }
+                      ],
+                      "scroll": "none",
+                      "pageSize": 13,
+                      "rowHeight": 40,
+                      "rowDrill": {
+                        "axis": "region",
+                        "field": "region"
+                      },
+                      "highlight": [
+                        {
+                          "field": "completionRate",
+                          "op": "lt",
+                          "value": 60,
+                          "tone": "bad"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rank",
+                      "id": "v2-rank",
+                      "title": "完成率排行 · 区县",
+                      "weight": 10,
+                      "bind": {
+                        "items": "machineryRankAll.{crop}.items"
+                      },
+                      "drill": "region",
+                      "max": 100
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "value": "气象",
+            "label": "气象",
+            "layout": {
+              "type": "col",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "row",
+                  "weight": 120,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "metrics",
+                      "id": "v3-summary",
+                      "title": "未来 7 天预警概览",
+                      "weight": 1,
+                      "columns": 4,
+                      "bind": {
+                        "items": "warnings.{crop}.{region}.summaryItems"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "row",
+                  "weight": 400,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "chart",
+                      "id": "v3-frost",
+                      "title": "霜冻风险矩阵 · 区县 × 日期",
+                      "kind": "heatmap",
+                      "weight": 12,
+                      "legend": false,
+                      "bind": {
+                        "categories": "warnings.{crop}.{region}.frost.categories",
+                        "yCategories": "warnings.{crop}.{region}.frost.yCategories",
+                        "series": "warnings.{crop}.{region}.frost.series"
+                      }
+                    },
+                    {
+                      "type": "chart",
+                      "id": "v3-heat",
+                      "title": "高温风险矩阵 · 区县 × 日期",
+                      "kind": "heatmap",
+                      "weight": 12,
+                      "legend": false,
+                      "bind": {
+                        "categories": "warnings.{crop}.{region}.heat.categories",
+                        "yCategories": "warnings.{crop}.{region}.heat.yCategories",
+                        "series": "warnings.{crop}.{region}.heat.series"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "row",
+                  "weight": 402,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "chart",
+                      "id": "v3-daily",
+                      "title": "预计影响面积 · 按日",
+                      "kind": "bar",
+                      "weight": 12,
+                      "bind": {
+                        "categories": "warnings.{crop}.{region}.dailyCategories",
+                        "series": "warnings.{crop}.{region}.dailySeries"
+                      },
+                      "yName": "亩"
+                    },
+                    {
+                      "type": "table",
+                      "id": "v3-table",
+                      "title": "预警条目",
+                      "weight": 12,
+                      "bind": {
+                        "rows": "warnings.{crop}.{region}.rows"
+                      },
+                      "columns": [
+                        {
+                          "key": "date",
+                          "label": "日期"
+                        },
+                        {
+                          "key": "region",
+                          "label": "区县"
+                        },
+                        {
+                          "key": "type",
+                          "label": "类型"
+                        },
+                        {
+                          "key": "level",
+                          "label": "等级",
+                          "align": "center"
+                        },
+                        {
+                          "key": "area",
+                          "label": "影响(亩)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "crops",
+                          "label": "涉及作物/品牌"
+                        }
+                      ],
+                      "scroll": "none",
+                      "pageSize": 7,
+                      "rowHeight": 30,
+                      "rowDrill": {
+                        "axis": "region",
+                        "field": "region"
+                      },
+                      "highlight": [
+                        {
+                          "field": "level",
+                          "op": "eq",
+                          "value": "高",
+                          "tone": "bad"
+                        },
+                        {
+                          "field": "level",
+                          "op": "eq",
+                          "value": "中",
+                          "tone": "warn"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "value": "项目",
+            "label": "项目",
+            "layout": {
+              "type": "col",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "row",
+                  "weight": 120,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "metrics",
+                      "id": "v4-kpi",
+                      "title": "项目督办概览",
+                      "weight": 1,
+                      "columns": 4,
+                      "bind": {
+                        "items": "projects.{timeRange}.{region}.kpiItems"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "row",
+                  "weight": 562,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "chart",
+                      "id": "v4-dept",
+                      "title": "主管部门 · 资金到位率与项目数",
+                      "kind": "combo",
+                      "weight": 12,
+                      "bind": {
+                        "categories": "projects.{timeRange}.{region}.deptCategories",
+                        "series": "projects.{timeRange}.{region}.deptSeries"
+                      },
+                      "axisName": [
+                        "到位率（%）",
+                        "项目数（个）"
+                      ],
+                      "yMin": 0,
+                      "yMax": 100,
+                      "legend": true
+                    },
+                    {
+                      "type": "chart",
+                      "id": "v4-progress",
+                      "title": "形象进度 vs 计划进度",
+                      "kind": "combo",
+                      "weight": 12,
+                      "bind": {
+                        "categories": "projects.{timeRange}.{region}.progressCategories",
+                        "series": "projects.{timeRange}.{region}.progressSeries"
+                      },
+                      "axisName": [
+                        "进度（%）",
+                        ""
+                      ],
+                      "yMin": 0,
+                      "yMax": 100,
+                      "legend": true
+                    }
+                  ]
+                },
+                {
+                  "type": "row",
+                  "weight": 240,
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "table",
+                      "id": "v4-table",
+                      "title": "滞后项目清单 · 按进度差值升序",
+                      "weight": 1,
+                      "bind": {
+                        "rows": "projects.{timeRange}.{region}.rows"
+                      },
+                      "columns": [
+                        {
+                          "key": "project",
+                          "label": "项目"
+                        },
+                        {
+                          "key": "dept",
+                          "label": "主管部门"
+                        },
+                        {
+                          "key": "arrivalRate",
+                          "label": "到位率(%)",
+                          "align": "right"
+                        },
+                        {
+                          "key": "progress",
+                          "label": "形象/计划(%)"
+                        },
+                        {
+                          "key": "gap",
+                          "label": "差值",
+                          "align": "right"
+                        },
+                        {
+                          "key": "reason",
+                          "label": "滞后原因"
+                        }
+                      ],
+                      "scroll": "none",
+                      "pageSize": 4,
+                      "rowHeight": 36,
+                      "highlight": [
+                        {
+                          "field": "gap",
+                          "op": "lt",
+                          "value": -10,
+                          "tone": "bad"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 8,
+    "children": [
+      {
+        "type": "row",
+        "weight": 100,
+        "gap": 8,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-output",
+            "title": "农业产值",
+            "bind": {
+              "value": "kpi.{timeRange}.{crop}.{region}.outputValue",
+              "delta": "kpi.{timeRange}.{crop}.{region}.outputValueYoy"
+            },
+            "unit": "万元",
+            "deltaLabel": "同比",
+            "hint": "{timeRange} · {region}"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-output-yoy",
+            "title": "产值同比",
+            "bind": {
+              "value": "kpi.{timeRange}.{crop}.{region}.outputValueYoy"
+            },
+            "unit": "%",
+            "hint": "{timeRange} · 增速"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-yield",
+            "title": "总产量",
+            "bind": {
+              "value": "kpi.{timeRange}.{crop}.{region}.totalYield",
+              "delta": "kpi.{timeRange}.{crop}.{region}.totalYieldYoy"
+            },
+            "unit": "吨",
+            "deltaLabel": "同比",
+            "hint": "{timeRange} · {region}"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-area",
+            "title": "种植面积",
+            "bind": {
+              "value": "kpi.{timeRange}.{crop}.{region}.sownArea",
+              "delta": "kpi.{timeRange}.{crop}.{region}.sownAreaYoy"
+            },
+            "unit": "亩",
+            "deltaLabel": "同比",
+            "hint": "{timeRange} · {region}"
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-brand",
+            "title": "在册品牌",
+            "bind": {
+              "value": "kpi.{timeRange}.{crop}.{region}.brandCount",
+              "delta": "kpi.{timeRange}.{crop}.{region}.brandCountYoy"
+            },
+            "unit": "个",
+            "deltaLabel": "同比",
+            "hint": "{timeRange} · {region}"
+          },
+          {
+            "type": "text",
+            "id": "text-meta",
+            "title": "统计口径",
+            "size": "sm",
+            "bind": {
+              "content": "meta.{timeRange}.text"
+            }
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 420,
+        "gap": 8,
+        "children": [
+          {
+            "type": "map",
+            "id": "map-district",
+            "title": "{timeRange} · {crop} · 区县作物分布",
+            "weight": 10,
+            "bind": {
+              "regions": "mapDistricts.{timeRange}.{crop}.regions"
+            },
+            "geo": "hangzhou",
+            "drill": "region",
+            "labels": true,
+            "labelTop": 6,
+            "zoom": 1.22,
+            "tooltip": {
+              "fields": [
+                {
+                  "key": "value",
+                  "label": "种植面积",
+                  "unit": "亩",
+                  "digits": 0
+                },
+                {
+                  "key": "crop",
+                  "label": "主导作物"
+                },
+                {
+                  "key": "outputValue",
+                  "label": "产值",
+                  "unit": "万元",
+                  "digits": 1
+                },
+                {
+                  "key": "brandValueIndex",
+                  "label": "品牌指数",
+                  "digits": 0
+                }
+              ]
+            }
+          },
+          {
+            "type": "col",
+            "weight": 8,
+            "gap": 8,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-trend",
+                "title": "{crop} · 近 12 月产量与批发均价",
+                "kind": "combo",
+                "weight": 1.0,
+                "bind": {
+                  "categories": "trend.{crop}.{region}.categories",
+                  "series": "trend.{crop}.{region}.series",
+                  "markLine": "trend.{crop}.{region}.markLine",
+                  "markPoint": "trend.{crop}.{region}.markPoint"
+                },
+                "axisName": [
+                  "产量（吨）",
+                  "批发均价（元/公斤）"
+                ],
+                "legend": true,
+                "smooth": false
+              },
+              {
+                "type": "metrics",
+                "id": "metrics-trend-yoy",
+                "title": "同比",
+                "weight": 0.41,
+                "columns": 2,
+                "bind": {
+                  "items": "trend.{crop}.{region}.summaryItems"
+                }
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 7,
+            "gap": 8,
+            "children": [
+              {
+                "type": "metrics",
+                "id": "metrics-crop",
+                "title": "{crop} · 核心指标",
+                "weight": 1.0,
+                "columns": 4,
+                "density": "compact",
+                "bind": {
+                  "items": "cropDetail.{timeRange}.{crop}.{region}.items"
+                }
+              },
+              {
+                "type": "table",
+                "id": "table-brands",
+                "title": "{crop} · 品牌明细",
+                "weight": 1.0,
+                "bind": {
+                  "rows": "brands.{timeRange}.{crop}.{region}.rows"
+                },
+                "columns": [
+                  {
+                    "key": "brand",
+                    "label": "品牌"
+                  },
+                  {
+                    "key": "brandValueIndex",
+                    "label": "品牌指数",
+                    "align": "right"
+                  },
+                  {
+                    "key": "region",
+                    "label": "涉及区县"
+                  },
+                  {
+                    "key": "yieldShare",
+                    "label": "产量占比(%)",
+                    "align": "right"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "价格风险"
+                  }
+                ],
+                "scroll": "none",
+                "pageSize": 4,
+                "rowHeight": 24,
+                "sortable": true,
+                "sort": {
+                  "key": "brandValueIndex",
+                  "dir": "desc"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 400,
+        "gap": 8,
+        "children": [
+          {
+            "type": "col",
+            "weight": 8,
+            "gap": 8,
+            "children": [
+              {
+                "type": "row",
+                "weight": 1.05,
+                "gap": 6,
+                "children": [
+                  {
+                    "type": "chart",
+                    "id": "chart-machinery-ring",
+                    "title": "作业完成率",
+                    "kind": "ring",
+                    "weight": 1.0,
+                    "bind": {
+                      "value": "machinery.{crop}.{region}.completionRate"
+                    },
+                    "max": 100,
+                    "unit": "%"
+                  },
+                  {
+                    "type": "metrics",
+                    "id": "metrics-machinery",
+                    "title": "农机作业 · 当日实时",
+                    "weight": 1.55,
+                    "columns": 3,
+                    "density": "compact",
+                    "bind": {
+                      "items": "machinery.{crop}.{region}.itemsNoCompletion"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "rank",
+                "id": "rank-machinery",
+                "title": "完成率 Top4 · 区县",
+                "weight": 0.99,
+                "bind": {
+                  "items": "machineryRank.{crop}.items"
+                },
+                "drill": "region",
+                "max": 100
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 8,
+            "gap": 8,
+            "children": [
+              {
+                "type": "chart",
+                "id": "chart-warnings",
+                "title": "未来 7 天 · 霜冻/高温（不受时间范围影响）",
+                "kind": "heatmap",
+                "weight": 0.89,
+                "bind": {
+                  "categories": "warnings.{crop}.{region}.categories",
+                  "yCategories": "warnings.{crop}.{region}.yCategories",
+                  "series": "warnings.{crop}.{region}.series"
+                },
+                "legend": false
+              },
+              {
+                "type": "table",
+                "id": "table-warnings",
+                "title": "预警条目",
+                "weight": 1.11,
+                "bind": {
+                  "rows": "warnings.{crop}.{region}.rows"
+                },
+                "columns": [
+                  {
+                    "key": "date",
+                    "label": "日期"
+                  },
+                  {
+                    "key": "region",
+                    "label": "区县"
+                  },
+                  {
+                    "key": "type",
+                    "label": "类型"
+                  },
+                  {
+                    "key": "level",
+                    "label": "等级",
+                    "align": "center"
+                  },
+                  {
+                    "key": "area",
+                    "label": "影响(亩)",
+                    "align": "right"
+                  },
+                  {
+                    "key": "crops",
+                    "label": "涉及作物/品牌"
+                  }
+                ],
+                "scroll": "none",
+                "pageSize": 7,
+                "rowHeight": 20,
+                "highlight": [
+                  {
+                    "field": "level",
+                    "op": "eq",
+                    "value": "高",
+                    "tone": "bad"
+                  },
+                  {
+                    "field": "level",
+                    "op": "eq",
+                    "value": "中",
+                    "tone": "warn"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 8,
+            "gap": 6,
+            "children": [
+              {
+                "type": "text",
+                "id": "text-projects",
+                "size": "sm",
+                "bare": false,
+                "weight": 0.7,
+                "bind": {
+                  "content": "projects.{timeRange}.{region}.textShort"
+                },
+                "title": "督办概览"
+              },
+              {
+                "type": "chart",
+                "id": "chart-projects",
+                "title": "主管部门 · 资金到位率",
+                "kind": "combo",
+                "weight": 1.5,
+                "bind": {
+                  "categories": "projects.{timeRange}.{region}.deptCategories",
+                  "series": "projects.{timeRange}.{region}.deptSeries"
+                },
+                "axisName": [
+                  "到位率（%）",
+                  "项目数（个）"
+                ],
+                "yMin": 0,
+                "yMax": 100,
+                "legend": true
+              },
+              {
+                "type": "table",
+                "id": "table-delays",
+                "title": "滞后项目清单",
+                "weight": 1.68,
+                "bind": {
+                  "rows": "projects.{timeRange}.{region}.rows"
+                },
+                "columns": [
+                  {
+                    "key": "project",
+                    "label": "项目"
+                  },
+                  {
+                    "key": "dept",
+                    "label": "主管部门"
+                  },
+                  {
+                    "key": "arrivalRate",
+                    "label": "到位率(%)",
+                    "align": "right"
+                  },
+                  {
+                    "key": "progress",
+                    "label": "形象/计划(%)"
+                  },
+                  {
+                    "key": "gap",
+                    "label": "差值",
+                    "align": "right"
+                  },
+                  {
+                    "key": "reason",
+                    "label": "滞后原因"
+                  }
+                ],
+                "scroll": "none",
+                "pageSize": 4,
+                "rowHeight": 20,
+                "highlight": [
+                  {
+                    "field": "gap",
+                    "op": "lt",
+                    "value": -10,
+                    "tone": "bad"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
