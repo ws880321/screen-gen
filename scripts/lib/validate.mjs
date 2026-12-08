@@ -324,6 +324,33 @@ export function validateSpec(spec, options = {}) {
         analysis.ring.forEach((child, i) => walk(child, `${path}.ring[${i}]`, depth + 1))
         return
       }
+      if (node.type === 'hero-rails') {
+        if (!node.hero) err(`${path}: hero-rails 缺少 hero`)
+        for (const key of ['top', 'left', 'right', 'bottom']) {
+          if (node[key] !== undefined && !Array.isArray(node[key])) err(`${path}.${key} 必须是数组`)
+        }
+        for (const key of ['leftWidth', 'rightWidth', 'topHeight', 'bottomHeight']) {
+          if (node[key] !== undefined && (!Number.isFinite(node[key]) || node[key] < 0 || node[key] > 0.45)) {
+            warn(`${path}.${key}=${node[key]} 超出建议范围 0–0.45`)
+          }
+        }
+        const left = Array.isArray(node.left) ? node.left : []
+        const right = Array.isArray(node.right) ? node.right : []
+        const top = Array.isArray(node.top) ? node.top : []
+        const bottom = Array.isArray(node.bottom) ? node.bottom : []
+        if ((node.leftWidth ?? 0.18) + (node.rightWidth ?? 0.18) >= 0.85) {
+          warn(`${path}: 左右栏占比之和过大，hero 会过窄`)
+        }
+        if ((node.topHeight ?? 0.12) + (node.bottomHeight ?? 0.2) >= 0.8) {
+          warn(`${path}: 顶部/底部占比之和过大，hero 会过矮`)
+        }
+        if (node.hero) walk(node.hero, `${path}.hero`, depth + 1)
+        left.forEach((child, i) => walk(child, `${path}.left[${i}]`, depth + 1))
+        right.forEach((child, i) => walk(child, `${path}.right[${i}]`, depth + 1))
+        top.forEach((child, i) => walk(child, `${path}.top[${i}]`, depth + 1))
+        bottom.forEach((child, i) => walk(child, `${path}.bottom[${i}]`, depth + 1))
+        return
+      }
       if (node.type === 'stage') {
         if (!node.base) err(`${path}: stage 缺少 base（铺满内容区的底图组件）`)
         if (node.overlay !== undefined && !Array.isArray(node.overlay)) err(`${path}: stage.overlay 必须是数组`)

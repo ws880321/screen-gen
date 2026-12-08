@@ -843,6 +843,9 @@
           "$ref": "#/$defs/stageContainer"
         },
         {
+          "$ref": "#/$defs/heroRailsContainer"
+        },
+        {
           "$ref": "#/$defs/widget"
         }
       ]
@@ -1824,11 +1827,43 @@
                   },
                   "color": {
                     "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "warn",
+                      "bad",
+                      "info"
+                    ]
+                  },
+                  "card": {
+                    "type": "boolean",
+                    "description": "该条 callout 使用卡片样式"
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 80,
+                    "maximum": 260
                   }
                 },
                 "additionalProperties": false
               },
               "description": "常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析"
+            },
+            "calloutStyle": {
+              "type": "string",
+              "enum": [
+                "text",
+                "card"
+              ],
+              "description": "callout 默认样式：text 单行文字，card 多行卡片（名称/数值/状态）"
             },
             "heatmap": {
               "type": "array",
@@ -3101,6 +3136,89 @@
         }
       },
       "additionalProperties": false
+    },
+    "heroRailsContainer": {
+      "type": "object",
+      "required": [
+        "type",
+        "hero"
+      ],
+      "properties": {
+        "type": {
+          "const": "hero-rails"
+        },
+        "id": {
+          "type": "string"
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48,
+          "description": "模块间距，默认 8"
+        },
+        "hero": {
+          "$ref": "#/$defs/layoutNode",
+          "description": "中央主视觉：map / image / video / chart 等"
+        },
+        "top": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "顶部 KPI 条"
+        },
+        "bottom": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "底部明细条"
+        },
+        "left": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "左信息栏"
+        },
+        "right": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "右信息栏"
+        },
+        "leftWidth": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.45,
+          "description": "左栏占内容区宽度比例，默认 0.18"
+        },
+        "rightWidth": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.45,
+          "description": "右栏占内容区宽度比例，默认 0.18"
+        },
+        "topHeight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4,
+          "description": "顶部条占内容区高度比例，默认 0.12"
+        },
+        "bottomHeight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4,
+          "description": "底部条占内容区高度比例，默认 0.20"
+        }
+      },
+      "additionalProperties": false,
+      "description": "中央 hero + 左右信息栏 + 可选顶部 KPI 条/底部明细条的布局；hero 区域天然不被侧栏/底栏覆盖"
     }
   }
 }

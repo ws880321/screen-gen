@@ -1532,6 +1532,32 @@ test('stage：满屏底图 + 浮层 px/% 坐标', () => {
   assert.ok(result.html.includes('panel-translucent'), '浮层应有半透明底板')
 })
 
+test('hero-rails：中央 hero 与左右/顶部/底部自动分配', () => {
+  const spec = {
+    version: '1.0', title: 'hero-rails', theme: 'deep-space',
+    layout: {
+      type: 'hero-rails', gap: 8, leftWidth: 0.2, rightWidth: 0.2, topHeight: 0.12, bottomHeight: 0.18,
+      top: [{ type: 'kpi', id: 'k1', title: 'KPI', value: 1 }],
+      left: [{ type: 'text', id: 'l1', content: '左', weight: 1 }, { type: 'text', id: 'l2', content: '左2', weight: 1 }],
+      right: [{ type: 'text', id: 'r1', content: '右', weight: 1 }],
+      bottom: [{ type: 'text', id: 'b1', content: '底', weight: 1 }],
+      hero: { type: 'text', id: 'hero', content: '中央 hero' },
+    },
+  }
+  const { errors } = validateSpecRaw(spec)
+  assert.deepEqual(errors, [], errors.join('; '))
+  const resolved = resolveLayout(spec.layout)
+  const hero = resolved.find(item => item.node.id === 'hero')
+  const left = resolved.find(item => item.node.id === 'l1')
+  const right = resolved.find(item => item.node.id === 'r1')
+  const top = resolved.find(item => item.node.id === 'k1')
+  const bottom = resolved.find(item => item.node.id === 'b1')
+  assert.ok(hero && left && right && top && bottom, 'hero-rails 组件未进入布局')
+  assert.ok(hero.rect.x > left.rect.x && hero.rect.x + hero.rect.w < right.rect.x + right.rect.w)
+  assert.ok(hero.rect.y > top.rect.y && hero.rect.y + hero.rect.h < bottom.rect.y)
+  assert.ok(renderHtml(spec).html.includes('data-id="hero"'))
+})
+
 test('stage.overlay 支持 row / col 容器 rect', () => {
   const spec = {
     version: '1.0', title: '浮层容器', theme: 'deep-space',
@@ -1900,6 +1926,18 @@ test('map：labelTop 只标注权重最高的点', () => {
 
   const light = buildMapOption({ regions: [{ name: '广东', value: 10 }] }, resolveTheme('light-business'))
   assert.ok(light.visualMap.inRange.color.every(c => !c.toLowerCase().includes('dbeafe')), '浅色地图色阶应跟随主题主色，不能写死蓝色')
+})
+
+test('map callout card：名称/数值/单位组装成多行卡片', () => {
+  const option = buildMapOption({
+    regions: [{ name: '顺义区', value: 2501 }],
+    calloutStyle: 'card',
+    callout: [{ name: '顺义区', value: 2501, unit: '万吨', status: '高风险', lng: 116.72, lat: 40.15 }],
+  }, resolveTheme('carbon-green-energy'))
+  const labelSeries = option.series.find(item => item.name === '标注')
+  assert.ok(labelSeries, '缺少标注系列')
+  assert.ok(labelSeries.label.lineHeight >= 16, 'card 标注应使用更宽松行高')
+  assert.ok(labelSeries.data[0].name.includes('顺义区') && labelSeries.data[0].name.includes('2,501') && labelSeries.data[0].name.includes('高风险'), '卡片应包含名称/数值/状态')
 })
 
 test('map.geo + drill：选中区县时自定义地图聚焦并压暗其它区县', () => {

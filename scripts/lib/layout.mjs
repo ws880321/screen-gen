@@ -76,7 +76,7 @@ export function resolveDocLayout(doc) {
   return resolveLayout(doc.layout, frameFor(stage).body, stage)
 }
 
-export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage'])
+export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
@@ -420,6 +420,11 @@ function walk(node, rect, out, depth, meta) {
   }
 
   // grid / orbit 的组件不在 children 里，必须先分流，不能走下面的空 children 早退
+  if (node.type === 'hero-rails') {
+    walkHeroRails(node, rect, out, depth, meta)
+    return
+  }
+
   if (node.type === 'grid') {
     walkGrid(node, rect, out, depth, meta)
     return
@@ -459,6 +464,52 @@ function walk(node, rect, out, depth, meta) {
   })
 }
 
+/** 中央 hero + 左右栏 + 可选顶部/底部条；hero 天然不被侧栏遮挡。 */
+function walkHeroRails(node, rect, out, depth, meta) {
+  if (!node.hero) throw new Error(`hero-rails "${node.id || '未命名'}" 缺少 hero`)
+  const gap = Number.isFinite(node.gap) ? Math.max(0, node.gap) : 8
+  const top = Array.isArray(node.top) ? node.top.filter(Boolean) : []
+  const bottom = Array.isArray(node.bottom) ? node.bottom.filter(Boolean) : []
+  const left = Array.isArray(node.left) ? node.left.filter(Boolean) : []
+  const right = Array.isArray(node.right) ? node.right.filter(Boolean) : []
+  const clamp = (value, fallback, min, max) => {
+    const n = Number(value)
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback
+  }
+  const topH = top.length ? rect.h * clamp(node.topHeight, 0.12, 0, 0.4) : 0
+  const bottomH = bottom.length ? rect.h * clamp(node.bottomHeight, 0.2, 0, 0.4) : 0
+  const leftW = left.length ? rect.w * clamp(node.leftWidth, 0.18, 0.1, 0.45) : 0
+  const rightW = right.length ? rect.w * clamp(node.rightWidth, 0.18, 0.1, 0.45) : 0
+  const middleH = rect.h - topH - bottomH - (top.length ? gap : 0) - (bottom.length ? gap : 0)
+  const middleW = rect.w - leftW - rightW - (left.length ? gap : 0) - (right.length ? gap : 0)
+  if (middleH <= 0 || middleW <= 0) throw new Error(`hero-rails "${node.id || '未命名'}" 可用空间不足`)
+  let y = rect.y
+  if (top.length) {
+    walk({ type: 'row', gap, children: top }, { x: rect.x, y, w: rect.w, h: topH }, out, depth + 1, meta)
+    y += topH + gap
+  }
+  if (left.length) {
+    walk({ type: 'col', gap, children: left }, { x: rect.x, y, w: leftW, h: middleH }, out, depth + 1, meta)
+  }
+  if (right.length) {
+    walk({ type: 'col', gap, children: right }, { x: rect.x + rect.w - rightW, y, w: rightW, h: middleH }, out, depth + 1, meta)
+  }
+  walk(node.hero, {
+    x: rect.x + leftW + (left.length ? gap : 0),
+    y,
+    w: middleW,
+    h: middleH,
+  }, out, depth + 1, meta)
+  if (bottom.length) {
+    walk({ type: 'row', gap, children: bottom }, {
+      x: rect.x,
+      y: rect.y + rect.h - bottomH,
+      w: rect.w,
+      h: bottomH,
+    }, out, depth + 1, meta)
+  }
+}
+
 /** 满屏舞台：base 铺满内容区，overlay 用屏幕坐标（px 或 %）压在四周。 */
 function walkStage(node, rect, out, depth, meta) {
   if (!node.base) throw new Error(`stage "${node.id || '未命名'}" 缺少 base（底图组件）`)
@@ -496,6 +547,13 @@ export function flattenWidgets(node, out = []) {
   if (node.type === 'stage') {
     if (node.base) flattenWidgets(node.base, out)
     for (const item of node.overlay || []) flattenWidgets(item, out)
+    return out
+  }
+  if (node.type === 'hero-rails') {
+    if (node.hero) flattenWidgets(node.hero, out)
+    for (const key of ['top', 'left', 'right', 'bottom']) {
+      for (const item of node[key] || []) flattenWidgets(item, out)
+    }
     return out
   }
   if (node.type === 'orbit') {

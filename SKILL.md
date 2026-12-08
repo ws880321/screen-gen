@@ -398,7 +398,9 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 区县/园区级底图用 `map.geo: "<name>"`，GeoJSON 放 `assets/geo/<name>.json`；`regions` 名称与 GeoJSON 一致。下钻聚焦用 `focusDrill`（默认开），压暗非选中区县用 `dimOthers`。
 - 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。
 - 无数据空态用组件级 `emptyText` / `emptyHint`，不要手写占位 HTML。
-- 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。顶部“标题左/页签中/时钟右”用 `header.layout:"left"` + 轴 `nav:"center"`。
+- 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。
+- 中央 hero + 左右信息栏 + 顶部 KPI/底部明细用 `layout.type:"hero-rails"`，hero 天然不被侧栏覆盖；参考 `templates/hero-rails.json`。
+- 地图常驻标注用 `map.calloutStyle:"card"`，不要手写 HTML 卡片。顶部“标题左/页签中/时钟右”用 `header.layout:"left"` + 轴 `nav:"center"`。
 - KPI 在 120px 高度即可显示 sparkline（compact 18px）。
 - 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时遵守 `safeArea`；显式写 `safeArea` 时遮挡会直接报错。
 - `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。

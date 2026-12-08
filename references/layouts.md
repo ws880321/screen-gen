@@ -352,10 +352,39 @@
 - 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left"}`，视图轴写 `"nav": "center"`。
 - 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。
 
+
+## 10. 中心主视觉（hero-rails）
+
+适合“中央地图/3D/图片 + 四周信息栏 + 顶部 KPI + 底部明细”的屏。hero 由布局保证不被侧栏/底栏覆盖，不需要自己算 `rect`。
+
+```json
+{
+  "layout": {
+    "type": "hero-rails",
+    "gap": 10,
+    "leftWidth": 0.18,
+    "rightWidth": 0.18,
+    "topHeight": 0.12,
+    "bottomHeight": 0.18,
+    "top": [ { "type": "kpi", "id": "k1", "title": "指标", "value": 1 } ],
+    "left": [ { "type": "progress", "id": "l1", "title": "资源水位" } ],
+    "right": [ { "type": "rank", "id": "r1", "title": "排行" } ],
+    "bottom": [ { "type": "metrics", "id": "b1", "title": "指标", "columns": 3 } ],
+    "hero": { "type": "map", "id": "hero-map", "title": "区域态势" }
+  }
+}
+```
+
+- `leftWidth` / `rightWidth` 是占内容区宽度比例，默认 0.18；`topHeight` / `bottomHeight` 是高度比例，默认 0.12 / 0.20。
+- `hero` 必填，可以是 map / image / video / chart 等；左右/顶/底数组可省略。
+- 适合图 1/2/3/5/8/9/10/12/14 这类构图；如果浮层位置必须自由压在地图上，用 `stage`。
+- 与 `stage` 的区别：`hero-rails` 用结构自动留出安全区；`stage` 用绝对坐标，安全区需要显式 `safeArea`。
+
 ## 选择建议
 
 | 需求信号 | 配方 |
 |----------|------|
+| 中央地图/3D + 四周信息栏 | 10 中心主视觉（hero-rails） |
 | 告警、应急、值班 | 1 运维指挥中心 |
 | 汇报、经营、政务 | 2 经营总览 |
 | 区域、物流、渠道 | 3 地图中心 |

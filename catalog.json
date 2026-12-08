@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "e1e722f552ba304a10de3ef107fe81ce88796edabc60a28b69a59f926d35aa3c",
+  "schemaSha256": "91d6e9ec99de37cab09440020c67471b69115b66f289a4f5b922406f3e43c004",
   "theme": {
     "canonical": [
       "deep-space",
@@ -210,6 +210,7 @@
         "bind",
         "bleed",
         "callout",
+        "calloutStyle",
         "center",
         "chip",
         "chipTone",

@@ -99,6 +99,7 @@ export const CONTAINER_KEYS = new Set([
   ...Object.keys(SCHEMA.$defs.gridContainer.properties),
   ...Object.keys(SCHEMA.$defs.orbitContainer.properties),
   ...Object.keys(SCHEMA.$defs.stageContainer.properties),
+  ...Object.keys(SCHEMA.$defs.heroRailsContainer.properties),
 ])
 export const SPEC_KEYS = new Set(Object.keys(SCHEMA.properties))
 

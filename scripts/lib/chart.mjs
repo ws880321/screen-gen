@@ -1532,8 +1532,27 @@ function buildMapOptionBase(widget, theme, options = {}) {
     const dy = Number(item.dy) || -30
     const labelLng = lng + dx * 0.018
     const labelLat = lat - dy * 0.012
-    const text = item.text || (item.value != null ? `${item.name || ''} ${item.value}`.trim() : String(item.name || ''))
-    return { name: item.name, text, lng, lat, labelLng, labelLat, color: item.color }
+    const unitText = item.unit ? ` ${item.unit}` : ''
+    const numericValue = Number(item.value)
+    const shownValue = Number.isFinite(numericValue) && String(item.value).trim() !== ''
+      ? numericValue.toLocaleString('en-US')
+      : String(item.value ?? '')
+    const valueText = shownValue
+      ? `${shownValue}${unitText}`
+      : ''
+    const lines = [String(item.name || '')]
+    if (valueText) lines.push(valueText)
+    if (item.status) lines.push(String(item.status))
+    const display = item.text || lines.filter(Boolean).join('\n')
+    return {
+      name: item.name,
+      text: item.text || display,
+      display,
+      card: item.card === true || widget.calloutStyle === 'card',
+      width: item.width,
+      tone: item.tone,
+      lng, lat, labelLng, labelLat, color: item.color,
+    }
   }).filter(Boolean)
   // 本地 XYZ 瓦片：仅 shared 模式 + 全国底图；运行时把瓦片图层垫在 geo 下方
   const tileMode = !!options.tileEnabled && widget.basemap === 'tiles' && !!widget.tiles && mapName === 'china'
@@ -1670,6 +1689,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
     })
   }
   if (callouts.length) {
+    const cardMode = callouts.some(item => item.card)
     series.push({
       name: '标注引线',
       type: 'lines',
@@ -1695,13 +1715,19 @@ function buildMapOptionBase(widget, theme, options = {}) {
         color: theme.text,
         fontSize: 11,
         fontWeight: 600,
-        padding: [3, 6],
-        backgroundColor: withAlpha(theme.bg, 0.72),
-        borderColor: withAlpha(accent2, 0.5),
+        lineHeight: cardMode ? 16 : 13,
+        padding: cardMode ? [7, 10] : [3, 6],
+        backgroundColor: cardMode ? withAlpha(theme.bg, 0.92) : withAlpha(theme.bg, 0.72),
+        borderColor: cardMode ? withAlpha(accent2, 0.68) : withAlpha(accent2, 0.5),
         borderWidth: 1,
-        borderRadius: 4,
+        borderRadius: cardMode ? 6 : 4,
+        ...(cardMode ? { align: 'left', verticalAlign: 'middle', overflow: 'break', width: 128 } : {}),
       },
-      data: callouts.map(item => ({ name: item.text, value: [item.labelLng, item.labelLat] })),
+      data: callouts.map(item => ({
+        name: item.display || item.text,
+        value: [item.labelLng, item.labelLat],
+        ...(item.width ? { label: { width: item.width } } : {}),
+      })),
     })
   }
   const pieces = Array.isArray(widget.pieces) && widget.pieces.length ? widget.pieces : null

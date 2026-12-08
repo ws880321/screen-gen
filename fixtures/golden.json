@@ -70,8 +70,8 @@
     "budgetBytes": 2000000
   },
   "stage-command": {
-    "sha256": "285915fbcd946c2327022a63d8316527cf16979aa1b99f126f587369899646cb",
-    "bytes": 1761350,
+    "sha256": "9d190789970ecd1dcadc509b01e842194ba9e5df12ad9c999b506d36936e2640",
+    "bytes": 1761366,
     "budgetBytes": 3000000
   }
 }

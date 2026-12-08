@@ -184,6 +184,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 大屏的视觉中心，给最大面积；建议 ≥ 500×320。
 - **自定义区县底图**：写 `"geo": "hangzhou"` 使用 `assets/geo/hangzhou.json`（同名格式可扩展）；`regions` 名称必须与 GeoJSON 的 `properties.name` 一致，优先于 `scope` / `province`，并可与 `drill` 组合实现区县点击下钻。
 - **下钻聚焦**：`focusDrill: true`（默认）在下钻选中区县/地市时自动缩放到该区域并把其它区域压暗；`dimOthers: false` 可只聚焦、不压暗。
+- **常驻 callout 卡片**：`calloutStyle: "card"` 或单条 `card: true`；每条写 `{ name, value, unit, status?, lng?, lat?, dx?, dy?, width? }`，渲染成“名称 / 数值单位 / 状态”的多行卡片 + 引线。默认仍是单行文字。
 - **单层地图**：`shadow: false` 关掉地图底色/边界阴影；`zoom` 可整体缩小地图（含 callout），适合地图缩在中央、四周放面板的布局。
 - 支持省级 + 省内地市二级底图；名称写简称即可（`广东`、`内蒙古`、`广州`），城市写全称（`广州市`）也能匹配。
 - 没有 `drill` 时底图按数据自动选：所有行政区名都落在同一个省（如北京各区、杭州各区县）就用该省地市图，跨多省则用全国图；需要强制时写 `scope`（`auto` / `china` / `province`）+ `province`。只有省域汇总、没有地市数值时整省按单色显示并标注省份数值。

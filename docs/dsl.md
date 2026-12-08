@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`e1e722f552ba304a10de3ef107fe81ce88796edabc60a28b69a59f926d35aa3c`
+> DSL 版本：`1.0` · schema sha256：`91d6e9ec99de37cab09440020c67471b69115b66f289a4f5b922406f3e43c004`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -215,6 +215,7 @@
 | `links` | 否 | array<`link`> | 城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示 |
 | `source` | 否 | `object` | 把 records/datasets 的行直接映射成地图点位/热力/区域 |
 | `callout` | 否 | array<`object`> | 常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析 |
+| `calloutStyle` | 否 | `text` / `card` | callout 默认样式：text 单行文字，card 多行卡片（名称/数值/状态） |
 | `heatmap` | 否 | array<`object`> | 热力图点：{ lng, lat, value }，需要地理坐标系 |
 | `regions` | 否 | array<`object`> |  |
 | `labels` | 否 | `boolean` |  |
@@ -256,6 +257,11 @@
 | `dx` | 否 | `number` | 标注相对锚点的像素偏移（横向） |
 | `dy` | 否 | `number` | 标注相对锚点的像素偏移（纵向，负数向上） |
 | `color` | 否 | `string` |  |
+| `unit` | 否 | `string` |  |
+| `status` | 否 | `string` |  |
+| `tone` | 否 | `ok` / `warn` / `bad` / `info` |  |
+| `card` | 否 | `boolean` | 该条 callout 使用卡片样式 |
+| `width` | 否 | `number` |  |
 
 #### map.heatmap
 
@@ -821,6 +827,23 @@
 | `status` | 否 | `string` |  |
 | `level` | 否 | `critical` / `major` / `minor` / `info` |  |
 | `detail` | 否 | `string` |  |
+
+### heroRailsContainer
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"hero-rails"` |  |
+| `id` | 否 | `string` |  |
+| `gap` | 否 | `number` | 模块间距，默认 8 |
+| `hero` | 是 | `layoutNode` | 中央主视觉：map / image / video / chart 等 |
+| `top` | 否 | array<`layoutNode`> | 顶部 KPI 条 |
+| `bottom` | 否 | array<`layoutNode`> | 底部明细条 |
+| `left` | 否 | array<`layoutNode`> | 左信息栏 |
+| `right` | 否 | array<`layoutNode`> | 右信息栏 |
+| `leftWidth` | 否 | `number` | 左栏占内容区宽度比例，默认 0.18 |
+| `rightWidth` | 否 | `number` | 右栏占内容区宽度比例，默认 0.18 |
+| `topHeight` | 否 | `number` | 顶部条占内容区高度比例，默认 0.12 |
+| `bottomHeight` | 否 | `number` | 底部条占内容区高度比例，默认 0.20 |
 
 ## 主题
 
