@@ -1,3 +1,2 @@
-# 单条产物与全尺寸截图体积大，保留在本地用于评分/预览；索引、原文、spec、评分与缩略图进版本库。
-projects/*/dist/
-projects/*/screenshot.png
+# 产物是生成当时的 skill 快照，默认随台账一起入库（dist/index.html + screenshot.png）。
+# 如果后续 100 条体积太大，再在这里改为外置存储，并在 meta.json 保留 artifacts 哈希。

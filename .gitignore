@@ -2,6 +2,9 @@
 .tmp-*
 node_modules/
 dist/
+# 验证台账里的产物是历史快照，要入库
+!benchmarks/projects/*/dist/
+!benchmarks/projects/*/dist/**
 .screen-cache/
 
 # 本地演示产物，不入库

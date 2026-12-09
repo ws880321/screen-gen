@@ -160,6 +160,9 @@ export function renderBenchSite({ root, bench, entries, summary }) {
     metaText: entry.metaText,
     files: entry.files,
     available: availability(root, entry),
+    artifacts: entry.artifacts || {},
+    skill: entry.skill || null,
+    sealedAt: entry.sealedAt || null,
   }))
   const json = JSON.stringify(data).replace(/</g, '\\u003c')
 
@@ -335,6 +338,7 @@ h1 em{font-style:italic;color:var(--acid)}
 .file-card:hover,.file-card.is-active{border-color:var(--cyan)}
 .file-card b{display:block;font:11px/1.3 var(--mono);color:var(--text)}
 .file-card small{display:block;margin-top:5px;color:var(--dim);font:10px/1.4 var(--mono);word-break:break-all}
+.file-card .file-hash{margin-top:6px;color:var(--dim);font-size:9px;letter-spacing:.04em}
 .file-card.is-disabled{opacity:.4;cursor:not-allowed}
 .file-preview{margin-top:2px}
 .file-preview .empty{color:var(--dim);font:11px/1.7 var(--mono);padding:14px;border:1px dashed var(--line);border-radius:10px}
@@ -646,11 +650,16 @@ h1 em{font-style:italic;color:var(--acid)}
       ['screenshot', 'screenshot.png', 'image', '', '全尺寸截图'],
       ['dist', 'dist/index.html', 'dist', '', '可交互成片'],
     ];
+    var artifactKeys = { requirement: 'requirement', spec: 'spec', report: 'report', gate: 'gate', screenshot: 'screenshot', dist: 'html' };
     return defs.map(function(def){
       var key = def[0], name = def[1], kind = def[2], text = def[3], note = def[4];
       var ok = item.available && item.available[key];
+      var art = item.artifacts && item.artifacts[artifactKeys[key]];
+      var hash = art
+        ? '<small class="file-hash">' + Math.round(art.bytes / 1024) + ' KB · ' + escapeHtml(String(art.sha256).slice(0, 10)) + '…</small>'
+        : '';
       return '<button type="button" class="file-card' + (ok ? '' : ' is-disabled') + '" data-file="' + key + '" data-kind="' + kind + '"' + (ok ? '' : ' disabled') + '>'
-        + '<b>' + escapeHtml(name) + '</b><small>' + escapeHtml(note) + '</small></button>';
+        + '<b>' + escapeHtml(name) + '</b><small>' + escapeHtml(note) + '</small>' + hash + '</button>';
     }).join('');
   }
   function showFile(key, kind, item){
@@ -678,7 +687,7 @@ h1 em{font-style:italic;color:var(--acid)}
       metaRow('TOKEN', item.tokensText),
       metaRow('结论', item.decisionLabel),
       metaRow('模型', item.model || '—'),
-      metaRow('提交', item.commit || '—'),
+      metaRow('提交', (item.skill?.commit || item.commit || '—') + (item.skill?.version ? ' · v' + item.skill.version : '')),
       metaRow('渲染', item.renderMs != null ? item.renderMs + 'ms' : '—'),
     ].join('');
     mBrief.textContent = item.requirementText || '（未登记原文）';

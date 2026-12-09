@@ -20,8 +20,8 @@ benchmarks/
 │   ├── requirement.md         原始需求（入账时复制/写入）
 │   ├── meta.json              时间、token、模型、commit、渲染耗时
 │   ├── screen.json            screen-gen 输入
-│   ├── dist/                  生成产物（本地，不进 git）
-│   ├── screenshot.png         全尺寸截图（评分探针用，不进 git）
+│   ├── dist/                  生成产物快照（入库）
+│   ├── screenshot.png         全尺寸截图（评分探针用，入库）
 │   ├── thumb.png              640px 缩略图（页面用）
 │   └── score/
 │       ├── result.json        screen-score 兼容结果
@@ -53,6 +53,8 @@ node scripts/bench.mjs finish --id R001 \
 
 # 5. 单独重跑评分 / 重建页面
 node scripts/bench.mjs score --id R001
+node scripts/bench.mjs seal --id R001     # 固化产物哈希 + skill 版本/提交
+node scripts/bench.mjs verify --id R001   # 复核快照未被改动
 node scripts/bench.mjs build
 ```
 
@@ -96,5 +98,6 @@ node scripts/bench.mjs list
 
 - 目标是 100 条需求；`bench.json` 的 `target` 控制进度分母。
 - 样例条目在 `summary.sample=true` 时标记为「样例」，不计入平均值。
-- `dist/` 与全尺寸 `screenshot.png` 默认不进 git（见 `.gitignore`）；缩略图、spec、评分与原文保留。
+- `dist/`、全尺寸截图、spec、评分与原文都作为**历史快照**入库；`meta.artifacts` 记录每个文件的字节数与 sha256，`meta.skill` 记录生成时的 skill 版本/DSL/提交。
+- 只预览、不参与评分的文件可后续外置存储；当前优先保证「生成当时的产物」可追溯。
 - 页面不联网、不依赖构建工具。

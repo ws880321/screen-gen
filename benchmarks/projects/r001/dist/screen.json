@@ -1,0 +1,681 @@
+{
+  "version": "1.0",
+  "title": "城市冷链物流运行监控",
+  "subtitle": "COLD CHAIN LOGISTICS · LIVE OPERATIONS",
+  "theme": "deep-space",
+  "header": {
+    "layout": "left"
+  },
+  "state": {
+    "axes": {
+      "time": {
+        "control": "segment",
+        "label": "时段",
+        "default": "day",
+        "nav": "center",
+        "options": [
+          {
+            "value": "day",
+            "label": "白天"
+          },
+          {
+            "value": "night",
+            "label": "夜间",
+            "widgets": {
+              "kpi-vehicles": {
+                "value": 154,
+                "delta": -18.4,
+                "deltaGood": false
+              },
+              "kpi-capacity": {
+                "value": 64.2,
+                "delta": -14.2,
+                "deltaGood": false
+              },
+              "kpi-fulfill": {
+                "value": 93.8,
+                "delta": -2.4,
+                "deltaGood": false
+              },
+              "kpi-alert": {
+                "value": 5,
+                "delta": -7
+              },
+              "map-main": {
+                "points": [
+                  {
+                    "name": "朝阳区",
+                    "value": 46,
+                    "lng": 116.486,
+                    "lat": 39.921
+                  },
+                  {
+                    "name": "海淀区",
+                    "value": 32,
+                    "lng": 116.298,
+                    "lat": 39.959
+                  },
+                  {
+                    "name": "顺义区",
+                    "value": 58,
+                    "lng": 116.655,
+                    "lat": 40.13
+                  },
+                  {
+                    "name": "大兴区",
+                    "value": 41,
+                    "lng": 116.341,
+                    "lat": 39.726
+                  },
+                  {
+                    "name": "通州区",
+                    "value": 27,
+                    "lng": 116.657,
+                    "lat": 39.909
+                  },
+                  {
+                    "name": "昌平区",
+                    "value": 22,
+                    "lng": 116.235,
+                    "lat": 40.22
+                  }
+                ],
+                "pulse": [
+                  {
+                    "name": "顺义区",
+                    "value": 2,
+                    "lng": 116.655,
+                    "lat": 40.13
+                  }
+                ],
+                "links": [
+                  {
+                    "from": [
+                      116.655,
+                      40.13
+                    ],
+                    "to": [
+                      116.486,
+                      39.921
+                    ],
+                    "value": 1.6
+                  },
+                  {
+                    "from": [
+                      116.341,
+                      39.726
+                    ],
+                    "to": [
+                      116.657,
+                      39.909
+                    ],
+                    "value": 1.2
+                  }
+                ]
+              },
+              "rank-storage": {
+                "items": [
+                  {
+                    "name": "顺义空港冷库",
+                    "value": 78
+                  },
+                  {
+                    "name": "大兴医药冷库",
+                    "value": 62
+                  },
+                  {
+                    "name": "通州生鲜冷库",
+                    "value": 55
+                  },
+                  {
+                    "name": "海淀医药冷库",
+                    "value": 43
+                  },
+                  {
+                    "name": "房山果蔬冷库",
+                    "value": 38
+                  }
+                ]
+              },
+              "list-alerts": {
+                "items": [
+                  {
+                    "time": "21:42",
+                    "level": "major",
+                    "text": "京A·6K13 顺义空港园 -16.8℃ 超阈值 3.1℃"
+                  },
+                  {
+                    "time": "20:58",
+                    "level": "minor",
+                    "text": "京B·2M77 大兴医药园 制冷机组切换"
+                  },
+                  {
+                    "time": "19:36",
+                    "level": "info",
+                    "text": "通州生鲜园 2 号库 门磁复位"
+                  }
+                ]
+              },
+              "chart-orders": {
+                "series": [
+                  {
+                    "name": "全部订单",
+                    "data": [
+                      12,
+                      9,
+                      7,
+                      6,
+                      8,
+                      14,
+                      22,
+                      28,
+                      31,
+                      27,
+                      19,
+                      13
+                    ]
+                  },
+                  {
+                    "name": "冷链订单",
+                    "data": [
+                      8,
+                      6,
+                      5,
+                      4,
+                      6,
+                      10,
+                      15,
+                      19,
+                      21,
+                      18,
+                      13,
+                      9
+                    ]
+                  }
+                ]
+              },
+              "chart-lines": {
+                "series": [
+                  {
+                    "name": "准点率",
+                    "data": [
+                      92,
+                      88,
+                      95,
+                      96,
+                      91
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.23,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-vehicles",
+            "title": "在途冷藏车",
+            "value": 286,
+            "unit": "辆",
+            "delta": 6.4,
+            "icon": "network",
+            "spark": [
+              270.2,
+              319.3,
+              283,
+              264.8,
+              266.4,
+              241.2,
+              255.9,
+              300.6,
+              258.7,
+              274.9,
+              285.6,
+              238.9
+            ]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-capacity",
+            "title": "冷库容量利用率",
+            "value": 78.4,
+            "unit": "%",
+            "delta": 3.2,
+            "icon": "database",
+            "spark": [
+              85.1,
+              82.3,
+              80.4,
+              92,
+              91,
+              81.4,
+              68.1,
+              69.9,
+              89.6,
+              78.5,
+              66.2,
+              87.9
+            ]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-fulfill",
+            "title": "订单履约率",
+            "value": 96.2,
+            "unit": "%",
+            "delta": 1.1,
+            "icon": "target",
+            "spark": [
+              80.4,
+              89,
+              79.6,
+              94.5,
+              111.3,
+              105.2,
+              95.9,
+              109.5,
+              95.9,
+              106,
+              110.3,
+              100.7
+            ]
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-alert",
+            "title": "温控告警",
+            "value": 12,
+            "unit": "次",
+            "delta": -3,
+            "deltaGood": false,
+            "tone": "warning",
+            "icon": "alert",
+            "spark": [
+              10.2,
+              13.9,
+              11.8,
+              13.9,
+              10.5,
+              11.1,
+              12.7,
+              11,
+              10.4,
+              12.4,
+              10.6,
+              11
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "col",
+            "weight": 2.3,
+            "gap": 14,
+            "children": [
+              {
+                "type": "map",
+                "id": "map-main",
+                "title": "全市冷链节点与线路",
+                "weight": 2,
+                "scope": "province",
+                "province": "北京",
+                "roam": true,
+                "regions": [
+                  {
+                    "name": "朝阳区",
+                    "value": 82
+                  },
+                  {
+                    "name": "海淀区",
+                    "value": 68
+                  },
+                  {
+                    "name": "顺义区",
+                    "value": 96
+                  },
+                  {
+                    "name": "大兴区",
+                    "value": 74
+                  },
+                  {
+                    "name": "通州区",
+                    "value": 63
+                  },
+                  {
+                    "name": "昌平区",
+                    "value": 58
+                  },
+                  {
+                    "name": "房山区",
+                    "value": 51
+                  },
+                  {
+                    "name": "丰台区",
+                    "value": 49
+                  },
+                  {
+                    "name": "平谷区",
+                    "value": 37
+                  },
+                  {
+                    "name": "密云区",
+                    "value": 31
+                  }
+                ],
+                "points": [
+                  {
+                    "name": "朝阳区",
+                    "value": 92,
+                    "lng": 116.486,
+                    "lat": 39.921
+                  },
+                  {
+                    "name": "海淀区",
+                    "value": 74,
+                    "lng": 116.298,
+                    "lat": 39.959
+                  },
+                  {
+                    "name": "顺义区",
+                    "value": 108,
+                    "lng": 116.655,
+                    "lat": 40.13
+                  },
+                  {
+                    "name": "大兴区",
+                    "value": 86,
+                    "lng": 116.341,
+                    "lat": 39.726
+                  },
+                  {
+                    "name": "通州区",
+                    "value": 61,
+                    "lng": 116.657,
+                    "lat": 39.909
+                  },
+                  {
+                    "name": "昌平区",
+                    "value": 44,
+                    "lng": 116.235,
+                    "lat": 40.22
+                  },
+                  {
+                    "name": "房山区",
+                    "value": 32,
+                    "lng": 116.143,
+                    "lat": 39.749
+                  },
+                  {
+                    "name": "平谷区",
+                    "value": 26,
+                    "lng": 117.121,
+                    "lat": 40.14
+                  }
+                ],
+                "pulse": [
+                  {
+                    "name": "顺义区",
+                    "value": 4,
+                    "lng": 116.655,
+                    "lat": 40.13
+                  },
+                  {
+                    "name": "大兴区",
+                    "value": 2,
+                    "lng": 116.341,
+                    "lat": 39.726
+                  }
+                ],
+                "links": [
+                  {
+                    "from": [
+                      116.655,
+                      40.13
+                    ],
+                    "to": [
+                      116.486,
+                      39.921
+                    ],
+                    "value": 2.2
+                  },
+                  {
+                    "from": [
+                      116.341,
+                      39.726
+                    ],
+                    "to": [
+                      116.657,
+                      39.909
+                    ],
+                    "value": 1.6
+                  },
+                  {
+                    "from": [
+                      116.235,
+                      40.22
+                    ],
+                    "to": [
+                      116.298,
+                      39.959
+                    ],
+                    "value": 1.2
+                  }
+                ],
+                "calloutStyle": "card",
+                "callout": [
+                  {
+                    "name": "顺义区",
+                    "value": 108,
+                    "unit": "车",
+                    "tone": "bad",
+                    "status": "温控 4 起",
+                    "lng": 116.655,
+                    "lat": 40.13
+                  },
+                  {
+                    "name": "大兴区",
+                    "value": 86,
+                    "unit": "车",
+                    "tone": "warn",
+                    "status": "温控 2 起",
+                    "lng": 116.341,
+                    "lat": 39.726
+                  }
+                ],
+                "ring": {
+                  "value": 286,
+                  "unit": "辆",
+                  "label": "在途冷藏车",
+                  "ticks": 96,
+                  "tone": "info"
+                }
+              },
+              {
+                "type": "row",
+                "weight": 0.72,
+                "gap": 14,
+                "children": [
+                  {
+                    "type": "chart",
+                    "id": "chart-orders",
+                    "title": "近 12 小时订单",
+                    "kind": "area",
+                    "weight": 1.35,
+                    "categories": [
+                      "00",
+                      "02",
+                      "04",
+                      "06",
+                      "08",
+                      "10",
+                      "12",
+                      "14",
+                      "16",
+                      "18",
+                      "20",
+                      "22"
+                    ],
+                    "unit": "单",
+                    "series": [
+                      {
+                        "name": "全部订单",
+                        "data": [
+                          18,
+                          14,
+                          11,
+                          16,
+                          34,
+                          52,
+                          61,
+                          58,
+                          49,
+                          41,
+                          33,
+                          26
+                        ]
+                      },
+                      {
+                        "name": "冷链订单",
+                        "data": [
+                          11,
+                          9,
+                          7,
+                          10,
+                          21,
+                          32,
+                          39,
+                          36,
+                          30,
+                          25,
+                          20,
+                          16
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "chart",
+                    "id": "chart-lines",
+                    "title": "线路准点率",
+                    "kind": "horizontalBar",
+                    "weight": 1,
+                    "unit": "%",
+                    "categories": [
+                      "京沪线",
+                      "京哈线",
+                      "京港澳",
+                      "京津线",
+                      "京昆线"
+                    ],
+                    "max": 100,
+                    "series": [
+                      {
+                        "name": "准点率",
+                        "data": [
+                          97,
+                          94,
+                          98,
+                          99,
+                          93
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 0.92,
+            "gap": 14,
+            "children": [
+              {
+                "type": "rank",
+                "id": "rank-storage",
+                "title": "冷库容量 TOP",
+                "weight": 1,
+                "items": [
+                  {
+                    "name": "顺义空港冷库",
+                    "value": 128
+                  },
+                  {
+                    "name": "大兴医药冷库",
+                    "value": 106
+                  },
+                  {
+                    "name": "通州生鲜冷库",
+                    "value": 92
+                  },
+                  {
+                    "name": "海淀医药冷库",
+                    "value": 78
+                  },
+                  {
+                    "name": "房山果蔬冷库",
+                    "value": 63
+                  },
+                  {
+                    "name": "昌平中央厨房",
+                    "value": 51
+                  }
+                ]
+              },
+              {
+                "type": "list",
+                "id": "list-alerts",
+                "title": "温度告警",
+                "weight": 1.15,
+                "items": [
+                  {
+                    "time": "09:42",
+                    "level": "critical",
+                    "text": "京A·8F29 顺义空港园 -18.6℃ 超阈值 4.2℃"
+                  },
+                  {
+                    "time": "09:18",
+                    "level": "major",
+                    "text": "京B·3K77 大兴医药园 温度回升 2.8℃"
+                  },
+                  {
+                    "time": "08:56",
+                    "level": "major",
+                    "text": "京A·6M12 朝阳冷链仓 门磁超时 9 分钟"
+                  },
+                  {
+                    "time": "08:31",
+                    "level": "minor",
+                    "text": "京C·2L08 通州生鲜园 制冷机组切换"
+                  },
+                  {
+                    "time": "07:47",
+                    "level": "minor",
+                    "text": "京A·9Q31 海淀医药园 回温 1.6℃"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

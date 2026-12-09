@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -36,11 +37,13 @@ import {
   usageFromMeta,
 } from './lib/bench-store.mjs'
 import { renderBenchSite } from './lib/bench-site.mjs'
+import { DSL_VERSION } from './lib/schema.mjs'
 import { resolveRequest, sendFile } from './lib/static.mjs'
 import { takeScreenshot } from './verify.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_BENCH_ROOT = path.join(ROOT, 'benchmarks')
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 function usage() {
   console.log(`screen-gen benchmark —— 需求 → 大屏 → 评分 验证台账
@@ -53,6 +56,8 @@ function usage() {
        [--screenshot screen.png] [--render-ms 1200] [--profile default]
        [--tokens-total 12345] [--no-score] [--no-build]
   bench score --id R001 [--profile default]
+  bench seal --id R001      # 记录产物 sha256 + skill 版本/提交
+  bench verify --id R001    # 复核产物快照是否被改动
   bench build
   bench serve [--port 8080] [--open]   # HTTP 预览，解决 file:// 下 iframe 空白
   bench list
@@ -137,6 +142,42 @@ function scoreDir(dir) {
   const target = path.join(dir, 'score')
   fs.mkdirSync(target, { recursive: true })
   return target
+}
+
+function sha256File(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+/** 把当前 skill 产物固化成可复核的快照：相对路径 + 字节数 + sha256。 */
+function sealArtifacts(dir, skillOverride = {}) {
+  const files = {
+    html: 'dist/index.html',
+    screenshot: 'screenshot.png',
+    thumb: 'thumb.png',
+    spec: 'screen.json',
+    requirement: 'requirement.md',
+    gate: 'score/gate.json',
+    report: 'score/report.md',
+  }
+  const artifacts = {}
+  for (const [key, rel] of Object.entries(files)) {
+    const file = path.join(dir, rel)
+    if (!fs.existsSync(file)) continue
+    artifacts[key] = {
+      path: rel,
+      bytes: fs.statSync(file).size,
+      sha256: sha256File(file),
+    }
+  }
+  return {
+    artifacts,
+    skill: {
+      version: skillOverride.version || PKG.version,
+      dslVersion: DSL_VERSION,
+      commit: skillOverride.commit || gitCommit(),
+    },
+    sealedAt: new Date().toISOString(),
+  }
 }
 
 function runOrThrow(command, args, label) {
@@ -353,6 +394,12 @@ function doFinish(opts) {
       console.error(`⚠ 评分失败（产物已入账）：${e.message}`)
     }
   }
+  // 生成当时的 skill 产物快照：后续重渲染不会覆盖这份历史证据
+  const sealed = sealArtifacts(dir, { commit: nextMeta.commit })
+  nextMeta.artifacts = sealed.artifacts
+  nextMeta.skill = sealed.skill
+  nextMeta.sealedAt = sealed.sealedAt
+  fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
   item.status = 'done'
   item.completedAt = finishedAt
   item.summary = {
@@ -393,6 +440,62 @@ function doScore(opts) {
   saveBench(root, bench)
   if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
   log(opts, { ok: true, id: item.id, score }, `✓ ${item.id} 评分：${score.score}（${score.grade}）· ${score.decision || '—'}`)
+}
+
+function doSeal(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  const dir = projectDir(root, item.id)
+  const metaFile = path.join(dir, 'meta.json')
+  const meta = readJson(metaFile)
+  if (!meta) throw new Error(`缺少 ${metaFile}，先运行 bench finish`)
+  const sealed = sealArtifacts(dir, { version: opts.version, commit: opts.commit || meta.commit })
+  const next = { ...meta, artifacts: sealed.artifacts, skill: sealed.skill, sealedAt: sealed.sealedAt }
+  fs.writeFileSync(metaFile, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, { ok: true, id: item.id, artifacts: sealed.artifacts, skill: sealed.skill }, `✓ ${item.id} 产物已固化：${Object.keys(sealed.artifacts).length} 个文件 · skill ${sealed.skill.version} @ ${sealed.skill.commit || '未提交'}`)
+}
+
+function doVerify(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  const dir = projectDir(root, item.id)
+  const meta = readJson(path.join(dir, 'meta.json')) || {}
+  if (!meta.artifacts || !Object.keys(meta.artifacts).length) {
+    throw new Error(`${item.id} 还没有产物快照，先运行 bench seal --id ${item.id}`)
+  }
+  const rows = []
+  for (const [key, artifact] of Object.entries(meta.artifacts)) {
+    const file = path.join(dir, artifact.path)
+    if (!fs.existsSync(file)) {
+      rows.push({ key, path: artifact.path, ok: false, issue: '文件缺失' })
+      continue
+    }
+    const bytes = fs.statSync(file).size
+    const sha256 = sha256File(file)
+    rows.push({
+      key,
+      path: artifact.path,
+      ok: bytes === artifact.bytes && sha256 === artifact.sha256,
+      bytes,
+      sha256,
+      expectedBytes: artifact.bytes,
+      expectedSha256: artifact.sha256,
+    })
+  }
+  const ok = rows.every(row => row.ok)
+  if (opts.json) {
+    console.log(JSON.stringify({ ok, id: item.id, skill: meta.skill, artifacts: rows }, null, 2))
+  }
+  else {
+    console.log(`${ok ? '✓' : '✗'} ${item.id} 产物快照${ok ? '一致' : '不一致'}（skill ${meta.skill?.version || '?'} @ ${meta.skill?.commit || '?'}）`)
+    for (const row of rows) {
+      console.log(`  ${row.ok ? '✓' : '✗'} ${row.path}${row.ok ? '' : `（${row.issue || '哈希/字节不一致'}）`}`)
+    }
+  }
+  if (!ok) process.exit(1)
 }
 
 function doBuild(opts) {
@@ -485,6 +588,8 @@ function main() {
       case 'start': doStart(opts); break
       case 'finish': doFinish(opts); break
       case 'score': doScore(opts); break
+      case 'seal': doSeal(opts); break
+      case 'verify': doVerify(opts); break
       case 'build': doBuild(opts); break
       case 'serve': doServe(opts); break
       case 'list':
