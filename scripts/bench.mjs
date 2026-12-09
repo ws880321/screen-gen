@@ -221,6 +221,7 @@ export function scoreProject(root, item, options = {}) {
   ], 'extract_evidence')
   const gateArgs = [
     gate, '--result', resultJson, '--evidence', evidence,
+    '--requirements', requirement,
     '--profile', options.profile || 'default', '--out', gateFile,
   ]
   if (fs.existsSync(screenshot)) gateArgs.push('--screenshot', screenshot)
