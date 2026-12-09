@@ -40,6 +40,7 @@ import { parseNumber } from './lib/numbers.mjs'
 import { buildPlan, formatPlan } from './plan.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
+import { buildViewSpecs } from './lib/split-views.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
@@ -3211,6 +3212,97 @@ test('状态矩阵示例产出运行时状态数据', () => {
   }
   for (const idx of Object.values(payload.baseWidgets)) {
     assert.ok(Number.isInteger(idx) && idx < payload.widgetPool.length, `基准组件索引越界 ${idx}`)
+  }
+})
+
+test('split-views：视图轴拆分后只保留其余数据轴', () => {
+  const spec = {
+    version: '1.0', title: '分视图', theme: 'deep-space',
+    state: {
+      axes: {
+        view: {
+          control: 'segment', default: 'overview',
+          options: [
+            { value: 'overview', label: '总览', layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '总量', value: 1 }] } },
+            { value: 'detail', label: '明细', layout: { type: 'row', children: [{ type: 'rank', id: 'r1', title: '排行', items: [{ name: 'A', value: 9 }] }] } },
+          ],
+        },
+        time: { control: 'segment', default: 'am', options: [{ value: 'am', label: '上午' }, { value: 'pm', label: '下午' }] },
+      },
+      scenes: [
+        { id: 'only-detail', when: { view: 'detail', time: 'pm' }, widgets: { r1: { title: '晚间排行' } } },
+      ],
+    },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '总量', value: 1 }] },
+  }
+  const plan = buildViewSpecs(spec)
+  assert.equal(plan.axis.name, 'view')
+  assert.equal(plan.views.length, 2)
+  const overview = plan.views[0].spec
+  const detail = plan.views[1].spec
+  assert.equal(overview.state.axes.view, undefined, '视图轴应被移除')
+  assert.ok(overview.state.axes.time, '其余数据轴应保留')
+  assert.equal(overview.layout.children[0].type, 'kpi')
+  assert.equal(detail.layout.children[0].type, 'rank')
+  assert.equal(detail.state.scenes.length, 1, '属于本视图的场景应保留')
+  assert.equal(detail.state.scenes[0].when.view, undefined, '场景里的视图条件应被去掉')
+  assert.equal(overview.state.scenes.length, 0, '其它视图的场景应移除')
+})
+
+test('split-views CLI：独立 HTML + 入口页 + deliver 校验', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-split-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '分视图测试', theme: 'deep-space',
+      state: {
+        axes: {
+          view: {
+            control: 'segment', default: 'a',
+            options: [
+              { value: 'a', label: '视图A', layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: 'A', value: 1 }] } },
+              { value: 'b', label: '视图B', layout: { type: 'row', children: [{ type: 'kpi', id: 'k2', title: 'B', value: 2 }] } },
+            ],
+          },
+          time: { control: 'segment', default: 'am', options: [{ value: 'am', label: '上午' }, { value: 'pm', label: '下午' }] },
+        },
+      },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: 'A', value: 1 }] },
+    }), 'utf8')
+
+    const out = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'render.mjs'), specPath, '--out', out, '--split-views', '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const payload = JSON.parse(run.stdout)
+    assert.equal(payload.splitViews.views.length, 2)
+    for (const name of ['index.html', 'view-1.html', 'view-2.html', 'view-1.json', 'view-2.json']) {
+      assert.ok(fs.existsSync(path.join(out, name)), `缺少 ${name}`)
+    }
+    const view = fs.readFileSync(path.join(out, 'view-1.html'), 'utf8')
+    assert.ok(view.includes('split-view-nav'), '视图页缺少切换条')
+    const saved = JSON.parse(fs.readFileSync(path.join(out, 'view-1.json'), 'utf8'))
+    assert.equal(saved.state.axes.view, undefined)
+    assert.ok(saved.state.axes.time, '其余轴应保留')
+    const index = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+    assert.ok(index.includes('"detail"') || index.includes('"b":"view-2.html"'), '入口页缺少视图映射')
+    assert.ok(index.includes('hashchange'), '入口页应兼容旧深链')
+
+    const dist = path.join(tmp, 'deliver')
+    const deliver = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'deliver.mjs'), specPath, '--out', dist, '--split-views', '--check', '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(deliver.status, 0, deliver.stdout + deliver.stderr)
+    const report = JSON.parse(deliver.stdout)
+    assert.equal(report.check.ok, true, JSON.stringify(report.check.issues))
+    assert.equal(report.manifest.splitViews.views.length, 2)
+    for (const name of ['view-1.html', 'view-2.html']) {
+      assert.ok(report.manifest.artifacts.some(artifact => artifact.path === name), `manifest 缺少 ${name}`)
+    }
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
 

@@ -41,6 +41,7 @@ import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
 import { resolveMediaAssets } from './lib/media.mjs'
+import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
@@ -1584,6 +1585,9 @@ function usage() {
   --no-demo           不补演示数据（缺数据的组件显示「暂无数据」）
   --require-data      只允许真实数据，缺数据的组件直接报错
   --layout <id>       强制自动布局配方（${RECIPE_IDS.join(' | ')}），用于调试对比
+  --split-views       分视图构建：每个「选项带 layout」的视图轴单独产出
+                      view-*.html + 入口 index.html，避免状态组合数相乘
+  --view-axis <name>  指定分视图使用的 state 轴（默认第一个带 layout 的轴）
   --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝渲染
   --audit-source <file>  渲染前核对数字是否来自原始数据，对不上直接失败
   --audit-allow <a,b>    审计时明确允许的派生值
@@ -1621,6 +1625,8 @@ function parseArgs(argv) {
     cacheDir: null,
     watch: false,
     json: false,
+    splitViews: false,
+    viewAxis: null,
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -1685,6 +1691,12 @@ function parseArgs(argv) {
         break
       case '--cache-dir':
         opts.cacheDir = argv[++i]
+        break
+      case '--split-views':
+        opts.splitViews = true
+        break
+      case '--view-axis':
+        opts.viewAxis = argv[++i]
         break
       case '--watch':
       case '-w':
@@ -1867,6 +1879,104 @@ function main() {
     auditSource,
     auditAllow,
     layoutRecipe: opts.layoutRecipe,
+  }
+
+  // F 方案 B：分视图构建。每个视图单独渲染，状态组合只按其余数据轴展开。
+  if (opts.splitViews) {
+    if (opts.vue) {
+      console.error('--split-views 只支持 HTML 产物，不能和 --vue 同时使用')
+      process.exit(2)
+    }
+    let plan
+    try {
+      plan = buildViewSpecs(spec, opts.viewAxis)
+    }
+    catch (e) {
+      console.error(`\n✗ ${e.message}\n`)
+      process.exit(1)
+    }
+    const outputs = []
+    const viewReports = []
+    const written = new Set()
+    const writeAsset = (result) => {
+      for (const asset of result.externalAssets || []) {
+        if (written.has(asset.path)) continue
+        written.add(asset.path)
+        const target = path.join(outDir, asset.path)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        const content = asset.content ?? (asset.absolute ? fs.readFileSync(asset.source, 'utf8') : readAsset(asset.source))
+        fs.writeFileSync(target, content, 'utf8')
+        outputs.push(target)
+      }
+      for (const asset of result.mediaAssets || []) {
+        if (written.has(asset.path)) continue
+        written.add(asset.path)
+        const target = path.join(outDir, asset.path)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.copyFileSync(asset.from, target)
+        outputs.push(target)
+      }
+      for (const source of result.tileSources || []) {
+        const key = `tiles:${source.from}`
+        if (written.has(key)) continue
+        written.add(key)
+        const target = path.join(outDir, 'assets', 'tiles')
+        fs.cpSync(source.from, target, { recursive: true })
+        outputs.push(target)
+      }
+    }
+    for (const view of plan.views) {
+      let viewResult
+      try {
+        viewResult = renderScreen(view.spec, renderOptions)
+      }
+      catch (e) {
+        console.error(`\n✗ 视图「${view.label}」渲染失败：${e.message}\n`)
+        process.exit(1)
+      }
+      const rel = nameDir === '.' ? view.file : `${nameDir}/${view.file}`
+      const target = path.join(outDir, rel)
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, injectViewNav(viewResult.html, plan, view.value), 'utf8')
+      const jsonTarget = target.replace(/\.html$/, '.json')
+      fs.writeFileSync(jsonTarget, JSON.stringify(viewResult.doc, null, 2), 'utf8')
+      outputs.push(target, jsonTarget)
+      writeAsset(viewResult)
+      viewReports.push({
+        label: view.label,
+        value: view.value,
+        file: rel,
+        widgets: viewResult.totalWidgets,
+        charts: viewResult.charts.length,
+        stateCombos: viewResult.stateData ? Object.keys(viewResult.stateData.states).length : 0,
+      })
+    }
+    fs.writeFileSync(htmlPath, renderViewIndex(plan, {
+      title: spec.title ? `${spec.title} · 视图` : '视图入口',
+    }), 'utf8')
+    outputs.unshift(htmlPath)
+    timing?.add('write')
+    const timings = timing?.finish()
+
+    if (opts.json) {
+      console.log(JSON.stringify({
+        ok: true,
+        splitViews: { axis: plan.axis, views: viewReports },
+        outputs: outputs.map(p => path.relative(process.cwd(), p)),
+        ...(requirements ? { requirements } : {}),
+        ...(timings ? { timings } : {}),
+      }, null, 2))
+      return
+    }
+    console.log(`\n✓ 已分视图生成 ${viewReports.length} 个页面 + 入口 ${path.relative(process.cwd(), htmlPath)}`)
+    console.log(`  视图轴：${plan.axis.name}（${plan.axis.label}）`)
+    for (const report of viewReports) {
+      console.log(`  - ${report.label}：${report.file} · 组件 ${report.widgets} 个${report.stateCombos ? ` · 状态 ${report.stateCombos} 个` : ''}`)
+    }
+    if (requirements) console.log(`  ${formatRequirementsGate(requirements)}`)
+    if (timings) console.log(`  耗时：${timings.totalMs}ms`)
+    console.log('')
+    return
   }
 
   let result

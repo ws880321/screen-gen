@@ -21,6 +21,7 @@ import { loadAuditConfig } from './lib/audit-config.mjs'
 import { structuredErrors } from './lib/errors.mjs'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { flattenWidgets } from './lib/layout.mjs'
+import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
 import {
   evaluateRequirements,
   loadRequirements,
@@ -44,7 +45,8 @@ function usage() {
     [--patch patch.json] [--requirements requirements.json]
     [--audit-source <file>] [--audit-allow <a,b>]
     [--screenshot [file]] [--gzip] [--pages] [--zip] [--check]
-    [--no-demo] [--layout <id>] [--json] [--force]
+    [--no-demo] [--layout <id>] [--split-views [--view-axis <name>]]
+    [--json] [--force]
 
 选项:
   --out <dir>            输出目录（默认 ./dist）
@@ -59,6 +61,8 @@ function usage() {
   --check                交付校验：manifest 哈希、外链、eval、CSP
   --no-demo              不补演示数据
   --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
+  --split-views          分视图构建：每个视图独立 HTML + 入口 index.html
+  --view-axis <name>     指定分视图使用的 state 轴
   --force                门禁/校验失败时也继续（不建议）
   --json                 JSON 输出
 `)
@@ -82,6 +86,8 @@ function parseArgs(argv) {
     layoutRecipe: null,
     json: false,
     force: false,
+    splitViews: false,
+    viewAxis: null,
   }
   let i = 0
   const value = flag => {
@@ -110,6 +116,8 @@ function parseArgs(argv) {
       case '--zip': opts.zip = true; break
       case '--check': opts.check = true; break
       case '--no-demo': opts.demo = false; break
+      case '--split-views': opts.splitViews = true; break
+      case '--view-axis': opts.viewAxis = value('--view-axis'); break
       case '--layout': {
         const id = value('--layout')
         if (!RECIPE_IDS.includes(id)) {
@@ -260,10 +268,31 @@ export function checkDelivery(outDir) {
     liveClient = doc?.live?.mode === 'client'
   }
   catch { /* 没有 screen.json 时按离线产物处理 */ }
-  const htmlPath = path.join(outDir, 'index.html')
-  const security = fs.existsSync(htmlPath)
-    ? scanSecurity(fs.readFileSync(htmlPath, 'utf8'), { liveClient })
-    : { ok: false, issues: ['E_SECURITY: 缺少 index.html'] }
+  const htmlArtifacts = (manifest.artifacts || [])
+    .map(artifact => artifact.path)
+    .filter(name => /\.html$/i.test(name))
+  if (!htmlArtifacts.includes('index.html') && fs.existsSync(path.join(outDir, 'index.html'))) {
+    htmlArtifacts.unshift('index.html')
+  }
+  const security = { ok: true, issues: [], files: [] }
+  if (!htmlArtifacts.length) {
+    security.ok = false
+    security.issues.push('E_SECURITY: 缺少 index.html')
+  }
+  for (const name of htmlArtifacts) {
+    const file = path.join(outDir, name)
+    if (!fs.existsSync(file)) {
+      security.ok = false
+      security.issues.push(`E_SECURITY: ${name} 文件缺失`)
+      continue
+    }
+    const report = scanSecurity(fs.readFileSync(file, 'utf8'), { liveClient })
+    security.files.push({ path: name, ok: report.ok, issues: report.issues })
+    if (!report.ok) {
+      security.ok = false
+      security.issues.push(...report.issues.map(issue => `${issue}（${name}）`))
+    }
+  }
   const issues = [
     ...artifacts.filter(item => !item.ok).map(item => `E_MANIFEST: ${item.path} ${item.issue || '哈希/字节不一致'}`),
     ...security.issues,
@@ -322,6 +351,7 @@ function writeReadme(outDir, manifest, artifactNames) {
     '打开 index.html 即可离线查看（ECharts 与地图数据已内联）。',
     ...(manifest.tiles ? [`本地瓦片底图：${manifest.tiles}（XYZ 目录）`] : []),
     ...(manifest.media?.length ? [`本地图片/视频：${manifest.media.length} 个（assets/media）`] : []),
+    ...(manifest.splitViews ? [`分视图：${manifest.splitViews.axis} → ${manifest.splitViews.views.map(view => `${view.label}（${view.file}）`).join('、')}`] : []),
     'manifest.json 记录每个产物的 sha256 与字节数。',
     '',
     '产物：',
@@ -441,66 +471,94 @@ function main() {
     process.exit(1)
   }
 
+  const splitPlan = opts.splitViews
+    ? buildViewSpecs(spec, opts.viewAxis)
+    : null
+  const renderOptions = {
+    data,
+    specPatch,
+    baseDir: path.dirname(specPath),
+    tilesEnabled: true,
+    demo: opts.demo,
+    auditSource: auditSettings.sourceText,
+    auditAllow: auditSettings.allow,
+    force: opts.force,
+    layoutRecipe: opts.layoutRecipe,
+  }
+  const fail = (message) => {
+    const payload = {
+      ok: false,
+      errors: structuredErrors([message]),
+      warnings,
+      rectIssues,
+      ...(requirements ? { requirements } : {}),
+      outputs: null,
+    }
+    if (opts.json) console.log(JSON.stringify(payload, null, 2))
+    else console.error(`✗ ${message}`)
+    process.exit(1)
+  }
+
   let renderResult = null
   let audit = null
+  const htmlPath = path.join(outDir, 'index.html')
+  const splitFiles = []
+  const mediaNames = []
+  const tileSeen = new Set()
   try {
-    renderResult = renderScreen(spec, {
-      data,
-      specPatch,
-      baseDir: path.dirname(specPath),
-      tilesEnabled: true,
-      demo: opts.demo,
-      auditSource: auditSettings.sourceText,
-      auditAllow: auditSettings.allow,
-      force: opts.force,
-      layoutRecipe: opts.layoutRecipe,
-    })
-    audit = renderResult.audit
+    if (splitPlan) {
+      for (const view of splitPlan.views) {
+        const result = renderScreen(view.spec, renderOptions)
+        if (result.mediaMissing?.length && !opts.force) {
+          fail(`E_MEDIA: 视图「${view.label}」本地媒体不存在：${result.mediaMissing.map(item => item.value).join('、')}`)
+        }
+        const file = view.file
+        fs.writeFileSync(path.join(outDir, file), injectViewNav(result.html, splitPlan, view.value), 'utf8')
+        fs.writeFileSync(path.join(outDir, file.replace(/\.html$/, '.json')), `${JSON.stringify(result.doc, null, 2)}\n`, 'utf8')
+        splitFiles.push(file, file.replace(/\.html$/, '.json'))
+        for (const asset of result.mediaAssets || []) {
+          const target = path.join(outDir, asset.path)
+          fs.mkdirSync(path.dirname(target), { recursive: true })
+          fs.copyFileSync(asset.from, target)
+          if (!mediaNames.includes(asset.path)) mediaNames.push(asset.path)
+        }
+        for (const source of result.tileSources || []) {
+          if (tileSeen.has(source.from)) continue
+          tileSeen.add(source.from)
+          fs.cpSync(source.from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
+        }
+        if (!renderResult) renderResult = result
+        if (!audit) audit = result.audit
+      }
+      fs.writeFileSync(htmlPath, renderViewIndex(splitPlan, {
+        title: spec.title ? `${spec.title} · 视图` : '视图入口',
+      }), 'utf8')
+    }
+    else {
+      renderResult = renderScreen(spec, renderOptions)
+      audit = renderResult.audit
+      if (renderResult.mediaMissing?.length && !opts.force) {
+        fail(`E_MEDIA: 本地媒体不存在：${renderResult.mediaMissing.map(item => item.value).join('、')}`)
+      }
+      fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
+      if (renderResult.tileSources?.length) {
+        fs.cpSync(renderResult.tileSources[0].from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
+      }
+      for (const asset of renderResult.mediaAssets || []) {
+        const target = path.join(outDir, asset.path)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.copyFileSync(asset.from, target)
+        mediaNames.push(asset.path)
+      }
+    }
   }
   catch (e) {
-    const payload = {
-      ok: false,
-      errors: structuredErrors([e.message]),
-      warnings,
-      rectIssues,
-      ...(requirements ? { requirements } : {}),
-      outputs: null,
-    }
-    if (opts.json) console.log(JSON.stringify(payload, null, 2))
-    else console.error(`✗ ${e.message}`)
-    process.exit(1)
+    fail(e.message)
   }
-
-  if (renderResult.mediaMissing?.length && !opts.force) {
-    const payload = {
-      ok: false,
-      errors: structuredErrors(renderResult.mediaMissing.map(item => `E_MEDIA: 本地媒体不存在 ${item.value}（${item.from}）`)),
-      warnings,
-      rectIssues,
-      ...(requirements ? { requirements } : {}),
-      outputs: null,
-    }
-    if (opts.json) console.log(JSON.stringify(payload, null, 2))
-    else {
-      console.error('✗ 交付检查未通过：')
-      for (const item of payload.errors) console.error(`  - ${item.code} ${item.message}`)
-    }
-    process.exit(1)
-  }
-
-  const htmlPath = path.join(outDir, 'index.html')
-  fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
-  if (renderResult.tileSources?.length) {
-    fs.cpSync(renderResult.tileSources[0].from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
-  }
-  const mediaNames = []
-  for (const asset of renderResult.mediaAssets || []) {
-    const target = path.join(outDir, asset.path)
-    fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.copyFileSync(asset.from, target)
-    mediaNames.push(asset.path)
-  }
-  fs.writeFileSync(path.join(outDir, 'screen.json'), `${JSON.stringify(renderResult.doc, null, 2)}\n`, 'utf8')
+  const deliveredSpec = !splitPlan && renderResult?.doc
+    ? renderResult.doc
+    : (specPatch ? applySpecPatch(spec, specPatch).doc : spec)
+  fs.writeFileSync(path.join(outDir, 'screen.json'), `${JSON.stringify(deliveredSpec, null, 2)}\n`, 'utf8')
 
   const auditPayload = audit
     ? { enabled: true, ...audit }
@@ -518,7 +576,7 @@ function main() {
     if (!screenshot.ok) warnings.push(screenshot.error)
   }
 
-  const pageFiles = opts.pages
+  const pageFiles = opts.pages && !splitPlan
     ? exportPages(spec, outDir, {
         data,
         specPatch,
@@ -527,7 +585,8 @@ function main() {
         force: opts.force,
       })
     : []
-  if (opts.pages && !pageFiles.length) warnings.push('--pages 未找到可导出的 state 分页轴（需要 segment 轴）')
+  if (opts.pages && splitPlan) warnings.push('--pages 与 --split-views 不能同时使用，已忽略 --pages')
+  else if (opts.pages && !pageFiles.length) warnings.push('--pages 未找到可导出的 state 分页轴（需要 segment 轴）')
 
   const widgetCount = renderResult.totalWidgets
   const chartCount = renderResult.charts.length
@@ -543,11 +602,17 @@ function main() {
     dataProvenance: provenanceOf(renderResult),
     ...(renderResult.tileSources?.length ? { tiles: 'assets/tiles' } : {}),
     ...(mediaNames.length ? { media: mediaNames } : {}),
+    ...(splitPlan ? {
+      splitViews: {
+        axis: splitPlan.axis.name,
+        views: splitPlan.views.map(view => ({ label: view.label, value: view.value, file: view.file })),
+      },
+    } : {}),
     generatedAt,
     ...(requirements ? { requirements: { pass: requirements.pass, blocking: requirements.blocking } } : {}),
   }
 
-  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...pageFiles, ...mediaNames]
+  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...splitFiles, ...pageFiles, ...mediaNames]
   if (requirements) artifactNames.push('coverage.json', 'report.md')
   if (opts.gzip) artifactNames.push('index.html.gz')
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {

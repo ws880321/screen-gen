@@ -79,8 +79,8 @@ open /tmp/screen/index.html
 | `check <spec> [--data <json>] [--patch <json>] [--requirements <json>] [--layout <id>]` | 校验结构、数据、尺寸、主题对比度；0 = 通过 |
 | `audit <spec> --source <file> [--data <json>]` | 核对数字是否来自原始数据；0 = 全部可溯源 |
 | `verify <spec> [--data <json>] [--requirements <json>] [--audit-source <file>] [--out <dir>] [--screenshot] [--timing]` | 校验 + 需求门禁 + 审计 + 渲染（+ 截图），0 = 可交付 |
-| `render <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--vue] [--cdn] [--assets shared] [--no-demo] [--require-data] [--audit-source <file>] [--layout <id>] [--timing] [--watch] [--no-cache] [--json] [--force]` | 渲染 HTML / Vue；需求门禁未通过默认拒绝渲染 |
-| `deliver <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--audit-source <file>] [--gzip] [--pages] [--zip] [--check] [--screenshot] [--json]` | 校验 + 门禁 + 审计 + 渲染，产出 manifest / audit / README / 可选 gzip、分页与 zip |
+| `render <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--vue] [--cdn] [--assets shared] [--no-demo] [--require-data] [--audit-source <file>] [--layout <id>] [--split-views [--view-axis <name>]] [--timing] [--watch] [--no-cache] [--json] [--force]` | 渲染 HTML / Vue；需求门禁未通过默认拒绝渲染；`--split-views` 按视图拆成多个 HTML + 入口页 |
+| `deliver <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--audit-source <file>] [--gzip] [--pages] [--zip] [--check] [--screenshot] [--split-views [--view-axis <name>]] [--json]` | 校验 + 门禁 + 审计 + 渲染，产出 manifest / audit / README / 可选 gzip、分页与 zip |
 | `deliver --check [--out <dir>]` | 复核交付包：manifest 哈希、外链、eval/new Function、CSP |
 | `dev <spec> [--out <dir>] [--port 8080]` | watch 重渲染 + 本地预览 |
 | `render --showcase [--out <dir>]` | 生成组件 / 主题预览目录（无需输入 spec） |

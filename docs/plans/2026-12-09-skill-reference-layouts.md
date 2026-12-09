@@ -1,6 +1,6 @@
 # 2026-12-09 开发计划：参考布局能力补齐
 
-状态：**A–E、G、H 已完成（2026-12-09）；F 待定方案**  
+状态：**A–H 已完成（2026-12-09）；F 采用方案 B**  
 分支：`feat/visual-v2-canvas-profiles`  
 当前已完成：`hero-rails` 布局、地图 callout 卡片、`stage.safeArea`、地图聚焦/压暗、heatmap、自定义 GeoJSON、图片/视频底图、左标题/中页签/右时钟、120px KPI sparkline。
 
@@ -96,10 +96,12 @@
 
 计划（二选一）：
 
-- [ ] 方案 A：客户端按 view 切换布局，只构建数据状态，不展开全部 view 组合
-- [ ] 方案 B：分视图增量构建，每个 view 独立 HTML + 共享状态壳
+- [ ] 方案 A：客户端按 view 切换布局，只构建数据状态，不展开全部 view 组合（未采用）
+- [x] 方案 B：分视图增量构建，每个 view 独立 HTML + 共享状态壳（已采用）
 
 验收：1120 级组合不再依赖 8GB；现有 4 视图可切换；旧状态深链可用。
+
+实现（方案 B）：`render/deliver --split-views [--view-axis <name>]`。视图轴从状态矩阵中剥离，每个视图独立渲染其余数据轴（4×280）；入口 `index.html` 负责视图选择与旧深链跳转（`#view=…&time=…` → `view-2.html#time=…`）；视图页左下角有切换条并保留当前 hash。`deliver` manifest 记录 `splitViews`，`--check` 扫描全部 HTML。压测 4×4×5×14：每视图 280 状态，峰值内存约 127MB。
 
 ## G. P2：client-live 支持 state / 页面侧轮询
 

@@ -397,7 +397,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 二维风险矩阵用 `chart kind: "heatmap"`（`categories` × `yCategories`，值 0–3）。
 - 能量流/资金流用 `chart kind: "sankey"`（`nodes` + `links: [{source,target,value}]`，`unit` 写单位）；参考 `examples/energy-flow.json`，不要用 `flow` 步骤条硬画流量。
 - 区县/园区级底图用 `map.geo: "<name>"`，GeoJSON 放 `assets/geo/<name>.json`；`regions` 名称与 GeoJSON 一致。下钻聚焦用 `focusDrill`（默认开），压暗非选中区县用 `dimOthers`。
-- 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。
+- 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。组合到 1000+（如 4 视图 × 4 时间 × 5 作物 × 14 区县）时改用 `render --split-views [--view-axis view]`：每个视图单独 HTML，状态只乘其余轴，入口页兼容旧深链。
 - 无数据空态用组件级 `emptyText` / `emptyHint` / `emptyTone`，不要手写占位 HTML；写了空态字段就不会被演示数据覆盖。单值缺失（KPI / metrics 的 `value: null`）渲染 `--` + 说明；图表 null 留断点，缺月自动提示。
 - 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。本地图片/视频写相对 `src`（相对 screen.json），渲染会自动复制到 `dist/assets/media/` 并改写引用；参考 `templates/hero-media.json`。
 - 中央 hero + 左右信息栏 + 顶部 KPI/底部明细用 `layout.type:"hero-rails"`，hero 天然不被侧栏覆盖；参考 `templates/hero-rails.json`。
