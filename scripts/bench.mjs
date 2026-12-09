@@ -17,6 +17,7 @@
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -35,6 +36,7 @@ import {
   usageFromMeta,
 } from './lib/bench-store.mjs'
 import { renderBenchSite } from './lib/bench-site.mjs'
+import { resolveRequest, sendFile } from './lib/static.mjs'
 import { takeScreenshot } from './verify.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -52,6 +54,7 @@ function usage() {
        [--tokens-total 12345] [--no-score] [--no-build]
   bench score --id R001 [--profile default]
   bench build
+  bench serve [--port 8080] [--open]   # HTTP 预览，解决 file:// 下 iframe 空白
   bench list
 
 全局选项:
@@ -418,6 +421,31 @@ function doBuild(opts) {
   }
 }
 
+function doServe(opts) {
+  const root = opts.root
+  if (!fs.existsSync(path.join(root, 'index.html'))) {
+    throw new Error(`缺少 ${path.join(root, 'index.html')}，先运行 bench build`)
+  }
+  const port = Number(opts.port) || 8080
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
+    const target = resolveRequest(root, url.pathname)
+    if (target.status) {
+      res.statusCode = target.status
+      res.end(target.message)
+      return
+    }
+    sendFile(res, target.filePath)
+  })
+  server.listen(port, '127.0.0.1', () => {
+    const url = `http://127.0.0.1:${port}/`
+    console.log(`✓ 台账预览：${url}`)
+    console.log(`  目录：${root}`)
+    console.log('  交互成片通过 HTTP 加载，不再受 file:// iframe 限制。Ctrl+C 退出。')
+    if (opts.open && process.platform === 'darwin') spawnSync('open', [url], { stdio: 'ignore' })
+  })
+}
+
 function doList(opts) {
   const root = opts.root
   const bench = loadBench(root)
@@ -458,6 +486,7 @@ function main() {
       case 'finish': doFinish(opts); break
       case 'score': doScore(opts); break
       case 'build': doBuild(opts); break
+      case 'serve': doServe(opts); break
       case 'list':
       case 'status': doList(opts); break
       default:

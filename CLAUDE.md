@@ -40,6 +40,7 @@ node scripts/bench.mjs start --id R001
 node scripts/bench.mjs finish --id R001 --spec screen.json --dist dist --render-ms 1200
 node scripts/bench.mjs score --id R001
 node scripts/bench.mjs build           # 生成 benchmarks/index.html
+node scripts/bench.mjs serve --open    # HTTP 预览（file:// 下 iframe 可能被拦）
 node scripts/bench.mjs list
 ```
 

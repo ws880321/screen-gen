@@ -2,7 +2,13 @@
 
 记录每次「需求原文 → 生成大屏 → 自动评分」的完整证据，用来观察 skill 的稳定性、退化点和优化收益。
 
-统一页面：`benchmarks/index.html`（file:// 直接打开）。
+统一页面：`benchmarks/index.html`。交互成片建议用 HTTP 打开：
+
+```bash
+node scripts/bench.mjs serve --open     # http://127.0.0.1:8080/
+```
+
+`file://` 下部分浏览器会拦截 local iframe，此时弹窗「成片」页签可切「静态截图」；HTTP 预览没有这个限制。
 
 ## 目录
 

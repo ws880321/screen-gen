@@ -136,8 +136,15 @@ h1 em{font-style:italic;color:var(--acid)}
 .panel-head span{color:var(--dim);font:10px/1 var(--mono)}
 .panel pre{white-space:pre-wrap;word-break:break-word;margin:0;padding:16px;border:1px solid var(--line);border-radius:11px;
   background:rgba(6,9,13,.86);color:var(--muted);font:11px/1.7 var(--mono);max-height:100%;overflow:auto}
-.stage-wrap{position:relative;width:100%;height:calc(min(930px,95vh) - 335px);min-height:300px;margin:0 auto;background:#03060a;
+.stage-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px}
+.seg-view{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg-view button{border:0;background:none;color:var(--muted);padding:7px 12px;cursor:pointer;font:10px/1 var(--mono);letter-spacing:.08em}
+.seg-view button:hover{color:var(--text)}
+.seg-view button.is-active{background:var(--acid);color:#101400;font-weight:700}
+#m-stage-hint{color:var(--dim);font:10px/1.5 var(--mono)}
+.stage-wrap{position:relative;width:100%;height:calc(min(930px,95vh) - 370px);min-height:300px;margin:0 auto;background:#03060a;
   border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stage-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#03060a}
 .stage-wrap iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;background:#04070c}
 .stage-fallback[hidden]{display:none}
 .stage-fallback{display:flex;align-items:center;justify-content:center;height:100%;color:var(--dim);font:11px/1.6 var(--mono)}
@@ -247,7 +254,7 @@ h1 em{font-style:italic;color:var(--acid)}
 
   <footer class="foot">
     <span><b>工作流</b> bench add → bench start → screen-gen 生成 → bench finish → bench score → bench build</span>
-    <span><b>生成时间</b> 2026/12/9 10:25:51</span>
+    <span><b>生成时间</b> 2026/12/9 10:33:01</span>
   </footer>
 </div>
 
@@ -275,11 +282,19 @@ h1 em{font-style:italic;color:var(--acid)}
         <pre id="m-brief"></pre>
       </section>
       <section class="panel" data-panel="screen" role="tabpanel" hidden>
+        <div class="stage-tools">
+          <div class="seg-view" role="group" aria-label="成片视图">
+            <button type="button" data-view="live" class="is-active">交互成片</button>
+            <button type="button" data-view="shot">静态截图</button>
+          </div>
+          <span id="m-stage-hint"></span>
+        </div>
         <div class="stage-wrap" id="m-stage">
           <iframe id="m-iframe" title="成片预览"></iframe>
+          <img id="m-stage-shot" class="stage-shot" alt="成片静态截图" hidden/>
           <div class="stage-fallback" id="m-stage-fallback"></div>
         </div>
-        <p class="stage-note">弹窗内按容器等比缩放 1920×1080 成片；带 <code>?still</code> 关闭入场动效。原始 HTML 在「文件」页签。</p>
+        <p class="stage-note">弹窗内按容器等比缩放 1920×1080 成片；交互视图带 <code>?still</code> 关闭入场动效。原始 HTML 在「文件」页签。</p>
       </section>
       <section class="panel" data-panel="score" role="tabpanel" hidden>
         <div id="m-score-body"></div>
@@ -356,7 +371,10 @@ h1 em{font-style:italic;color:var(--acid)}
   var mFilePreview = document.getElementById('m-file-preview');
   var mStage = document.getElementById('m-stage');
   var mIframe = document.getElementById('m-iframe');
+  var mStageShot = document.getElementById('m-stage-shot');
   var mStageFallback = document.getElementById('m-stage-fallback');
+  var mStageHint = document.getElementById('m-stage-hint');
+  var viewButtons = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
   var current = null;
@@ -369,6 +387,38 @@ h1 em{font-style:italic;color:var(--acid)}
     var x = Math.max(0, (w - 1920 * scale) / 2);
     var y = Math.max(0, (h - 1080 * scale) / 2);
     mIframe.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+  }
+  function setView(mode){
+    var item = current;
+    if (!item) return;
+    var live = item.available && item.available.dist;
+    var shot = item.available && item.available.screenshot;
+    if (mode === 'live' && !live) mode = 'shot';
+    if (mode === 'shot' && !shot) mode = live ? 'live' : 'none';
+    viewButtons.forEach(function(btn){
+      var active = btn.getAttribute('data-view') === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    mIframe.hidden = mode !== 'live';
+    mStageShot.hidden = mode !== 'shot';
+    mStageFallback.hidden = mode !== 'none';
+    if (mode === 'live') {
+      mStageShot.removeAttribute('src');
+      if (!mIframe.getAttribute('src') || mIframe.getAttribute('src') === 'about:blank') {
+        mIframe.setAttribute('src', item.files.dist + '?still');
+      }
+      requestAnimationFrame(fitStage);
+    }
+    else if (mode === 'shot') {
+      mIframe.setAttribute('src', 'about:blank');
+      mStageShot.setAttribute('src', item.files.screenshot);
+    }
+    else {
+      mIframe.setAttribute('src', 'about:blank');
+      mStageShot.removeAttribute('src');
+      mStageFallback.innerHTML = '<span>尚未生成成片。</span>';
+    }
   }
   function tab(name){
     tabButtons.forEach(function(btn){
@@ -479,24 +529,12 @@ h1 em{font-style:italic;color:var(--acid)}
       });
     });
     mIframe.setAttribute('src', 'about:blank');
+    mStageShot.removeAttribute('src');
     mStageFallback.innerHTML = '';
-    if (item.available && item.available.dist) {
-      mIframe.style.display = '';
-      mIframe.setAttribute('src', item.files.dist + '?still');
-      mStageFallback.hidden = true;
-    }
-    else if (item.available && item.available.screenshot) {
-      mIframe.style.display = 'none';
-      mIframe.removeAttribute('src');
-      mStageFallback.hidden = false;
-      mStageFallback.innerHTML = '<img src="' + escapeHtml(item.files.screenshot) + '" alt="成片截图"/>';
-    }
-    else {
-      mIframe.style.display = 'none';
-      mIframe.removeAttribute('src');
-      mStageFallback.hidden = false;
-      mStageFallback.innerHTML = '<span>尚未生成成片。</span>';
-    }
+    mStageHint.textContent = location.protocol === 'file:'
+      ? 'file:// 下交互视图可能被浏览器拦截，可切「静态截图」或运行 bench serve'
+      : '交互视图在弹窗内运行，可缩放地图';
+    setView(item.available && item.available.dist ? 'live' : (item.available && item.available.screenshot ? 'shot' : 'none'));
     tab('brief');
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
@@ -511,6 +549,9 @@ h1 em{font-style:italic;color:var(--acid)}
     current = null;
     try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ }
   }
+  viewButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){ setView(btn.getAttribute('data-view')); });
+  });
   document.getElementById('m-close').addEventListener('click', close);
   modal.addEventListener('click', function(event){ if (event.target === modal) close(); });
   document.addEventListener('keydown', function(event){ if (event.key === 'Escape' && modal.classList.contains('is-open')) close(); });
