@@ -471,12 +471,25 @@ function main() {
     process.exit(1)
   }
 
-  const splitPlan = opts.splitViews
-    ? buildViewSpecs(spec, opts.viewAxis)
-    : null
+  // --patch 先应用一次，视图轴的 layout / 选项可能在补丁里
+  const patchedSpec = specPatch ? applySpecPatch(spec, specPatch) : { doc: spec, errors: [] }
+  if (patchedSpec.errors.length) {
+    console.error(`spec 补丁失败：\n- ${patchedSpec.errors.join('\n- ')}`)
+    process.exit(1)
+  }
+  let splitPlan = null
+  if (opts.splitViews) {
+    try {
+      splitPlan = buildViewSpecs(patchedSpec.doc, opts.viewAxis)
+    }
+    catch (e) {
+      console.error(`✗ ${e.message}`)
+      process.exit(1)
+    }
+  }
   const renderOptions = {
     data,
-    specPatch,
+    specPatch: splitPlan ? null : specPatch,
     baseDir: path.dirname(specPath),
     tilesEnabled: true,
     demo: opts.demo,

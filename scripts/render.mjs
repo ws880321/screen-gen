@@ -1887,14 +1887,21 @@ function main() {
       console.error('--split-views 只支持 HTML 产物，不能和 --vue 同时使用')
       process.exit(2)
     }
+    // --patch 先应用一次：视图轴的 layout / 选项可能在补丁里；之后各视图不再重复打补丁
+    const patchedSpec = specPatch ? applySpecPatch(spec, specPatch) : { doc: spec, errors: [] }
+    if (patchedSpec.errors.length) {
+      console.error(`spec 补丁失败：\n- ${patchedSpec.errors.join('\n- ')}`)
+      process.exit(1)
+    }
     let plan
     try {
-      plan = buildViewSpecs(spec, opts.viewAxis)
+      plan = buildViewSpecs(patchedSpec.doc, opts.viewAxis)
     }
     catch (e) {
       console.error(`\n✗ ${e.message}\n`)
       process.exit(1)
     }
+    const splitOptions = { ...renderOptions, specPatch: null }
     const outputs = []
     const viewReports = []
     const written = new Set()
@@ -1928,7 +1935,7 @@ function main() {
     for (const view of plan.views) {
       let viewResult
       try {
-        viewResult = renderScreen(view.spec, renderOptions)
+        viewResult = renderScreen(view.spec, splitOptions)
       }
       catch (e) {
         console.error(`\n✗ 视图「${view.label}」渲染失败：${e.message}\n`)
