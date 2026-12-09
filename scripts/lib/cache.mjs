@@ -13,7 +13,7 @@ import path from 'node:path'
 import { canonicalize } from './canonical.mjs'
 import { DSL_VERSION } from './schema.mjs'
 
-const CACHE_VERSION = 1
+const CACHE_VERSION = 2
 const CACHEABLE_TYPES = new Set([
   'kpi', 'chart', 'rank', 'progress', 'timeline', 'status', 'list', 'flow', 'text', 'custom', 'image',
 ])

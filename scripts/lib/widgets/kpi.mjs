@@ -7,9 +7,10 @@ import { attr, esc, panel } from './shared.mjs'
 
 function Kpi(node, rect, ctx) {
   const empty = isBlank(node.value)
-  // number 原样显示；字符串视为用户预格式化好的值（如 "1.2万"），不再转数字
+  // 数字最多保留两位小数，避免 derive 累加产生 1285.999999999999 这类浮点尾巴；
+  // 字符串视为用户预格式化好的值（如 "1.2万"），不再转数字
   const value = Number.isFinite(node.value)
-    ? node.value
+    ? Math.round(node.value * 100) / 100
     : (typeof node.value === 'string' && node.value.trim() ? node.value : '--')
   // 数字滚动只动中间的数值部分，前后缀（"约"/"万"/"%"）保持原样；
   // 带千分位的字符串交给静态展示，避免动画期间格式跳变

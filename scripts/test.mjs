@@ -600,6 +600,18 @@ test('KPI：120px 高度仍渲染 sparkline', () => {
   assert.ok(result.charts.some(chart => chart.el === 'spark-k'), '120px KPI 应注册 sparkline 图表')
 })
 
+test('KPI 数值浮点尾巴收敛到最多两位小数', () => {
+  const result = renderHtml({
+    title: '浮点', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '累计', value: 1285.9999999999998, unit: '万户' }] },
+  })
+  assert.ok(!result.html.includes('1285.999999'), 'KPI 不应显示浮点尾巴')
+  assert.ok(result.html.includes('1286'), '应四舍五入到 1286')
+  const decimals = renderHtml({
+    title: '小数', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '增速', value: 86.39999999999993, unit: '%' }] },
+  })
+  assert.ok(decimals.html.includes('86.4') && !decimals.html.includes('86.399'), '应保留两位小数以内的值')
+})
+
 test('emptyText / emptyHint：数据组件空态可定制', () => {
   const spec = {
     version: '1.0',
