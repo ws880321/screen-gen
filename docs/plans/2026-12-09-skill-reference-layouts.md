@@ -141,12 +141,12 @@
 
 ## K. 验收与回归
 
-- [ ] repo 自测全绿（当前基线 368 通过）
-- [ ] 旧示例 golden hash 不变；新增能力单独 golden
-- [ ] 已安装 skill 同步后自测全绿
-- [ ] 更新 `catalog.json` / `docs/dsl.md` / `references/*` / `SKILL.md`
-- [ ] 更新 zip 包
-- [ ] 提交并推送；当前 `e7d8cd4` 因 GitHub SSH 22 超时未推送，先重试
+- [x] repo 自测全绿（2026-12-09：380 通过）
+- [x] golden 全量重算（新增 media / sankey / ring / 空态样式后有意更新）
+- [x] 已安装 skill 同步后自测全绿（380 通过）
+- [x] 更新 `catalog.json` / `docs/dsl.md` / `references/*` / `SKILL.md`
+- [x] 更新 zip 包
+- [x] 提交并推送（`f3349c5` 已补推；今日 7 个提交）
 
 ## L. 需要准备的外部资产
 
@@ -155,9 +155,10 @@
 - 视频/图片授权确认
 - 14 张参考图中要 1:1 复刻的目标屏清单（先选 2–3 张做模板）
 
-## M. 当前状态
+## M. 当前状态（2026-12-09）
 
-- 本地提交：`e7d8cd4 feat: 新增 hero-rails 布局与地图 callout 卡片`
-- 远端：`ca82727` 已推送；`e7d8cd4` 推送失败，待网络恢复
-- 已安装 skill：368 通过
-- zip：`/Users/wangshuai/Desktop/screen-gen-skill-2026-12-08-v2.zip`
+- 今日完成：stage.safeArea opt-in、本地媒体打包、Sankey、视频面板、地图外环/hideOverlap、client-live state、单值 null/缺月/空态
+- 待定：F 客户端布局切换（A/B 二选一，需单独评估 1120 状态的产物结构与深链兼容）
+- 本地/远端：`feat/visual-v2-canvas-profiles`，自测 380 通过
+- 已安装 skill：380 通过
+- zip：`/Users/wangshuai/Desktop/screen-gen-skill-2026-12-09.zip`
