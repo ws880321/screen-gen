@@ -99,7 +99,7 @@ export function panel(node, rect, body, ctx, opts = {}) {
   )
   const classes = ['w', bare && 'bare', !chrome && 'no-chrome', !hasTitle && 'no-title',
     node.density === 'compact' && 'is-compact',
-    node.bleed && 'bleed',
+    (node.bleed || opts.bleed) && 'bleed',
     node.panel === 'translucent' && 'panel-translucent',
     quiet && 'is-quiet',
     ctx.heroId && node.id === ctx.heroId && 'is-hero', opts.className]

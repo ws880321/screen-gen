@@ -19,6 +19,8 @@ function Image(node, rect, ctx) {
   }
   return panel(node, rect, inner, ctx, {
     bare: node.bare !== false,
+    // stage 底图自动铺满：去掉面板内边距，图片/视频贴住内容区
+    bleed: !!ctx.stageBaseId && ctx.stageBaseId === node.id,
     className: 'w-image',
   })
 }

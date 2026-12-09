@@ -653,7 +653,7 @@
 }
 ```
 
-`src` 支持相对路径或 data URI。相对路径相对于最终 HTML 文件。`fit`: `cover` / `contain`。
+`src` 支持相对路径、http(s) 或 data URI。相对路径按 **screen.json 所在目录**解析：渲染时文件会复制到 `<out>/assets/media/<hash>-<文件名>`，HTML 引用同步改写，所以 `dist/` 可以单独分发。`--assets inline`（默认）下小于 64KB 的图片内联为 data URI，视频始终外置。`fit`: `cover` / `contain`。`media: "video"` 时渲染 `<video>`，配 `poster` 封面。
 
 ## 数据集与绑定
 

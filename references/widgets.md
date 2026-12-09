@@ -303,9 +303,11 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 ## image
 
-- 现场画面、产品图、Logo；也可作为 `stage.base` 的全屏 3D 场景底图。
+- 现场画面、产品图、Logo；也可作为 `stage.base` 的全屏 3D 场景底图（图片/视频底图会自动铺满，不需要写 `bleed`）。
 - `fit: "cover"` 铺满裁切；`contain` 完整显示留白。
 - `media: "video"` 渲染 `<video>`，默认 `autoplay muted loop`；用 `poster` 设置封面，`controls: true` 显示控制条。
+- **本地媒体自动打包**：`src` / `poster` 写相对路径（如 `./assets/hero.png`、`./assets/hero.mp4`）时，渲染阶段会把文件复制到 `<out>/assets/media/<hash>-<文件名>` 并改写 HTML 引用，`dist/` 单独拷走不丢图。视频一律外置；`--assets inline`（默认）下小于 64KB 的图片直接内联为 data URI。`http(s)` / `data:` 引用原样保留。
+- 本地文件不存在时 `check` / render 给 warning，`deliver` 直接报 `E_MEDIA`；`deliver --check` 还会校验 screen.json 里的媒体文件存在、无外链。
 - 没有 `src` 时渲染占位块，check 会提示。
 
 ## 组件配额建议

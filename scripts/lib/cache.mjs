@@ -91,6 +91,7 @@ function flagsOf(ctx) {
     allowHtml: !!ctx.allowHtml,
     motion: ctx.motion || null,
     heroId: ctx.heroId || null,
+    stageBaseId: ctx.stageBaseId || null,
     hudLocation: ctx.hudLocation || null,
   }
 }

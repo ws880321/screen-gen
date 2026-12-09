@@ -960,7 +960,7 @@
             }
           },
           "additionalProperties": false,
-          "description": "地图主显示区（px 或 %，相对舞台）；浮层若覆盖此区域，check 直接报错。省略时按中央 18.75%/9.63%/62.5%/59.26% 计算"
+          "description": "地图主显示区（px 或 %，相对舞台）；显式写出后，浮层覆盖此区域 check 直接报错。省略则不做遮挡校验（opt-in），推荐值 18.75%/9.63%/62.5%/59.26%"
         }
       },
       "additionalProperties": false
@@ -2441,7 +2441,8 @@
               "const": "image"
             },
             "src": {
-              "type": "string"
+              "type": "string",
+              "description": "相对路径按 screen.json 所在目录解析，渲染时复制到 <out>/assets/media 并改写引用；也支持 http(s) / data URI"
             },
             "fit": {
               "type": "string",
@@ -2460,7 +2461,7 @@
             },
             "poster": {
               "type": "string",
-              "description": "video 封面图"
+              "description": "video 封面图；相对路径同样会复制到 assets/media"
             },
             "autoplay": {
               "type": "boolean",

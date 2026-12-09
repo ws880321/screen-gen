@@ -1,0 +1,61 @@
+{
+  "version": "1.0",
+  "title": "静态 3D 主视觉",
+  "subtitle": "HERO MEDIA · STATIC 3D BACKDROP",
+  "theme": "deep-space",
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "image",
+      "id": "hero-bg",
+      "title": "城市主视觉",
+      "src": "./assets/hero-stage.svg",
+      "fit": "cover"
+    },
+    "overlay": [
+      {
+        "type": "kpi",
+        "id": "k1",
+        "title": "今日客流",
+        "value": 128640,
+        "unit": "人次",
+        "delta": 6.2,
+        "panel": "translucent",
+        "rect": { "x": 24, "y": 120, "w": 360, "h": 132 }
+      },
+      {
+        "type": "kpi",
+        "id": "k2",
+        "title": "在线设备",
+        "value": 96.4,
+        "unit": "%",
+        "delta": 1.2,
+        "panel": "translucent",
+        "rect": { "x": 24, "y": 268, "w": 360, "h": 132 }
+      },
+      {
+        "type": "rank",
+        "id": "r1",
+        "title": "区域排行",
+        "panel": "translucent",
+        "rect": { "x": 1536, "y": 120, "w": 360, "h": 360 }
+      },
+      {
+        "type": "chart",
+        "id": "c1",
+        "title": "客流趋势",
+        "kind": "line",
+        "panel": "translucent",
+        "rect": { "x": 560, "y": 780, "w": 800, "h": 240 }
+      },
+      {
+        "type": "metrics",
+        "id": "m1",
+        "title": "运行指标",
+        "columns": 3,
+        "panel": "translucent",
+        "rect": { "x": 1536, "y": 440, "w": 360, "h": 220 }
+      }
+    ]
+  }
+}

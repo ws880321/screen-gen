@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`91d6e9ec99de37cab09440020c67471b69115b66f289a4f5b922406f3e43c004`
+> DSL 版本：`1.0` · schema sha256：`46a69b3a23dd985ba1a6907389944de8f9bd6343b3bb028f2a955dfd74fd6203`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -434,10 +434,10 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"image"` |  |
-| `src` | 否 | `string` |  |
+| `src` | 否 | `string` | 相对路径按 screen.json 所在目录解析，渲染时复制到 <out>/assets/media 并改写引用；也支持 http(s) / data URI |
 | `fit` | 否 | `cover` / `contain` |  |
 | `media` | 否 | `image` / `video` | image 默认；video 渲染静音循环视频，适合 stage 全屏底图 |
-| `poster` | 否 | `string` | video 封面图 |
+| `poster` | 否 | `string` | video 封面图；相对路径同样会复制到 assets/media |
 | `autoplay` | 否 | `boolean` | video 是否自动播放，默认 true |
 | `loop` | 否 | `boolean` | video 是否循环，默认 true |
 | `muted` | 否 | `boolean` | video 是否静音，默认 true |
@@ -700,7 +700,7 @@
 | `gap` | 否 | `number` |  |
 | `base` | 是 | `layoutNode` | 铺满内容区的底图/主组件 |
 | `overlay` | 否 | array<`layoutNode`> | 浮层组件；每项用 rect 指定屏幕坐标（px 或 %） |
-| `safeArea` | 否 | `object` | 地图主显示区（px 或 %，相对舞台）；浮层若覆盖此区域，check 直接报错。省略时按中央 18.75%/9.63%/62.5%/59.26% 计算 |
+| `safeArea` | 否 | `object` | 地图主显示区（px 或 %，相对舞台）；显式写出后，浮层覆盖此区域 check 直接报错。省略则不做遮挡校验（opt-in），推荐值 18.75%/9.63%/62.5%/59.26% |
 
 #### stageContainer.safeArea
 

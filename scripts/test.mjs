@@ -1028,6 +1028,82 @@ test('deliver：需求门禁失败不产出 index.html', () => {
   }
 })
 
+test('本地媒体资产：视频复制到 assets/media，小图 inline 为 data URI', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-media-'))
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    fs.writeFileSync(path.join(tmp, 'hero.png'), png)
+    fs.writeFileSync(path.join(tmp, 'hero.mp4'), Buffer.from('fake-mp4-bytes'))
+
+    const imageSpec = {
+      version: '1.0', title: '媒体', theme: 'deep-space',
+      layout: { type: 'stage', base: { type: 'image', id: 'bg', src: './hero.png' }, overlay: [] },
+    }
+    // inline：小图直接内联，不产生外置文件
+    const inline = renderHtml(imageSpec, { baseDir: tmp })
+    assert.ok(inline.html.includes('data:image/png;base64,'), '小图应内联为 data URI')
+    assert.equal(inline.mediaAssets.length, 0, '内联小图不登记外置资产')
+
+    // shared：小图也复制到 assets/media，HTML 改写相对引用
+    const shared = renderHtml(imageSpec, { baseDir: tmp, assetMode: 'shared', assetBase: 'assets' })
+    assert.equal(shared.mediaAssets.length, 1)
+    assert.match(shared.mediaAssets[0].path, /^assets\/media\/[0-9a-f]{12}-hero\.png$/)
+    assert.ok(shared.html.includes(`src="${shared.mediaAssets[0].url}"`), 'HTML 应引用改写后的路径')
+
+    // 视频一律外置：CLI 渲染后 dist 里应有真实文件
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '视频底图', theme: 'deep-space',
+      layout: { type: 'stage', base: { type: 'image', id: 'bg', src: './hero.mp4', media: 'video' }, overlay: [] },
+    }, null, 2), 'utf8')
+    const out = path.join(tmp, 'dist')
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), specPath, '--out', out], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const files = fs.readdirSync(path.join(out, 'assets', 'media'))
+    assert.equal(files.length, 1)
+    assert.match(files[0], /^[0-9a-f]{12}-hero\.mp4$/)
+    const saved = JSON.parse(fs.readFileSync(path.join(out, 'screen.json'), 'utf8'))
+    assert.match(saved.layout.base.src, /^assets\/media\/[0-9a-f]{12}-hero\.mp4$/)
+    const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+    assert.ok(html.includes(`src="${saved.layout.base.src}"`), 'HTML 应引用复制后的媒体路径')
+    assert.match(html, /class="[^"]*\bbleed\b[^"]*w-image/, 'stage 图片/视频底图应自动铺满')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deliver：本地媒体缺失/外链会被 --check 拦截', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-media-deliver-'))
+  try {
+    const spec = file => {
+      const specPath = path.join(tmp, file)
+      fs.writeFileSync(specPath, JSON.stringify({
+        version: '1.0', title: '媒体交付', theme: 'deep-space',
+        layout: { type: 'row', children: [{ type: 'image', id: 'pic', src: file === 'ok.json' ? './bg.mp4' : `./${file.replace('.json', '.png')}` }] },
+      }, null, 2), 'utf8')
+      return specPath
+    }
+    fs.writeFileSync(path.join(tmp, 'bg.mp4'), Buffer.from('fake-mp4-bytes'))
+    const okOut = path.join(tmp, 'ok-dist')
+    const okRun = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'), spec('ok.json'), '--out', okOut, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(okRun.status, 0, okRun.stdout + okRun.stderr)
+    const okPayload = JSON.parse(okRun.stdout)
+    assert.equal(okPayload.check.ok, true, JSON.stringify(okPayload.check.issues))
+    assert.ok(okPayload.manifest.media.some(name => /assets\/media\/.+bg\.mp4$/.test(name)))
+    assert.ok(fs.existsSync(path.join(okOut, okPayload.manifest.media[0])))
+    assert.equal(checkDelivery(okOut).ok, true)
+
+    const missingOut = path.join(tmp, 'missing-dist')
+    const missingRun = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'deliver.mjs'), spec('missing.json'), '--out', missingOut, '--json'], { encoding: 'utf8' })
+    assert.equal(missingRun.status, 1, missingRun.stdout + missingRun.stderr)
+    assert.ok(JSON.parse(missingRun.stdout).errors.some(item => item.code === 'E_MEDIA'), '缺失媒体应报 E_MEDIA')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test('deliver --check 校验 manifest 与安全扫描（C3/E4）', () => {
   const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-check-'))
   try {
@@ -1461,6 +1537,11 @@ test('stage 地图主显示区：浮层覆盖中心直接报错', () => {
   const ok = JSON.parse(JSON.stringify(base))
   ok.layout.overlay = [{ type: 'text', id: 'side', content: '侧栏', rect: { x: 24, y: 104, w: 300, h: 400 } }]
   assert.deepEqual(validateSpecRaw(ok).errors, [], '侧栏不应覆盖中心')
+  const implicit = JSON.parse(JSON.stringify(base))
+  implicit.layout.overlay = [{ type: 'text', id: 'center', content: '压图', rect: { x: 700, y: 300, w: 400, h: 300 } }]
+  const implicitResult = validateSpecRaw(implicit)
+  assert.deepEqual(implicitResult.errors, [], '未写 safeArea 时旧 stage 不应报错')
+  assert.ok(!implicitResult.warnings.some(e => e.includes('主显示区')), '未写 safeArea 时不新增遮挡 warning')
   const bad = JSON.parse(JSON.stringify(base))
   bad.layout.safeArea = { x: '18.75%', y: '9.63%', w: '62.5%', h: '59.26%' }
   bad.layout.overlay = [{ type: 'text', id: 'center', content: '压图', rect: { x: 700, y: 300, w: 400, h: 300 } }]
@@ -5021,9 +5102,12 @@ for (const file of templates) {
     const spec = JSON.parse(fs.readFileSync(path.join(templateDir, file), 'utf8'))
     const { errors } = validateSpec(spec)
     assert.deepEqual(errors, [], errors.join(';'))
-    const result = renderHtml(spec)
+    const result = renderHtml(spec, { baseDir: templateDir })
     assert.ok(result.html.length > 500_000, '离线 HTML 体积异常')
     assert.ok(result.charts.length > 0, '模板应带图表')
+    for (const missing of result.mediaMissing || []) {
+      assert.fail(`模板媒体缺失：${missing.value}（${missing.from}）`)
+    }
   })
 }
 

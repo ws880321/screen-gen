@@ -362,9 +362,9 @@ export function validateSpec(spec, options = {}) {
           if (typeof value === 'string' && value.trim().endsWith('%')) return (Number.parseFloat(value) / 100) * total
           return Number(value)
         }
-        const safe = isMapBase
-          ? (node.safeArea || { x: '18.75%', y: '9.63%', w: '62.5%', h: '59.26%' })
-          : null
+        // 安全区是 opt-in：只有显式写 stage.safeArea 才启用遮挡校验，
+        // 避免旧 stage 屏因为默认安全区突然多出 warning。
+        const safe = isMapBase && node.safeArea ? node.safeArea : null
         const safeRect = safe ? {
           x: length(safe.x, design.width),
           y: length(safe.y, design.height),
@@ -383,9 +383,7 @@ export function validateSpec(spec, options = {}) {
             const overlap = Math.max(0, Math.min(r.x + r.w, safeRect.x + safeRect.w) - Math.max(r.x, safeRect.x))
               * Math.max(0, Math.min(r.y + r.h, safeRect.y + safeRect.h) - Math.max(r.y, safeRect.y))
             if (overlap > 0) {
-              const message = `${path}.overlay[${i}]: 浮层覆盖地图主显示区（safeArea）；请把浮层移到边缘，或显式缩小 stage.safeArea`
-              if (node.safeArea !== undefined) err(message)
-              else warn(message)
+              err(`${path}.overlay[${i}]: 浮层覆盖地图主显示区（safeArea）；请把浮层移到边缘，或显式缩小 stage.safeArea`)
             }
           }
           walk(item, `${path}.overlay[${i}]`, depth + 1)

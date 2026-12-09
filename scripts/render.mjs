@@ -40,6 +40,7 @@ import { SCREEN_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
+import { resolveMediaAssets } from './lib/media.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
 
@@ -448,6 +449,11 @@ function stageNotes(validation, resolved) {
   }
 }
 
+/** stage 底图组件的 id：图片/视频底图需要自动铺满（bleed） */
+function stageBaseIdOf(doc) {
+  return doc?.layout?.type === 'stage' ? (doc.layout.base?.id || null) : null
+}
+
 function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
   const stage = resolveStage(doc)
@@ -459,6 +465,7 @@ function renderStageBody(doc, options = {}) {
     allowHtml: !!options.allowHtml,
     motion: doc.motion,
     heroId: pickHeroId(resolved),
+    stageBaseId: stageBaseIdOf(doc),
     hudLocation: doc.hud?.location,
     assetMode: options.assetMode,
     tilesEnabled: options.tilesEnabled,
@@ -684,6 +691,9 @@ function renderStaticHtml(spec, options = {}) {
   }
 
   timing?.add('audit')
+  // 本地图片/视频：改写成 assets/media 引用，实际文件由 CLI 落盘
+  const media = resolveMediaAssets(mergeResult.doc, { baseDir, assetMode, assetBase })
+  if (media.warnings.length) validation.warnings.push(...media.warnings)
   const tileSources = applyTileBasemaps(mergeResult.doc, {
     tilesEnabled,
     baseDir,
@@ -841,6 +851,8 @@ ${clientLive ? clientLiveTag(spec) : ''}
     provinceGeo,
     externalAssets,
     tileSources,
+    mediaAssets: media.assets,
+    mediaMissing: media.missing,
   }
 }
 
@@ -892,6 +904,22 @@ function renderStatefulHtml(spec, options, state) {
     }
   }
   timing?.add('state-expand')
+
+  // 本地媒体：每个状态 doc 都要改写，同一文件只登记一次
+  const mediaAssets = []
+  const mediaSeen = new Set()
+  const mediaWarnings = new Set()
+  const mediaMissing = []
+  for (const item of built) {
+    const media = resolveMediaAssets(item.doc, { baseDir, assetMode, assetBase })
+    for (const line of media.warnings) mediaWarnings.add(line)
+    for (const missing of media.missing) mediaMissing.push(missing)
+    for (const asset of media.assets) {
+      if (mediaSeen.has(asset.path)) continue
+      mediaSeen.add(asset.path)
+      mediaAssets.push(asset)
+    }
+  }
 
   // 页脚、审计、绑定统计都按默认状态计算
   const totalWidgets = flattenWidgets(base.doc.layout).length
@@ -946,7 +974,7 @@ function renderStatefulHtml(spec, options, state) {
   }
 
   const errors = []
-  const warnings = [...state.warnings, ...tileWarnings]
+  const warnings = [...state.warnings, ...tileWarnings, ...mediaWarnings]
   const infos = []
   const bindingErrors = []
   const seenErrors = new Set()
@@ -1044,6 +1072,7 @@ function renderStatefulHtml(spec, options, state) {
       allowHtml,
       motion: item.doc.motion,
       heroId: pickHeroId(resolved),
+      stageBaseId: stageBaseIdOf(item.doc),
       assetMode,
       tilesEnabled,
       tileBase: assetBase,
@@ -1349,6 +1378,8 @@ ${fxTag}
     externalAssets,
     provinceGeo,
     tileSources,
+    mediaAssets,
+    mediaMissing,
     stateData: payload,
     headerHtml,
     baseWidgetsHtml: widgetsHtml,
@@ -1514,7 +1545,19 @@ ${SCREEN_CSS}
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const stage = resolveStage(doc)
   const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
-  const ctx = { theme, charts: [], seq: 0, allowHtml: !!options.allowHtml, motion: doc.motion, heroId: pickHeroId(resolved), hudLocation: doc.hud?.location, customFeatures: customGeoFeatures, focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts), featuresBBox }
+  const ctx = {
+    theme,
+    charts: [],
+    seq: 0,
+    allowHtml: !!options.allowHtml,
+    motion: doc.motion,
+    heroId: pickHeroId(resolved),
+    stageBaseId: stageBaseIdOf(doc),
+    hudLocation: doc.hud?.location,
+    customFeatures: customGeoFeatures,
+    focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts),
+    featuresBBox,
+  }
   const links = renderOrbitLinks(resolved.connectors, stage)
   const widgets = resolved.map(({ node, rect }) => renderWidget(node, rect, ctx)).join('\n')
   return links ? `${links}\n${widgets}` : widgets
@@ -1876,6 +1919,16 @@ function main() {
     }
   }
 
+  // 本地图片/视频：复制到 <out>/assets/media，HTML 已改写成相对引用
+  if (result.mediaAssets?.length) {
+    for (const asset of result.mediaAssets) {
+      const target = path.join(outDir, asset.path)
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.copyFileSync(asset.from, target)
+      outputs.push(target)
+    }
+  }
+
   // G4：本地瓦片只在 shared 模式落地，整目录复制到 <out>/assets/tiles
   if (!opts.vue && result.tileSources?.length) {
     const target = path.join(outDir, 'assets', 'tiles')
@@ -1909,6 +1962,7 @@ function main() {
       charts: result.charts.length,
       assetMode: opts.assetMode,
       externalAssets: (result.externalAssets || []).map(a => path.relative(process.cwd(), path.join(outDir, a.path))),
+      media: (result.mediaAssets || []).map(a => path.relative(process.cwd(), path.join(outDir, a.path))),
       tiles: result.tileSources?.length ? path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles')) : null,
       htmlBytes: size,
       applied: result.applied,
@@ -1938,6 +1992,10 @@ function main() {
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)
   if (result.tileSources?.length) console.log(`  瓦片底图：${path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles'))}`)
+  if (result.mediaAssets?.length) {
+    const total = result.mediaAssets.reduce((sum, item) => sum + item.bytes, 0)
+    console.log(`  本地媒体：${result.mediaAssets.length} 个 · ${(total / 1024).toFixed(0)} KB（assets/media）`)
+  }
   if (result.externalAssets?.length) {
     const list = result.externalAssets
       .map(a => {

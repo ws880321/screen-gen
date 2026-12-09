@@ -130,6 +130,11 @@ function init(argv) {
     process.exit(1)
   }
   fs.copyFileSync(path.join(ROOT, kind, `${name}.json`), target)
+  // 模板可能引用本地主视觉图/视频，模板目录下的 assets/ 一并复制
+  const templateAssets = path.join(ROOT, kind, 'assets')
+  if (kind === 'templates' && fs.existsSync(templateAssets)) {
+    fs.cpSync(templateAssets, path.join(outDir, 'assets'), { recursive: true })
+  }
   console.log(`✓ 已创建 ${target}（${kind === 'templates' ? '模板' : '示例'}：${name}）`)
   console.log(`  下一步：screen-gen check ${path.relative(process.cwd(), target)}`)
 }

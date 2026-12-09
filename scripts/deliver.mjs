@@ -20,6 +20,7 @@ import zlib from 'node:zlib'
 import { loadAuditConfig } from './lib/audit-config.mjs'
 import { structuredErrors } from './lib/errors.mjs'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
+import { flattenWidgets } from './lib/layout.mjs'
 import {
   evaluateRequirements,
   loadRequirements,
@@ -175,6 +176,8 @@ function scanSecurity(html, options = {}) {
     [/<script[^>]+src\s*=\s*["']https?:\/\//i, '外部脚本'],
     [/<link[^>]+href\s*=\s*["']https?:\/\//i, '外部样式'],
     [/<img[^>]+src\s*=\s*["']https?:\/\//i, '外部图片'],
+    [/<video[^>]+src\s*=\s*["']https?:\/\//i, '外部视频'],
+    [/<source[^>]+src\s*=\s*["']https?:\/\//i, '外部媒体源'],
     [/url\(\s*["']?https?:\/\//i, '外部 CSS 资源'],
     ...(liveClient ? [] : [[/\bfetch\s*\(/, 'fetch 调用']]),
     [/\bWebSocket\s*\(/, 'WebSocket 调用'],
@@ -186,6 +189,37 @@ function scanSecurity(html, options = {}) {
   if (/\beval\s*\(/.test(body)) issues.push('E_EVAL: 发现 eval(')
   if (/\bnew\s+Function\s*\(/.test(body)) issues.push('E_EVAL: 发现 new Function(')
   return { ok: issues.length === 0, issues }
+}
+
+/** 交付包里的本地媒体：screen.json 中的相对 src / poster 必须真实存在，不允许外链。 */
+function checkMedia(outDir) {
+  const specPath = path.join(outDir, 'screen.json')
+  if (!fs.existsSync(specPath)) return []
+  let doc
+  try {
+    doc = JSON.parse(fs.readFileSync(specPath, 'utf8'))
+  }
+  catch {
+    return []
+  }
+  const issues = []
+  for (const node of flattenWidgets(doc?.layout)) {
+    if (node.type !== 'image') continue
+    for (const field of ['src', 'poster']) {
+      const value = typeof node[field] === 'string' ? node[field].trim() : ''
+      if (!value) continue
+      if (/^https?:/i.test(value)) {
+        issues.push(`E_MEDIA: ${node.id || 'image'} ${field} 引用外链（离线产物不允许）`)
+        continue
+      }
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(value)) continue
+      const file = path.resolve(outDir, value)
+      if (!file.startsWith(path.resolve(outDir) + path.sep) || !fs.existsSync(file)) {
+        issues.push(`E_MEDIA: ${node.id || 'image'} ${field} 文件缺失 ${value}`)
+      }
+    }
+  }
+  return issues
 }
 
 export function checkDelivery(outDir) {
@@ -233,6 +267,7 @@ export function checkDelivery(outDir) {
   const issues = [
     ...artifacts.filter(item => !item.ok).map(item => `E_MANIFEST: ${item.path} ${item.issue || '哈希/字节不一致'}`),
     ...security.issues,
+    ...checkMedia(outDir),
   ]
   return { ok: manifestOk && security.ok, manifestOk, artifacts, security, issues }
 }
@@ -286,6 +321,7 @@ function writeReadme(outDir, manifest, artifactNames) {
     '',
     '打开 index.html 即可离线查看（ECharts 与地图数据已内联）。',
     ...(manifest.tiles ? [`本地瓦片底图：${manifest.tiles}（XYZ 目录）`] : []),
+    ...(manifest.media?.length ? [`本地图片/视频：${manifest.media.length} 个（assets/media）`] : []),
     'manifest.json 记录每个产物的 sha256 与字节数。',
     '',
     '产物：',
@@ -435,10 +471,34 @@ function main() {
     process.exit(1)
   }
 
+  if (renderResult.mediaMissing?.length && !opts.force) {
+    const payload = {
+      ok: false,
+      errors: structuredErrors(renderResult.mediaMissing.map(item => `E_MEDIA: 本地媒体不存在 ${item.value}（${item.from}）`)),
+      warnings,
+      rectIssues,
+      ...(requirements ? { requirements } : {}),
+      outputs: null,
+    }
+    if (opts.json) console.log(JSON.stringify(payload, null, 2))
+    else {
+      console.error('✗ 交付检查未通过：')
+      for (const item of payload.errors) console.error(`  - ${item.code} ${item.message}`)
+    }
+    process.exit(1)
+  }
+
   const htmlPath = path.join(outDir, 'index.html')
   fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
   if (renderResult.tileSources?.length) {
     fs.cpSync(renderResult.tileSources[0].from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
+  }
+  const mediaNames = []
+  for (const asset of renderResult.mediaAssets || []) {
+    const target = path.join(outDir, asset.path)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(asset.from, target)
+    mediaNames.push(asset.path)
   }
   fs.writeFileSync(path.join(outDir, 'screen.json'), `${JSON.stringify(renderResult.doc, null, 2)}\n`, 'utf8')
 
@@ -482,11 +542,12 @@ function main() {
     chartCount,
     dataProvenance: provenanceOf(renderResult),
     ...(renderResult.tileSources?.length ? { tiles: 'assets/tiles' } : {}),
+    ...(mediaNames.length ? { media: mediaNames } : {}),
     generatedAt,
     ...(requirements ? { requirements: { pass: requirements.pass, blocking: requirements.blocking } } : {}),
   }
 
-  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...pageFiles]
+  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...pageFiles, ...mediaNames]
   if (requirements) artifactNames.push('coverage.json', 'report.md')
   if (opts.gzip) artifactNames.push('index.html.gz')
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {
@@ -545,6 +606,7 @@ function main() {
     console.log(`  数据来源：${manifest.dataProvenance}`)
     if (requirements) console.log(`  需求门禁：${requirements.pass ? '通过' : '未通过'}`)
     console.log(`  产物：${artifactNames.join('  ')}  manifest.json`)
+    if (mediaNames.length) console.log(`  本地媒体：${mediaNames.join('  ')}`)
     if (screenshot?.ok) console.log(`  截图：${path.relative(process.cwd(), screenshot.file)}`)
     if (zip?.ok) console.log(`  ZIP：${path.relative(process.cwd(), zip.file)}`)
     if (deliveryCheck) console.log(`  交付校验：${deliveryCheck.ok ? '通过' : '不通过'}`)
