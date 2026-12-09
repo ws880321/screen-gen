@@ -1659,7 +1659,9 @@ function buildMapOptionBase(widget, theme, options = {}) {
       type: 'map',
       map: mapName,
       roam: false,
-      ...(useGeo ? { coordinateSystem: 'geo' } : {
+      // map series 必须显式绑定 geoIndex，否则会另起一套自己的布局：
+      // 彩色区块与 geo 边界错位，geo 缩放时彩色层不跟随。
+      ...(useGeo ? { coordinateSystem: 'geo', geoIndex: 0 } : {
         zoom: widget.zoom ?? 1.04,
         ...(focus && focus.zoom ? { zoom: focus.zoom } : {}),
         ...(focus && focus.center ? { center: focus.center } : {}),

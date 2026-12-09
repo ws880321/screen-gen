@@ -24,5 +24,7 @@
   "renderMs": 48.3,
   "profile": "default",
   "screenshot": "screenshot.png",
-  "thumb": "thumb.png"
+  "thumb": "thumb.png",
+  "rerenderedAt": "2026-12-09T02:12:31.160750Z",
+  "rerenderReason": "修复 map series 未绑定 geoIndex：彩色区块与 geo 边界错位、缩放不跟随"
 }

@@ -1668,6 +1668,19 @@ test('map.points：对象写法带 lng/lat 时不再回查城市名', () => {
   assert.ok(!warnings.some(line => line.includes('内置坐标表')), warnings.join('; '))
 })
 
+test('map 与 geo 联动：彩色区块必须绑定 geoIndex，缩放时跟随边界', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    regions: [{ name: '北京', value: 10 }, { name: '上海', value: 8 }],
+    points: [{ name: '深圳', value: 5 }],
+    roam: true,
+  }, theme)
+  assert.equal(option.geo.roam, true)
+  const map = option.series.find(item => item.type === 'map')
+  assert.equal(map.coordinateSystem, 'geo')
+  assert.equal(map.geoIndex, 0, 'map series 未绑定 geoIndex 时会另起布局，缩放不跟随')
+})
+
 test('map.ring：外环刻度与读数，callout tone 着色与避让', () => {
   const theme = resolveTheme('deep-space')
   const option = buildMapOption({
