@@ -1,0 +1,371 @@
+{
+  "version": "1.0",
+  "title": "技术运营指挥台",
+  "subtitle": "TECH OPS · TOPOLOGY / HIERARCHY / FLOW",
+  "theme": {
+    "preset": "deep-space",
+    "chrome": "hud"
+  },
+  "header": {
+    "layout": "left",
+    "chips": [
+      {
+        "label": "生产",
+        "tone": "ok"
+      },
+      {
+        "label": "3 条告警",
+        "tone": "warn"
+      }
+    ]
+  },
+  "hud": {
+    "left": "技术运营",
+    "location": "全国"
+  },
+  "layout": {
+    "type": "grid",
+    "gap": 14,
+    "columns": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "rows": "0.7fr 1.35fr 1fr",
+    "areas": [
+      [
+        "k1",
+        "k2",
+        "k3",
+        "k4"
+      ],
+      [
+        "topo",
+        "topo",
+        "topo",
+        "tree"
+      ],
+      [
+        "river",
+        "river",
+        "bullet",
+        "candle"
+      ]
+    ],
+    "children": [
+      {
+        "type": "kpi",
+        "id": "k1",
+        "title": "在线服务",
+        "value": 286,
+        "unit": "个",
+        "delta": 4.2,
+        "spark": [
+          210,
+          220,
+          230,
+          240,
+          252,
+          268,
+          278,
+          286
+        ]
+      },
+      {
+        "type": "kpi",
+        "id": "k2",
+        "title": "容量利用率",
+        "value": 78.4,
+        "unit": "%",
+        "max": 100,
+        "variant": "ring",
+        "tone": "success",
+        "delta": 3.2
+      },
+      {
+        "type": "kpi",
+        "id": "k3",
+        "title": "今日 Token",
+        "value": 48600,
+        "unit": "M",
+        "variant": "odometer",
+        "delta": 8.6
+      },
+      {
+        "type": "kpi",
+        "id": "k4",
+        "title": "SLA 目标",
+        "value": 96,
+        "target": 100,
+        "unit": "%",
+        "variant": "compare",
+        "delta": 1.2
+      },
+      {
+        "type": "chart",
+        "id": "topo",
+        "title": "服务拓扑",
+        "kind": "graph",
+        "nodes": [
+          {
+            "name": "统一网关",
+            "value": 90
+          },
+          {
+            "name": "认证中心",
+            "value": 60
+          },
+          {
+            "name": "模型路由",
+            "value": 78
+          },
+          {
+            "name": "计费中心",
+            "value": 52
+          },
+          {
+            "name": "Token 平台",
+            "value": 70
+          },
+          {
+            "name": "数字员工",
+            "value": 88
+          },
+          {
+            "name": "MaaS",
+            "value": 84
+          },
+          {
+            "name": "监控告警",
+            "value": 46
+          }
+        ],
+        "links": [
+          {
+            "source": "统一网关",
+            "target": "认证中心",
+            "value": 1
+          },
+          {
+            "source": "统一网关",
+            "target": "模型路由",
+            "value": 2
+          },
+          {
+            "source": "模型路由",
+            "target": "计费中心",
+            "value": 2
+          },
+          {
+            "source": "模型路由",
+            "target": "Token 平台",
+            "value": 2
+          },
+          {
+            "source": "数字员工",
+            "target": "统一网关",
+            "value": 1
+          },
+          {
+            "source": "MaaS",
+            "target": "统一网关",
+            "value": 1
+          },
+          {
+            "source": "监控告警",
+            "target": "统一网关",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "tree",
+        "title": "业务层级",
+        "kind": "sunburst",
+        "hierarchy": [
+          {
+            "name": "全部业务",
+            "children": [
+              {
+                "name": "数字员工",
+                "value": 612,
+                "children": [
+                  {
+                    "name": "智能问答",
+                    "value": 286
+                  },
+                  {
+                    "name": "文档处理",
+                    "value": 196
+                  },
+                  {
+                    "name": "流程自动化",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "name": "MaaS",
+                "value": 386,
+                "children": [
+                  {
+                    "name": "模型调用",
+                    "value": 218
+                  },
+                  {
+                    "name": "应用开发",
+                    "value": 108
+                  },
+                  {
+                    "name": "算力调度",
+                    "value": 60
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "river",
+        "title": "用量构成河流",
+        "kind": "themeRiver",
+        "categories": [
+          "1月",
+          "2月",
+          "3月",
+          "4月",
+          "5月",
+          "6月"
+        ],
+        "series": [
+          {
+            "name": "数字员工",
+            "data": [
+              62,
+              70,
+              76,
+              84,
+              92,
+              98
+            ]
+          },
+          {
+            "name": "MaaS",
+            "data": [
+              38,
+              42,
+              46,
+              52,
+              58,
+              64
+            ]
+          },
+          {
+            "name": "生态",
+            "data": [
+              18,
+              20,
+              22,
+              25,
+              27,
+              30
+            ]
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "bullet",
+        "title": "区域目标完成",
+        "kind": "bullet",
+        "categories": [
+          "广东",
+          "江苏",
+          "浙江",
+          "山东",
+          "四川"
+        ],
+        "series": [
+          {
+            "name": "完成",
+            "data": [
+              92,
+              86,
+              78,
+              64,
+              58
+            ]
+          }
+        ],
+        "targets": [
+          100,
+          95,
+          90,
+          80,
+          75
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "candle",
+        "title": "容量波动",
+        "kind": "candlestick",
+        "categories": [
+          "1月",
+          "2月",
+          "3月",
+          "4月",
+          "5月",
+          "6月"
+        ],
+        "series": [
+          {
+            "name": "容量",
+            "data": [
+              [
+                72,
+                78,
+                70,
+                81
+              ],
+              [
+                78,
+                76,
+                74,
+                82
+              ],
+              [
+                76,
+                84,
+                75,
+                87
+              ],
+              [
+                84,
+                81,
+                78,
+                90
+              ],
+              [
+                81,
+                89,
+                80,
+                94
+              ],
+              [
+                89,
+                86,
+                84,
+                97
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

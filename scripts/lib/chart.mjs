@@ -677,7 +677,7 @@ function graphOption(widget, theme) {
   const nodes = nodesIn.map((node, index) => ({
     name: String(node.name),
     value: Number(node.value) || 0,
-    symbolSize: 10 + Math.round(((Math.abs(Number(node.value)) || 0) / maxValue) * 18),
+    symbolSize: 12 + Math.round(((Math.abs(Number(node.value)) || 0) / maxValue) * 22),
     itemStyle: { color: node.color || colors[index % Math.max(1, colors.length)] || theme.accent },
   }))
   const links = linksIn.map(link => ({
@@ -695,7 +695,7 @@ function graphOption(widget, theme) {
       links,
       roam: true,
       draggable: true,
-      force: { repulsion: 90, edgeLength: [40, 120], gravity: 0.12 },
+      force: { repulsion: 150, edgeLength: [60, 160], gravity: 0.08 },
       label: { show: true, color: theme.text2, fontSize: 10, fontFamily: theme.font },
       lineStyle: { color: withAlpha(theme.accent, 0.32), width: 1.1, curveness: 0.12 },
       emphasis: { focus: 'adjacency', lineStyle: { width: 2.2 }, itemStyle: { shadowBlur: 18, shadowColor: withAlpha(theme.accent, 0.5) } },
