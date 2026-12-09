@@ -1,0 +1,57 @@
+{
+  "version": "1.0",
+  "title": "Bento 运营总览",
+  "subtitle": "BENTO LAYOUT · IRREGULAR GRID",
+  "theme": "light-business",
+  "header": {
+    "layout": "left",
+    "chips": [{ "label": "实时", "tone": "ok" }, { "label": "3 条告警", "tone": "warn" }]
+  },
+  "hud": { "left": "运营总览", "location": "华东" },
+  "layout": {
+    "type": "grid",
+    "gap": 14,
+    "columns": [1, 1, 1, 1],
+    "rows": "0.7fr 1.5fr 1fr",
+    "areas": [
+      ["k1", "k2", "k3", "side"],
+      ["hero", "hero", "hero", "side"],
+      ["a", "b", "c", "side"]
+    ],
+    "children": [
+      { "type": "kpi", "id": "k1", "title": "今日订单", "value": 2860, "unit": "单", "delta": 12.4, "tone": "success" },
+      { "type": "kpi", "id": "k2", "title": "成交金额", "value": 128.6, "unit": "万元", "delta": 8.2 },
+      { "type": "kpi", "id": "k3", "title": "履约率", "value": 96.2, "unit": "%", "delta": 1.1 },
+      {
+        "type": "map", "id": "hero", "title": "区域业务分布", "scope": "china",
+        "regions": [
+          { "name": "广东", "value": 92 }, { "name": "江苏", "value": 86 }, { "name": "浙江", "value": 78 },
+          { "name": "山东", "value": 64 }, { "name": "四川", "value": 58 }, { "name": "北京", "value": 54 },
+          { "name": "上海", "value": 52 }, { "name": "湖北", "value": 46 }, { "name": "福建", "value": 42 },
+          { "name": "河南", "value": 38 }
+        ],
+        "points": [{ "name": "深圳", "value": 88 }, { "name": "杭州", "value": 76 }, { "name": "成都", "value": 58 }],
+        "calloutStyle": "card",
+        "callout": [{ "name": "深圳", "value": 88, "unit": "单", "tone": "ok", "status": "履约 97%" }],
+        "ring": { "value": 2860, "unit": "单", "label": "今日订单", "ticks": 72, "tone": "info" }
+      },
+      { "type": "rank", "id": "side", "title": "区域排行", "items": [
+        { "name": "广东", "value": 92 }, { "name": "江苏", "value": 86 }, { "name": "浙江", "value": 78 },
+        { "name": "山东", "value": 64 }, { "name": "四川", "value": 58 }, { "name": "北京", "value": 54 }
+      ] },
+      { "type": "progress", "id": "a", "title": "目标完成", "items": [
+        { "name": "订单目标", "value": 86 }, { "name": "收入目标", "value": 72 }, { "name": "履约目标", "value": 96 }
+      ] },
+      { "type": "chart", "id": "b", "title": "订单趋势", "kind": "area",
+        "categories": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+        "series": [{ "name": "订单", "data": [180, 210, 240, 268, 296, 322, 348, 376, 402, 428, 456, 486] }]
+      },
+      { "type": "status", "id": "c", "title": "仓配状态", "columns": 2, "items": [
+        { "name": "华东仓", "status": "running", "detail": "出库 92%" },
+        { "name": "华南仓", "status": "online", "detail": "出库 86%" },
+        { "name": "华北仓", "status": "warning", "detail": "库存偏低" },
+        { "name": "西南仓", "status": "online", "detail": "出库 78%" }
+      ] }
+    ]
+  }
+}
