@@ -76,7 +76,7 @@ export function resolveDocLayout(doc) {
   return resolveLayout(doc.layout, frameFor(stage).body, stage)
 }
 
-export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails'])
+export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails', 'rail'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
@@ -440,6 +440,11 @@ function walk(node, rect, out, depth, meta) {
     return
   }
 
+  if (node.type === 'rail') {
+    walkRail(node, rect, out, depth, meta)
+    return
+  }
+
   const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
   if (!children.length) return
 
@@ -462,6 +467,28 @@ function walk(node, rect, out, depth, meta) {
     walk(child, childRect, out, depth + 1, meta)
     offset += size + gap
   })
+}
+
+/** 左/右轨 + 主画布：轨固定宽度，主区放剩余空间。 */
+function walkRail(node, rect, out, depth, meta) {
+  const rail = Array.isArray(node.rail) ? node.rail.filter(Boolean) : []
+  const main = Array.isArray(node.children) ? node.children.filter(Boolean) : []
+  if (!rail.length) throw new Error(`rail "${node.id || '未命名'}" 缺少 rail 子项`)
+  if (!main.length) throw new Error(`rail "${node.id || '未命名'}" 缺少 children 主区`)
+  const gap = Number.isFinite(node.gap) ? Math.max(0, node.gap) : DEFAULT_GAP
+  const ratio = Number.isFinite(node.railWidth) ? Math.max(0.1, Math.min(0.4, node.railWidth)) : 0.16
+  const railW = Math.max(0, rect.w * ratio - gap / 2)
+  const mainW = rect.w - railW - gap
+  if (railW <= 0 || mainW <= 0) throw new Error(`rail "${node.id || '未命名'}" 可用空间不足`)
+  const side = node.side === 'right' ? 'right' : 'left'
+  const railRect = side === 'left'
+    ? { x: rect.x, y: rect.y, w: railW, h: rect.h }
+    : { x: rect.x + mainW + gap, y: rect.y, w: railW, h: rect.h }
+  const mainRect = side === 'left'
+    ? { x: rect.x + railW + gap, y: rect.y, w: mainW, h: rect.h }
+    : { x: rect.x, y: rect.y, w: mainW, h: rect.h }
+  walk({ type: 'col', gap, children: rail }, railRect, out, depth + 1, meta)
+  walk({ type: 'col', gap, children: main }, mainRect, out, depth + 1, meta)
 }
 
 /** 中央 hero + 左右栏 + 可选顶部/底部条；hero 天然不被侧栏遮挡。 */

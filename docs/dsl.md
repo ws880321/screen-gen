@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`11f939415fed0de02d8006dddcf4b9c4c82367ba70c02f9ceba966b9ed7ed57c`
+> DSL 版本：`1.0` · schema sha256：`690cf6b5089edc8eee9f9bd150a4cb1aeeee61b9332ceb2ed3471defcc24144e`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -898,6 +898,20 @@
 | `value` | 否 | `number` |  |
 | `color` | 否 | `string` |  |
 | `children` | 否 | array<`hierarchyNode`> |  |
+
+### railContainer
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"rail"` |  |
+| `gap` | 否 | `number` |  |
+| `weight` | 否 | `number` |  |
+| `id` | 否 | `string` |  |
+| `side` | 否 | `left` / `right` | 轨在左或在右，默认 left |
+| `railWidth` | 否 | `number` | 轨占内容区宽度比例，默认 0.16 |
+| `rail` | 是 | array<`layoutNode`> |  |
+| `children` | 是 | `children` |  |
+| `rect` | 否 | `stageRect` |  |
 
 ## 主题
 

@@ -1788,6 +1788,24 @@ test('stage：满屏底图 + 浮层 px/% 坐标', () => {
   assert.ok(result.html.includes('panel-translucent'), '浮层应有半透明底板')
 })
 
+test('rail：左轨固定宽度 + 主画布占剩余空间', () => {
+  const spec = {
+    version: '1.0', title: 'rail', theme: 'deep-space',
+    layout: {
+      type: 'rail', railWidth: 0.18, gap: 14,
+      rail: [{ type: 'text', id: 'r1', content: '导航' }],
+      children: [{ type: 'text', id: 'm1', content: '主画布' }],
+    },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const resolved = resolveLayout(spec.layout)
+  const rail = resolved.find(item => item.node.id === 'r1')
+  const main = resolved.find(item => item.node.id === 'm1')
+  assert.ok(rail.rect.w > 300 && rail.rect.w < 360, `rail 宽度异常 ${rail.rect.w}`)
+  assert.ok(main.rect.x > rail.rect.x + rail.rect.w, '主画布应在轨右侧')
+  assert.ok(main.rect.w > rail.rect.w * 4, '主画布应明显宽于轨')
+})
+
 test('hero-rails：中央 hero 与左右/顶部/底部自动分配', () => {
   const spec = {
     version: '1.0', title: 'hero-rails', theme: 'deep-space',

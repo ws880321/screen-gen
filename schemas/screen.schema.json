@@ -868,6 +868,9 @@
           "$ref": "#/$defs/rowCol"
         },
         {
+          "$ref": "#/$defs/railContainer"
+        },
+        {
           "$ref": "#/$defs/gridContainer"
         },
         {
@@ -3430,6 +3433,60 @@
           "items": {
             "$ref": "#/$defs/hierarchyNode"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "railContainer": {
+      "type": "object",
+      "required": [
+        "type",
+        "rail",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "const": "rail"
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ],
+          "description": "轨在左或在右，默认 left"
+        },
+        "railWidth": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.4,
+          "description": "轨占内容区宽度比例，默认 0.16"
+        },
+        "rail": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          }
+        },
+        "children": {
+          "$ref": "#/$defs/children"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect"
         }
       },
       "additionalProperties": false

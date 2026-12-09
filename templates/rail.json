@@ -1,0 +1,225 @@
+{
+  "version": "1.0",
+  "title": "左轨运营监控",
+  "subtitle": "RAIL LAYOUT · NAVIGATION + CANVAS",
+  "theme": "industrial-energy",
+  "header": {
+    "layout": "left",
+    "chips": [
+      {
+        "label": "在线",
+        "tone": "ok"
+      },
+      {
+        "label": "2 条告警",
+        "tone": "warn"
+      }
+    ]
+  },
+  "hud": {
+    "left": "运营监控",
+    "location": "华东"
+  },
+  "layout": {
+    "type": "rail",
+    "railWidth": 0.18,
+    "gap": 14,
+    "rail": [
+      {
+        "type": "list",
+        "id": "r-nav",
+        "title": "监控对象",
+        "weight": 1.2,
+        "items": [
+          {
+            "time": "A",
+            "level": "info",
+            "text": "生产集群"
+          },
+          {
+            "time": "B",
+            "level": "info",
+            "text": "边缘节点"
+          },
+          {
+            "time": "C",
+            "level": "major",
+            "text": "存储池"
+          },
+          {
+            "time": "D",
+            "level": "info",
+            "text": "消息队列"
+          }
+        ]
+      },
+      {
+        "type": "progress",
+        "id": "r-load",
+        "title": "资源水位",
+        "weight": 1,
+        "items": [
+          {
+            "name": "CPU",
+            "value": 68,
+            "unit": "%"
+          },
+          {
+            "name": "内存",
+            "value": 74,
+            "unit": "%"
+          },
+          {
+            "name": "磁盘",
+            "value": 52,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "type": "status",
+        "id": "r-status",
+        "title": "节点状态",
+        "weight": 1,
+        "columns": 1,
+        "items": [
+          {
+            "name": "node-01",
+            "status": "online",
+            "detail": "运行平稳"
+          },
+          {
+            "name": "node-02",
+            "status": "warning",
+            "detail": "负载偏高"
+          },
+          {
+            "name": "node-03",
+            "status": "offline",
+            "detail": "维护中"
+          }
+        ]
+      }
+    ],
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.22,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "k1",
+            "title": "在线设备",
+            "value": 1286,
+            "unit": "台",
+            "delta": 2.1
+          },
+          {
+            "type": "kpi",
+            "id": "k2",
+            "title": "告警数",
+            "value": 12,
+            "unit": "条",
+            "delta": -8.6,
+            "deltaGood": false,
+            "tone": "warning"
+          },
+          {
+            "type": "kpi",
+            "id": "k3",
+            "title": "平均时延",
+            "value": 42,
+            "unit": "ms",
+            "delta": -6.4,
+            "deltaGood": true
+          },
+          {
+            "type": "kpi",
+            "id": "k4",
+            "title": "SLA",
+            "value": 99.2,
+            "unit": "%",
+            "delta": 0.6
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "map",
+            "id": "m1",
+            "title": "节点分布",
+            "weight": 1.6,
+            "scope": "china",
+            "regions": [
+              {
+                "name": "广东",
+                "value": 86
+              },
+              {
+                "name": "江苏",
+                "value": 72
+              },
+              {
+                "name": "浙江",
+                "value": 64
+              },
+              {
+                "name": "山东",
+                "value": 56
+              },
+              {
+                "name": "四川",
+                "value": 48
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "c1",
+            "title": "近 12 小时负载",
+            "kind": "area",
+            "weight": 1,
+            "categories": [
+              "1月",
+              "2月",
+              "3月",
+              "4月",
+              "5月",
+              "6月",
+              "7月",
+              "8月",
+              "9月",
+              "10月",
+              "11月",
+              "12月"
+            ],
+            "series": [
+              {
+                "name": "负载",
+                "data": [
+                  42,
+                  46,
+                  48,
+                  52,
+                  55,
+                  58,
+                  62,
+                  60,
+                  56,
+                  52,
+                  48,
+                  45
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

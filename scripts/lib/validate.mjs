@@ -362,6 +362,16 @@ export function validateSpec(spec, options = {}) {
         bottom.forEach((child, i) => walk(child, `${path}.bottom[${i}]`, depth + 1))
         return
       }
+      if (node.type === 'rail') {
+        if (!Array.isArray(node.rail) || !node.rail.length) err(`${path}: rail 缺少 rail 子项`)
+        else node.rail.forEach((child, i) => walk(child, `${path}.rail[${i}]`, depth + 1))
+        if (node.railWidth !== undefined && (!Number.isFinite(Number(node.railWidth)) || Number(node.railWidth) < 0.1 || Number(node.railWidth) > 0.4)) {
+          warn(`${path}: railWidth 建议在 0.1–0.4`)
+        }
+        if (!Array.isArray(node.children) || !node.children.length) err(`${path}: rail 缺少 children 主区`)
+        else node.children.forEach((child, i) => walk(child, `${path}.children[${i}]`, depth + 1))
+        return
+      }
       if (node.type === 'stage') {
         if (!node.base) err(`${path}: stage 缺少 base（铺满内容区的底图组件）`)
         if (node.overlay !== undefined && !Array.isArray(node.overlay)) err(`${path}: stage.overlay 必须是数组`)
