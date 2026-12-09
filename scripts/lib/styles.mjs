@@ -99,7 +99,8 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 /* ---------- 顶部 ---------- */
 .screen-header{position:absolute;left:24px;right:24px;top:14px;height:80px;z-index:3}
 .title-wrap{position:absolute;left:50%;top:0;width:920px;transform:translateX(-50%);text-align:center}
-.title-wrap h1{margin:0;font-family:var(--font-title,var(--font-serif));font-size:var(--title-size,42px);line-height:1.05;font-weight:700;letter-spacing:var(--title-spacing,6px);
+.title-wrap h1{margin:0;font-family:var(--font-title,var(--font-serif));font-size:var(--title-size,42px);line-height:1.05;font-weight:700;letter-spacing:var(--title-spacing,6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.title-wrap h1.is-long{font-size:calc(var(--title-size,42px)*.74);letter-spacing:calc(var(--title-spacing,6px)*.55)}
   background:linear-gradient(100deg, #ffffff 0%, var(--accent) 26%, #ffffff 42%, var(--accent) 64%, #ffffff 100%);
   background-size:240% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 0 18px var(--glow));animation:titleShimmer var(--fx-title-dur) linear infinite}
@@ -150,7 +151,7 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 .screen-header.is-left .hud-left .sep{display:none}
 .hud-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
   border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);background:color-mix(in srgb,var(--accent) 10%,transparent);
-  color:var(--accent);font-size:10px;line-height:1.5;letter-spacing:.06em;white-space:nowrap}
+  color:var(--accent);font-size:10px;line-height:1.5;letter-spacing:.06em;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .hud-chip::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
 .hud-chip.is-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
 .hud-chip.is-warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}

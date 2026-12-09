@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`690cf6b5089edc8eee9f9bd150a4cb1aeeee61b9332ceb2ed3471defcc24144e`
+> DSL 版本：`1.0` · schema sha256：`db2661f2098fea28578e48ffe0f7ff3b8ef277a1edc98e7738899967c40a699f`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -52,6 +52,7 @@
 | `dataStatus` | 否 | `object` | 数据版本/截至时间/来源元数据；自动渲染为页脚状态胶囊，可由 state 覆盖 |
 | `live` | 否 | `object` | 实时数据配置：screen-gen serve --live 读取；产物本身仍是离线快照，仅 live 预览页放开 connect-src 'self' |
 | `mode` | 否 | `contract` / `guided` / `free` | 工作模式：contract 固定槽位/模板；guided 自定义槽位；free 直接 screen.json |
+| `filters` | 否 | array<`object`> | state.axes 简写：从 datasets/records 字段自动生成 segment 选项；derive.filter 用 {轴名} 消费 |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 
@@ -157,7 +158,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` |  |
 | `value` | 否 | number \| string | gauge / ring 的单值 |
 | `unit` | 否 | `string` | gauge / ring / sankey 单位 |
 | `color` | 否 | `string` | gauge / ring 主色 |
@@ -348,7 +349,7 @@
 | `type` | 是 | `"table"` |  |
 | `columns` | 否 | `tableColumns` |  |
 | `rows` | 否 | array<`object`> |  |
-| `scroll` | 否 | `marquee` / `paged` / `none` | 表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条 |
+| `scroll` | 否 | `marquee` / `paged` / `none` / `auto` | 表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条 |
 | `pageSize` | 否 | `integer` | 每页/当前可见行数 |
 | `groupBy` | 否 | `string` | 按字段分组，插入组标题行 |
 | `export` | 否 | `boolean` \| `string` |  |
@@ -681,6 +682,25 @@
 | `pollMs` | 否 | `number` | 浏览器轮询 /live/version 的间隔（毫秒），默认 2000 |
 | `auth` | 否 | `server` / `same-origin` / `none` | 鉴权位置：server 由网关带 token（默认）；same-origin 浏览器同源；none 无鉴权 |
 | `fallback` | 否 | `last-good` / `snapshot` | 接口失败时的回退：last-good 保留上次成功快照（默认） |
+
+### filters
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `id` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `source` | 否 | `string` |  |
+| `field` | 否 | `string` |  |
+| `control` | 否 | `segment` |  |
+| `nav` | 否 | `left` / `center` / `right` |  |
+| `default` | 否 | — |  |
+| `allKey` | 否 | — |  |
+| `allLabel` | 否 | `string` |  |
+| `options` | 否 | array<—> |  |
+| `targets` | 否 | array<`string`> |  |
+| `drill` | 否 | `boolean` | 自动给目标地图/排行/表格接 drill / rowDrill |
+| `click` | 否 | `boolean` | 自动给目标图表接 stateAxis |
+| `except` | 否 | array<`string`> | 不参与过滤的数据集名 |
 
 ### hud
 

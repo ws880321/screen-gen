@@ -271,6 +271,12 @@ export default {
       info(`${label}: 未提供 regions，将使用内置演示数据`)
     }
     else {
+      const streetLike = node.regions
+        .map(region => region?.name)
+        .filter(name => name && /(街道|镇|乡|社区|村)$/.test(String(name)))
+      if (streetLike.length && !node.geo) {
+        warn(`${label}: 检测到街道/乡镇级名称（${streetLike.slice(0, 3).join('、')}${streetLike.length > 3 ? ' 等' : ''}），内置边界只到区县；请改用排行/热力，或提供自定义 geo`)
+      }
       // 自定义 GeoJSON 的区县名不在内置省市表里，按原样匹配，不做未知名称告警
       const known = regionNames()
       const unknown = node.geo ? [] : node.regions

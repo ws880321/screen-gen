@@ -89,6 +89,7 @@ function excerpt(entry) {
 function runCard(entry, index, files) {
   const pending = entry.status !== 'done'
   const score = Number.isFinite(entry.score) ? entry.score : null
+  const anov = Number.isFinite(entry.anovScore) ? entry.anovScore : null
   const thumb = files.thumb
     ? `<img src="${esc(entry.files.thumb)}" alt="${esc(entry.title)} 截图" loading="lazy"/>`
     : `<div class="thumb-empty">${pending ? '待生成' : '无截图'}</div>`
@@ -102,7 +103,7 @@ function runCard(entry, index, files) {
   ].filter(Boolean).join('')
   return `<article class="run${pending ? ' is-pending' : ''}${entry.sample ? ' is-sample' : ''}"`
     + ` data-index="${index}" data-status="${pending ? 'pending' : 'done'}"`
-    + ` data-score="${score ?? ''}" data-industry="${esc(entry.industry)}" data-search="${esc(search)}"`
+    + ` data-score="${score ?? ''}" data-anov="${anov ?? ''}" data-industry="${esc(entry.industry)}" data-search="${esc(search)}"`
     + ` tabindex="0" role="button" aria-label="打开 ${esc(entry.id)} ${esc(entry.title)} 详情">`
     + `<div class="run-thumb">${thumb}`
     + `<span class="run-no"><b>${String(index + 1).padStart(3, '0')}</b><small>${esc(entry.id)}</small></span>`
@@ -113,9 +114,15 @@ function runCard(entry, index, files) {
     + `<p class="run-sub">${esc(excerpt(entry))}</p>`
     + `</div>`
     + `<div class="run-foot">`
+    + `<div class="run-scores">`
     + `<div class="run-score ${scoreClass(score)}">`
     + `<b>${score === null ? '—' : esc(score)}</b>`
-    + `<small>${score === null ? (pending ? '待完成' : '未评分') : esc(entry.grade || decisionLabel(entry.decision))}</small>`
+    + `<small>screen-score${score === null ? (pending ? ' · 待完成' : ' · 未评分') : ` · ${esc(entry.grade || decisionLabel(entry.decision))}`}</small>`
+    + `</div>`
+    + `<div class="run-score is-anov ${scoreClass(anov)}">`
+    + `<b>${anov === null ? '—' : esc(anov)}</b>`
+    + `<small>Anov${anov === null ? ' · 未评分' : ` · ${esc(entry.anovGrade || '')}`}</small>`
+    + `</div>`
     + `</div>`
     + `<span class="run-open">打开详情 →</span>`
     + `</div>`
@@ -150,6 +157,14 @@ export function renderBenchSite({ root, bench, entries, summary, patterns = [] }
     blockingCodes: entry.blockingCodes,
     reasons: entry.reasons,
     repairInstructions: entry.repairInstructions,
+    anovScore: entry.anovScore,
+    anovGrade: entry.anovGrade,
+    anovCoverage: entry.anovCoverage,
+    anovMode: entry.anovMode,
+    anovDimensions: entry.anovDimensions,
+    anovRecommendations: entry.anovRecommendations,
+    anovReportText: entry.anovReportText,
+    anovEvaluatedAt: entry.anovEvaluatedAt,
     durationMs: entry.durationMs,
     durationText: fmtDuration(entry.durationMs),
     tokens: entry.tokens,
@@ -161,6 +176,9 @@ export function renderBenchSite({ root, bench, entries, summary, patterns = [] }
     requirementText: entry.requirementText,
     specText: entry.specText,
     reportText: entry.reportText,
+    scoreInputText: entry.scoreInputText,
+    revision: entry.revision,
+    revisionText: entry.revisionText,
     gateText: entry.gateText,
     metaText: entry.metaText,
     files: entry.files,
@@ -275,11 +293,13 @@ h1 em{font-style:italic;color:var(--acid)}
 .run h3{margin:0;font:600 16px/1.4 var(--sans);letter-spacing:.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .run-sub{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .run-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:auto;padding:12px 14px 14px;border-top:1px solid var(--line)}
+.run-scores{display:flex;gap:18px;align-items:flex-end}
 .run-score{text-align:left}
 .run-score b{display:block;font:500 28px/1 var(--mono);letter-spacing:-.03em}
 .run-score.high b{color:var(--acid)} .run-score.mid b{color:var(--amber)} .run-score.low b{color:var(--coral)}
 .run-score.none b{color:var(--dim)}
-.run-score small{display:block;margin-top:5px;color:var(--muted);font-size:11px}
+.run-score small{display:block;margin-top:5px;color:var(--muted);font-size:10px;white-space:nowrap}
+.run-scores .run-score b{font-size:24px}
 .run-open{font:10px/1 var(--mono);letter-spacing:.08em;color:var(--dim);transition:color .18s ease,transform .18s ease}
 .run:hover .run-open,.run:focus-visible .run-open{color:var(--cyan);transform:translateX(3px)}
 .empty-queue{margin-top:26px;padding:22px;border:1px dashed var(--line-2);border-radius:14px;color:var(--muted);font-size:13px;line-height:1.8}
@@ -331,11 +351,21 @@ h1 em{font-style:italic;color:var(--acid)}
 .shot-link:hover .shot-hint{background:var(--acid);color:#101400;border-color:var(--acid)}
 .shot-empty{display:flex;align-items:center;justify-content:center;min-height:340px;width:100%;color:var(--dim);font:11px/1.6 var(--mono)}
 .stage-note{margin:10px 0 0;color:var(--dim);font:10px/1.6 var(--mono)}
+.dual-score{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.dual-score .score-hero{margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.015)}
 .score-hero{display:flex;align-items:flex-end;gap:18px;margin-bottom:18px}
 .score-hero b{font:500 64px/1 var(--mono);letter-spacing:-.05em}
 .score-hero.high b{color:var(--acid)} .score-hero.mid b{color:var(--amber)} .score-hero.low b{color:var(--coral)} .score-hero.none b{color:var(--dim)}
 .score-hero div{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px}
 .score-hero .score-grade{color:var(--text);font-size:15px;font-weight:600}
+.score-hero.is-anov b{font-size:46px}
+.dim-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px}
+.dim-table th,.dim-table td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;color:var(--muted)}
+.dim-table th{color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.dim-table td:nth-child(1){color:var(--text);white-space:nowrap}
+.dim-table td:nth-child(2),.dim-table td:nth-child(3),.dim-table td:nth-child(4){font-family:var(--mono);white-space:nowrap}
+.dim-sub{margin-top:14px}
+.modal-score .score-anov{display:block;margin-top:8px;color:var(--cyan);font:11px/1.5 var(--mono);letter-spacing:.04em}
 .block-codes{margin:0 0 16px}
 .block-code{display:inline-block;margin:0 6px 6px 0;padding:4px 9px;border-radius:6px;background:rgba(255,122,107,.12);color:var(--coral);font:10px/1.4 var(--mono)}
 .score-section{margin:0 0 20px}
@@ -400,12 +430,12 @@ h1 em{font-style:italic;color:var(--acid)}
   </header>
 
   <section class="stats" aria-label="汇总指标">
-    ${stat('平均分', summary.avgScore ?? '—', summary.scored ? `${summary.scored} 条已评分` : '等待评分')}
-    ${stat('可用率', summary.passRate == null ? '—' : `${summary.passRate}%`, 'decision=pass')}
+    ${stat('screen-score 均分', summary.avgScore ?? '—', summary.scored ? `${summary.scored} 条已评分` : '等待评分')}
+    ${stat('Anov 均分', summary.avgAnovScore ?? '—', summary.anovScored ? `${summary.anovScored} 条已评分` : '等待评分')}
+    ${stat('可用率', summary.passRate == null ? '—' : `${summary.passRate}%`, `decision=pass · 阻断 ${summary.blocking}`)}
     ${stat('平均耗时', fmtDuration(summary.avgDurationMs), summary.avgDurationMs ? '模型 + 渲染' : '等待记录')}
     ${stat('平均 TOKEN', fmtTokens(summary.avgTokens), summary.avgTokens ? '输入 + 缓存 + 输出' : '等待记录')}
     ${stat('总 TOKEN', fmtTokens(summary.totalTokens), `${summary.done} 条完成`)}
-    ${stat('阻断', summary.blocking, 'blockingCodes')}
   </section>
 
   <section class="trend" aria-label="评分趋势">
@@ -586,15 +616,30 @@ h1 em{font-style:italic;color:var(--acid)}
   }
   function scoreBody(item){
     var cls = scoreClass(item.score);
-    var head = '<div class="score-hero ' + cls + '"><b>' + fmt(item.score) + '</b><div><span class="score-grade">' + escapeHtml(item.grade || '未评分') + '</span><span>' + escapeHtml(item.decisionLabel || '—') + ' · provisional</span></div></div>';
+    var anovCls = scoreClass(item.anovScore);
+    var head = '<div class="score-hero ' + cls + '"><b>' + fmt(item.score) + '</b><div><span class="score-grade">' + escapeHtml(item.grade || '未评分') + '</span><span>screen-score · ' + escapeHtml(item.decisionLabel || '—') + '</span></div></div>';
+    var anovHead = '<div class="score-hero is-anov ' + anovCls + '"><b>' + fmt(item.anovScore) + '</b><div><span class="score-grade">' + escapeHtml(item.anovGrade || '未评分') + '</span><span>Anov · 覆盖 ' + escapeHtml(item.anovCoverage == null ? '—' : item.anovCoverage + '%') + ' · ' + escapeHtml(item.anovMode || 'heuristic') + '</span></div></div>';
+    var dual = '<div class="dual-score">' + head + anovHead + '</div>';
     var blocking = (item.blockingCodes || []).length
       ? '<div class="score-section"><h5>阻断码</h5><div class="block-codes">' + item.blockingCodes.map(function(code){ return '<span class="block-code">' + escapeHtml(code) + '</span>'; }).join('') + '</div></div>'
       : '';
     var reasons = (item.reasons || []).length
-      ? '<div class="score-section"><h5>评分理由</h5><ul>' + item.reasons.map(function(line){ return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul></div>'
-      : '<div class="score-section"><h5>评分理由</h5><p class="muted">暂无评分理由。</p></div>';
+      ? '<div class="score-section"><h5>screen-score 评分理由</h5><ul>' + item.reasons.map(function(line){ return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul></div>'
+      : '<div class="score-section"><h5>screen-score 评分理由</h5><p class="muted">暂无评分理由。</p></div>';
     var repairs = (item.repairInstructions || []).length
       ? '<div class="score-section"><h5>修复建议</h5><ol>' + item.repairInstructions.map(function(line){ return '<li><b>' + escapeHtml(line.code || '') + '</b> ' + escapeHtml(line.action || '') + (line.target ? '（' + escapeHtml(line.target) + '）' : '') + '</li>'; }).join('') + '</ol></div>'
+      : '';
+    var dims = (item.anovDimensions || []).length
+      ? '<div class="score-section"><h5>Anov 十维评分</h5><table class="dim-table"><thead><tr><th>维度</th><th>权重</th><th>原始分</th><th>折算</th><th>依据</th></tr></thead><tbody>'
+        + item.anovDimensions.map(function(dim){
+          return '<tr><td>' + escapeHtml(dim.name) + '</td><td>' + escapeHtml(dim.weight) + '</td><td>' + (dim.raw == null ? 'N/A' : escapeHtml(dim.raw)) + '</td><td>' + (dim.weighted == null ? '—' : escapeHtml(dim.weighted)) + '</td><td>' + escapeHtml(dim.rationale || '') + '</td></tr>';
+        }).join('')
+        + '</tbody></table>'
+        + ((item.anovRecommendations || []).length ? '<h5 class="dim-sub">Anov 改进建议</h5><ol>' + item.anovRecommendations.map(function(line){ return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ol>' : '')
+        + '</div>'
+      : '<div class="score-section"><h5>Anov 十维评分</h5><p class="muted">尚未运行 anov-screen-evaluator。</p></div>';
+    var revision = item.revision
+      ? '<div class="score-section"><h5>二次修改</h5><p class="muted">screen-score ' + fmt(revision.before?.screen) + ' → ' + fmt(revision.after?.screen) + '（' + fmt(revision.delta?.screen) + '）· Anov ' + fmt(revision.before?.anov) + ' → ' + fmt(revision.after?.anov) + '（' + fmt(revision.delta?.anov) + '）</p><p class="muted">v1/v2 截图与 spec 见「文件」页签。</p></div>'
       : '';
     var usage = '<div class="score-section"><h5>生成用量</h5><dl class="token-grid">'
       + '<div><dt>耗时</dt><dd>' + escapeHtml(item.durationText || '—') + '</dd></div>'
@@ -603,21 +648,28 @@ h1 em{font-style:italic;color:var(--acid)}
       + '<div><dt>渲染</dt><dd>' + (item.renderMs != null ? escapeHtml(item.renderMs) + 'ms' : '—') + '</dd></div>'
       + '</dl>' + tokenGrid(item.tokenDetail) + '</div>';
     var gate = item.gateText
-      ? '<details class="score-section"><summary>gate.json 原始回执</summary><pre>' + escapeHtml(item.gateText) + '</pre></details>'
+      ? '<details class="score-section"><summary>screen-score gate.json 原始回执</summary><pre>' + escapeHtml(item.gateText) + '</pre></details>'
       : '';
-    return head + blocking + reasons + repairs + usage + gate;
+    var anovRaw = item.anovReportText
+      ? '<details class="score-section"><summary>Anov evaluation-report.json 原始回执</summary><pre>' + escapeHtml(item.anovReportText) + '</pre></details>'
+      : '';
+    return dual + dims + revision + blocking + reasons + repairs + usage + gate + anovRaw;
   }
   function fileList(item){
     var defs = [
       ['requirement', 'requirement.md', 'text', item.requirementText, '原始需求'],
       ['spec', 'screen.json', 'text', item.specText, '生成输入'],
-      ['report', 'score/report.md', 'text', item.reportText, '评分报告'],
-      ['gate', 'score/gate.json', 'text', item.gateText, '评分回执'],
+      ['report', 'score/report.md', 'text', item.reportText, 'screen-score 报告'],
+      ['scoreInput', 'score/scores.json', 'text', item.scoreInputText, 'screen-score 定分'],
+      ['gate', 'score/gate.json', 'text', item.gateText, 'screen-score 回执'],
+      ['anovReport', 'score-anov/report.json', 'text', item.anovReportText, 'Anov 评分报告'],
+      ['anovHtml', 'score-anov/report.html', 'link', '', 'Anov HTML 报告'],
+      ['revision', 'revision/revision.json', 'text', item.revisionText, '二次修改对比'],
       ['meta', 'meta.json', 'text', item.metaText, '运行元数据'],
       ['screenshot', 'screenshot.png', 'image', '', '全尺寸截图'],
       ['dist', 'dist/index.html', 'dist', '', '可交互成片'],
     ];
-    var artifactKeys = { requirement: 'requirement', spec: 'spec', report: 'report', gate: 'gate', screenshot: 'screenshot', dist: 'html' };
+    var artifactKeys = { requirement: 'requirement', spec: 'spec', report: 'report', scoreInput: 'scoreInput', gate: 'gate', anovReport: 'anovReport', anovHtml: 'anovHtml', screenshot: 'screenshot', dist: 'html', revision: 'revision' };
     return defs.map(function(def){
       var key = def[0], name = def[1], kind = def[2], text = def[3], note = def[4];
       var ok = item.available && item.available[key];
@@ -631,11 +683,12 @@ h1 em{font-style:italic;color:var(--acid)}
   }
   function showFile(key, kind, item){
     if (kind === 'dist') { window.open(item.files.dist, '_blank', 'noopener'); return; }
+    if (kind === 'link') { window.open(item.files[key], '_blank', 'noopener'); return; }
     if (kind === 'image') {
       mFilePreview.innerHTML = '<img class="shot-preview" src="' + escapeHtml(item.files.screenshot) + '" alt="全尺寸截图"/>';
       return;
     }
-    var map = { requirement: item.requirementText, spec: item.specText, report: item.reportText, gate: item.gateText, meta: item.metaText };
+    var map = { requirement: item.requirementText, spec: item.specText, report: item.reportText, scoreInput: item.scoreInputText, gate: item.gateText, anovReport: item.anovReportText, revision: item.revisionText, meta: item.metaText };
     var text = map[key] || '';
     mFilePreview.innerHTML = text
       ? '<pre>' + escapeHtml(text) + '</pre>'
@@ -648,7 +701,8 @@ h1 em{font-style:italic;color:var(--acid)}
     mTitle.textContent = item.title;
     mTags.innerHTML = tagHtml(item) + (item.patterns || []).map(function(pattern){ return '<em class="tag is-pattern">' + escapeHtml(pattern) + '</em>'; }).join('');
     mScore.className = 'modal-score ' + scoreClass(item.score);
-    mScore.innerHTML = '<b>' + fmt(item.score) + '</b><small>' + escapeHtml(item.grade || (item.status === 'done' ? '未评分' : '待完成')) + '</small>';
+    mScore.innerHTML = '<b>' + fmt(item.score) + '</b><small>screen-score · ' + escapeHtml(item.grade || (item.status === 'done' ? '未评分' : '待完成')) + '</small>'
+      + '<span class="score-anov">Anov ' + fmt(item.anovScore) + ' · ' + escapeHtml(item.anovGrade || (item.status === 'done' ? '未评分' : '待完成')) + (item.anovCoverage == null ? '' : ' · 覆盖 ' + escapeHtml(item.anovCoverage + '%')) + '</span>';
     mMeta.innerHTML = [
       metaRow('耗时', item.durationText),
       metaRow('TOKEN', item.tokensText),

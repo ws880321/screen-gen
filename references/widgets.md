@@ -25,6 +25,7 @@
 | 价格/区间/波动 | `chart` + `candlestick` |
 | 系统依赖/关系拓扑 | `chart` + `graph` |
 | 多类目目标 vs 实际 | `chart` + `bullet` |
+| 高频词/热词（无外部插件） | `chart` + `wordcloud` |
 | 地理分布 | `map` |
 | 排行 | `rank` |
 | 明细记录 | `table` |
@@ -235,6 +236,12 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `categories` 是时间/阶段，`series` 每项 `{ name, data }`；x 轴自动按类目索引绘制。
 - 类目 6–12 个、系列 3–5 个为宜。
 
+### 词云（wordcloud）
+
+- `items: [{ name, value }]`；按词频自动计算字号与颜色，使用主题色板，不依赖外部插件。
+- 布局是确定性的螺旋排布，同一份数据重复渲染位置一致；8–30 个词最易读。
+- 词云不替代精确比较：需要排序/数值对照时用 `rank` 或 `horizontalBar`。
+
 ### K 线（candlestick）
 
 - `categories` + `series[0].data` 的 `[开, 收, 低, 高]` 四元组；适合价格/区间/波动。
@@ -326,7 +333,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 4–6 列；超过 6 列会挤。
 - 数字列右对齐，文字列左对齐。
 - 行数超出可视区会自动滚动；不要手动截断到 3 行。
-- 滚动方式用 `scroll` 控制：
+- 滚动方式用 `scroll` 控制（`auto` 会按容量自动选 paged/none）：
   - `"marquee"`（默认）：行数超出可视区时无缝上滚。
   - `"paged"`：按 `pageSize` 分页，到页尾停一下再翻页，适合要逐页阅读的明细。
   - `"none"`：不滚动，超出部分不显示（只适合行数确定的短表）。

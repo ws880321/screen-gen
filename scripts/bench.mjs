@@ -38,6 +38,8 @@ import {
   usageFromMeta,
 } from './lib/bench-store.mjs'
 import { renderBenchSite } from './lib/bench-site.mjs'
+import { buildDesignDocPlan } from './plan.mjs'
+import { runAnovEvaluator } from './lib/anov-score.mjs'
 import { DSL_VERSION } from './lib/schema.mjs'
 import { resolveRequest, sendFile } from './lib/static.mjs'
 import { takeScreenshot } from './verify.mjs'
@@ -55,8 +57,9 @@ function usage() {
   bench start --id R001 [--model 模型名]
   bench finish --id R001 --spec screen.json --dist dist
        [--screenshot screen.png] [--render-ms 1200] [--profile default]
-       [--tokens-total 12345] [--no-score] [--no-build]
-  bench score --id R001 [--profile default]
+       [--data data.json] [--tokens-total 12345] [--no-score] [--no-build]
+  bench score --id R001 [--profile default] [--data data.json]   # screen-score + anov 双评分
+  bench revise --id R001 --spec v2.json [--dist v2-dist]  # 二次修改：保留 v1，导入 v2 并对比评分
   bench tag --id R001 --patterns H2,L1,K1,S9
   bench seal --id R001      # 记录产物 sha256 + skill 版本/提交
   bench verify --id R001    # 复核产物快照是否被改动
@@ -160,6 +163,10 @@ function sealArtifacts(dir, skillOverride = {}) {
     requirement: 'requirement.md',
     gate: 'score/gate.json',
     report: 'score/report.md',
+    scoreInput: 'score/scores.json',
+    anovReport: 'score-anov/evaluation-report.json',
+    anovHtml: 'score-anov/evaluation-report.html',
+    anovSummary: 'score-anov/summary.json',
   }
   const artifacts = {}
   for (const [key, rel] of Object.entries(files)) {
@@ -215,17 +222,49 @@ export function scoreProject(root, item, options = {}) {
   const python = pythonBin()
   if (!python) throw new Error('找不到带 numpy/Pillow 的 python；设置 BENCH_PYTHON=python3.10')
 
-  runOrThrow(process.execPath, [
-    path.join(ROOT, 'scripts', 'score-result.mjs'), spec, '--out', resultJson,
-  ], 'score-result')
+  const resultArgs = [path.join(ROOT, 'scripts', 'score-result.mjs'), spec, '--out', resultJson]
+  const dataFile = options.data
+    ? path.resolve(options.data)
+    : (fs.existsSync(path.join(dir, 'data.json')) ? path.join(dir, 'data.json') : null)
+  if (dataFile && fs.existsSync(dataFile)) resultArgs.push('--data', dataFile)
+  runOrThrow(process.execPath, resultArgs, 'score-result')
+
+  // 有详设文档时，把「FR 表 + 组件绑定表」自动转成需求清单，
+  // 让 R1 完全覆盖门禁真正参与 screen-score，而不是只传一份自由文本。
+  let requirementFile = requirement
+  let coverageFile = null
+  const design = path.join(dir, 'design.md')
+  if (fs.existsSync(design)) {
+    const requirementText = fs.readFileSync(requirement, 'utf8')
+    const designText = fs.readFileSync(design, 'utf8')
+    const plan = buildDesignDocPlan(`${requirementText}\n\n${designText}`, {
+      id: item.id, source: `${requirement}\n${design}`,
+    })
+    if (plan && plan.requirements.some(req => req.checks?.length)) {
+      const mapFile = path.join(dir, 'requirements-map.json')
+      fs.writeFileSync(mapFile, `${JSON.stringify({
+        id: plan.id, title: plan.title, source: plan.source, requirements: plan.requirements,
+      }, null, 2)}\n`, 'utf8')
+      const coverage = path.join(outDir, 'coverage.json')
+      const checkArgs = [path.join(ROOT, 'scripts', 'check.mjs'), spec, '--requirements', mapFile, '--requirements-out', coverage]
+      if (dataFile && fs.existsSync(dataFile)) checkArgs.push('--data', dataFile)
+      spawnSync(process.execPath, checkArgs, { encoding: 'utf8' })
+      requirementFile = mapFile
+      if (fs.existsSync(coverage)) coverageFile = coverage
+    }
+  }
+
   runOrThrow(python, [
-    extract, '--result', resultJson, '--requirements', requirement, '--out', evidence,
+    extract, '--result', resultJson, '--requirements', requirementFile, '--out', evidence,
   ], 'extract_evidence')
   const gateArgs = [
     gate, '--result', resultJson, '--evidence', evidence,
-    '--requirements', requirement,
+    '--requirements', requirementFile,
     '--profile', options.profile || 'default', '--out', gateFile,
   ]
+  if (coverageFile) gateArgs.push('--coverage', coverageFile)
+  const finalScores = path.join(outDir, 'scores.json')
+  if (fs.existsSync(finalScores)) gateArgs.push('--scores', finalScores)
   if (fs.existsSync(screenshot)) gateArgs.push('--screenshot', screenshot)
   runOrThrow(python, gateArgs, 'generation_gate')
   const data = readJson(gateFile)
@@ -237,6 +276,7 @@ export function scoreProject(root, item, options = {}) {
     `- 总分：**${data.score ?? '—'}**（${data.grade || '—'}）`,
     `- 结论：${data.decision || '—'}`,
     `- 口径：${data.scoreKind || 'provisional'} · profile ${data.profile || options.profile || 'default'}`,
+    `- 定分：${fs.existsSync(finalScores) ? 'score/scores.json（Agent 定分）' : '机器预估（provisional）'}`,
     `- 阻断码：${(data.blockingCodes || []).join('、') || '无'}`,
     '',
     '## 评分理由',
@@ -250,6 +290,65 @@ export function scoreProject(root, item, options = {}) {
   ]
   fs.writeFileSync(report, `${lines.join('\n')}\n`, 'utf8')
   return { ...data, files: { result: resultJson, evidence, gate: gateFile, report } }
+}
+
+/**
+ * 解析 anov 评估用的数据源：
+ * 优先 --data；其次项目内 data.json；最后退回 screen.json（内联 datasets 也在这里）。
+ */
+function anovDataFile(dir, options = {}) {
+  if (options.data) return path.resolve(options.data)
+  const own = path.join(dir, 'data.json')
+  if (fs.existsSync(own)) return own
+  return path.join(dir, 'screen.json')
+}
+
+/**
+ * 调 anov-screen-evaluator：证据采集 + 十维评分，产物全部留在 score-anov/。
+ * 有 score-anov/profile.json 时用 Agent 分数，否则用规则化基线并在报告里标记。
+ */
+export function scoreAnovProject(root, item, options = {}) {
+  const dir = projectDir(root, item.id)
+  const spec = path.join(dir, 'screen.json')
+  if (!fs.existsSync(spec)) throw new Error(`缺少 ${spec}，先运行 bench finish 导入产物`)
+  const requirement = path.join(dir, 'requirement.md')
+  if (!fs.existsSync(requirement)) throw new Error(`缺少 ${requirement}`)
+  const dashboard = path.join(dir, 'dist', 'index.html')
+  const outDir = path.join(dir, 'score-anov')
+  return runAnovEvaluator({
+    id: item.id,
+    title: item.title,
+    projectDir: dir,
+    outDir,
+    requirement,
+    data: anovDataFile(dir, options),
+    dashboard,
+    screenshot: options.screenshot || path.join(dir, 'screenshot.png'),
+    profileFile: options.profileFile,
+    meta: options.meta || readJson(path.join(dir, 'meta.json')) || {},
+    visualIssues: options.visualIssues,
+    visualUnsupported: options.visualUnsupported !== false,
+    python: options.python,
+    evaluatorDir: options.evaluatorDir,
+  })
+}
+
+/** 同时跑 screen-score 与 anov；任何一个失败都不影响另一个入账。 */
+export function scoreBoth(root, item, options = {}) {
+  const result = { screen: null, anov: null, warnings: [] }
+  try {
+    result.screen = scoreProject(root, item, options)
+  }
+  catch (e) {
+    result.warnings.push(`screen-score：${e.message}`)
+  }
+  try {
+    result.anov = scoreAnovProject(root, item, options)
+  }
+  catch (e) {
+    result.warnings.push(`anov-screen-evaluator：${e.message}`)
+  }
+  return result
 }
 
 function importScreenshot(root, item, opts, meta) {
@@ -389,15 +488,32 @@ function doFinish(opts) {
   }
   fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
 
-  let score = null
+  let scores = { screen: null, anov: null, warnings: [] }
   if (!opts.noScore) {
-    try {
-      score = scoreProject(root, item, { screenshot: screenshotInfo.screenshot, profile: nextMeta.profile })
+    scores = scoreBoth(root, item, {
+      screenshot: screenshotInfo.screenshot,
+      profile: nextMeta.profile,
+      data: opts.data,
+    })
+    if (scores.warnings.length) {
+      nextMeta.warnings = [...(nextMeta.warnings || []), ...scores.warnings]
+      for (const warning of scores.warnings) console.error(`⚠ 评分失败（产物已入账）：${warning}`)
     }
-    catch (e) {
-      nextMeta.warnings = [...(nextMeta.warnings || []), e.message]
-      fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
-      console.error(`⚠ 评分失败（产物已入账）：${e.message}`)
+  }
+  const anov = scores.anov
+  if (anov) {
+    nextMeta.anov = {
+      score: anov.score.total,
+      grade: anov.score.grade,
+      coverage: anov.score.assessment_coverage_percent,
+      mode: anov.score.score_mode,
+      dimensions: anov.dimensions,
+      files: {
+        report: 'score-anov/evaluation-report.json',
+        html: 'score-anov/evaluation-report.html',
+        summary: 'score-anov/summary.json',
+        evidence: 'score-anov/evidence',
+      },
     }
   }
   // 生成当时的 skill 产物快照：后续重渲染不会覆盖这份历史证据
@@ -408,11 +524,24 @@ function doFinish(opts) {
   fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
   item.status = 'done'
   item.completedAt = finishedAt
+  const score = scores.screen
   item.summary = {
     score: score?.score ?? null,
     grade: score?.grade ?? '',
     decision: score?.decision ?? '',
     blockingCodes: score?.blockingCodes ?? [],
+    screenScore: score ? {
+      score: score.score,
+      grade: score.grade,
+      decision: score.decision,
+      blockingCodes: score.blockingCodes || [],
+    } : null,
+    anovScore: anov ? {
+      score: anov.score.total,
+      grade: anov.score.grade,
+      coverage: anov.score.assessment_coverage_percent,
+      mode: anov.score.score_mode,
+    } : null,
     durationMs: nextMeta.durationMs,
     tokens: tokens?.total ?? null,
     sample: false,
@@ -420,6 +549,7 @@ function doFinish(opts) {
   }
   saveBench(root, bench)
   if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  const anovText = anov ? ` · Anov ${anov.score.total}（${anov.score.grade}）` : ''
   log(opts, {
     ok: true,
     id: item.id,
@@ -428,25 +558,149 @@ function doFinish(opts) {
     score: item.summary.score,
     grade: item.summary.grade,
     decision: item.summary.decision,
+    anovScore: item.summary.anovScore,
     meta: nextMeta,
-  }, `✓ ${item.id} 已入账：${item.title}\n  耗时：${(item.summary.durationMs / 1000).toFixed(1)}s · token：${item.summary.tokens ?? '—'}${score ? ` · 评分 ${score.score}（${score.grade}）` : ''}`)
+  }, `✓ ${item.id} 已入账：${item.title}\n  耗时：${(item.summary.durationMs / 1000).toFixed(1)}s · token：${item.summary.tokens ?? '—'}${score ? ` · screen-score ${score.score}（${score.grade}）` : ''}${anovText}`)
 }
 
 function doScore(opts) {
   const root = opts.root
   const bench = loadBench(root)
   const item = requireRequirement(bench, opts.id || opts._[0])
-  const score = scoreProject(root, item, { profile: opts.profile || bench.profile })
+  const scores = scoreBoth(root, item, {
+    profile: opts.profile || bench.profile,
+    data: opts.data,
+  })
+  const score = scores.screen
+  const anov = scores.anov
+  const dir = projectDir(root, item.id)
+  const metaFile = path.join(dir, 'meta.json')
+  const meta = readJson(metaFile) || {}
+  if (anov) {
+    meta.anov = {
+      ...(meta.anov || {}),
+      score: anov.score.total,
+      grade: anov.score.grade,
+      coverage: anov.score.assessment_coverage_percent,
+      mode: anov.score.score_mode,
+      dimensions: anov.dimensions,
+      files: {
+        report: 'score-anov/evaluation-report.json',
+        html: 'score-anov/evaluation-report.html',
+        summary: 'score-anov/summary.json',
+        evidence: 'score-anov/evidence',
+      },
+    }
+    fs.writeFileSync(metaFile, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
+  }
   item.summary = {
     ...(item.summary || {}),
-    score: score.score,
-    grade: score.grade,
-    decision: score.decision,
-    blockingCodes: score.blockingCodes || [],
+    ...(score ? {
+      score: score.score,
+      grade: score.grade,
+      decision: score.decision,
+      blockingCodes: score.blockingCodes || [],
+      screenScore: {
+        score: score.score,
+        grade: score.grade,
+        decision: score.decision,
+        blockingCodes: score.blockingCodes || [],
+      },
+    } : {}),
+    ...(anov ? {
+      anovScore: {
+        score: anov.score.total,
+        grade: anov.score.grade,
+        coverage: anov.score.assessment_coverage_percent,
+        mode: anov.score.score_mode,
+      },
+    } : {}),
   }
+  if (scores.warnings.length) item.summary.warnings = scores.warnings
   saveBench(root, bench)
   if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
-  log(opts, { ok: true, id: item.id, score }, `✓ ${item.id} 评分：${score.score}（${score.grade}）· ${score.decision || '—'}`)
+  if (!score && !anov) throw new Error(scores.warnings.join('；') || '两个评分器都没有产出结果')
+  const lines = [
+    `✓ ${item.id} 评分`,
+    score ? `  screen-score：${score.score}（${score.grade}）· ${score.decision || '—'}` : '  screen-score：失败',
+    anov ? `  Anov：${anov.score.total}（${anov.score.grade}）· 覆盖 ${anov.score.assessment_coverage_percent}% · ${anov.score.score_mode}` : '  Anov：失败',
+  ]
+  log(opts, { ok: true, id: item.id, screenScore: score, anovScore: anov, warnings: scores.warnings }, lines.join('\n'))
+}
+
+/**
+ * 二次修改闭环：保留 v1 的 spec/截图/评分 → 导入 v2 → 重新评分，
+ * 把 before/after 写入 revision/revision.json 和 meta.revision。
+ */
+function doRevise(opts) {
+  const root = opts.root
+  if (!opts.spec) throw new Error('用法：bench revise --id R001 --spec v2.json [--dist v2-dist] [--screenshot v2.png]')
+  const bench0 = loadBench(root)
+  const item0 = requireRequirement(bench0, opts.id || opts._[0])
+  const dir = projectDir(root, item0.id)
+  const oldSpec = path.join(dir, 'screen.json')
+  if (!fs.existsSync(oldSpec)) throw new Error(`缺少 ${oldSpec}，先运行 bench finish 入账 v1`)
+  const revDir = path.join(dir, 'revision')
+  fs.mkdirSync(revDir, { recursive: true })
+  copyFile(oldSpec, path.join(revDir, 'v1.screen.json'))
+  const oldShot = path.join(dir, 'screenshot.png')
+  if (fs.existsSync(oldShot)) copyFile(oldShot, path.join(revDir, 'v1.png'))
+  const beforeGate = readJson(path.join(dir, 'score', 'gate.json')) || {}
+  const beforeAnov = readJson(path.join(dir, 'score-anov', 'summary.json')) || {}
+  const before = {
+    screen: beforeGate.score ?? null,
+    screenGrade: beforeGate.grade || '',
+    anov: beforeAnov.score?.total ?? null,
+    anovGrade: beforeAnov.score?.grade || '',
+  }
+  fs.writeFileSync(path.join(revDir, 'v1-scores.json'), `${JSON.stringify(before, null, 2)}\n`, 'utf8')
+
+  // 复用 finish：复制 v2、截图、统计 token、跑双评分
+  doFinish({ ...opts, id: item0.id, noBuild: true })
+
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, item0.id)
+  copyFile(path.join(dir, 'screen.json'), path.join(revDir, 'v2.screen.json'))
+  if (fs.existsSync(path.join(dir, 'screenshot.png'))) {
+    copyFile(path.join(dir, 'screenshot.png'), path.join(revDir, 'v2.png'))
+  }
+  const afterGate = readJson(path.join(dir, 'score', 'gate.json')) || {}
+  const afterAnov = readJson(path.join(dir, 'score-anov', 'summary.json')) || {}
+  const after = {
+    screen: afterGate.score ?? null,
+    screenGrade: afterGate.grade || '',
+    anov: afterAnov.score?.total ?? null,
+    anovGrade: afterAnov.score?.grade || '',
+  }
+  const delta = {
+    screen: Number.isFinite(before.screen) && Number.isFinite(after.screen)
+      ? Math.round((after.screen - before.screen) * 10) / 10 : null,
+    anov: Number.isFinite(before.anov) && Number.isFinite(after.anov)
+      ? Math.round((after.anov - before.anov) * 10) / 10 : null,
+  }
+  const revision = {
+    id: item.id,
+    at: new Date().toISOString(),
+    before,
+    after,
+    delta,
+    files: {
+      v1Spec: 'revision/v1.screen.json',
+      v1Screenshot: fs.existsSync(path.join(revDir, 'v1.png')) ? 'revision/v1.png' : null,
+      v2Spec: 'revision/v2.screen.json',
+      v2Screenshot: fs.existsSync(path.join(revDir, 'v2.png')) ? 'revision/v2.png' : null,
+      v1Scores: 'revision/v1-scores.json',
+    },
+  }
+  fs.writeFileSync(path.join(revDir, 'revision.json'), `${JSON.stringify(revision, null, 2)}\n`, 'utf8')
+  const metaFile = path.join(dir, 'meta.json')
+  const meta = readJson(metaFile) || {}
+  meta.revision = revision
+  fs.writeFileSync(metaFile, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
+  item.summary = { ...(item.summary || {}), revision }
+  saveBench(root, bench)
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, { ok: true, id: item.id, revision }, `✓ ${item.id} 二次修改：screen ${before.screen ?? '—'} → ${after.screen ?? '—'}（${delta.screen >= 0 ? '+' : ''}${delta.screen ?? '—'}）· Anov ${before.anov ?? '—'} → ${after.anov ?? '—'}（${delta.anov >= 0 ? '+' : ''}${delta.anov ?? '—'}）`)
 }
 
 function doTag(opts) {
@@ -583,11 +837,12 @@ function doList(opts) {
     return
   }
   console.log(`\n${bench.title} · ${summary.done}/${summary.target}`)
-  console.log(`  平均分 ${summary.avgScore ?? '—'} · 可用率 ${summary.passRate ?? '—'}% · 平均耗时 ${summary.avgDurationMs ?? '—'}ms · 平均 token ${summary.avgTokens ?? '—'}`)
+  console.log(`  screen-score 均分 ${summary.avgScore ?? '—'} · Anov 均分 ${summary.avgAnovScore ?? '—'} · 可用率 ${summary.passRate ?? '—'}% · 平均耗时 ${summary.avgDurationMs ?? '—'}ms · 平均 token ${summary.avgTokens ?? '—'}`)
   for (const item of bench.requirements) {
     const score = item.summary?.score ?? '—'
+    const anov = item.summary?.anovScore?.score ?? '—'
     const tokens = item.summary?.tokens ?? '—'
-    console.log(`  ${item.status === 'done' ? '✓' : item.status === 'running' ? '▶' : '·'} ${item.id}  ${item.title}  ${score}  ${tokens} token`)
+    console.log(`  ${item.status === 'done' ? '✓' : item.status === 'running' ? '▶' : '·'} ${item.id}  ${item.title}  screen ${score} / Anov ${anov}  ${tokens} token`)
   }
   console.log('')
 }
@@ -613,6 +868,7 @@ function main() {
       case 'start': doStart(opts); break
       case 'finish': doFinish(opts); break
       case 'score': doScore(opts); break
+      case 'revise': doRevise(opts); break
       case 'tag': doTag(opts); break
       case 'seal': doSeal(opts); break
       case 'verify': doVerify(opts); break

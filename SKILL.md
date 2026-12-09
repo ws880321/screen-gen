@@ -134,10 +134,13 @@ node bin/screen-gen.mjs deliver demo/screen.json --out demo/dist --gzip
 
 ```bash
 node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
+# 有「FR 表 + 组件与图表清单」的设计文档：把需求和详设一起传，直接用表驱动拆解
+node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --design-doc --out docs/plan
 ```
 
 - 产出 `plan.md`（页清单 + 每页模块）和 `requirements-map.json` 草稿。
-- 草稿里 `checks` 为空，门禁会判为未覆盖；逐条补 `component` / `field` / `state` 检查项后再校验。
+- 编号小节模式下 `checks` 为空，门禁会判为未覆盖；逐条补 `component` / `field` / `state` 检查项后再校验。
+- `--design-doc`（或文档里存在 FR/F 表时自动）会读取「展示内容清单」和「组件与图表清单」，按 `绑定需求` 列自动生成 `component` 检查，可直接作为 `check --requirements` 的输入。
 - 页面实现用 `state.axes.page`：每页一个 option，`layout` 整块覆盖；页签和 hash 深链由渲染器接管。
 
 ### 1. 先定三件事
@@ -227,7 +230,7 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
 
 没有写数据的组件会自动补演示数据，所以上面的骨架已经能出图。**但交付前尽量把关键数字换成用户给的真实数据，或在回复里明确说明是演示数据。**
 
-需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。需要现场切主题/风格时，加一个皮肤轴（option 带 `theme` / `fx`）并配顶层 `themePanel`（默认隐藏、快捷键呼出，面板由渲染器生成）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；如果只是按某个数据字段做筛选条，用顶层 `filters` 简写（`{ id, label, source, field, targets?, drill?, click? }`），渲染器会从 records/datasets 自动生成选项，按当前状态过滤数据；`drill:true` 自动把目标地图/排行/表格接成下钻，`click:true` 自动给目标图表接类目联动；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。需要现场切主题/风格时，加一个皮肤轴（option 带 `theme` / `fx`）并配顶层 `themePanel`（默认隐藏、快捷键呼出，面板由渲染器生成）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
 
 表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 

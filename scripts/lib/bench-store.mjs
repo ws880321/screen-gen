@@ -242,6 +242,7 @@ export function summarizeBench(bench) {
   const total = bench.requirements.length
   const done = bench.requirements.filter(item => item.status === 'done').length
   const scored = bench.requirements.filter(item => Number.isFinite(item.summary?.score))
+  const anovScored = bench.requirements.filter(item => Number.isFinite(item.summary?.anovScore?.score))
   const withMetrics = bench.requirements.filter(item => item.summary && !item.summary.sample)
   const avg = values => (values.length
     ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
@@ -254,6 +255,8 @@ export function summarizeBench(bench) {
     pending: bench.requirements.filter(item => item.status !== 'done').length,
     scored: scored.length,
     avgScore: avg(scored.map(item => item.summary.score)),
+    anovScored: anovScored.length,
+    avgAnovScore: avg(anovScored.map(item => item.summary.anovScore.score)),
     passRate: scored.length ? Math.round((pass / scored.length) * 1000) / 10 : null,
     blocking: bench.requirements.filter(item => (item.summary?.blockingCodes || []).length).length,
     avgDurationMs: avg(withMetrics.map(item => item.summary.durationMs).filter(Number.isFinite)),
@@ -269,6 +272,9 @@ export function collectEntries(root, bench) {
     const dir = projectDir(root, item.id)
     const meta = readJson(path.join(dir, 'meta.json')) || {}
     const gate = readJson(path.join(dir, 'score', 'gate.json')) || null
+    const anovSummary = readJson(path.join(dir, 'score-anov', 'summary.json')) || null
+    const anovReport = readJson(path.join(dir, 'score-anov', 'evaluation-report.json')) || null
+    const revision = readJson(path.join(dir, 'revision', 'revision.json')) || null
     const readText = (file, limit = 240_000) => {
       try {
         return fs.readFileSync(path.join(dir, file), 'utf8').slice(0, limit)
@@ -280,10 +286,15 @@ export function collectEntries(root, bench) {
     const requirementText = readText('requirement.md', 20_000)
     const specText = readText('screen.json')
     const reportText = readText('score/report.md', 40_000)
+    const scoreInputText = readText('score/scores.json', 20_000)
     const gateText = readText('score/gate.json', 80_000)
+    const anovReportText = readText('score-anov/evaluation-report.json', 200_000)
     const metaText = readText('meta.json', 20_000)
+    const revisionText = readText('revision/revision.json', 20_000)
     const rel = (...parts) => path.posix.join('projects', item.project, ...parts)
     const score = gate?.score ?? item.summary?.score ?? null
+    const anov = anovSummary || anovReport
+    const anovScore = anov?.score?.total ?? item.summary?.anovScore?.score ?? null
     return {
       id: item.id,
       title: item.title,
@@ -299,6 +310,17 @@ export function collectEntries(root, bench) {
       blockingCodes: gate?.blockingCodes || item.summary?.blockingCodes || [],
       reasons: gate?.reasons || [],
       repairInstructions: gate?.repairInstructions || [],
+      anovScore: Number.isFinite(Number(anovScore)) ? Number(anovScore) : null,
+      anovGrade: anov?.score?.grade || item.summary?.anovScore?.grade || '',
+      anovCoverage: anov?.score?.assessment_coverage_percent ?? item.summary?.anovScore?.coverage ?? null,
+      anovMode: anov?.score?.score_mode || item.summary?.anovScore?.mode || '',
+      anovDimensions: anov?.dimensions || [],
+      anovRecommendations: anov?.recommendations || [],
+      anovReportText,
+      anovEvaluatedAt: anov?.evaluatedAt || anov?.evaluation?.finished_at || null,
+      scoreInputText,
+      revision,
+      revisionText,
       durationMs: meta.durationMs ?? item.summary?.durationMs ?? null,
       tokens: meta.tokens?.total ?? item.summary?.tokens ?? null,
       tokenDetail: meta.tokens || null,
@@ -323,6 +345,11 @@ export function collectEntries(root, bench) {
         thumb: rel('thumb.png'),
         gate: rel('score', 'gate.json'),
         report: rel('score', 'report.md'),
+        scoreInput: rel('score', 'scores.json'),
+        anovReport: rel('score-anov', 'evaluation-report.json'),
+        anovHtml: rel('score-anov', 'evaluation-report.html'),
+        anovSummary: rel('score-anov', 'summary.json'),
+        revision: rel('revision', 'revision.json'),
       },
     }
   })

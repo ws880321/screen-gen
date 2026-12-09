@@ -458,6 +458,77 @@
         "free"
       ],
       "description": "工作模式：contract 固定槽位/模板；guided 自定义槽位；free 直接 screen.json"
+    },
+    "filters": {
+      "type": "array",
+      "maxItems": 12,
+      "description": "state.axes 简写：从 datasets/records 字段自动生成 segment 选项；derive.filter 用 {轴名} 消费",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "control": {
+            "type": "string",
+            "enum": [
+              "segment"
+            ]
+          },
+          "nav": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ]
+          },
+          "default": {},
+          "allKey": {},
+          "allLabel": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {}
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "drill": {
+            "type": "boolean",
+            "description": "自动给目标地图/排行/表格接 drill / rowDrill"
+          },
+          "click": {
+            "type": "boolean",
+            "description": "自动给目标图表接 stateAxis"
+          },
+          "except": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "不参与过滤的数据集名"
+          }
+        }
+      }
     }
   },
   "additionalProperties": false,
@@ -1534,7 +1605,8 @@
                 "candlestick",
                 "graph",
                 "bullet",
-                "treemap"
+                "treemap",
+                "wordcloud"
               ]
             },
             "value": {
@@ -2273,7 +2345,8 @@
               "enum": [
                 "marquee",
                 "paged",
-                "none"
+                "none",
+                "auto"
               ],
               "description": "表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条"
             },

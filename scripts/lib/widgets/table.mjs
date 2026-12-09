@@ -9,7 +9,7 @@ function rowHeightOf(node) {
   const value = Number(node?.rowHeight)
   return Number.isFinite(value) ? Math.max(20, Math.min(40, value)) : ROW_H
 }
-const SCROLL_MODES = new Set(['marquee', 'paged', 'none'])
+const SCROLL_MODES = new Set(['marquee', 'paged', 'none', 'auto'])
 const TONE_TEXT = { bad: '异常', warn: '警示', ok: '正常' }
 
 /** 嵌入 DOM 的 JSON：转义 "<" 防止数据里的 </script> 提前结束脚本块 */
@@ -120,12 +120,13 @@ function Table(node, rect, ctx) {
   const rows = sortRows(node.rows || [], node.sort)
   const cols = columns.map(c => (Number.isFinite(c.width) ? `${c.width}px` : '1fr')).join(' ')
 
-  const mode = SCROLL_MODES.has(node.scroll) ? node.scroll : 'marquee'
-  const sortable = node.sortable === true && mode === 'none'
-  const head = columns.map((c, index) => `<span class="tbl-cell${sortable ? ' is-sortable' : ''}" style="text-align:${c.align || 'left'}"${sortable ? ` data-sort-key="${attr(c.key)}" data-sort-index="${index}"` : ''}>${esc(c.label ?? c.key)}</span>`).join('')
   const atOnce = maxAtOnce(node, rect)
   const pageSize = clampPageSize(node, atOnce)
   const entries = buildEntries(rows, node.groupBy)
+  const requestedMode = SCROLL_MODES.has(node.scroll) ? node.scroll : 'marquee'
+  const mode = requestedMode === 'auto' ? (entries.length > atOnce ? 'paged' : 'none') : requestedMode
+  const sortable = node.sortable === true && mode === 'none'
+  const head = columns.map((c, index) => `<span class="tbl-cell${sortable ? ' is-sortable' : ''}" style="text-align:${c.align || 'left'}"${sortable ? ` data-sort-key="${attr(c.key)}" data-sort-index="${index}"` : ''}>${esc(c.label ?? c.key)}</span>`).join('')
   const overflow = entries.length > atOnce
   const rowDrill = node.rowDrill !== undefined
   const clickable = !rowDrill && node.rowClick !== undefined && node.rowClick !== false
@@ -198,11 +199,12 @@ export default {
   render: Table,
   hasData: node => Array.isArray(node.rows) && node.rows.length > 0,
   capacity(node, rect) {
-    const mode = SCROLL_MODES.has(node.scroll) ? node.scroll : 'marquee'
     const atOnce = maxAtOnce(node, rect)
     const pageSize = clampPageSize(node, atOnce)
     // 分组标题也占行高：可见数据行要按实际展开后的序列数
     const entries = buildEntries(node.rows || [], node.groupBy)
+    const requested = SCROLL_MODES.has(node.scroll) ? node.scroll : 'marquee'
+    const mode = requested === 'auto' ? (entries.length > atOnce ? 'paged' : 'none') : requested
     const shown = entries.slice(0, mode === 'none' ? pageSize : atOnce)
     return {
       visible: shown.filter(entry => entry.kind === 'row').length,
@@ -228,10 +230,13 @@ export default {
       }))
     }
   },
-  validate(node, label, { err, warn }) {
+  validate(node, label, { err, warn, info }) {
     if (node.columns && !Array.isArray(node.columns)) err(`${label}: columns 必须是数组`)
     if (node.rows && !Array.isArray(node.rows)) err(`${label}: rows 必须是数组`)
-    if (node.scroll && !SCROLL_MODES.has(node.scroll)) err(`${label}: scroll 只能是 marquee / paged / none`)
+    if (node.scroll && !SCROLL_MODES.has(node.scroll)) err(`${label}: scroll 只能是 marquee / paged / none / auto`)
+    if (Array.isArray(node.rows) && node.rows.length > 8 && !node.scroll) {
+      info(`${label}: ${node.rows.length} 行且未指定 scroll，默认走马灯；固定阅读建议 scroll:"paged" 或 "none" + rowHeight`)
+    }
     if (node.pageSize !== undefined && (!Number.isFinite(node.pageSize) || node.pageSize <= 0)) {
       err(`${label}: pageSize 必须是正整数`)
     }

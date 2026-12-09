@@ -340,9 +340,11 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
   const titleStyle = spec.header && spec.header.titleMaxWidth
     ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
     : ''
+  const titleLen = [...String(spec.title || '')].length
+  const titleClass = titleLen > 16 ? ' class="is-long"' : ''
   return `<header class="screen-header${state ? ' has-state' : ''}${headerLayout}${tabsInline}" data-header-layout="${headerLayout ? 'left' : 'center'}">`
     + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
-    + `<div class="title-wrap"${titleStyle}><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
+    + `<div class="title-wrap"${titleStyle}><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${subtitle}</div>`
     + `<div class="hud hud-right">${chipsHtml}${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
     + `${state ? renderStateControls(state, hiddenAxes) : ''}`
     + '</header>'

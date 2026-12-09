@@ -30,6 +30,7 @@ export const CHART_KINDS = [
   'scatter',
   'funnel',
   'heatmap',
+  'wordcloud',
   'sankey',
   'tree',
   'sunburst',
@@ -200,6 +201,49 @@ export function buildChartOption(widget, theme, size = {}) {
   return withThemeFont(buildChartOptionBody(widget, theme, size), theme)
 }
 
+
+/** 词云：用 graphic 文本做确定性螺旋布局，不引入外部 wordcloud 插件。 */
+function wordcloudOption(widget, theme) {
+  const items = (widget.items || []).map((item, index) => ({
+    name: item?.name ?? item?.word ?? `词${index + 1}`,
+    value: Number(item?.value ?? item?.mentions ?? 0),
+  })).filter(item => item.name)
+  const sorted = items.sort((a, b) => b.value - a.value)
+  const max = Math.max(1, ...sorted.map(item => item.value))
+  const min = Math.min(...sorted.map(item => item.value), 0)
+  const colors = theme.colors || []
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  const n = sorted.length
+  const graphic = sorted.map((item, index) => {
+    const ratio = n <= 1 ? 1 : 1 - index / (n - 1)
+    const weight = max === min ? 1 : (item.value - min) / (max - min)
+    const fontSize = Math.round(12 + (32 - 12) * Math.max(weight, ratio * 0.55))
+    const radius = 5 + 27 * Math.sqrt((index + 1) / Math.max(1, n))
+    const angle = index * golden
+    const x = Math.max(8, Math.min(92, 50 + radius * 1.35 * Math.cos(angle)))
+    const y = Math.max(12, Math.min(88, 50 + radius * 0.95 * Math.sin(angle)))
+    return {
+      type: 'text',
+      left: `${x.toFixed(2)}%`,
+      top: `${y.toFixed(2)}%`,
+      style: {
+        text: String(item.name),
+        fill: colors[index % Math.max(1, colors.length)] || theme.accent,
+        font: `600 ${fontSize}px ${theme.font}`,
+        textAlign: 'center',
+        textVerticalAlign: 'middle',
+        shadowBlur: theme.fx === 'off' ? 0 : 8,
+        shadowColor: withAlpha(colors[index % Math.max(1, colors.length)] || theme.accent, 0.3),
+      },
+    }
+  })
+  return {
+    animation: theme.fx === 'off' ? false : true,
+    tooltip: { ...tooltip(theme), show: false },
+    graphic,
+  }
+}
+
 function buildChartOptionBody(widget, theme, size = {}) {
   return enhanceChartOption(buildChartOptionByKind(widget, theme, size), theme)
 }
@@ -301,6 +345,8 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return funnelOption(widget, theme)
     case 'heatmap':
       return heatmapOption(widget, theme)
+    case 'wordcloud':
+      return wordcloudOption(widget, theme)
     case 'sankey':
       return sankeyOption(widget, theme, size)
     case 'tree':
@@ -361,7 +407,7 @@ function heatmapOption(widget, theme) {
       type: 'category',
       data: categories,
       splitArea: { show: true, areaStyle: { color: [withAlpha(theme.accent, 0.03), 'transparent'] } },
-      axisLabel: baseText(theme),
+      axisLabel: { ...baseText(theme), interval: 0 },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -369,7 +415,7 @@ function heatmapOption(widget, theme) {
       type: 'category',
       data: yCategories,
       splitArea: { show: true, areaStyle: { color: [withAlpha(theme.accent, 0.03), 'transparent'] } },
-      axisLabel: baseText(theme),
+      axisLabel: { ...baseText(theme), interval: 0, ...(yCategories.length > 9 ? { fontSize: 9 } : {}) },
       axisLine: { show: false },
       axisTick: { show: false },
     },

@@ -43,7 +43,7 @@ function viewOf(node) {
   return VIEW_BY_TYPE[node.type] || 'GoText'
 }
 
-function componentOf(node, rect) {
+function componentOf(node, rect, ext = null) {
   return {
     id: node.id || `${node.type}-auto`,
     viewComName: viewOf(node),
@@ -54,6 +54,7 @@ function componentOf(node, rect) {
       width: Math.round(rect.w),
       height: Math.round(rect.h),
     },
+    ...(ext ? { ext } : {}),
     option: {
       ...(node.title ? { title: node.title } : {}),
       ...(node.kind ? { kind: node.kind } : {}),
@@ -111,7 +112,12 @@ export function buildScoreResult(spec, data = null) {
     })
   })
 
-  for (const { node, rect } of resolved) components.push(componentOf(node, rect))
+  const stageBaseId = doc.layout?.type === 'stage' ? doc.layout.base?.id : null
+  for (const { node, rect } of resolved) {
+    // stage 底图本来就是满屏背景，浮层与它的重叠是设计语义，不是布局冲突
+    const ext = stageBaseId && node.id === stageBaseId ? { compositeChild: true, bleed: true } : null
+    components.push(componentOf(node, rect, ext))
+  }
   return {
     ok: true,
     page: axes.length ? axes[0].name : 'page',

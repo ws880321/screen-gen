@@ -360,6 +360,130 @@ export function applyWidgetPatches(doc, data) {
  * 顺序：--data.datasets → --data.records → derive（读 records/datasets）→ bind。
  * derive 写在 bind 之前，派生数据集才能被组件直接引用。
  */
+
+
+/** 过滤一个数据集；支持 records 数组、{categories,series} 和嵌套 records。 */
+function filterDataset(data, value, field) {
+  if (data === undefined || data === null) return data
+  const text = String(value)
+  const match = row => {
+    if (!row || typeof row !== 'object') return String(row) === text
+    if (row[field] !== undefined) return String(row[field]) === text
+    if ((field === 'district' || field === 'region') && row.name !== undefined) return String(row.name) === text
+    return false
+  }
+  if (Array.isArray(data)) return data.filter(match)
+  if (Array.isArray(data.records)) return { ...data, records: data.records.filter(match) }
+  if (Array.isArray(data.categories) && Array.isArray(data.series)) {
+    const keep = data.categories.map((category, index) => (String(category) === text ? index : -1)).filter(index => index >= 0)
+    if (!keep.length) return data
+    return {
+      ...data,
+      categories: keep.map(index => data.categories[index]),
+      series: data.series.map(series => ({
+        ...series,
+        data: keep.map(index => series.data?.[index]).filter(item => item !== undefined),
+      })),
+    }
+  }
+  return data
+}
+
+/**
+ * filters 的运行时部分：按当前 stateValues 过滤 records/datasets，
+ * 并自动把目标组件接成 drill/rowDrill/stateAxis。
+ */
+function applyFilterValues(doc, stateValues) {
+  if (!Array.isArray(doc.filters) || !doc.filters.length || !doc.datasets) return
+  const values = stateValues || {}
+  const excluded = new Set()
+  const widgets = flattenWidgets(doc.layout)
+  for (const filter of doc.filters) {
+    if (!filter || !filter.id) continue
+    const current = values[filter.id]
+    if (current === undefined || current === null) continue
+    const allKey = filter.allKey === undefined ? 'all' : filter.allKey
+    if (String(current) === String(allKey)) continue
+    // 地图下钻时保留完整底图，不把 map 绑定的区域数据集过滤成单区
+    if (filter.drill) {
+      for (const widget of widgets) {
+        if (widget?.type === 'map' && widget.bind?.regions) {
+          excluded.add(String(widget.bind.regions).split('.')[0])
+        }
+      }
+    }
+    for (const name of filter.except || []) excluded.add(String(name))
+    for (const name of Object.keys(doc.datasets)) {
+      if (excluded.has(name)) continue
+      doc.datasets[name] = filterDataset(doc.datasets[name], current, filter.field || 'name')
+    }
+  }
+}
+
+/** 把 filters 自动接到地图/排行/表格/图表。 */
+function applyFilterInteractions(doc) {
+  if (!Array.isArray(doc.filters) || !doc.filters.length) return
+  const widgets = flattenWidgets(doc.layout)
+  for (const filter of doc.filters) {
+    if (!filter || !filter.id) continue
+    const targets = Array.isArray(filter.targets) && filter.targets.length ? new Set(filter.targets) : null
+    for (const widget of widgets) {
+      if (!widget || (targets && !targets.has(widget.id))) continue
+      if (filter.drill) {
+        if (widget.type === 'map' && !widget.drill) widget.drill = filter.id
+        if ((widget.type === 'rank' || widget.type === 'list') && !widget.drill) widget.drill = filter.id
+        if (widget.type === 'table' && !widget.rowDrill) widget.rowDrill = { axis: filter.id, field: filter.field || 'name' }
+      }
+      if (filter.click && widget.type === 'chart' && !widget.stateAxis) widget.stateAxis = filter.id
+    }
+  }
+}
+
+/** 顶层 filters → 自动生成 state.axes；derive.filter 仍负责真正的数据过滤。 */
+function applyFilterAxes(doc) {
+  if (!Array.isArray(doc.filters) || !doc.filters.length) return
+  if (!doc.state || typeof doc.state !== 'object') doc.state = {}
+  if (!doc.state.axes || typeof doc.state.axes !== 'object') doc.state.axes = {}
+  for (const filter of doc.filters) {
+    if (!filter || typeof filter !== 'object' || !filter.id) continue
+    if (doc.state.axes[filter.id]) continue
+    const sourceName = String(filter.source || 'records').replace(/^datasets\./, '')
+    const source = doc.datasets && doc.datasets[sourceName]
+    const allKey = filter.allKey === undefined ? 'all' : filter.allKey
+    let options = []
+    if (Array.isArray(filter.options) && filter.options.length) {
+      options = filter.options.map(option => (
+        option && typeof option === 'object'
+          ? { value: option.value, label: option.label || String(option.value) }
+          : { value: option, label: String(option) }
+      ))
+    }
+    else if (Array.isArray(source) && filter.field) {
+      const seen = new Set()
+      for (const row of source) {
+        const value = row && row[filter.field]
+        if (value === undefined || value === null || value === '') continue
+        const key = String(value)
+        if (seen.has(key)) continue
+        seen.add(key)
+        if (options.length >= 30) break
+        options.push({ value, label: String(value) })
+      }
+    }
+    doc.state.axes[filter.id] = {
+      control: filter.control || (filter.drill ? 'drill' : 'segment'),
+      label: filter.label || filter.id,
+      default: filter.default === undefined ? allKey : filter.default,
+      ...(filter.nav ? { nav: filter.nav } : {}),
+      options: [
+        { value: allKey, label: filter.allLabel || '全部' },
+        ...options.filter(option => String(option.value) !== String(allKey)),
+      ],
+    }
+  }
+  applyFilterInteractions(doc)
+}
+
 export function prepareDoc(spec, data = null, options = {}) {
   const doc = applyLayoutProfile(JSON.parse(JSON.stringify(spec)))
   const errors = []
@@ -374,12 +498,16 @@ export function prepareDoc(spec, data = null, options = {}) {
     if (!doc.datasets || typeof doc.datasets !== 'object' || Array.isArray(doc.datasets)) doc.datasets = {}
     doc.datasets.records = records
   }
+  // filters 是 state.axes 的简写：从 datasets/records 的字段自动生成选项，
+  // 真正的数据过滤仍交给 derive.filter 的 {轴名} 插值。
+  applyFilterAxes(doc)
+  applyFilterValues(doc, options.stateValues)
   // --data.datasets 是显式覆盖：同名派生数据集以数据文件为准
   const overrides = datasets ? new Set(Object.keys(datasets)) : new Set()
   // derive.filter 可写 {轴名}，在有状态构建时按当前状态值过滤（allKey 表示不过滤）
   let derived
   const deriveText = doc.derive ? JSON.stringify(doc.derive) : ''
-  const cacheable = deriveText && !deriveUsesState(doc.derive)
+  const cacheable = deriveText && !deriveUsesState(doc.derive) && !doc.filters?.length
   const signature = cacheable
     ? `${deriveText}\n${JSON.stringify(doc.datasets || {})}`
     : null

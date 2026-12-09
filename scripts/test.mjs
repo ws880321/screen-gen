@@ -37,11 +37,12 @@ import { FRAME, flattenWidgets, resolveLayout, resolveStage } from './lib/layout
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
-import { buildPlan, formatPlan } from './plan.mjs'
+import { buildDesignDocPlan, buildPlan, formatPlan } from './plan.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
 import { parseUsage, summarizeBench, summarizePatterns } from './lib/bench-store.mjs'
+import { applyProfile, collectSpecFacts, heuristicDimensions, summarizeAnov } from './lib/anov-score.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
@@ -512,9 +513,30 @@ test('未知主题报错', () => {
 test('未知图表类型报错', () => {
   const spec = {
     title: 'x',
-    layout: { type: 'row', children: [{ type: 'chart', kind: 'wordcloud', series: [{ data: [1] }] }] },
+    layout: { type: 'row', children: [{ type: 'chart', kind: 'wordcloudx', series: [{ data: [1] }] }] },
   }
   assert.ok(validateSpec(spec).errors.some(e => e.includes('未知图表类型')))
+})
+
+test('wordcloud：词条按词频生成螺旋文本布局', () => {
+  const theme = resolveTheme('gov-steady')
+  const option = buildChartOption({
+    kind: 'wordcloud',
+    items: [
+      { name: '占道经营', value: 795 },
+      { name: '共享单车', value: 553 },
+      { name: '垃圾满溢', value: 351 },
+    ],
+  }, theme)
+  assert.equal(Array.isArray(option.graphic), true)
+  assert.equal(option.graphic.length, 3)
+  assert.equal(option.graphic[0].style.text, '占道经营')
+  assert.ok(option.graphic[0].style.font.includes('px'))
+  const spec = {
+    title: 'x',
+    layout: { type: 'row', children: [{ type: 'chart', id: 'w', title: '热词', kind: 'wordcloud', items: [{ name: '占道经营', value: 10 }] }] },
+  }
+  assert.ok(!validateSpec(spec).errors.some(e => e.includes('未知图表类型')))
 })
 
 test('heatmap：7×N 风险矩阵生成语义色 visualMap', () => {
@@ -3459,6 +3481,59 @@ test('split-views CLI：独立 HTML + 入口页 + deliver 校验', () => {
   }
 })
 
+test('plan 设计文档模式：FR 表 + 组件绑定表生成 component 检查', () => {
+  const md = [
+    '# 测试需求',
+    '',
+    '## 2. 展示内容清单',
+    '| 编号 | 展示项 | 类型 | 指标 |',
+    '| --- | --- | --- | --- |',
+    '| FR-01 | 核心指标 | 指标卡 | 事件总量 |',
+    '| FR-02 | 趋势 | 折线图 | 月度受理量 |',
+    '',
+    '## 3. 组件与图表清单',
+    '| 组件ID | 名称 | 类型 | 绑定需求 |',
+    '| --- | --- | --- | --- |',
+    '| C-01 | 核心指标卡 | 指标卡 | FR-01 |',
+    '| C-02 | 受理趋势 | 折线图 | FR-02 |',
+  ].join('\n')
+  const plan = buildDesignDocPlan(md)
+  assert.equal(plan.requirements.length, 2)
+  assert.deepEqual(plan.requirements[0].checks, [{ type: 'component', types: ['kpi'], min: 1 }])
+  assert.deepEqual(plan.requirements[1].checks, [{ type: 'component', types: ['chart'], min: 1 }])
+})
+
+test('KPI 绑定数据不被 demo 补随机涨跌和 sparkline', () => {
+  const doc = fillDemo({
+    version: '1.0',
+    datasets: { total: 128 },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'kpi-bound', title: '绑定指标', unit: '件', value: 128, bind: { value: 'total' } },
+    ] },
+  })
+  const kpi = doc.layout.children[0]
+  assert.equal(kpi.value, 128)
+  assert.equal(kpi.delta, undefined, '绑定 KPI 不应补 delta')
+  assert.equal(kpi.spark, undefined, '绑定 KPI 不应补 sparkline')
+})
+
+test('长标题自动降字号，街道级地图给出边界提示', () => {
+  const html = renderHtml({
+    version: '1.0',
+    title: '一个非常非常长的城市运行监测与综合指挥调度大屏标题',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }, { demo: false }).html
+  assert.ok(html.includes('id="screen-title" class="is-long"'))
+  const warnings = validateSpec({
+    version: '1.0',
+    title: '地图',
+    layout: { type: 'row', children: [
+      { type: 'map', id: 'm', title: '街道', regions: [{ name: '湖滨街道', value: 12 }] },
+    ] },
+  }).warnings
+  assert.ok(warnings.some(line => line.includes('街道/乡镇级名称')), warnings.join('\n'))
+})
+
 test('bench usage：按 message.id 去重并按时段过滤', () => {
   const line = (id, at, input, output) => JSON.stringify({
     type: 'assistant',
@@ -3490,6 +3565,45 @@ test('bench usage：按 message.id 去重并按时段过滤', () => {
   const later = parseUsage(text, { since: '2026-12-09T01:05:00Z' })
   assert.equal(later.turns, 1)
   assert.equal(later.total, 112, 'since 之后只统计新增消息')
+})
+
+test('anov：组件盘点、规则化基线、profile 覆盖与覆盖率', () => {
+  const spec = {
+    version: '1.0',
+    title: '测试',
+    theme: 'deep-space',
+    dataStatus: { asOf: '2026-12-09', sources: [{ name: 'A' }, { name: 'B' }] },
+    state: { axes: { time: { control: 'segment', options: [{ value: 'day' }, { value: 'night' }] } } },
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' },
+        { type: 'map', id: 'm', title: '地图', roam: true },
+        { type: 'chart', id: 'c', title: '趋势', kind: 'line', unit: '万' },
+        { type: 'rank', id: 'r', title: '排行' },
+      ],
+    },
+  }
+  const facts = collectSpecFacts(spec)
+  assert.equal(facts.widgetCount, 4)
+  assert.equal(facts.hasMap, true)
+  assert.equal(facts.stateAxes.length, 1)
+  const report = {
+    requirementText: '顶部 KPI，中心地图，趋势，排行，支持白天/夜间切换',
+    static_html_check: { summary: { external_dependencies: [], html_files: [{ path: 'index.html' }] }, findings: [] },
+    runtime: { screenshots: [{ file: 'dashboard-original.png' }] },
+  }
+  const heuristic = heuristicDimensions({ spec, report })
+  assert.equal(heuristic.dimensions.length, 10)
+  assert.equal(heuristic.dimensions.find(item => item.name === '需求理解').raw_score_0_to_5 >= 4, true)
+  const merged = applyProfile({
+    dimensions: { 视觉设计: { raw: 5, rationale: '人工复核' }, 修改迭代: { raw: null, status: 'not_assessed' } },
+  }, heuristic)
+  assert.equal(merged.find(item => item.name === '视觉设计').weighted_score, 20)
+  const summary = summarizeAnov(merged, { score_mode: 'agent' })
+  assert.equal(summary.assessment_coverage_percent, 95)
+  assert.equal(summary.score_mode, 'agent')
+  assert.ok(summary.total > 0 && summary.total <= 100)
 })
 
 test('bench CLI：init / add / finish / build 生成验证页', () => {
@@ -4891,6 +5005,49 @@ test('derive 错误可定位：未知 source / 未知函数 / 原型键', () => 
   assert.ok(errors.some(e => e.includes('不支持的函数 "foo"')))
   assert.ok(errors.some(e => e.includes('数据集名 "__proto__" 不合法')), errors.join(';'))
   assert.equal({}.polluted, undefined)
+})
+
+test('filters：按状态值过滤 records，并自动接地图/排行/表格下钻', () => {
+  const spec = {
+    version: '1.0',
+    title: '筛选',
+    filters: [{ id: 'district', label: '区县', field: 'district', drill: true, targets: ['m', 'r', 't'] }],
+    layout: { type: 'row', children: [
+      { type: 'map', id: 'm', title: '地图', regions: [{ name: '上城区', value: 1 }] },
+      { type: 'rank', id: 'r', title: '排行', items: [{ name: '上城区', value: 1 }] },
+      { type: 'table', id: 't', title: '明细', columns: [{ key: 'district', label: '区县' }], rows: [{ district: '上城区' }] },
+    ] },
+  }
+  const prepared = prepareDoc(spec, { records: [
+    { district: '上城区', value: 1 },
+    { district: '西湖区', value: 2 },
+  ] }, { stateValues: { district: '上城区' } })
+  assert.equal(prepared.doc.datasets.records.length, 1)
+  assert.equal(prepared.doc.datasets.records[0].district, '上城区')
+  const widgets = flattenWidgets(prepared.doc.layout)
+  assert.equal(widgets.find(w => w.id === 'm').drill, 'district')
+  assert.equal(widgets.find(w => w.id === 'r').drill, 'district')
+  assert.deepEqual(widgets.find(w => w.id === 't').rowDrill, { axis: 'district', field: 'district' })
+  assert.equal(prepared.doc.state.axes.district.control, 'drill')
+})
+
+test('filters 简写：从 records 字段自动生成 state.axes 选项', () => {
+  const spec = {
+    version: '1.0',
+    title: '筛选',
+    filters: [{ id: 'district', label: '区县', field: 'district', allLabel: '全市' }],
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }
+  const prepared = prepareDoc(spec, { records: [
+    { district: '上城区', value: 1 },
+    { district: '西湖区', value: 2 },
+    { district: '上城区', value: 3 },
+  ] })
+  const axis = prepared.doc.state.axes.district
+  assert.equal(axis.label, '区县')
+  assert.equal(axis.default, 'all')
+  assert.deepEqual(axis.options.map(item => item.value), ['all', '上城区', '西湖区'])
+  assert.equal(axis.options[0].label, '全市')
 })
 
 test('derive 与 bind 串联：prepareDoc 产出可直接渲染的数据', () => {

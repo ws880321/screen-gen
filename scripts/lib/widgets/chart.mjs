@@ -98,6 +98,7 @@ export default {
     if (kind === 'tree' || kind === 'sunburst' || kind === 'treemap') {
       return Array.isArray(node.hierarchy) && node.hierarchy.length > 0
     }
+    if (kind === 'wordcloud') return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'heatmap') {
       return Array.isArray(node.categories) && node.categories.length > 0
         && Array.isArray(node.yCategories) && node.yCategories.length > 0
@@ -108,6 +109,11 @@ export default {
   demo(w, rand) {
     const kind = w.kind || 'line'
     switch (kind) {
+      case 'wordcloud':
+        if (!w.items?.length) {
+          w.items = ['占道经营', '共享单车', '垃圾满溢', '井盖破损', '路灯不亮', '道路破损', '违法建设', '噪音扰民'].map((name, i) => ({ name, value: 120 - i * 12 }))
+        }
+        return
       case 'pie':
       case 'donut':
         if (!w.items?.length) {

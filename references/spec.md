@@ -65,6 +65,7 @@
 | `derive` | 否 | 从 `records` / 数据集计算派生数据集（分组汇总、比率、取列），见 [派生数据集](#派生数据集-derive) |
 | `motion.countUp` | 否 | KPI 数字滚动，默认开启；`false` 整屏关闭。系统 `prefers-reduced-motion` 下也会自动关闭 |
 | `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
+| `filters` | 否 | `state.axes` 简写：按 `source` + `field` 自动生成选项，并按状态过滤 datasets/records；`targets` + `drill`/`click` 可自动接地图/排行/表格/图表联动 |
 | `themePanel` | 否 | 快捷键呼出的主题/风格面板，接管一个 `segment` 轴；见 [主题面板](#主题面板themepanel) |
 | `audit` | 否 | 审计默认配置：`source` / `allow` / `allowFile`，路径相对 spec |
 | `layout` | 是* | 布局树根节点；写 `"auto"` 或省略时由顶层 `widgets` 自动选型 |
@@ -487,7 +488,7 @@
 
 - `width` 可写像素，缺省均分。
 - `align`: `left` / `center` / `right`。
-- `scroll`: `marquee`（默认，匀速滚动）/ `paged`（整页翻动）/ `none`（只显示前 N 条）。
+- `scroll`: `marquee`（默认，匀速滚动）/ `paged`（整页翻动）/ `none`（只显示前 N 条）/ `auto`（超出容量自动 paged，否则 none）。
 - `pageSize`: 每页行数，默认按组件高度算。
 - `groupBy`: 按字段插入组标题行，组名和条数会自动显示。
 - `sort`: `{ "key": "output", "dir": "desc" }`，也支持数组做多级排序。
@@ -1083,6 +1084,26 @@
 - 页脚自动出现「数据截至 … · 预估口径」胶囊；来源写入 `title`。
 - 版本切换继续用 `state` 轴：轴选项/场景可以覆盖 `dataStatus`，同时用 `datasets` 覆盖结账版数据，避免两版混算。
 - `asOf` 是数据截止时间，不会覆盖浏览器实时时钟；两者同时显示。
+
+### 筛选条简写（filters）
+
+只按数据字段筛选取值时，不必手写整套 `state.axes`：
+
+```json
+{
+  "filters": [
+    { "id": "district", "label": "区县", "source": "records", "field": "district",
+      "targets": ["map-main", "rank-district", "table-alerts"],
+      "drill": true, "click": false }
+  ]
+}
+```
+
+- 选项从 `datasets[source]`（默认 `records`）的 `field` 去重生成，第一项是「全部」，值取 `allKey`（默认 `all`）。
+- 当前状态不是 all 时，渲染前会按 `field` 过滤 datasets/records；`derive` 自动基于过滤后的 records 重算。
+- `targets` 内的 `map` / `rank` / `list` 自动写 `drill`，`table` 自动写 `rowDrill`；`click: true` 时 `chart` 自动写 `stateAxis`。
+- 地图下钻时地图绑定的区域数据集不会被过滤，保证底图完整；需要额外排除的数据集写 `except: ["datasetName"]`。
+- 仍可用 `derive.filter` 的 `{轴名}` 做更细的二次过滤；两者可以叠加。
 
 ## 实时数据（live）
 

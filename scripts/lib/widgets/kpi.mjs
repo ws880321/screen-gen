@@ -153,9 +153,13 @@ export default {
     if (w.variant === 'ring' && !(Number(w.max) > 0)) {
       w.max = w.unit === '%' ? 100 : (Number(w.value) > 0 ? Math.round(Number(w.value) * 1.2 * 100) / 100 : 100)
     }
-    // hint 是用户显式写的副标题；补 delta 会让它被 ▲10.9% 顶掉
-    if (!Number.isFinite(w.delta) && !w.hint) w.delta = Number((int(rand, -180, 220) / 10).toFixed(1))
-    if (!w.spark) {
+    // 绑定数据只补布局，不补业务趋势：没有 delta/spark 就保持空，避免把随机涨跌
+    // 和随机曲线当成真实数据展示。非绑定组件才用演示值撑满卡片。
+    const bound = w.bind !== undefined
+    if (!bound && !Number.isFinite(w.delta) && !w.hint) {
+      w.delta = Number((int(rand, -180, 220) / 10).toFixed(1))
+    }
+    if (!bound && !w.spark) {
       const base = Number(w.value)
       if (Number.isFinite(base) && base > 0) {
         w.spark = Array.from({ length: 12 }, () => Math.round(base * (0.82 + rand() * 0.36) * 10) / 10)

@@ -2,7 +2,7 @@
 /**
  * 需求拆解：把带编号的需求文档拆成「一页一个小节」的计划 + 需求清单草稿。
  *
- *   screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
+ *   screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--json]
  *
  * 只做结构化提取，不猜业务字段：生成的 requirements-map 里 checks 为空，
  * 门禁会把这些条目判为未覆盖，强制人工补齐后再写 screen.json。
@@ -45,6 +45,136 @@ function compareIds(a, b) {
  * @param {string} text 需求原文（Markdown / 纯文本）
  * @param {{ pageLevel?: number, title?: string, id?: string, source?: string }} [options]
  */
+
+/** 拆分 Markdown 表格的一行；去掉首尾竖线。 */
+function splitRow(line) {
+  return String(line).trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
+}
+
+/** 提取文档里的全部 Markdown 表格（保留最近的一级/二级标题作为分区名）。 */
+export function parseMarkdownTables(text) {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n')
+  const tables = []
+  let section = ''
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (/^#{1,3}\s+/.test(line)) {
+      section = cleanLabel(line.replace(/^#{1,3}\s+/, ''))
+      continue
+    }
+    if (!/^\s*\|/.test(line) || i + 1 >= lines.length) continue
+    if (!/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1]) || !/-/.test(lines[i + 1])) continue
+    const header = splitRow(line)
+    const rows = []
+    let j = i + 2
+    for (; j < lines.length && /^\s*\|/.test(lines[j]); j += 1) {
+      if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[j])) continue
+      rows.push(splitRow(lines[j]))
+    }
+    if (header.length && rows.length) tables.push({ section, header, rows })
+    i = j - 1
+  }
+  return tables
+}
+
+const COMPONENT_TYPES = {
+  指标卡: ['kpi'],
+  指标: ['kpi'],
+  地图: ['map'],
+  表格: ['table'],
+  柱状图: ['chart'],
+  折线图: ['chart'],
+  面积图: ['chart'],
+  条形图: ['chart'],
+  饼图: ['chart'],
+  环形图: ['chart'],
+  词云: ['chart'],
+  仪表: ['chart'],
+  排行: ['rank'],
+  列表: ['list'],
+  时间轴: ['timeline'],
+  状态: ['status'],
+  进度: ['progress'],
+}
+
+function componentTypes(typeText) {
+  const text = String(typeText || '')
+  for (const [key, types] of Object.entries(COMPONENT_TYPES)) {
+    if (text.includes(key)) return types
+  }
+  return []
+}
+
+/**
+ * 设计文档模式：读取「展示内容清单 + 组件与图表清单」两张表，
+ * 自动把 FR/F 编号映射到组件检查，生成可被门禁消费的需求清单。
+ * 找不到 FR 表时返回 null，由调用方回退到编号小节拆解。
+ */
+export function buildDesignDocPlan(text, options = {}) {
+  const tables = parseMarkdownTables(text)
+  const fr = tables.find(table => /^编号$/.test(table.header[0] || '')
+    && /展示项|功能点|需求/.test(table.header.slice(1).join(' ')))
+  if (!fr) return null
+  const comp = tables.find(table => /组件ID/.test(table.header[0] || '')
+    && table.header.some(cell => /绑定需求|需求编号|对应需求/.test(cell)))
+  const page = tables.find(table => /页面ID/.test(table.header[0] || ''))
+  const pageName = page?.rows?.[0]?.[1] || options.title || '设计文档'
+  const reqCol = fr.header.findIndex((cell, index) => index > 0 && /展示项|功能点|需求/.test(cell))
+  const metricCol = fr.header.findIndex(cell => /指标|口径|维度/.test(cell))
+  const bindCol = comp ? comp.header.findIndex(cell => /绑定需求|需求编号|对应需求/.test(cell)) : -1
+  const byFr = new Map()
+  if (comp && bindCol >= 0) {
+    for (const row of comp.rows) {
+      const name = row[1] || ''
+      const types = componentTypes(row[2] || '')
+      if (!types.length) continue
+      for (const id of String(row[bindCol] || '').match(/(?:FR|F)-\d+/g) || []) {
+        if (!byFr.has(id)) byFr.set(id, [])
+        byFr.get(id).push({ name, types })
+      }
+    }
+  }
+  const requirements = []
+  for (const row of fr.rows) {
+    const rawId = String(row[0] || '')
+    const id = rawId.match(/^(?:FR|F)-\d+/)?.[0] || rawId
+    if (!id) continue
+    const name = reqCol >= 0 ? row[reqCol] : row[1]
+    const metric = metricCol >= 0 ? row[metricCol] : ''
+    const items = byFr.get(id) || []
+    const checks = []
+    const seen = new Set()
+    for (const item of items) {
+      const key = item.types.join(',')
+      if (seen.has(key)) continue
+      seen.add(key)
+      checks.push({ type: 'component', types: item.types, min: 1 })
+    }
+    requirements.push({
+      id,
+      section: pageName,
+      text: [name, metric].filter(Boolean).join('：').slice(0, 500),
+      must: true,
+      checks,
+      repair: checks.length ? '' : '补对应组件（组件表未绑定该需求编号）',
+    })
+  }
+  if (!requirements.length) return null
+  const title = options.title || (String(text).match(/^#\s+(.+)$/m)?.[1] || '').trim() || pageName
+  return {
+    id: options.id || 'requirements',
+    title,
+    source: options.source || '',
+    pageLevel: null,
+    levels: [],
+    pages: [{ id: page?.rows?.[0]?.[0] || 'P-01', label: pageName, modules: [] }],
+    requirements,
+    warnings: requirements.filter(item => !item.checks.length).length
+      ? ['部分 FR 在组件表的“绑定需求”列里找不到对应组件，已标 repair']
+      : [],
+  }
+}
+
 export function buildPlan(text, options = {}) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n')
   const headings = []
@@ -131,9 +261,18 @@ export function formatPlan(plan) {
   const lines = [`# ${plan.title} · 页面拆解`, '']
   lines.push(`共识别 ${plan.pages.length} 个页面（页面层级 ${plan.pageLevel ?? '-'}）：`, '')
   plan.pages.forEach((page, i) => {
-    lines.push(`## ${i + 1}. ${page.id} ${page.label}（${page.modules.length || 1} 个模块）`)
+    const requirementCount = (plan.requirements || []).filter(req => req.section === page.label).length
+    const count = page.modules.length || requirementCount || 1
+    lines.push(`## ${i + 1}. ${page.id} ${page.label}（${count} 个模块）`)
     if (!page.modules.length) {
-      lines.push(`- [ ] ${page.id} ${page.label}`)
+      const items = (plan.requirements || []).filter(req => req.section === page.label)
+      if (items.length) {
+        for (const item of items) {
+          const check = item.checks?.length ? `（${item.checks.length} 项自动检查）` : '（待补 checks）'
+          lines.push(`- [ ] ${item.id} ${item.text.slice(0, 80)}${check}`)
+        }
+      }
+      else lines.push(`- [ ] ${page.id} ${page.label}`)
     }
     for (const module of page.modules) lines.push(`- [ ] ${module.id} ${module.label}`)
     lines.push('')
@@ -158,41 +297,56 @@ export function writePlan(plan, outDir) {
 }
 
 function parseArgs(argv) {
-  const args = { file: null, out: null, pageLevel: null, json: false }
+  const args = { file: null, files: [], out: null, pageLevel: null, json: false, designDoc: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') args.out = argv[++i]
     else if (arg === '--page-level') args.pageLevel = Number(argv[++i])
     else if (arg === '--json') args.json = true
-    else if (!arg.startsWith('-')) args.file = arg
+    else if (arg === '--design-doc') args.designDoc = true
+    else if (!arg.startsWith('-')) args.files.push(arg)
   }
+  args.file = args.files[0] || null
   return args
 }
 
 function main() {
   const args = parseArgs(process.argv.slice(2))
   if (!args.file) {
-    console.error('用法：screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]')
+    console.error('用法：screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--json]')
     process.exit(2)
   }
   let text
   try {
-    text = fs.readFileSync(args.file, 'utf8')
+    text = args.files.map(file => fs.readFileSync(file, 'utf8')).join('\n\n')
   }
   catch (e) {
     console.error(`需求文件读取失败：${e.message}`)
     process.exit(1)
   }
-  let plan
-  try {
-    plan = buildPlan(text, {
-      id: path.basename(args.file).replace(/\.[^.]+$/, ''),
-      source: args.file,
-      pageLevel: args.pageLevel,
-    })
+  let plan = null
+  const id = path.basename(args.file).replace(/\.[^.]+$/, '')
+  if (args.designDoc) {
+    plan = buildDesignDocPlan(text, { id, source: args.file })
+    if (!plan) {
+      console.error('没有识别到 FR/F 需求表；需要「编号 / 展示项」表头和「绑定需求」列。')
+      process.exit(1)
+    }
   }
-  catch (e) {
-    console.error(e.message)
+  else {
+    try {
+      plan = buildPlan(text, { id, source: args.file, pageLevel: args.pageLevel })
+    }
+    catch (e) {
+      plan = null
+    }
+    // 设计文档通常没有编号小节但有 FR 表，自动回退到表驱动拆解
+    if (!plan || !plan.pages.length || !plan.requirements.length) {
+      plan = buildDesignDocPlan(text, { id, source: args.file }) || plan
+    }
+  }
+  if (!plan) {
+    console.error('没有识别到需求内容。请提供编号小节或 FR/F 需求表。')
     process.exit(1)
   }
   if (!plan.pages.length) {
