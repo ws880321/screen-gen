@@ -70,10 +70,11 @@ h1 em{font-style:italic;color:var(--acid)}
 .controls .spacer{flex:1}
 .controls .count{font:11px/1 var(--mono);color:var(--dim)}
 .runs{display:flex;flex-direction:column;gap:10px}
-.run{display:grid;grid-template-columns:78px 196px minmax(0,1fr) 108px 168px;gap:18px;align-items:center;
-  padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(120deg,rgba(16,21,29,.8),rgba(10,14,20,.55));
+.run{position:relative;display:grid;grid-template-columns:78px 196px minmax(0,1fr) 108px;gap:18px;align-items:center;
+  padding:14px 18px 14px 14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(120deg,rgba(16,21,29,.8),rgba(10,14,20,.55));
   transition:border-color .18s ease,transform .18s ease,background .18s ease;cursor:pointer}
-.run:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.run:hover,.run:focus-visible{border-color:var(--line-2);transform:translateY(-1px);outline:none}
+.run:focus-visible{box-shadow:0 0 0 2px var(--cyan)}
 .run.is-pending{opacity:.72}
 .run.is-pending:hover{opacity:1}
 .run.is-sample{background:linear-gradient(120deg,rgba(255,193,77,.05),rgba(10,14,20,.55))}
@@ -82,64 +83,99 @@ h1 em{font-style:italic;color:var(--acid)}
 .run-thumb{aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--ink-2);border:1px solid var(--line);position:relative}
 .run-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font:10px/1 var(--mono);letter-spacing:.12em;background:repeating-linear-gradient(135deg,rgba(148,178,205,.05) 0 8px,transparent 8px 16px)}
-.run-main{min-width:0}
+.run-main{min-width:0;padding-right:70px}
 .run-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .tag{font:10px/1.6 var(--mono);letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;font-style:normal}
 .tag.is-sample{color:var(--amber);border-color:rgba(255,193,77,.4)}
 .run h3{margin:0;font:600 17px/1.35 var(--sans);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .run-sub{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.run-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font:11px/1 var(--mono)}
-.run-links a{color:var(--cyan);text-decoration:none;border-bottom:1px solid transparent}
-.run-links a:hover{border-bottom-color:var(--cyan)}
-.muted{color:var(--dim)}
 .run-score{text-align:right;border-left:1px solid var(--line);padding-left:16px}
 .run-score b{display:block;font:500 34px/1 var(--mono);letter-spacing:-.03em}
 .run-score.high b{color:var(--acid)} .run-score.mid b{color:var(--amber)} .run-score.low b{color:var(--coral)}
 .run-score.none b{color:var(--dim)}
 .run-score small{display:block;margin-top:7px;color:var(--muted);font-size:11px}
-.run-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-left:1px solid var(--line);padding-left:16px;margin:0}
-.run-meta div{display:flex;flex-direction:column;gap:5px}
-.run-meta dt{font:9px/1 var(--mono);letter-spacing:.14em;color:var(--dim)}
-.run-meta dd{margin:0;font:12px/1.2 var(--mono);color:var(--text)}
+.run-open{position:absolute;right:16px;bottom:10px;font:10px/1 var(--mono);letter-spacing:.08em;color:var(--dim);opacity:0;transform:translateX(-4px);transition:opacity .18s ease,transform .18s ease}
+.run:hover .run-open,.run:focus-visible .run-open{opacity:1;transform:none;color:var(--cyan)}
 .empty-queue{margin-top:26px;padding:22px;border:1px dashed var(--line-2);border-radius:14px;color:var(--muted);font-size:13px;line-height:1.8}
 .empty-queue code{font-family:var(--mono);color:var(--acid);font-size:12px}
 .foot{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:16px 30px;justify-content:space-between;color:var(--dim);font:11px/1.6 var(--mono)}
 .foot b{color:var(--muted);font-weight:500}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,94vw);z-index:30;background:linear-gradient(180deg,#0d1219,#080b10);
-  border-left:1px solid var(--line-2);box-shadow:-30px 0 80px rgba(0,0,0,.55);transform:translateX(102%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
-  overflow:auto;padding:26px 28px 40px;overscroll-behavior:contain}
-.drawer.is-open{transform:none}
-.scrim{position:fixed;inset:0;z-index:29;background:rgba(2,4,8,.66);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .2s ease}
-.scrim.is-open{opacity:1;pointer-events:auto}
-.drawer-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.drawer-head h2{margin:6px 0 0;font:600 22px/1.3 var(--sans)}
-.drawer-head .eyebrow{margin-bottom:4px}
-.drawer-close{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:16px;line-height:1}
-.drawer-close:hover{color:var(--text);border-color:var(--line-2)}
-.drawer-score{display:flex;align-items:baseline;gap:14px;margin:20px 0 6px}
-.drawer-score b{font:500 56px/1 var(--mono);letter-spacing:-.04em}
-.drawer-score.high b{color:var(--acid)} .drawer-score.mid b{color:var(--amber)} .drawer-score.low b{color:var(--coral)} .drawer-score.none b{color:var(--dim)}
-.drawer-score span{color:var(--muted);font-size:12px}
-.drawer-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 0}
-.drawer-meta div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:rgba(20,27,37,.45)}
-.drawer-meta dt{font:9px/1 var(--mono);letter-spacing:.12em;color:var(--dim)}
-.drawer-meta dd{margin:7px 0 0;font:12px/1.3 var(--mono)}
-.drawer h4{margin:26px 0 10px;font:600 10px/1 var(--mono);letter-spacing:.18em;color:var(--cyan);text-transform:uppercase}
-.drawer pre{white-space:pre-wrap;word-break:break-word;margin:0;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(7,10,14,.8);
-  color:var(--muted);font:11px/1.65 var(--mono);max-height:260px;overflow:auto}
-.drawer ol,.drawer ul{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.7}
-.drawer li{margin-bottom:6px}
-.drawer-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
-.drawer-links a{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:var(--cyan);
-  font:11px/1 var(--mono);text-decoration:none}
-.drawer-links a:hover{border-color:var(--cyan)}
-.block-code{display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border-radius:6px;background:rgba(255,122,107,.12);color:var(--coral);font:10px/1.4 var(--mono)}
+.muted{color:var(--dim)}
+
+/* 全屏详情弹窗：所有原始材料、成片、评分、文件都在弹窗内切换 */
+.modal{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:rgba(2,4,8,.74);backdrop-filter:blur(7px);opacity:0;pointer-events:none;transition:opacity .22s ease}
+.modal.is-open{opacity:1;pointer-events:auto}
+.modal-shell{width:min(1500px,97vw);height:min(930px,95vh);display:flex;flex-direction:column;min-height:0;
+  background:linear-gradient(180deg,#0e141c,#080b10);border:1px solid var(--line-2);border-radius:18px;
+  box-shadow:0 40px 120px rgba(0,0,0,.6);overflow:hidden;transform:translateY(12px) scale(.99);
+  transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.modal.is-open .modal-shell{transform:none}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding:20px 24px 16px;border-bottom:1px solid var(--line)}
+.modal-head h2{margin:4px 0 0;font:600 24px/1.3 var(--sans);letter-spacing:.01em}
+.modal-head .eyebrow{margin:0 0 2px}
+.modal-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.modal-score{text-align:right;flex:0 0 auto}
+.modal-score b{display:block;font:500 46px/1 var(--mono);letter-spacing:-.04em}
+.modal-score.high b{color:var(--acid)} .modal-score.mid b{color:var(--amber)} .modal-score.low b{color:var(--coral)} .modal-score.none b{color:var(--dim)}
+.modal-score small{display:block;margin-top:6px;color:var(--muted);font-size:11px}
+.modal-close{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:9px;width:36px;height:36px;cursor:pointer;font-size:15px;line-height:1;flex:0 0 auto}
+.modal-close:hover{color:var(--text);border-color:var(--line-2)}
+.modal-meta{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:14px 24px;border-bottom:1px solid var(--line)}
+.modal-meta div{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:rgba(20,27,37,.42);min-width:0}
+.modal-meta dt{font:9px/1 var(--mono);letter-spacing:.12em;color:var(--dim)}
+.modal-meta dd{margin:6px 0 0;font:11px/1.3 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.tab-btn{border:0;background:none;color:var(--muted);font:11px/1 var(--mono);letter-spacing:.08em;padding:13px 14px 12px;cursor:pointer;border-bottom:2px solid transparent}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.is-active{color:var(--acid);border-bottom-color:var(--acid)}
+.panels{flex:1;min-height:0;overflow:auto;padding:20px 24px 28px}
+.panel[hidden]{display:none}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 10px}
+.panel-head h4{margin:0;font:600 10px/1 var(--mono);letter-spacing:.18em;color:var(--cyan);text-transform:uppercase}
+.panel-head span{color:var(--dim);font:10px/1 var(--mono)}
+.panel pre{white-space:pre-wrap;word-break:break-word;margin:0;padding:16px;border:1px solid var(--line);border-radius:11px;
+  background:rgba(6,9,13,.86);color:var(--muted);font:11px/1.7 var(--mono);max-height:100%;overflow:auto}
+.stage-wrap{position:relative;width:100%;height:calc(min(930px,95vh) - 335px);min-height:300px;margin:0 auto;background:#03060a;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stage-wrap iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;background:#04070c}
+.stage-fallback[hidden]{display:none}
+.stage-fallback{display:flex;align-items:center;justify-content:center;height:100%;color:var(--dim);font:11px/1.6 var(--mono)}
+.stage-fallback img{width:100%;height:100%;object-fit:contain}
+.stage-note{margin:10px 0 0;color:var(--dim);font:10px/1.6 var(--mono)}
+.score-hero{display:flex;align-items:flex-end;gap:18px;margin-bottom:18px}
+.score-hero b{font:500 64px/1 var(--mono);letter-spacing:-.05em}
+.score-hero.high b{color:var(--acid)} .score-hero.mid b{color:var(--amber)} .score-hero.low b{color:var(--coral)} .score-hero.none b{color:var(--dim)}
+.score-hero div{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px}
+.score-hero .score-grade{color:var(--text);font-size:15px;font-weight:600}
+.block-codes{margin:0 0 16px}
+.block-code{display:inline-block;margin:0 6px 6px 0;padding:4px 9px;border-radius:6px;background:rgba(255,122,107,.12);color:var(--coral);font:10px/1.4 var(--mono)}
+.score-section{margin:0 0 20px}
+.score-section h5{margin:0 0 8px;font:600 10px/1 var(--mono);letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
+.score-section ul,.score-section ol{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.75}
+.score-section li{margin-bottom:6px}
+.token-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 3px}
+.token-grid div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:rgba(20,27,37,.4)}
+.token-grid dt{font:9px/1 var(--mono);letter-spacing:.1em;color:var(--dim)}
+.token-grid dd{margin:6px 0 0;font:12px/1 var(--mono);color:var(--text)}
+.files-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.file-card{border:1px solid var(--line);border-radius:10px;padding:12px;background:rgba(20,27,37,.4);cursor:pointer;text-align:left}
+.file-card:hover,.file-card.is-active{border-color:var(--cyan)}
+.file-card b{display:block;font:11px/1.3 var(--mono);color:var(--text)}
+.file-card small{display:block;margin-top:5px;color:var(--dim);font:10px/1.4 var(--mono);word-break:break-all}
+.file-card.is-disabled{opacity:.4;cursor:not-allowed}
+.file-preview{margin-top:2px}
+.file-preview .empty{color:var(--dim);font:11px/1.7 var(--mono);padding:14px;border:1px dashed var(--line);border-radius:10px}
+.shot-preview{width:100%;border:1px solid var(--line);border-radius:10px;display:block}
+@media(max-width:1180px){
+  .modal-meta{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .files-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:1080px){
   .mast{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(3,1fr)}
   .stat:nth-child(4){border-left:0}
   .run{grid-template-columns:60px 150px minmax(0,1fr) 92px}
-  .run-meta{display:none}
 }
 @media(max-width:760px){
   .wrap{padding:28px 18px 70px}
@@ -151,6 +187,14 @@ h1 em{font-style:italic;color:var(--acid)}
   .run-sub{display:none}
   .run-no{font-size:15px}
   .run-score b{font-size:26px}
+  .modal{padding:0}
+  .modal-shell{width:100vw;height:100vh;border-radius:0}
+  .modal-head{padding:16px}
+  .modal-meta{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 16px}
+  .tabs,.panels{padding-left:16px;padding-right:16px}
+  .modal-score b{font-size:34px}
+  .token-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .files-grid{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -196,20 +240,58 @@ h1 em{font-style:italic;color:var(--acid)}
   </section>
 
   <main class="runs" id="runs">
-    <article class="run" data-index="0" data-status="done" data-score="86.9" data-industry="物流" data-search="r001 城市冷链物流运行监控 物流 冷链 地图 告警"><div class="run-no"><span>001</span><small>R001</small></div><div class="run-thumb"><img src="projects/r001/thumb.png" alt="城市冷链物流运行监控 截图" loading="lazy"/></div><div class="run-main"><div class="run-tags"><em class="tag">物流</em><em class="tag">冷链</em><em class="tag">地图</em><em class="tag">告警</em></div><h3>城市冷链物流运行监控</h3><p class="run-sub">城市冷链物流运行监控大屏</p><nav class="run-links"><a href="projects/r001/requirement.md" target="_blank" rel="noopener">原文</a><a href="projects/r001/screen.json" target="_blank" rel="noopener">screen.json</a><a href="projects/r001/dist/index.html" target="_blank" rel="noopener">产物</a><a href="projects/r001/score/report.md" target="_blank" rel="noopener">评分报告</a><a href="projects/r001/score/gate.json" target="_blank" rel="noopener">gate.json</a></nav></div><div class="run-score mid"><b>86.9</b><small>改后可用</small></div><dl class="run-meta"><div><dt>耗时</dt><dd>1m 30s</dd></div><div><dt>TOKEN</dt><dd>4.83M</dd></div><div><dt>结论</dt><dd>可交付</dd></div></dl></article>
+    <article class="run" data-index="0" data-status="done" data-score="86.9" data-industry="物流" data-search="r001 城市冷链物流运行监控 物流 冷链 地图 告警" tabindex="0" role="button" aria-label="打开 R001 城市冷链物流运行监控 详情"><div class="run-no"><span>001</span><small>R001</small></div><div class="run-thumb"><img src="projects/r001/thumb.png" alt="城市冷链物流运行监控 截图" loading="lazy"/></div><div class="run-main"><div class="run-tags"><em class="tag">物流</em><em class="tag">冷链</em><em class="tag">地图</em><em class="tag">告警</em></div><h3>城市冷链物流运行监控</h3><p class="run-sub">城市冷链物流运行监控大屏</p></div><div class="run-score mid"><b>86.9</b><small>改后可用</small></div><span class="run-open">打开详情 →</span></article>
   </main>
 
   <div class="empty-queue">目标 100 条，当前已登记 1 条。剩余 99 条可以用 <code>bench add</code> 继续登记；生成完成后用 <code>bench finish</code> 入账。</div>
 
   <footer class="foot">
     <span><b>工作流</b> bench add → bench start → screen-gen 生成 → bench finish → bench score → bench build</span>
-    <span><b>生成时间</b> 2026/12/9 10:12:31</span>
+    <span><b>生成时间</b> 2026/12/9 10:25:51</span>
   </footer>
 </div>
 
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" aria-hidden="true" aria-label="需求详情"></aside>
-<script type="application/json" id="bench-data">[{"id":"R001","title":"城市冷链物流运行监控","industry":"物流","tags":["冷链","地图","告警"],"status":"done","score":86.9,"grade":"改后可用","decision":"pass","decisionLabel":"可交付","blockingCodes":[],"reasons":["证据不足维度已封顶：需求理解≤55、信息架构≤55、修改迭代≤60、质量验证≤70","[截图探针] SC-OVERLAY → V03（区域 [920, 56, 80, 33]，[920, 56, 80, 44]）"],"repairInstructions":[{"code":"V03","action":"文字重叠/截断/贴底拥挤：截图前移开鼠标 blur；底部控件条改顶部 pill 或面板内，避免占用明细区","target":"截图采集/视觉门禁"}],"durationMs":89861,"durationText":"1m 30s","tokens":4829403,"tokensText":"4.83M","tokenDetail":{"input":4189,"output":6526,"cacheRead":4818688,"cacheCreate":0,"total":4829403,"turns":12,"models":["deepseek-flash"]},"model":"deepseek-flash","commit":"385f970","renderMs":48.3,"requirementText":"# 城市冷链物流运行监控大屏\n\n## 背景\n面向市域冷链物流运行监测，覆盖冷库、冷藏车、订单与温控告警，用于值班调度与月度复盘。\n\n## 必须表达\n1. 顶部 4 个 KPI：在途冷藏车、冷库容量利用率、订单履约率、温控告警数。\n2. 中心地图：全市冷库与冷藏车分布，重点线路用飞线；地图需要能看出城市与周边区县。\n3. 右侧：冷库容量 TOP 排行；温度告警列表（含时间、车辆、温度、处置状态）。\n4. 底部：近 12 小时订单趋势；线路准点率或各线路运力对比。\n\n## 数据口径\n- 时间窗口：今日 00:00–当前。\n- 容量利用率 = 已用库容 / 设计库容。\n- 温控告警：温度偏离阈值超过 3 分钟的车辆次数。\n- 订单履约率 = 准时送达订单 / 应送达订单。\n\n## 视觉与交互\n- 深色科技风，主色用冷色；告警用语义色区分，不要只靠颜色。\n- 支持按时间（白天/夜间）切换，切换后 KPI、地图、列表、趋势一起更新。\n- 分辨率 1920×1080，离线单文件，不依赖网络。\n","files":{"requirement":"projects/r001/requirement.md","meta":"projects/r001/meta.json","spec":"projects/r001/screen.json","dist":"projects/r001/dist/index.html","screenshot":"projects/r001/screenshot.png","thumb":"projects/r001/thumb.png","gate":"projects/r001/score/gate.json","report":"projects/r001/score/report.md"},"available":{"requirement":true,"meta":true,"spec":true,"dist":true,"screenshot":true,"thumb":true,"gate":true,"report":true}}]</script>
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow" id="m-id"></p>
+        <h2 id="m-title"></h2>
+        <div class="modal-tags" id="m-tags"></div>
+      </div>
+      <div class="modal-score" id="m-score"></div>
+      <button class="modal-close" id="m-close" type="button" aria-label="关闭">✕</button>
+    </header>
+    <div class="modal-meta" id="m-meta"></div>
+    <nav class="tabs" role="tablist" aria-label="详情页签">
+      <button class="tab-btn is-active" type="button" data-tab="brief" role="tab">需求原文</button>
+      <button class="tab-btn" type="button" data-tab="screen" role="tab">成片</button>
+      <button class="tab-btn" type="button" data-tab="score" role="tab">评分</button>
+      <button class="tab-btn" type="button" data-tab="files" role="tab">文件</button>
+    </nav>
+    <div class="panels">
+      <section class="panel" data-panel="brief" role="tabpanel">
+        <div class="panel-head"><h4>Requirement</h4><span id="m-brief-len"></span></div>
+        <pre id="m-brief"></pre>
+      </section>
+      <section class="panel" data-panel="screen" role="tabpanel" hidden>
+        <div class="stage-wrap" id="m-stage">
+          <iframe id="m-iframe" title="成片预览"></iframe>
+          <div class="stage-fallback" id="m-stage-fallback"></div>
+        </div>
+        <p class="stage-note">弹窗内按容器等比缩放 1920×1080 成片；带 <code>?still</code> 关闭入场动效。原始 HTML 在「文件」页签。</p>
+      </section>
+      <section class="panel" data-panel="score" role="tabpanel" hidden>
+        <div id="m-score-body"></div>
+      </section>
+      <section class="panel" data-panel="files" role="tabpanel" hidden>
+        <div class="files-grid" id="m-files"></div>
+        <div class="file-preview" id="m-file-preview"><div class="empty">选择上方文件，在弹窗内预览。</div></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script type="application/json" id="bench-data">[{"id":"R001","title":"城市冷链物流运行监控","industry":"物流","tags":["冷链","地图","告警"],"status":"done","score":86.9,"grade":"改后可用","decision":"pass","decisionLabel":"可交付","blockingCodes":[],"reasons":["证据不足维度已封顶：需求理解≤55、信息架构≤55、修改迭代≤60、质量验证≤70","[截图探针] SC-OVERLAY → V03（区域 [920, 56, 80, 33]，[920, 56, 80, 44]）"],"repairInstructions":[{"code":"V03","action":"文字重叠/截断/贴底拥挤：截图前移开鼠标 blur；底部控件条改顶部 pill 或面板内，避免占用明细区","target":"截图采集/视觉门禁"}],"durationMs":89861,"durationText":"1m 30s","tokens":4829403,"tokensText":"4.83M","tokenDetail":{"input":4189,"output":6526,"cacheRead":4818688,"cacheCreate":0,"total":4829403,"turns":12,"models":["deepseek-flash"]},"model":"deepseek-flash","commit":"385f970","renderMs":48.3,"requirementText":"# 城市冷链物流运行监控大屏\n\n## 背景\n面向市域冷链物流运行监测，覆盖冷库、冷藏车、订单与温控告警，用于值班调度与月度复盘。\n\n## 必须表达\n1. 顶部 4 个 KPI：在途冷藏车、冷库容量利用率、订单履约率、温控告警数。\n2. 中心地图：全市冷库与冷藏车分布，重点线路用飞线；地图需要能看出城市与周边区县。\n3. 右侧：冷库容量 TOP 排行；温度告警列表（含时间、车辆、温度、处置状态）。\n4. 底部：近 12 小时订单趋势；线路准点率或各线路运力对比。\n\n## 数据口径\n- 时间窗口：今日 00:00–当前。\n- 容量利用率 = 已用库容 / 设计库容。\n- 温控告警：温度偏离阈值超过 3 分钟的车辆次数。\n- 订单履约率 = 准时送达订单 / 应送达订单。\n\n## 视觉与交互\n- 深色科技风，主色用冷色；告警用语义色区分，不要只靠颜色。\n- 支持按时间（白天/夜间）切换，切换后 KPI、地图、列表、趋势一起更新。\n- 分辨率 1920×1080，离线单文件，不依赖网络。\n","specText":"{\n  \"version\": \"1.0\",\n  \"title\": \"城市冷链物流运行监控\",\n  \"subtitle\": \"COLD CHAIN LOGISTICS · LIVE OPERATIONS\",\n  \"theme\": \"deep-space\",\n  \"header\": {\n    \"layout\": \"left\"\n  },\n  \"state\": {\n    \"axes\": {\n      \"time\": {\n        \"control\": \"segment\",\n        \"label\": \"时段\",\n        \"default\": \"day\",\n        \"nav\": \"center\",\n        \"options\": [\n          {\n            \"value\": \"day\",\n            \"label\": \"白天\"\n          },\n          {\n            \"value\": \"night\",\n            \"label\": \"夜间\",\n            \"widgets\": {\n              \"kpi-vehicles\": {\n                \"value\": 154,\n                \"delta\": -18.4,\n                \"deltaGood\": false\n              },\n              \"kpi-capacity\": {\n                \"value\": 64.2,\n                \"delta\": -14.2,\n                \"deltaGood\": false\n              },\n              \"kpi-fulfill\": {\n                \"value\": 93.8,\n                \"delta\": -2.4,\n                \"deltaGood\": false\n              },\n              \"kpi-alert\": {\n                \"value\": 5,\n                \"delta\": -7\n              },\n              \"map-main\": {\n                \"points\": [\n                  {\n                    \"name\": \"朝阳区\",\n                    \"value\": 46,\n                    \"lng\": 116.486,\n                    \"lat\": 39.921\n                  },\n                  {\n                    \"name\": \"海淀区\",\n                    \"value\": 32,\n                    \"lng\": 116.298,\n                    \"lat\": 39.959\n                  },\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 58,\n                    \"lng\": 116.655,\n                    \"lat\": 40.13\n                  },\n                  {\n                    \"name\": \"大兴区\",\n                    \"value\": 41,\n                    \"lng\": 116.341,\n                    \"lat\": 39.726\n                  },\n                  {\n                    \"name\": \"通州区\",\n                    \"value\": 27,\n                    \"lng\": 116.657,\n                    \"lat\": 39.909\n                  },\n                  {\n                    \"name\": \"昌平区\",\n                    \"value\": 22,\n                    \"lng\": 116.235,\n                    \"lat\": 40.22\n                  }\n                ],\n                \"pulse\": [\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 2,\n                    \"lng\": 116.655,\n                    \"lat\": 40.13\n                  }\n                ],\n                \"links\": [\n                  {\n                    \"from\": [\n                      116.655,\n                      40.13\n                    ],\n                    \"to\": [\n                      116.486,\n                      39.921\n                    ],\n                    \"value\": 1.6\n                  },\n                  {\n                    \"from\": [\n                      116.341,\n                      39.726\n                    ],\n                    \"to\": [\n                      116.657,\n                      39.909\n                    ],\n                    \"value\": 1.2\n                  }\n                ]\n              },\n              \"rank-storage\": {\n                \"items\": [\n                  {\n                    \"name\": \"顺义空港冷库\",\n                    \"value\": 78\n                  },\n                  {\n                    \"name\": \"大兴医药冷库\",\n                    \"value\": 62\n                  },\n                  {\n                    \"name\": \"通州生鲜冷库\",\n                    \"value\": 55\n                  },\n                  {\n                    \"name\": \"海淀医药冷库\",\n                    \"value\": 43\n                  },\n                  {\n                    \"name\": \"房山果蔬冷库\",\n                    \"value\": 38\n                  }\n                ]\n              },\n              \"list-alerts\": {\n                \"items\": [\n                  {\n                    \"time\": \"21:42\",\n                    \"level\": \"major\",\n                    \"text\": \"京A·6K13 顺义空港园 -16.8℃ 超阈值 3.1℃\"\n                  },\n                  {\n                    \"time\": \"20:58\",\n                    \"level\": \"minor\",\n                    \"text\": \"京B·2M77 大兴医药园 制冷机组切换\"\n                  },\n                  {\n                    \"time\": \"19:36\",\n                    \"level\": \"info\",\n                    \"text\": \"通州生鲜园 2 号库 门磁复位\"\n                  }\n                ]\n              },\n              \"chart-orders\": {\n                \"series\": [\n                  {\n                    \"name\": \"全部订单\",\n                    \"data\": [\n                      12,\n                      9,\n                      7,\n                      6,\n                      8,\n                      14,\n                      22,\n                      28,\n                      31,\n                      27,\n                      19,\n                      13\n                    ]\n                  },\n                  {\n                    \"name\": \"冷链订单\",\n                    \"data\": [\n                      8,\n                      6,\n                      5,\n                      4,\n                      6,\n                      10,\n                      15,\n                      19,\n                      21,\n                      18,\n                      13,\n                      9\n                    ]\n                  }\n                ]\n              },\n              \"chart-lines\": {\n                \"series\": [\n                  {\n                    \"name\": \"准点率\",\n                    \"data\": [\n                      92,\n                      88,\n                      95,\n                      96,\n                      91\n                    ]\n                  }\n                ]\n              }\n            }\n          }\n        ]\n      }\n    }\n  },\n  \"layout\": {\n    \"type\": \"col\",\n    \"gap\": 14,\n    \"children\": [\n      {\n        \"type\": \"row\",\n        \"weight\": 0.23,\n        \"gap\": 14,\n        \"children\": [\n          {\n            \"type\": \"kpi\",\n            \"id\": \"kpi-vehicles\",\n            \"title\": \"在途冷藏车\",\n            \"value\": 286,\n            \"unit\": \"辆\",\n            \"delta\": 6.4,\n            \"icon\": \"network\"\n          },\n          {\n            \"type\": \"kpi\",\n            \"id\": \"kpi-capacity\",\n            \"title\": \"冷库容量利用率\",\n            \"value\": 78.4,\n            \"unit\": \"%\",\n            \"delta\": 3.2,\n            \"icon\": \"database\"\n          },\n          {\n            \"type\": \"kpi\",\n            \"id\": \"kpi-fulfill\",\n            \"title\": \"订单履约率\",\n            \"value\": 96.2,\n            \"unit\": \"%\",\n            \"delta\": 1.1,\n            \"icon\": \"target\"\n          },\n          {\n            \"type\": \"kpi\",\n            \"id\": \"kpi-alert\",\n            \"title\": \"温控告警\",\n            \"value\": 12,\n            \"unit\": \"次\",\n            \"delta\": -3,\n            \"deltaGood\": false,\n            \"tone\": \"warning\",\n            \"icon\": \"alert\"\n          }\n        ]\n      },\n      {\n        \"type\": \"row\",\n        \"weight\": 1,\n        \"gap\": 14,\n        \"children\": [\n          {\n            \"type\": \"col\",\n            \"weight\": 2.3,\n            \"gap\": 14,\n            \"children\": [\n              {\n                \"type\": \"map\",\n                \"id\": \"map-main\",\n                \"title\": \"全市冷链节点与线路\",\n                \"weight\": 2,\n                \"scope\": \"province\",\n                \"province\": \"北京\",\n                \"roam\": true,\n                \"regions\": [\n                  {\n                    \"name\": \"朝阳区\",\n                    \"value\": 82\n                  },\n                  {\n                    \"name\": \"海淀区\",\n                    \"value\": 68\n                  },\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 96\n                  },\n                  {\n                    \"name\": \"大兴区\",\n                    \"value\": 74\n                  },\n                  {\n                    \"name\": \"通州区\",\n                    \"value\": 63\n                  },\n                  {\n                    \"name\": \"昌平区\",\n                    \"value\": 58\n                  },\n                  {\n                    \"name\": \"房山区\",\n                    \"value\": 51\n                  },\n                  {\n                    \"name\": \"丰台区\",\n                    \"value\": 49\n                  },\n                  {\n                    \"name\": \"平谷区\",\n                    \"value\": 37\n                  },\n                  {\n                    \"name\": \"密云区\",\n                    \"value\": 31\n                  }\n                ],\n                \"points\": [\n                  {\n                    \"name\": \"朝阳区\",\n                    \"value\": 92,\n                    \"lng\": 116.486,\n                    \"lat\": 39.921\n                  },\n                  {\n                    \"name\": \"海淀区\",\n                    \"value\": 74,\n                    \"lng\": 116.298,\n                    \"lat\": 39.959\n                  },\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 108,\n                    \"lng\": 116.655,\n                    \"lat\": 40.13\n                  },\n                  {\n                    \"name\": \"大兴区\",\n                    \"value\": 86,\n                    \"lng\": 116.341,\n                    \"lat\": 39.726\n                  },\n                  {\n                    \"name\": \"通州区\",\n                    \"value\": 61,\n                    \"lng\": 116.657,\n                    \"lat\": 39.909\n                  },\n                  {\n                    \"name\": \"昌平区\",\n                    \"value\": 44,\n                    \"lng\": 116.235,\n                    \"lat\": 40.22\n                  },\n                  {\n                    \"name\": \"房山区\",\n                    \"value\": 32,\n                    \"lng\": 116.143,\n                    \"lat\": 39.749\n                  },\n                  {\n                    \"name\": \"平谷区\",\n                    \"value\": 26,\n                    \"lng\": 117.121,\n                    \"lat\": 40.14\n                  }\n                ],\n                \"pulse\": [\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 4,\n                    \"lng\": 116.655,\n                    \"lat\": 40.13\n                  },\n                  {\n                    \"name\": \"大兴区\",\n                    \"value\": 2,\n                    \"lng\": 116.341,\n                    \"lat\": 39.726\n                  }\n                ],\n                \"links\": [\n                  {\n                    \"from\": [\n                      116.655,\n                      40.13\n                    ],\n                    \"to\": [\n                      116.486,\n                      39.921\n                    ],\n                    \"value\": 2.2\n                  },\n                  {\n                    \"from\": [\n                      116.341,\n                      39.726\n                    ],\n                    \"to\": [\n                      116.657,\n                      39.909\n                    ],\n                    \"value\": 1.6\n                  },\n                  {\n                    \"from\": [\n                      116.235,\n                      40.22\n                    ],\n                    \"to\": [\n                      116.298,\n                      39.959\n                    ],\n                    \"value\": 1.2\n                  }\n                ],\n                \"calloutStyle\": \"card\",\n                \"callout\": [\n                  {\n                    \"name\": \"顺义区\",\n                    \"value\": 108,\n                    \"unit\": \"车\",\n                    \"tone\": \"bad\",\n                    \"status\": \"温控 4 起\",\n                    \"lng\": 116.655,\n                    \"lat\": 40.13\n                  },\n                  {\n                    \"name\": \"大兴区\",\n                    \"value\": 86,\n                    \"unit\": \"车\",\n                    \"tone\": \"warn\",\n                    \"status\": \"温控 2 起\",\n                    \"lng\": 116.341,\n                    \"lat\": 39.726\n                  }\n                ],\n                \"ring\": {\n                  \"value\": 286,\n                  \"unit\": \"辆\",\n                  \"label\": \"在途冷藏车\",\n                  \"ticks\": 96,\n                  \"tone\": \"info\"\n                }\n              },\n              {\n                \"type\": \"row\",\n                \"weight\": 0.72,\n                \"gap\": 14,\n                \"children\": [\n                  {\n                    \"type\": \"chart\",\n                    \"id\": \"chart-orders\",\n                    \"title\": \"近 12 小时订单\",\n                    \"kind\": \"area\",\n                    \"weight\": 1.35,\n                    \"categories\": [\n                      \"00\",\n                      \"02\",\n                      \"04\",\n                      \"06\",\n                      \"08\",\n                      \"10\",\n                      \"12\",\n                      \"14\",\n                      \"16\",\n                      \"18\",\n                      \"20\",\n                      \"22\"\n                    ],\n                    \"unit\": \"单\",\n                    \"series\": [\n                      {\n                        \"name\": \"全部订单\",\n                        \"data\": [\n                          18,\n                          14,\n                          11,\n                          16,\n                          34,\n                          52,\n                          61,\n                          58,\n                          49,\n                          41,\n                          33,\n                          26\n                        ]\n                      },\n                      {\n                        \"name\": \"冷链订单\",\n                        \"data\": [\n                          11,\n                          9,\n                          7,\n                          10,\n                          21,\n                          32,\n                          39,\n                          36,\n                          30,\n                          25,\n                          20,\n                          16\n                        ]\n                      }\n                    ]\n                  },\n                  {\n                    \"type\": \"chart\",\n                    \"id\": \"chart-lines\",\n                    \"title\": \"线路准点率\",\n                    \"kind\": \"horizontalBar\",\n                    \"weight\": 1,\n                    \"unit\": \"%\",\n                    \"categories\": [\n                      \"京沪线\",\n                      \"京哈线\",\n                      \"京港澳\",\n                      \"京津线\",\n                      \"京昆线\"\n                    ],\n                    \"max\": 100,\n                    \"series\": [\n                      {\n                        \"name\": \"准点率\",\n                        \"data\": [\n                          97,\n                          94,\n                          98,\n                          99,\n                          93\n                        ]\n                      }\n                    ]\n                  }\n                ]\n              }\n            ]\n          },\n          {\n            \"type\": \"col\",\n            \"weight\": 0.92,\n            \"gap\": 14,\n            \"children\": [\n              {\n                \"type\": \"rank\",\n                \"id\": \"rank-storage\",\n                \"title\": \"冷库容量 TOP\",\n                \"weight\": 1,\n                \"items\": [\n                  {\n                    \"name\": \"顺义空港冷库\",\n                    \"value\": 128\n                  },\n                  {\n                    \"name\": \"大兴医药冷库\",\n                    \"value\": 106\n                  },\n                  {\n                    \"name\": \"通州生鲜冷库\",\n                    \"value\": 92\n                  },\n                  {\n                    \"name\": \"海淀医药冷库\",\n                    \"value\": 78\n                  },\n                  {\n                    \"name\": \"房山果蔬冷库\",\n                    \"value\": 63\n                  },\n                  {\n                    \"name\": \"昌平中央厨房\",\n                    \"value\": 51\n                  }\n                ]\n              },\n              {\n                \"type\": \"list\",\n                \"id\": \"list-alerts\",\n                \"title\": \"温度告警\",\n                \"weight\": 1.15,\n                \"items\": [\n                  {\n                    \"time\": \"09:42\",\n                    \"level\": \"critical\",\n                    \"text\": \"京A·8F29 顺义空港园 -18.6℃ 超阈值 4.2℃\"\n                  },\n                  {\n                    \"time\": \"09:18\",\n                    \"level\": \"major\",\n                    \"text\": \"京B·3K77 大兴医药园 温度回升 2.8℃\"\n                  },\n                  {\n                    \"time\": \"08:56\",\n                    \"level\": \"major\",\n                    \"text\": \"京A·6M12 朝阳冷链仓 门磁超时 9 分钟\"\n                  },\n                  {\n                    \"time\": \"08:31\",\n                    \"level\": \"minor\",\n                    \"text\": \"京C·2L08 通州生鲜园 制冷机组切换\"\n                  },\n                  {\n                    \"time\": \"07:47\",\n                    \"level\": \"minor\",\n                    \"text\": \"京A·9Q31 海淀医药园 回温 1.6℃\"\n                  }\n                ]\n              }\n            ]\n          }\n        ]\n      }\n    ]\n  }\n}","reportText":"# R001 城市冷链物流运行监控 · 自动评分\n\n- 总分：**86.9**（改后可用）\n- 结论：pass\n- 口径：provisional · profile default\n- 阻断码：无\n\n## 评分理由\n\n- 证据不足维度已封顶：需求理解≤55、信息架构≤55、修改迭代≤60、质量验证≤70\n- [截图探针] SC-OVERLAY → V03（区域 [920, 56, 80, 33]，[920, 56, 80, 44]）\n\n## 修复建议\n\n- `V03` 文字重叠/截断/贴底拥挤：截图前移开鼠标 blur；底部控件条改顶部 pill 或面板内，避免占用明细区（截图采集/视觉门禁）\n\n","gateText":"{\n  \"decision\": \"pass\",\n  \"score\": 86.9,\n  \"scoreKind\": \"provisional\",\n  \"grade\": \"改后可用\",\n  \"profile\": \"default\",\n  \"blockingCodes\": [],\n  \"rule1\": {\n    \"name\": \"完全覆盖\",\n    \"pass\": false,\n    \"summary\": null\n  },\n  \"reasons\": [\n    \"证据不足维度已封顶：需求理解≤55、信息架构≤55、修改迭代≤60、质量验证≤70\",\n    \"[截图探针] SC-OVERLAY → V03（区域 [920, 56, 80, 33]，[920, 56, 80, 44]）\"\n  ],\n  \"repairInstructions\": [\n    {\n      \"code\": \"V03\",\n      \"action\": \"文字重叠/截断/贴底拥挤：截图前移开鼠标 blur；底部控件条改顶部 pill 或面板内，避免占用明细区\",\n      \"target\": \"截图采集/视觉门禁\"\n    }\n  ],\n  \"receipt\": {\n    \"warnings\": [],\n    \"gateDecision\": \"pass\",\n    \"needsManualReview\": [\n      {\n        \"item\": \"控件变量绑定是否真实生效\",\n        \"reason\": \"截图与 option.variable 只能证明控件存在，不能证明事件已绑定\",\n        \"relatedCodes\": [\n          \"I04\"\n        ]\n      },\n      {\n        \"item\": \"是否需要下钻/跨组件联动\",\n        \"reason\": \"产物中无任何 drill 标记，是否扣分取决于本次需求\",\n        \"relatedCodes\": [\n          \"I01\",\n          \"I02\"\n        ]\n      }\n    ],\n    \"screenshotProbe\": {\n      \"candidateCodes\": [\n        \"V03\"\n      ],\n      \"needsManualReview\": [\n        \"SC-CONTRAST\",\n        \"SC-SEMANTIC-COLOR\",\n        \"SC-CLIP\",\n        \"SC-BLANK-PANEL\",\n        \"SC-NO-CONTAINER\",\n        \"SC-TAB-CLIP\"\n      ],\n      \"detectedChecks\": [\n        \"SC-OVERLAY\"\n      ]\n    }\n  },\n  \"integration\": \"见 references/integration.md；本脚本不修改平台代码。\"\n}\n","metaText":"{\n  \"id\": \"R001\",\n  \"title\": \"城市冷链物流运行监控\",\n  \"startedAt\": \"2026-12-09T01:55:01.472Z\",\n  \"finishedAt\": \"2026-12-09T01:56:31.333Z\",\n  \"durationMs\": 89861,\n  \"startSession\": \"/Users/wangshuai/.claude/projects/-Users-wangshuai-workspace-screen-skill/1d36631f-295b-4c77-87f2-bcaaaf3306a5.jsonl\",\n  \"startOffset\": 13313816,\n  \"model\": \"deepseek-flash\",\n  \"commit\": \"385f970\",\n  \"tokens\": {\n    \"input\": 4189,\n    \"output\": 6526,\n    \"cacheRead\": 4818688,\n    \"cacheCreate\": 0,\n    \"total\": 4829403,\n    \"turns\": 12,\n    \"models\": [\n      \"deepseek-flash\"\n    ]\n  },\n  \"sample\": false,\n  \"warnings\": [],\n  \"renderMs\": 48.3,\n  \"profile\": \"default\",\n  \"screenshot\": \"screenshot.png\",\n  \"thumb\": \"thumb.png\",\n  \"rerenderedAt\": \"2026-12-09T02:12:31.160750Z\",\n  \"rerenderReason\": \"修复 map series 未绑定 geoIndex：彩色区块与 geo 边界错位、缩放不跟随\"\n}\n","files":{"requirement":"projects/r001/requirement.md","meta":"projects/r001/meta.json","spec":"projects/r001/screen.json","dist":"projects/r001/dist/index.html","screenshot":"projects/r001/screenshot.png","thumb":"projects/r001/thumb.png","gate":"projects/r001/score/gate.json","report":"projects/r001/score/report.md"},"available":{"requirement":true,"meta":true,"spec":true,"dist":true,"screenshot":true,"thumb":true,"gate":true,"report":true}}]</script>
 <script>
 (function(){
   var data = JSON.parse(document.getElementById('bench-data').textContent || '[]');
@@ -254,59 +336,191 @@ h1 em{font-style:italic;color:var(--acid)}
   industry.addEventListener('change', apply);
   apply();
 
-  var drawer = document.getElementById('drawer');
-  var scrim = document.getElementById('scrim');
-  function close(){
-    drawer.classList.remove('is-open'); drawer.setAttribute('aria-hidden','true'); scrim.classList.remove('is-open');
-    try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ }
-  }
-  function open(index){
-    var item = data[index]; if (!item) return;
-    var scoreClass = !Number.isFinite(item.score) ? 'none' : item.score >= 90 ? 'high' : item.score >= 70 ? 'mid' : 'low';
-    var tokenDetail = item.tokenDetail || {};
-    var meta = [
-      ['耗时', item.durationText],
-      ['TOKEN', item.tokensText],
-      ['结论', item.decisionLabel],
-      ['模型', item.model || '—'],
-      ['提交', item.commit || '—'],
-      ['渲染', item.renderMs != null ? item.renderMs + 'ms' : '—']
-    ].map(function(pair){ return '<div><dt>' + pair[0] + '</dt><dd>' + escapeHtml(pair[1]) + '</dd></div>'; }).join('');
-    var tokenLine = tokenDetail.total
-      ? '<p class="trend-note">输入 ' + tokenDetail.input + ' · 缓存读 ' + tokenDetail.cacheRead + ' · 缓存写 ' + tokenDetail.cacheCreate + ' · 输出 ' + tokenDetail.output + ' · ' + (tokenDetail.turns || 0) + ' 轮</p>'
-      : '';
-    var reasons = (item.reasons || []).length ? '<h4>评分理由</h4><ul>' + item.reasons.map(function(line){ return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul>' : '';
-    var blocking = (item.blockingCodes || []).length ? '<h4>阻断码</h4>' + item.blockingCodes.map(function(code){ return '<span class="block-code">' + escapeHtml(code) + '</span>'; }).join('') : '';
-    var repairs = (item.repairInstructions || []).length ? '<h4>修复建议</h4><ol>' + item.repairInstructions.map(function(line){ return '<li><b>' + escapeHtml(line.code || '') + '</b> ' + escapeHtml(line.action || '') + '</li>'; }).join('') + '</ol>' : '';
-    var links = [
-      ['原文', 'requirement'], ['screen.json','spec'], ['产物','dist'], ['截图','screenshot'], ['评分报告','report'], ['gate.json','gate']
-    ].filter(function(pair){ return item.available && item.available[pair[1]]; }).map(function(pair){
-      return '<a href="' + escapeAttr(item.files[pair[1]]) + '" target="_blank" rel="noopener">' + pair[0] + '</a>';
-    }).join('');
-    drawer.innerHTML = '<div class="drawer-head"><div><p class="eyebrow">' + escapeHtml(item.id) + '</p><h2>' + escapeHtml(item.title) + '</h2></div>'
-      + '<button class="drawer-close" type="button" aria-label="关闭">✕</button></div>'
-      + '<div class="drawer-score ' + scoreClass + '"><b>' + (item.score == null ? '—' : escapeHtml(item.score)) + '</b><span>' + escapeHtml(item.grade || item.decisionLabel) + '</span></div>'
-      + tokenLine
-      + '<div class="drawer-meta">' + meta + '</div>'
-      + blocking + reasons + repairs
-      + '<h4>需求原文</h4><pre>' + escapeHtml(item.requirementText || '（未登记原文）') + '</pre>'
-      + '<div class="drawer-links">' + (links || '<span class="muted">暂无产物</span>') + '</div>';
-    drawer.classList.add('is-open'); drawer.setAttribute('aria-hidden','false'); scrim.classList.add('is-open');
-    drawer.querySelector('.drawer-close').addEventListener('click', close);
-    try { history.replaceState(null, '', '#' + encodeURIComponent(item.id)); } catch (err) { /* file:// 限制 */ }
-  }
   function escapeHtml(value){
     return String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
-  function escapeAttr(value){ return escapeHtml(value); }
+  function scoreClass(score){ return !Number.isFinite(score) ? 'none' : score >= 90 ? 'high' : score >= 70 ? 'mid' : 'low'; }
+  function fmt(value, suffix){ return value == null || value === '' ? '—' : String(value) + (suffix || ''); }
+
+  var modal = document.getElementById('modal');
+  var shell = modal.querySelector('.modal-shell');
+  var mId = document.getElementById('m-id');
+  var mTitle = document.getElementById('m-title');
+  var mTags = document.getElementById('m-tags');
+  var mScore = document.getElementById('m-score');
+  var mMeta = document.getElementById('m-meta');
+  var mBrief = document.getElementById('m-brief');
+  var mBriefLen = document.getElementById('m-brief-len');
+  var mScoreBody = document.getElementById('m-score-body');
+  var mFiles = document.getElementById('m-files');
+  var mFilePreview = document.getElementById('m-file-preview');
+  var mStage = document.getElementById('m-stage');
+  var mIframe = document.getElementById('m-iframe');
+  var mStageFallback = document.getElementById('m-stage-fallback');
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
+  var current = null;
+
+  function fitStage(){
+    if (!mIframe.getAttribute('src') || mStage.clientWidth === 0) return;
+    var w = mStage.clientWidth;
+    var h = mStage.clientHeight;
+    var scale = Math.min(w / 1920, h / 1080);
+    var x = Math.max(0, (w - 1920 * scale) / 2);
+    var y = Math.max(0, (h - 1080 * scale) / 2);
+    mIframe.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+  }
+  function tab(name){
+    tabButtons.forEach(function(btn){
+      var active = btn.getAttribute('data-tab') === name;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    panels.forEach(function(panel){ panel.hidden = panel.getAttribute('data-panel') !== name; });
+    if (name === 'screen') requestAnimationFrame(fitStage);
+  }
+  tabButtons.forEach(function(btn){ btn.addEventListener('click', function(){ tab(btn.getAttribute('data-tab')); }); });
+
+  function metaRow(label, value, title){
+    return '<div><dt>' + escapeHtml(label) + '</dt><dd title="' + escapeHtml(title || value) + '">' + escapeHtml(value == null ? '—' : value) + '</dd></div>';
+  }
+  function tagHtml(item){
+    var tags = (item.tags || []).filter(function(tag){ return tag !== item.industry; }).slice(0, 4);
+    var list = [item.industry].concat(tags).filter(Boolean);
+    return list.map(function(tag){ return '<em class="tag">' + escapeHtml(tag) + '</em>'; }).join('');
+  }
+  function tokenGrid(detail){
+    detail = detail || {};
+    return '<div class="token-grid">'
+      + '<div><dt>INPUT</dt><dd>' + fmt(detail.input) + '</dd></div>'
+      + '<div><dt>CACHE READ</dt><dd>' + fmt(detail.cacheRead) + '</dd></div>'
+      + '<div><dt>CACHE WRITE</dt><dd>' + fmt(detail.cacheCreate) + '</dd></div>'
+      + '<div><dt>OUTPUT</dt><dd>' + fmt(detail.output) + '</dd></div>'
+      + '</div>';
+  }
+  function scoreBody(item){
+    var cls = scoreClass(item.score);
+    var head = '<div class="score-hero ' + cls + '"><b>' + fmt(item.score) + '</b><div><span class="score-grade">' + escapeHtml(item.grade || '未评分') + '</span><span>' + escapeHtml(item.decisionLabel || '—') + ' · provisional</span></div></div>';
+    var blocking = (item.blockingCodes || []).length
+      ? '<div class="score-section"><h5>阻断码</h5><div class="block-codes">' + item.blockingCodes.map(function(code){ return '<span class="block-code">' + escapeHtml(code) + '</span>'; }).join('') + '</div></div>'
+      : '';
+    var reasons = (item.reasons || []).length
+      ? '<div class="score-section"><h5>评分理由</h5><ul>' + item.reasons.map(function(line){ return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul></div>'
+      : '<div class="score-section"><h5>评分理由</h5><p class="muted">暂无评分理由。</p></div>';
+    var repairs = (item.repairInstructions || []).length
+      ? '<div class="score-section"><h5>修复建议</h5><ol>' + item.repairInstructions.map(function(line){ return '<li><b>' + escapeHtml(line.code || '') + '</b> ' + escapeHtml(line.action || '') + (line.target ? '（' + escapeHtml(line.target) + '）' : '') + '</li>'; }).join('') + '</ol></div>'
+      : '';
+    var usage = '<div class="score-section"><h5>生成用量</h5><dl class="token-grid">'
+      + '<div><dt>耗时</dt><dd>' + escapeHtml(item.durationText || '—') + '</dd></div>'
+      + '<div><dt>总 TOKEN</dt><dd>' + escapeHtml(item.tokensText || '—') + '</dd></div>'
+      + '<div><dt>轮次</dt><dd>' + fmt((item.tokenDetail || {}).turns) + '</dd></div>'
+      + '<div><dt>渲染</dt><dd>' + (item.renderMs != null ? escapeHtml(item.renderMs) + 'ms' : '—') + '</dd></div>'
+      + '</dl>' + tokenGrid(item.tokenDetail) + '</div>';
+    var gate = item.gateText
+      ? '<details class="score-section"><summary>gate.json 原始回执</summary><pre>' + escapeHtml(item.gateText) + '</pre></details>'
+      : '';
+    return head + blocking + reasons + repairs + usage + gate;
+  }
+  function fileList(item){
+    var defs = [
+      ['requirement', 'requirement.md', 'text', item.requirementText, '原始需求'],
+      ['spec', 'screen.json', 'text', item.specText, '生成输入'],
+      ['report', 'score/report.md', 'text', item.reportText, '评分报告'],
+      ['gate', 'score/gate.json', 'text', item.gateText, '评分回执'],
+      ['meta', 'meta.json', 'text', item.metaText, '运行元数据'],
+      ['screenshot', 'screenshot.png', 'image', '', '全尺寸截图'],
+      ['dist', 'dist/index.html', 'dist', '', '可交互成片'],
+    ];
+    return defs.map(function(def){
+      var key = def[0], name = def[1], kind = def[2], text = def[3], note = def[4];
+      var ok = item.available && item.available[key];
+      return '<button type="button" class="file-card' + (ok ? '' : ' is-disabled') + '" data-file="' + key + '" data-kind="' + kind + '"' + (ok ? '' : ' disabled') + '>'
+        + '<b>' + escapeHtml(name) + '</b><small>' + escapeHtml(note) + '</small></button>';
+    }).join('');
+  }
+  function showFile(key, kind, item){
+    if (kind === 'dist') { tab('screen'); return; }
+    if (kind === 'image') {
+      mFilePreview.innerHTML = '<img class="shot-preview" src="' + escapeHtml(item.files.screenshot) + '" alt="全尺寸截图"/>';
+      return;
+    }
+    var map = { requirement: item.requirementText, spec: item.specText, report: item.reportText, gate: item.gateText, meta: item.metaText };
+    var text = map[key] || '';
+    mFilePreview.innerHTML = text
+      ? '<pre>' + escapeHtml(text) + '</pre>'
+      : '<div class="empty">该文件尚未生成。</div>';
+  }
+  function open(index){
+    var item = data[index]; if (!item) return;
+    current = item;
+    mId.textContent = item.id;
+    mTitle.textContent = item.title;
+    mTags.innerHTML = tagHtml(item);
+    mScore.className = 'modal-score ' + scoreClass(item.score);
+    mScore.innerHTML = '<b>' + fmt(item.score) + '</b><small>' + escapeHtml(item.grade || (item.status === 'done' ? '未评分' : '待完成')) + '</small>';
+    mMeta.innerHTML = [
+      metaRow('耗时', item.durationText),
+      metaRow('TOKEN', item.tokensText),
+      metaRow('结论', item.decisionLabel),
+      metaRow('模型', item.model || '—'),
+      metaRow('提交', item.commit || '—'),
+      metaRow('渲染', item.renderMs != null ? item.renderMs + 'ms' : '—'),
+    ].join('');
+    mBrief.textContent = item.requirementText || '（未登记原文）';
+    mBriefLen.textContent = item.requirementText ? item.requirementText.length + ' 字' : '缺少原文';
+    mScoreBody.innerHTML = scoreBody(item);
+    mFiles.innerHTML = fileList(item);
+    mFilePreview.innerHTML = '<div class="empty">选择上方文件，在弹窗内预览。</div>';
+    mFiles.querySelectorAll('.file-card').forEach(function(card){
+      card.addEventListener('click', function(){
+        mFiles.querySelectorAll('.file-card').forEach(function(other){ other.classList.remove('is-active'); });
+        card.classList.add('is-active');
+        showFile(card.getAttribute('data-file'), card.getAttribute('data-kind'), item);
+      });
+    });
+    mIframe.setAttribute('src', 'about:blank');
+    mStageFallback.innerHTML = '';
+    if (item.available && item.available.dist) {
+      mIframe.style.display = '';
+      mIframe.setAttribute('src', item.files.dist + '?still');
+      mStageFallback.hidden = true;
+    }
+    else if (item.available && item.available.screenshot) {
+      mIframe.style.display = 'none';
+      mIframe.removeAttribute('src');
+      mStageFallback.hidden = false;
+      mStageFallback.innerHTML = '<img src="' + escapeHtml(item.files.screenshot) + '" alt="成片截图"/>';
+    }
+    else {
+      mIframe.style.display = 'none';
+      mIframe.removeAttribute('src');
+      mStageFallback.hidden = false;
+      mStageFallback.innerHTML = '<span>尚未生成成片。</span>';
+    }
+    tab('brief');
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    try { history.replaceState(null, '', '#' + encodeURIComponent(item.id)); } catch (err) { /* file:// 限制 */ }
+  }
+  function close(){
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    mIframe.setAttribute('src', 'about:blank');
+    current = null;
+    try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ }
+  }
+  document.getElementById('m-close').addEventListener('click', close);
+  modal.addEventListener('click', function(event){ if (event.target === modal) close(); });
+  document.addEventListener('keydown', function(event){ if (event.key === 'Escape' && modal.classList.contains('is-open')) close(); });
+  window.addEventListener('resize', fitStage);
   runs.forEach(function(row){
-    row.addEventListener('click', function(event){
-      if (event.target.closest('a')) return;
-      open(Number(row.getAttribute('data-index')));
+    row.addEventListener('click', function(){ open(Number(row.getAttribute('data-index'))); });
+    row.addEventListener('keydown', function(event){
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(Number(row.getAttribute('data-index'))); }
     });
   });
-  scrim.addEventListener('click', close);
-  document.addEventListener('keydown', function(event){ if (event.key === 'Escape') close(); });
   function openById(id){
     for (var i = 0; i < data.length; i += 1) {
       if (String(data[i].id).toLowerCase() === String(id).toLowerCase()) { open(i); return; }

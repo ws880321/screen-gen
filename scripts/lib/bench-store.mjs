@@ -242,12 +242,19 @@ export function collectEntries(root, bench) {
     const dir = projectDir(root, item.id)
     const meta = readJson(path.join(dir, 'meta.json')) || {}
     const gate = readJson(path.join(dir, 'score', 'gate.json')) || null
-    const requirementPath = path.join(dir, 'requirement.md')
-    let requirementText = ''
-    try {
-      requirementText = fs.readFileSync(requirementPath, 'utf8').slice(0, 8000)
+    const readText = (file, limit = 240_000) => {
+      try {
+        return fs.readFileSync(path.join(dir, file), 'utf8').slice(0, limit)
+      }
+      catch {
+        return ''
+      }
     }
-    catch { /* 缺少原文时留空 */ }
+    const requirementText = readText('requirement.md', 20_000)
+    const specText = readText('screen.json')
+    const reportText = readText('score/report.md', 40_000)
+    const gateText = readText('score/gate.json', 80_000)
+    const metaText = readText('meta.json', 20_000)
     const rel = (...parts) => path.posix.join('projects', item.project, ...parts)
     const score = gate?.score ?? item.summary?.score ?? null
     return {
@@ -272,6 +279,10 @@ export function collectEntries(root, bench) {
       renderMs: meta.renderMs ?? null,
       sample: !!(item.summary?.sample || meta.sample),
       requirementText,
+      specText,
+      reportText,
+      gateText,
+      metaText,
       files: {
         requirement: rel('requirement.md'),
         meta: rel('meta.json'),

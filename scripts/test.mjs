@@ -3402,6 +3402,9 @@ test('bench CLI：init / add / finish / build 生成验证页', () => {
     assert.ok(html.includes('测试需求'))
     assert.ok(html.includes('123'), '页面应显示手动 token')
     assert.ok(html.includes('bench-data'))
+    assert.ok(html.includes('class="modal"'), '详情应走全屏弹窗')
+    assert.ok(html.includes('data-tab="screen"'), '弹窗应有成片页签')
+    assert.ok(!html.includes('target="_blank"'), '不应再新开窗口')
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
