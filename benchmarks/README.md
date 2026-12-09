@@ -1,0 +1,93 @@
+# Screen-Gen 100 需求验证台账
+
+记录每次「需求原文 → 生成大屏 → 自动评分」的完整证据，用来观察 skill 的稳定性、退化点和优化收益。
+
+统一页面：`benchmarks/index.html`（file:// 直接打开）。
+
+## 目录
+
+```text
+benchmarks/
+├── bench.json                 需求清单 + 汇总（唯一索引）
+├── index.html                 统一验证页（由 bench build 生成）
+├── projects/<id>/
+│   ├── requirement.md         原始需求（入账时复制/写入）
+│   ├── meta.json              时间、token、模型、commit、渲染耗时
+│   ├── screen.json            screen-gen 输入
+│   ├── dist/                  生成产物（本地，不进 git）
+│   ├── screenshot.png         全尺寸截图（评分探针用，不进 git）
+│   ├── thumb.png              640px 缩略图（页面用）
+│   └── score/
+│       ├── result.json        screen-score 兼容结果
+│       ├── evidence.json      机器采证
+│       ├── gate.json          自动评分回执
+│       └── report.md          可读评分报告
+└── README.md
+```
+
+原始材料、产物、评分、耗时/token 都在同一个项目目录里；`bench.json` 只存索引与汇总。
+
+## 每次生成的标准流程
+
+```bash
+# 1. 登记需求（首次）
+node scripts/bench.mjs add --id R001 --title "园区能源流向" \
+  --industry 能源 --tags 能源,流向 --requirement prd.md
+
+# 2. 开始计时（同时记录当前会话文件与偏移）
+node scripts/bench.mjs start --id R001 --model deepseek-flash
+
+# 3. 用 screen-gen 生成并渲染
+node bin/screen-gen.mjs render benchmarks/projects/r001/screen.json --out /tmp/r001-dist --timing --json
+
+# 4. 入账：复制 spec/dist、自动截图、统计 token、跑评分、重建页面
+node scripts/bench.mjs finish --id R001 \
+  --spec benchmarks/projects/r001/screen.json --dist /tmp/r001-dist \
+  --render-ms 1200
+
+# 5. 单独重跑评分 / 重建页面
+node scripts/bench.mjs score --id R001
+node scripts/bench.mjs build
+```
+
+也可以一次看状态：
+
+```bash
+node scripts/bench.mjs list
+```
+
+## 时间与 token 怎么来
+
+- **耗时**：`bench start` 记录 `startedAt`，`bench finish` 记录 `finishedAt`，差值即任务墙钟时间（包含需求理解、写 spec、渲染、修复）。
+- **token**：`bench start` 记录当前 Claude Code 会话 JSONL 的路径与字节偏移；`finish` 读取偏移之后新增的 assistant 消息，按 `message.id` 去重后汇总 `input / output / cache_read / cache_creation`。
+- 会话被 compact 或换文件时，会回退到最新会话并按 `startedAt` 过滤。
+- 需要手动覆盖时：`--tokens-total 12345`。
+- 渲染耗时单独记录：`--render-ms`（取 screen-gen `--timing --json` 的 `timings.totalMs`）。
+
+## 评分
+
+`bench finish` / `bench score` 自动调用本机 `screen-score`：
+
+1. `scripts/score-result.mjs` 把 screen.json 转成 screen-score 兼容结果；
+2. `extract_evidence.py` 机器采证；
+3. `generation_gate.py` + 截图探针给出 provisional 总分、grade、decision、阻断码、修复建议；
+4. 写入 `score/gate.json` 与 `score/report.md`。
+
+要求 python 带 numpy/Pillow（本机 `python3.10`）。可用 `BENCH_PYTHON=...` 覆盖，`SCREEN_SCORE_DIR=...` 指定 skill 目录。
+
+## 页面
+
+`bench build` 生成单文件 `benchmarks/index.html`：
+
+- 完成度、平均分、可用率、平均耗时/token、阻断数
+- 评分趋势条
+- 搜索 / 状态 / 90+ / 阻断 / 行业筛选
+- 每条记录：缩略图、原文、screen.json、产物、评分报告、gate.json
+- 点击打开详情抽屉：评分理由、修复建议、token 明细、需求原文
+
+## 约定
+
+- 目标是 100 条需求；`bench.json` 的 `target` 控制进度分母。
+- 样例条目在 `summary.sample=true` 时标记为「样例」，不计入平均值。
+- `dist/` 与全尺寸 `screenshot.png` 默认不进 git（见 `.gitignore`）；缩略图、spec、评分与原文保留。
+- 页面不联网、不依赖构建工具。

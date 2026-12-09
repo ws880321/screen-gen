@@ -33,6 +33,14 @@ node bin/screen-gen.mjs init demo --example alarm-center   # or --template opera
 node bin/screen-gen.mjs render --showcase --out dist/showcase   # component/theme catalog (no spec input)
 node bin/screen-gen.mjs showcase dist/showcase                  # same generator, standalone
 node bin/screen-gen.mjs serve dist --port 8080
+
+# 100 需求验证台账（需求 → 大屏 → 评分；见 benchmarks/README.md）
+node scripts/bench.mjs add --id R001 --title "标题" --requirement prd.md
+node scripts/bench.mjs start --id R001
+node scripts/bench.mjs finish --id R001 --spec screen.json --dist dist --render-ms 1200
+node scripts/bench.mjs score --id R001
+node scripts/bench.mjs build           # 生成 benchmarks/index.html
+node scripts/bench.mjs list
 ```
 
 - `npm test` runs `scripts/test.mjs`; `npm run check|data|render|showcase|serve|verify` map to the same scripts.
@@ -97,6 +105,12 @@ node bin/screen-gen.mjs serve dist --port 8080
 
 ### Schema is the single source of truth
 `schemas/screen.schema.json` (DSL `"1.0"`) defines allowed spec/widget/container fields. Since W1 it is split per widget type: `$defs.widgetBase` holds common fields, `$defs.widget<Kpi|Chart|…>` uses `allOf + unevaluatedProperties:false`, and `$defs.widget` is a `oneOf`. `lib/schema.mjs` derives `SPEC_KEYS`/`WIDGET_KEYS`/`WIDGET_KEYS_BY_TYPE`/`CONTAINER_KEYS`, `DSL_VERSION`, and `SCHEMA_SHA256` from it; `lib/catalog.mjs` builds `catalog.json` for `screen-gen describe`; `lib/docs.mjs` generates `docs/dsl.md` from the same schema; `lib/canonical.mjs` backs `fmt`; `lib/lint.mjs` adds stable rule codes (DSL001–DSL060) on top of `validateSpec`; `lib/errors.mjs` turns diagnostic strings into `{code,message,path?,hint?}` for `check`/`verify`/`render --json`. W3 adds `lib/edit-path.mjs` (path grammar + `widgets.<id>` lookup), `lib/structural-diff.mjs` (`diff`, id-matched arrays), `lib/spec-patch.mjs` (`--patch` with `$set`/`$unset`/`$merge`, highest priority after `--data`), and `scripts/deliver.mjs` (verify + manifest/audit/README/gzip/pages/zip/check). W5/W6 add `metrics`, `density`, `stage` layout, map roam/heatmap/callout/category/coord/basemap, and `decor` presets. W4 adds `lib/cache.mjs` (content-hashed widget cache; hit output must stay byte-identical, including panel `seq`/`badgeSeq` replay), `scripts/watch.mjs` (`render --watch`), `scripts/dev.mjs` (watch + serve), and `deliver --check` (manifest hashes + external-link/`fetch`/`eval`/CSP scan, ignoring the vendored ECharts bundle). Validation is strict: `version` must be the string `"1.0"` (missing → `DSL003`, integer `1` → `DSL060`), unknown top-level fields → `DSL001`, unknown/type-mismatched widget fields → `DSL002` with nearest-field suggestions. Bad bind paths error, theme WCAG contrast below 3:1 errors (3–4.5:1 warns), color-blind simulation warnings, and layout capacity issues are surfaced via `checkRects`.
+
+### 需求验证台账（benchmarks，100 条）
+- `scripts/bench.mjs` + `benchmarks/bench.json` 记录「需求原文 → screen.json → dist → 评分 → 耗时/token」。用户要求做第 N 个验证需求时：`bench add`（登记原文）→ `bench start`（记录会话 offset）→ 生成/渲染 → `bench finish --spec --dist --render-ms`（复制产物、截图、汇总 token、跑 screen-score、重建页面）。
+- token 来自 Claude Code 会话 JSONL：`finish` 读取 `start` 记录的字节偏移之后新增的 assistant 消息，按 `message.id` 去重；会话切换时按 `startedAt` 回退到最新会话。手动覆盖用 `--tokens-total`。
+- 评分走本机 `~/.claude/skills/screen-score`（`python3.10` + numpy/Pillow）；产出 `score/{result,evidence,gate}.json` 与 `report.md`。页面 `benchmarks/index.html` 由 `bench build` 生成，单文件离线。
+- `benchmarks/projects/*/dist/` 与全尺寸 `screenshot.png` 默认不进 git；原文、spec、meta、评分与 `thumb.png` 保留。
 
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.

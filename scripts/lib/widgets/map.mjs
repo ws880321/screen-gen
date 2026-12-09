@@ -335,9 +335,13 @@ export default {
         if (!isNumericLike(point.value)) {
           warn(`${label}: ${field}[${i}].value 不是数字，光斑大小无法计算（当前 ${JSON.stringify(point.value)}）`)
         }
-        const city = findCityPoint(point.name, point.province)
-        if (!city) {
-          warn(`${label}: ${field}[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重]`)
+        // 对象写法可以直接带 lng/lat（区县中心等内置表没有的点），不必再查城市名
+        const hasCoord = Number.isFinite(Number(point.lng)) && Number.isFinite(Number(point.lat))
+        if (!hasCoord) {
+          const city = findCityPoint(point.name, point.province)
+          if (!city) {
+            warn(`${label}: ${field}[${i}] 城市「${point.name}」不在内置坐标表，请改用 [经度, 纬度, 权重] 或补 lng/lat`)
+          }
         }
       })
     }

@@ -455,6 +455,25 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 
 ---
 
+## 需求验证台账（100 条）
+
+用户要求做「第 N 个验证需求」或「把这次生成记进台账」时，走仓库内的 benchmark 流程（不是 screen-gen 产物能力）：
+
+```bash
+node scripts/bench.mjs add --id R001 --title "标题" --requirement prd.md
+node scripts/bench.mjs start --id R001
+# 用 screen-gen 生成 screen.json + render dist
+node scripts/bench.mjs finish --id R001 --spec screen.json --dist dist --render-ms <timings.totalMs>
+node scripts/bench.mjs build
+```
+
+- 统一页面：`benchmarks/index.html`（需求原文、产物、评分、耗时/token 全部汇总）。
+- `start` 记录当前 Claude 会话 JSONL 偏移，`finish` 自动统计该段任务的 token 与墙钟时间；评分走本机 `screen-score`。
+- 这是允许主动截图与跑评分的场景：截图用于评分探针和缩略图，不额外做 A/B 视觉对比。
+- 流程与目录约定见 `benchmarks/README.md`；目标是累计 100 条需求。
+
+---
+
 ## 硬性约束
 
 - ❌ 不手写 HTML / CSS / ECharts option；只写 JSON。

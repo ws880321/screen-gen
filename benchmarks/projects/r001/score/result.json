@@ -1,0 +1,173 @@
+{
+  "ok": true,
+  "page": "time",
+  "componentCount": 11,
+  "components": [
+    {
+      "id": "page",
+      "viewComName": "GoPage",
+      "name": "页面",
+      "transformStyle": {
+        "left": 0,
+        "top": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "option": {}
+    },
+    {
+      "id": "segment-tabs-time",
+      "viewComName": "GoSegmentTabs",
+      "name": "时段",
+      "transformStyle": {
+        "left": 24,
+        "top": 54,
+        "width": 500,
+        "height": 40
+      },
+      "option": {
+        "variable": "time",
+        "options": [
+          {
+            "label": "白天",
+            "value": "day"
+          },
+          {
+            "label": "夜间",
+            "value": "night"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kpi-vehicles",
+      "viewComName": "GoKpiCard",
+      "name": "在途冷藏车",
+      "transformStyle": {
+        "left": 24,
+        "top": 104,
+        "width": 458,
+        "height": 173
+      },
+      "option": {
+        "title": "在途冷藏车"
+      }
+    },
+    {
+      "id": "kpi-capacity",
+      "viewComName": "GoKpiCard",
+      "name": "冷库容量利用率",
+      "transformStyle": {
+        "left": 496,
+        "top": 104,
+        "width": 458,
+        "height": 173
+      },
+      "option": {
+        "title": "冷库容量利用率"
+      }
+    },
+    {
+      "id": "kpi-fulfill",
+      "viewComName": "GoKpiCard",
+      "name": "订单履约率",
+      "transformStyle": {
+        "left": 967,
+        "top": 104,
+        "width": 458,
+        "height": 173
+      },
+      "option": {
+        "title": "订单履约率"
+      }
+    },
+    {
+      "id": "kpi-alert",
+      "viewComName": "GoKpiCard",
+      "name": "温控告警",
+      "transformStyle": {
+        "left": 1439,
+        "top": 104,
+        "width": 458,
+        "height": 173
+      },
+      "option": {
+        "title": "温控告警"
+      }
+    },
+    {
+      "id": "map-main",
+      "viewComName": "GoMap",
+      "name": "全市冷链节点与线路",
+      "transformStyle": {
+        "left": 24,
+        "top": 291,
+        "width": 1327,
+        "height": 542
+      },
+      "option": {
+        "title": "全市冷链节点与线路"
+      }
+    },
+    {
+      "id": "chart-orders",
+      "viewComName": "GoLineChart",
+      "name": "近 12 小时订单",
+      "transformStyle": {
+        "left": 24,
+        "top": 847,
+        "width": 754,
+        "height": 195
+      },
+      "option": {
+        "title": "近 12 小时订单",
+        "kind": "area"
+      }
+    },
+    {
+      "id": "chart-lines",
+      "viewComName": "GoBarChart",
+      "name": "线路准点率",
+      "transformStyle": {
+        "left": 792,
+        "top": 847,
+        "width": 559,
+        "height": 195
+      },
+      "option": {
+        "title": "线路准点率",
+        "kind": "horizontalBar"
+      }
+    },
+    {
+      "id": "rank-storage",
+      "viewComName": "GoRankingList",
+      "name": "冷库容量 TOP",
+      "transformStyle": {
+        "left": 1365,
+        "top": 291,
+        "width": 531,
+        "height": 343
+      },
+      "option": {
+        "title": "冷库容量 TOP"
+      }
+    },
+    {
+      "id": "list-alerts",
+      "viewComName": "GoList",
+      "name": "温度告警",
+      "transformStyle": {
+        "left": 1365,
+        "top": 648,
+        "width": 531,
+        "height": 394
+      },
+      "option": {
+        "title": "温度告警"
+      }
+    }
+  ],
+  "warnings": [],
+  "pageErrors": []
+}

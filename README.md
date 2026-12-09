@@ -28,6 +28,7 @@
 - 主题可访问性：自动检查 WCAG 对比度，模拟红色盲/绿色盲/蓝色盲，对比度不足直接失败。
 - `--assets shared`：ECharts 与地图放到公共 `assets/`，同目录的多个大屏共用一份，单页 HTML 约 140 KB。
 - 组件 / 主题目录：`render --showcase`（或 `init <dir> --showcase`、`showcase <dir>`）从组件注册表与主题预设自动生成 `index.html` 目录页、15 类组件目录页与 7 套主题预览，全部离线可用，可作为选型与视觉演示。
+- 100 需求验证台账：`scripts/bench.mjs` 把「需求原文 → screen.json → 产物 → screen-score 评分 → 耗时/token」收进同一个项目目录，并生成统一页面 `benchmarks/index.html`；用于纵向对比 skill 版本与退化点，流程见 [benchmarks/README.md](benchmarks/README.md)。
 - 零运行时依赖，只需要 Node.js ≥ 18。
 - 不依赖任何低代码平台、后端服务或 API Key。
 

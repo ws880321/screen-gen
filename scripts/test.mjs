@@ -41,6 +41,7 @@ import { buildPlan, formatPlan } from './plan.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
+import { parseUsage, summarizeBench } from './lib/bench-store.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
@@ -1647,6 +1648,24 @@ test('地图图层：roam / 热力 / 标注引线 / 弧线 / 无底图', () => {
   assert.ok(Array.isArray(option.visualMap) && option.visualMap.length === 2, '热力需要独立色阶')
   const point = option.series.find(item => item.name === '点位')
   assert.ok(point.data[0].value[0] > 116.4, 'WGS84 点位应转换到 GCJ-02')
+})
+
+test('map.points：对象写法带 lng/lat 时不再回查城市名', () => {
+  const spec = {
+    version: '1.0', title: '区县点位', theme: 'deep-space',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '区县', scope: 'province', province: '北京',
+        regions: [{ name: '顺义区', value: 1 }],
+        points: [{ name: '顺义区', value: 10, lng: 116.655, lat: 40.13 }],
+        pulse: [{ name: '大兴区', value: 2, lng: 116.341, lat: 39.726 }],
+      }],
+    },
+  }
+  const { errors, warnings } = validateSpec(spec)
+  assert.deepEqual(errors, [])
+  assert.ok(!warnings.some(line => line.includes('内置坐标表')), warnings.join('; '))
 })
 
 test('map.ring：外环刻度与读数，callout tone 着色与避让', () => {
@@ -3300,6 +3319,76 @@ test('split-views CLI：独立 HTML + 入口页 + deliver 校验', () => {
     for (const name of ['view-1.html', 'view-2.html']) {
       assert.ok(report.manifest.artifacts.some(artifact => artifact.path === name), `manifest 缺少 ${name}`)
     }
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('bench usage：按 message.id 去重并按时段过滤', () => {
+  const line = (id, at, input, output) => JSON.stringify({
+    type: 'assistant',
+    timestamp: at,
+    message: {
+      id, model: 'test-model',
+      usage: {
+        input_tokens: input,
+        output_tokens: output,
+        cache_read_input_tokens: 100,
+        cache_creation_input_tokens: 7,
+      },
+    },
+  })
+  const text = [
+    JSON.stringify({ type: 'user', timestamp: '2026-12-09T01:00:00Z' }),
+    line('m1', '2026-12-09T01:00:10Z', 10, 5),
+    line('m1', '2026-12-09T01:00:10Z', 10, 5),
+    line('m2', '2026-12-09T01:10:00Z', 2, 3),
+  ].join('\n')
+  const all = parseUsage(text)
+  assert.equal(all.turns, 2, '同一 message.id 只计一次')
+  assert.equal(all.input, 12)
+  assert.equal(all.output, 8)
+  assert.equal(all.cacheRead, 200)
+  assert.equal(all.cacheCreate, 14)
+  assert.equal(all.total, 234)
+  assert.deepEqual(all.models, ['test-model'])
+  const later = parseUsage(text, { since: '2026-12-09T01:05:00Z' })
+  assert.equal(later.turns, 1)
+  assert.equal(later.total, 112, 'since 之后只统计新增消息')
+})
+
+test('bench CLI：init / add / finish / build 生成验证页', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-bench-'))
+  try {
+    const root = path.join(tmp, 'benchmarks')
+    const run = args => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'bench.mjs'), ...args, '--root', root], { encoding: 'utf8' })
+    const init = run(['init', '--target', '100'])
+    assert.equal(init.status, 0, init.stderr)
+    const add = run(['add', '--id', 'R001', '--title', '测试需求', '--industry', '测试', '--tags', 'a,b', '--prompt', '做一个测试大屏'])
+    assert.equal(add.status, 0, add.stderr)
+    assert.ok(fs.existsSync(path.join(root, 'projects', 'r001', 'requirement.md')))
+    const start = run(['start', '--id', 'R001', '--model', 'test-model'])
+    assert.equal(start.status, 0, start.stderr)
+    const spec = path.join(tmp, 'screen.json')
+    fs.writeFileSync(spec, JSON.stringify({ version: '1.0', title: '测试', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] } }))
+    const finish = run(['finish', '--id', 'R001', '--spec', spec, '--tokens-total', '123', '--render-ms', '45', '--no-score'])
+    assert.equal(finish.status, 0, finish.stderr)
+    const bench = JSON.parse(fs.readFileSync(path.join(root, 'bench.json'), 'utf8'))
+    assert.equal(bench.requirements[0].status, 'done')
+    assert.equal(bench.requirements[0].summary.tokens, 123)
+    assert.equal(bench.requirements[0].summary.durationMs >= 0, true)
+    const summary = summarizeBench(bench)
+    assert.equal(summary.done, 1)
+    assert.equal(summary.avgTokens, 123)
+    const meta = JSON.parse(fs.readFileSync(path.join(root, 'projects', 'r001', 'meta.json'), 'utf8'))
+    assert.equal(meta.tokens.total, 123)
+    assert.equal(meta.renderMs, 45)
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    assert.ok(html.includes('100 个需求'))
+    assert.ok(html.includes('测试需求'))
+    assert.ok(html.includes('123'), '页面应显示手动 token')
+    assert.ok(html.includes('bench-data'))
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })

@@ -1,0 +1,28 @@
+{
+  "id": "R001",
+  "title": "城市冷链物流运行监控",
+  "startedAt": "2026-12-09T01:55:01.472Z",
+  "finishedAt": "2026-12-09T01:56:31.333Z",
+  "durationMs": 89861,
+  "startSession": "/Users/wangshuai/.claude/projects/-Users-wangshuai-workspace-screen-skill/1d36631f-295b-4c77-87f2-bcaaaf3306a5.jsonl",
+  "startOffset": 13313816,
+  "model": "deepseek-flash",
+  "commit": "385f970",
+  "tokens": {
+    "input": 4189,
+    "output": 6526,
+    "cacheRead": 4818688,
+    "cacheCreate": 0,
+    "total": 4829403,
+    "turns": 12,
+    "models": [
+      "deepseek-flash"
+    ]
+  },
+  "sample": false,
+  "warnings": [],
+  "renderMs": 48.3,
+  "profile": "default",
+  "screenshot": "screenshot.png",
+  "thumb": "thumb.png"
+}

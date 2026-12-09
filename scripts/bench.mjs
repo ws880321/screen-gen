@@ -1,0 +1,478 @@
+#!/usr/bin/env node
+/**
+ * 100 需求验证台账 CLI。
+ *
+ *   node scripts/bench.mjs init [--target 100]
+ *   node scripts/bench.mjs add --id R001 --title "园区能源流向" --industry 能源 \
+ *        [--tags 能源,流向] [--requirement prd.md]
+ *   node scripts/bench.mjs start --id R001
+ *   node scripts/bench.mjs finish --id R001 --spec screen.json --dist dist \
+ *        [--screenshot screen.png] [--render-ms 1200] [--profile default]
+ *   node scripts/bench.mjs score --id R001 [--profile default]
+ *   node scripts/bench.mjs build
+ *   node scripts/bench.mjs list
+ *
+ * 全局：--root <dir>（默认 benchmarks/）
+ */
+
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  addRequirement,
+  benchPaths,
+  collectEntries,
+  findRequirement,
+  gitCommit,
+  latestSessionFile,
+  loadBench,
+  projectDir,
+  readJson,
+  requireRequirement,
+  saveBench,
+  summarizeBench,
+  usageFromMeta,
+} from './lib/bench-store.mjs'
+import { renderBenchSite } from './lib/bench-site.mjs'
+import { takeScreenshot } from './verify.mjs'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DEFAULT_BENCH_ROOT = path.join(ROOT, 'benchmarks')
+
+function usage() {
+  console.log(`screen-gen benchmark —— 需求 → 大屏 → 评分 验证台账
+
+用法:
+  bench init [--target 100]
+  bench add --id R001 --title "标题" [--industry 行业] [--tags a,b] [--requirement prd.md]
+  bench start --id R001 [--model 模型名]
+  bench finish --id R001 --spec screen.json --dist dist
+       [--screenshot screen.png] [--render-ms 1200] [--profile default]
+       [--tokens-total 12345] [--no-score] [--no-build]
+  bench score --id R001 [--profile default]
+  bench build
+  bench list
+
+全局选项:
+  --root <dir>   台账目录（默认 benchmarks/）
+  --json         以 JSON 输出
+`)
+}
+
+function parse(argv) {
+  const opts = { root: DEFAULT_BENCH_ROOT, json: false, _: [] }
+  const rest = []
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--root') {
+      opts.root = path.resolve(argv[++i] || '')
+      continue
+    }
+    if (arg === '--json') {
+      opts.json = true
+      continue
+    }
+    rest.push(arg)
+  }
+  opts.command = rest[0]
+  for (let i = 1; i < rest.length; i += 1) {
+    const arg = rest[i]
+    if (!arg.startsWith('--')) {
+      opts._.push(arg)
+      continue
+    }
+    const key = arg.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())
+    if (['noScore', 'noBuild', 'force'].includes(key)) {
+      opts[key] = true
+      continue
+    }
+    const value = rest[i + 1]
+    if (value === undefined || value.startsWith('--')) {
+      opts[key] = true
+      continue
+    }
+    opts[key] = value
+    i += 1
+  }
+  return opts
+}
+
+function log(opts, payload, text) {
+  if (opts.json) console.log(JSON.stringify(payload, null, 2))
+  else console.log(text)
+}
+
+function copyFile(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.copyFileSync(from, to)
+}
+
+function copyDir(from, to) {
+  fs.rmSync(to, { recursive: true, force: true })
+  fs.cpSync(from, to, { recursive: true })
+}
+
+function makeThumb(screenshot, target) {
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  const result = spawnSync('sips', ['-Z', '640', screenshot, '--out', target], { encoding: 'utf8' })
+  if (result.status !== 0 || !fs.existsSync(target)) {
+    fs.copyFileSync(screenshot, target)
+  }
+}
+
+function pythonBin() {
+  const candidates = [process.env.BENCH_PYTHON, 'python3.10', 'python3'].filter(Boolean)
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['-c', 'import numpy, PIL'], { encoding: 'utf8' })
+    if (probe.status === 0) return candidate
+  }
+  return null
+}
+
+function scoreDir(dir) {
+  const target = path.join(dir, 'score')
+  fs.mkdirSync(target, { recursive: true })
+  return target
+}
+
+function runOrThrow(command, args, label) {
+  const result = spawnSync(command, args, { encoding: 'utf8' })
+  if (result.status !== 0) {
+    const detail = [result.stdout, result.stderr].filter(Boolean).join('\n').trim()
+    throw new Error(`${label}失败${detail ? `：${detail.slice(0, 1200)}` : ''}`)
+  }
+  return result.stdout
+}
+
+/**
+ * 调 screen-score：screen.json → score/result.json → evidence → gate → report.md
+ */
+export function scoreProject(root, item, options = {}) {
+  const dir = projectDir(root, item.id)
+  const spec = path.join(dir, 'screen.json')
+  if (!fs.existsSync(spec)) throw new Error(`缺少 ${spec}，先运行 bench finish 导入产物`)
+  const requirement = path.join(dir, 'requirement.md')
+  const outDir = scoreDir(dir)
+  const resultJson = path.join(outDir, 'result.json')
+  const evidence = path.join(outDir, 'evidence.json')
+  const gateFile = path.join(outDir, 'gate.json')
+  const report = path.join(outDir, 'report.md')
+  const screenshot = options.screenshot && fs.existsSync(options.screenshot)
+    ? options.screenshot
+    : path.join(dir, 'screenshot.png')
+  const scoreSkill = process.env.SCREEN_SCORE_DIR
+    || path.join(process.env.HOME || '', '.claude', 'skills', 'screen-score')
+  const extract = path.join(scoreSkill, 'scripts', 'extract_evidence.py')
+  const gate = path.join(scoreSkill, 'scripts', 'generation_gate.py')
+  if (!fs.existsSync(extract)) throw new Error(`找不到 screen-score：${scoreSkill}`)
+  const python = pythonBin()
+  if (!python) throw new Error('找不到带 numpy/Pillow 的 python；设置 BENCH_PYTHON=python3.10')
+
+  runOrThrow(process.execPath, [
+    path.join(ROOT, 'scripts', 'score-result.mjs'), spec, '--out', resultJson,
+  ], 'score-result')
+  runOrThrow(python, [
+    extract, '--result', resultJson, '--requirements', requirement, '--out', evidence,
+  ], 'extract_evidence')
+  const gateArgs = [
+    gate, '--result', resultJson, '--evidence', evidence,
+    '--profile', options.profile || 'default', '--out', gateFile,
+  ]
+  if (fs.existsSync(screenshot)) gateArgs.push('--screenshot', screenshot)
+  runOrThrow(python, gateArgs, 'generation_gate')
+  const data = readJson(gateFile)
+  if (!data) throw new Error('generation_gate 没有产出 gate.json')
+
+  const lines = [
+    `# ${item.id} ${item.title} · 自动评分`,
+    '',
+    `- 总分：**${data.score ?? '—'}**（${data.grade || '—'}）`,
+    `- 结论：${data.decision || '—'}`,
+    `- 口径：${data.scoreKind || 'provisional'} · profile ${data.profile || options.profile || 'default'}`,
+    `- 阻断码：${(data.blockingCodes || []).join('、') || '无'}`,
+    '',
+    '## 评分理由',
+    '',
+    ...(data.reasons || []).map(line => `- ${line}`),
+    '',
+    '## 修复建议',
+    '',
+    ...(data.repairInstructions || []).map(line => `- \`${line.code || ''}\` ${line.action || ''}${line.target ? `（${line.target}）` : ''}`),
+    '',
+  ]
+  fs.writeFileSync(report, `${lines.join('\n')}\n`, 'utf8')
+  return { ...data, files: { result: resultJson, evidence, gate: gateFile, report } }
+}
+
+function importScreenshot(root, item, opts, meta) {
+  const dir = projectDir(root, item.id)
+  const target = path.join(dir, 'screenshot.png')
+  const thumb = path.join(dir, 'thumb.png')
+  if (opts.screenshot) {
+    const source = path.resolve(opts.screenshot)
+    if (!fs.existsSync(source)) throw new Error(`截图不存在：${source}`)
+    copyFile(source, target)
+  }
+  else if (!fs.existsSync(target)) {
+    const distIndex = path.join(dir, 'dist', 'index.html')
+    if (fs.existsSync(distIndex)) {
+      const shot = takeScreenshot(distIndex, target)
+      if (!shot.ok) meta.warnings = [...(meta.warnings || []), shot.error]
+    }
+  }
+  if (fs.existsSync(target)) makeThumb(target, thumb)
+  return { screenshot: fs.existsSync(target) ? target : null, thumb: fs.existsSync(thumb) ? thumb : null }
+}
+
+function doInit(opts) {
+  const root = opts.root
+  fs.mkdirSync(root, { recursive: true })
+  const existing = fs.existsSync(benchPaths(root).manifest)
+  const bench = loadBench(root)
+  if (opts.target) bench.target = Number(opts.target)
+  if (!existing) bench.createdAt = new Date().toISOString()
+  saveBench(root, bench)
+  log(opts, { ok: true, root, bench }, `✓ 台账已就绪：${path.relative(process.cwd(), root)}（目标 ${bench.target} 条）`)
+}
+
+function doAdd(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const id = opts.id || opts._[0]
+  const title = opts.title || opts._[1]
+  if (!id || !title) throw new Error('用法：bench add --id R001 --title "标题" --requirement prd.md')
+  const tags = opts.tags ? String(opts.tags).split(',').map(tag => tag.trim()).filter(Boolean) : []
+  const item = addRequirement(bench, { id, title, industry: opts.industry, tags })
+  const dir = projectDir(root, item.id)
+  fs.mkdirSync(dir, { recursive: true })
+  let text
+  if (opts.requirement) {
+    text = fs.readFileSync(path.resolve(opts.requirement), 'utf8')
+  }
+  else if (opts.prompt) {
+    text = String(opts.prompt)
+  }
+  else {
+    text = `# ${title}\n\n（待补充原始需求）\n`
+  }
+  fs.writeFileSync(path.join(dir, 'requirement.md'), text, 'utf8')
+  saveBench(root, bench)
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, { ok: true, requirement: item, dir }, `✓ 已登记 ${item.id}：${item.title}`)
+}
+
+function doStart(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  const dir = projectDir(root, item.id)
+  fs.mkdirSync(dir, { recursive: true })
+  const session = latestSessionFile(process.cwd())
+  const offset = session ? fs.statSync(session).size : 0
+  const startedAt = new Date().toISOString()
+  const previous = readJson(path.join(dir, 'meta.json')) || {}
+  const meta = {
+    ...previous,
+    id: item.id,
+    title: item.title,
+    startedAt,
+    finishedAt: null,
+    durationMs: null,
+    startSession: session,
+    startOffset: offset,
+    model: opts.model || previous.model || '',
+    commit: gitCommit(),
+    tokens: null,
+    sample: false,
+    warnings: [],
+  }
+  fs.writeFileSync(path.join(dir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
+  item.status = 'running'
+  item.startedAt = startedAt
+  saveBench(root, bench)
+  log(opts, {
+    ok: true, id: item.id, startedAt, session, offset,
+  }, `▶ ${item.id} 开始计时\n  startedAt：${startedAt}\n  session：${session ? path.basename(session) : '未找到'}\n  offset：${offset}`)
+}
+
+function doFinish(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  const dir = projectDir(root, item.id)
+  fs.mkdirSync(dir, { recursive: true })
+  if (!opts.spec) throw new Error('缺少 --spec screen.json')
+  const spec = path.resolve(opts.spec)
+  if (!fs.existsSync(spec)) throw new Error(`spec 不存在：${spec}`)
+  copyFile(spec, path.join(dir, 'screen.json'))
+  if (opts.dist) {
+    const dist = path.resolve(opts.dist)
+    if (!fs.existsSync(dist)) throw new Error(`产物目录不存在：${dist}`)
+    copyDir(dist, path.join(dir, 'dist'))
+  }
+  const metaFile = path.join(dir, 'meta.json')
+  const meta = readJson(metaFile) || {}
+  const finishedAt = new Date().toISOString()
+  const startedAt = meta.startedAt || finishedAt
+  const usage = usageFromMeta(meta, finishedAt)
+  let tokens = usage
+  if (opts.tokensTotal) {
+    tokens = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0, total: Number(opts.tokensTotal), turns: 0, models: usage?.models || [] }
+  }
+  const screenshotInfo = importScreenshot(root, item, opts, meta)
+  const nextMeta = {
+    ...meta,
+    id: item.id,
+    title: item.title,
+    startedAt,
+    finishedAt,
+    durationMs: Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt)),
+    renderMs: opts.renderMs !== undefined ? Number(opts.renderMs) : (meta.renderMs ?? null),
+    profile: opts.profile || meta.profile || bench.profile || 'default',
+    model: opts.model || meta.model || (tokens?.models || []).join(', ') || '',
+    commit: meta.commit || gitCommit(),
+    tokens,
+    screenshot: screenshotInfo.screenshot ? 'screenshot.png' : null,
+    thumb: screenshotInfo.thumb ? 'thumb.png' : null,
+    sample: false,
+  }
+  fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
+
+  let score = null
+  if (!opts.noScore) {
+    try {
+      score = scoreProject(root, item, { screenshot: screenshotInfo.screenshot, profile: nextMeta.profile })
+    }
+    catch (e) {
+      nextMeta.warnings = [...(nextMeta.warnings || []), e.message]
+      fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
+      console.error(`⚠ 评分失败（产物已入账）：${e.message}`)
+    }
+  }
+  item.status = 'done'
+  item.completedAt = finishedAt
+  item.summary = {
+    score: score?.score ?? null,
+    grade: score?.grade ?? '',
+    decision: score?.decision ?? '',
+    blockingCodes: score?.blockingCodes ?? [],
+    durationMs: nextMeta.durationMs,
+    tokens: tokens?.total ?? null,
+    sample: false,
+  }
+  saveBench(root, bench)
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, {
+    ok: true,
+    id: item.id,
+    durationMs: item.summary.durationMs,
+    tokens: item.summary.tokens,
+    score: item.summary.score,
+    grade: item.summary.grade,
+    decision: item.summary.decision,
+    meta: nextMeta,
+  }, `✓ ${item.id} 已入账：${item.title}\n  耗时：${(item.summary.durationMs / 1000).toFixed(1)}s · token：${item.summary.tokens ?? '—'}${score ? ` · 评分 ${score.score}（${score.grade}）` : ''}`)
+}
+
+function doScore(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  const score = scoreProject(root, item, { profile: opts.profile || bench.profile })
+  item.summary = {
+    ...(item.summary || {}),
+    score: score.score,
+    grade: score.grade,
+    decision: score.decision,
+    blockingCodes: score.blockingCodes || [],
+  }
+  saveBench(root, bench)
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, { ok: true, id: item.id, score }, `✓ ${item.id} 评分：${score.score}（${score.grade}）· ${score.decision || '—'}`)
+}
+
+function doBuild(opts) {
+  const root = opts.root
+  if (!fs.existsSync(benchPaths(root).manifest)) {
+    const bench = loadBench(root)
+    saveBench(root, bench)
+  }
+  const bench = loadBench(root)
+  const entries = collectEntries(root, bench)
+  const summary = summarizeBench(bench)
+  const html = renderBenchSite({ root, bench, entries, summary })
+  fs.mkdirSync(root, { recursive: true })
+  fs.writeFileSync(benchPaths(root).site, html, 'utf8')
+  if (opts.quiet) return
+  if (opts.json) {
+    console.log(JSON.stringify({
+      ok: true,
+      site: benchPaths(root).site,
+      summary,
+      entries: entries.length,
+    }, null, 2))
+  }
+  else {
+    console.log(`✓ 已生成验证页：${path.relative(process.cwd(), benchPaths(root).site)}（${summary.done}/${summary.target}，${entries.length} 条）`)
+  }
+}
+
+function doList(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const summary = summarizeBench(bench)
+  if (opts.json) {
+    console.log(JSON.stringify({ summary, requirements: bench.requirements }, null, 2))
+    return
+  }
+  console.log(`\n${bench.title} · ${summary.done}/${summary.target}`)
+  console.log(`  平均分 ${summary.avgScore ?? '—'} · 可用率 ${summary.passRate ?? '—'}% · 平均耗时 ${summary.avgDurationMs ?? '—'}ms · 平均 token ${summary.avgTokens ?? '—'}`)
+  for (const item of bench.requirements) {
+    const score = item.summary?.score ?? '—'
+    const tokens = item.summary?.tokens ?? '—'
+    console.log(`  ${item.status === 'done' ? '✓' : item.status === 'running' ? '▶' : '·'} ${item.id}  ${item.title}  ${score}  ${tokens} token`)
+  }
+  console.log('')
+}
+
+function main() {
+  let opts
+  try {
+    opts = parse(process.argv.slice(2))
+  }
+  catch (e) {
+    console.error(e.message)
+    usage()
+    process.exit(2)
+  }
+  if (!opts.command || ['-h', '--help', 'help'].includes(opts.command)) {
+    usage()
+    process.exit(0)
+  }
+  try {
+    switch (opts.command) {
+      case 'init': doInit(opts); break
+      case 'add': doAdd(opts); break
+      case 'start': doStart(opts); break
+      case 'finish': doFinish(opts); break
+      case 'score': doScore(opts); break
+      case 'build': doBuild(opts); break
+      case 'list':
+      case 'status': doList(opts); break
+      default:
+        console.error(`未知命令：${opts.command}`)
+        usage()
+        process.exit(2)
+    }
+  }
+  catch (e) {
+    if (opts.json) console.log(JSON.stringify({ ok: false, error: e.message }, null, 2))
+    else console.error(`✗ ${e.message}`)
+    process.exit(1)
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main()
+}

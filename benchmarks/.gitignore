@@ -1,0 +1,3 @@
+# 单条产物与全尺寸截图体积大，保留在本地用于评分/预览；索引、原文、spec、评分与缩略图进版本库。
+projects/*/dist/
+projects/*/screenshot.png

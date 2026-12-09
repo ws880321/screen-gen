@@ -1,6 +1,6 @@
 {
   "name": "screen-gen",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "从 screen.json 生成可离线运行的数据大屏（HTML / Vue）",
@@ -8,6 +8,7 @@
     "screen-gen": "bin/screen-gen.mjs"
   },
   "scripts": {
+    "bench": "node scripts/bench.mjs",
     "check": "node scripts/check.mjs",
     "data": "node scripts/data.mjs",
     "describe": "node scripts/describe.mjs",
