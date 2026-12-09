@@ -331,13 +331,19 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
       + `<button type="button" class="state-back" id="state-back" hidden>${escapeHtml(backLabel)}</button>`
     : ''
   const headerLayout = spec.header && spec.header.layout === 'left' ? ' is-left' : ''
+  const tabsInline = spec.header && spec.header.tabs === 'inline' ? ' is-tabs-inline' : ''
+  const chips = Array.isArray(spec.header?.chips) ? spec.header.chips.filter(item => item && item.label).slice(0, 4) : []
+  const chipsHtml = chips.map(item => {
+    const tone = ['ok', 'warn', 'bad'].includes(item.tone) ? item.tone : 'accent'
+    return `<span class="hud-chip is-${tone}">${escapeHtml(item.label)}</span>`
+  }).join('')
   const titleStyle = spec.header && spec.header.titleMaxWidth
     ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
     : ''
-  return `<header class="screen-header${state ? ' has-state' : ''}${headerLayout}" data-header-layout="${headerLayout ? 'left' : 'center'}">`
+  return `<header class="screen-header${state ? ' has-state' : ''}${headerLayout}${tabsInline}" data-header-layout="${headerLayout ? 'left' : 'center'}">`
     + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
     + `<div class="title-wrap"${titleStyle}><h1 id="screen-title">${escapeHtml(spec.title)}</h1>${subtitle}</div>`
-    + `<div class="hud hud-right">${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
+    + `<div class="hud hud-right">${chipsHtml}${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
     + `${state ? renderStateControls(state, hiddenAxes) : ''}`
     + '</header>'
 }

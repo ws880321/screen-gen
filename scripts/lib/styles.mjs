@@ -148,6 +148,16 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 .screen-header.is-left .hud-left #hud-location,
 .screen-header.is-left .hud-left #hud-location-sep{display:none}
 .screen-header.is-left .hud-left .sep{display:none}
+.hud-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);background:color-mix(in srgb,var(--accent) 10%,transparent);
+  color:var(--accent);font-size:10px;line-height:1.5;letter-spacing:.06em;white-space:nowrap}
+.hud-chip::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.hud-chip.is-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.hud-chip.is-warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.hud-chip.is-bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+/* 左标题 + inline 页签：页签与标题同一行，右侧状态/时钟保持顶部 */
+.screen-header.is-left.is-tabs-inline .state-nav.is-center{top:17px}
+.screen-header.is-left.is-tabs-inline .title-wrap{top:2px}
 .seg{display:flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.03)}
 .seg-btn{height:26px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--text-2);
   font-family:inherit;font-size:12px;letter-spacing:.4px;cursor:pointer;white-space:nowrap;

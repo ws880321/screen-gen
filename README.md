@@ -25,6 +25,8 @@
 - 地图点位：`{ "name": "深圳", "value": 86 }` 自动查内置城市坐标，省分视角下显示城市光斑与标签；告警热点用 `pulse`（主题异常色 + 更快涟漪，独立系列），城市间流光用 `links`。
 - GIS 增强：`roam` 缩放平移（右下角控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`points[].category` 分类配色、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 多层 geo 伪 3D 拉伸、`colorBy: "delta"` 同比发散色阶 + Top 变化描边、地图 hover 联动排行；`source` 可直接把 records 字段映射成点位/热力/区域；`basemap: "tiles"` 支持本地 XYZ 瓦片（render 需 `--assets shared`，deliver 自动打包，单文件降级 vector）。
 - KPI 数字滚动：只动数值、保留前后缀与小数位，`countUp: false` / `motion.countUp: false` 可关闭，`prefers-reduced-motion` 下自动静止。
+- KPI 五种形态：`kpi.variant` 支持 `number` / `ring` / `plate` / `odometer` / `compare`，矮卡片自动回退；`compare.target` 参与数字审计；示例 `examples/kpi-variants.json`。
+- 头部增强：`header.tabs:"inline"` 让页签与左标题同一行；`header.chips` 在右上角放生产/告警/版本状态胶囊；示例 `examples/header-inline.json`。
 - 主题可访问性：自动检查 WCAG 对比度，模拟红色盲/绿色盲/蓝色盲，对比度不足直接失败。
 - `--assets shared`：ECharts 与地图放到公共 `assets/`，同目录的多个大屏共用一份，单页 HTML 约 140 KB。
 - 组件 / 主题目录：`render --showcase`（或 `init <dir> --showcase`、`showcase <dir>`）从组件注册表与主题预设自动生成 `index.html` 目录页、15 类组件目录页与 7 套主题预览，全部离线可用，可作为选型与视觉演示。

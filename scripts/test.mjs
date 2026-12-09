@@ -612,6 +612,26 @@ test('KPI 数值浮点尾巴收敛到最多两位小数', () => {
   assert.ok(decimals.html.includes('86.4') && !decimals.html.includes('86.399'), '应保留两位小数以内的值')
 })
 
+test('header：左标题 + inline 页签 + 状态胶囊', () => {
+  const spec = {
+    title: '头部形态', header: {
+      layout: 'left', tabs: 'inline',
+      chips: [{ label: '生产', tone: 'ok' }, { label: '告警 3', tone: 'bad' }],
+    },
+    state: { axes: {
+      system: { control: 'segment', label: '系统', default: 'employee', nav: 'center', options: [{ value: 'employee', label: '数字员工' }, { value: 'maas', label: 'MaaS' }] },
+      period: { control: 'segment', label: '周期', default: 'month', nav: 'right', options: [{ value: 'month', label: '月度' }, { value: 'day', label: '日度' }] },
+    } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('is-tabs-inline'), '应输出 inline 页签类')
+  assert.ok(html.includes('class="hud-chip is-ok"') && html.includes('class="hud-chip is-bad"'), '应输出状态胶囊')
+  const warn = validateSpec({ ...spec, header: { layout: 'center', tabs: 'inline' } })
+  assert.ok(warn.warnings.some(line => line.includes('需要配合')), warn.warnings.join('; '))
+})
+
 test('KPI 变体：ring / plate / odometer / compare', () => {
   const spec = {
     title: 'KPI 形态', layout: {

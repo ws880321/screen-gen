@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`36cc96a7aa5e1a78aa8f348f1f2a7fe73dfa75dc56b37fb5dc7459fa2dcf5ec3`
+> DSL 版本：`1.0` · schema sha256：`f551b6c91a1f48c0a0814265c2b47516844675da9f459cc4fe75cf6d26843e17`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -598,6 +598,15 @@
 |------|------|------|------|
 | `layout` | 否 | `center` / `left` | center 默认居中标题；left 标题左对齐，配合 nav:"center" 做“标题左 / 页签中 / 时钟右” |
 | `titleMaxWidth` | 否 | `number` | 左对齐标题最大宽度 |
+| `tabs` | 否 | `below` / `inline` | 状态页签位置：below 默认在标题下方；inline 与左对齐标题同一行 |
+| `chips` | 否 | array<`object`> | 头部状态胶囊，如生产/预发、告警数、数据版本 |
+
+#### header.chips
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `tone` | 否 | `accent` / `ok` / `warn` / `bad` |  |
 
 ### motion
 

@@ -1048,12 +1048,21 @@
 ### 顶部标题区（header）
 
 ```json
-{ "header": { "layout": "left", "titleMaxWidth": 640 } }
+{
+  "header": {
+    "layout": "left",
+    "titleMaxWidth": 640,
+    "tabs": "inline",
+    "chips": [{ "label": "生产", "tone": "ok" }, { "label": "告警 3", "tone": "bad" }]
+  }
+}
 ```
 
 - `layout: "left"`：标题/副标题左对齐，隐藏左侧 HUD 的日期/位置；视图轴配 `nav: "center"` 后形成“标题左 / 页签中 / 时钟右”。
 - `layout` 默认 `center`，保持原来的居中标题。
 - `titleMaxWidth` 控制左标题最大宽度，默认 640。
+- `tabs: "inline"`：与左对齐标题同一行放置中间页签（需要 `layout: "left"`）；默认 `below`，页签在标题下方。
+- `chips`：右上角状态胶囊，最多 4 个；`tone` 取 `accent` / `ok` / `warn` / `bad`。适合生产/预发、告警数、数据版本。
 
 ### 数据版本与口径（dataStatus）
 

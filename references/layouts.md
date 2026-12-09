@@ -350,7 +350,7 @@
 - `base` 可以是 `map`、`image` 或 `media:"video"` 的 image；静态 3D 场景用图片/视频铺满，HUD 用 overlay 压在上面。图片/视频底图会自动铺满（无需 `bleed`），本地文件会复制到 `dist/assets/media/`，参考 `templates/hero-media.json`。
 - 视频监控面板参考 `templates/video-panel.json`：`base` 写 `media:"video"` + `poster`，标题/状态/时间/指标分别用 `text` / `status` / `metrics` / `kpi` 浮层；没有 `src` 时自动降级为封面，不会出破图。
 - `bleed: true` 的底图去掉面板内边距、边框与阴影，图表直接铺满。
-- 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left"}`，视图轴写 `"nav": "center"`。
+- 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left", "tabs": "inline"}`，视图轴写 `"nav": "center"`；右上角状态胶囊用 `header.chips`。
 - 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。
 
 

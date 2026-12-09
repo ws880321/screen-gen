@@ -86,6 +86,21 @@ export function validateSpec(spec, options = {}) {
   if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule'].includes(spec.titleStyle)) {
     err(`titleStyle 只能是 tick / underline / capsule，当前 "${spec.titleStyle}"`)
   }
+  if (spec.header && typeof spec.header === 'object') {
+    if (spec.header.tabs === 'inline' && spec.header.layout !== 'left') {
+      warn('header.tabs:"inline" 需要配合 header.layout:"left"；当前会按标题下方页签渲染')
+    }
+    if (Array.isArray(spec.header.chips)) {
+      spec.header.chips.forEach((chip, i) => {
+        if (!chip || typeof chip.label !== 'string' || !chip.label.trim()) {
+          err(`header.chips[${i}] 缺少 label`)
+        }
+        else if (chip.label.length > 12) {
+          warn(`header.chips[${i}] "${chip.label}" 超过 12 字，右上角可能溢出`)
+        }
+      })
+    }
+  }
   if (spec.density !== undefined && !['comfortable', 'compact'].includes(spec.density)) {
     err(`density 只能是 comfortable / compact，当前 "${spec.density}"`)
   }

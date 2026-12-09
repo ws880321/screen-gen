@@ -124,6 +124,40 @@
           "minimum": 200,
           "maximum": 900,
           "description": "左对齐标题最大宽度"
+        },
+        "tabs": {
+          "type": "string",
+          "enum": [
+            "below",
+            "inline"
+          ],
+          "description": "状态页签位置：below 默认在标题下方；inline 与左对齐标题同一行"
+        },
+        "chips": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "accent",
+                  "ok",
+                  "warn",
+                  "bad"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "头部状态胶囊，如生产/预发、告警数、数据版本"
         }
       },
       "additionalProperties": false,
