@@ -24,6 +24,7 @@
 | 多类别构成随时间变化 | `chart` + `themeRiver` |
 | 价格/区间/波动 | `chart` + `candlestick` |
 | 系统依赖/关系拓扑 | `chart` + `graph` |
+| 多类目目标 vs 实际 | `chart` + `bullet` |
 | 地理分布 | `map` |
 | 排行 | `rank` |
 | 明细记录 | `table` |
@@ -238,6 +239,12 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 - `categories` + `series[0].data` 的 `[开, 收, 低, 高]` 四元组；适合价格/区间/波动。
 - 自动用主题的 ok/bad 语义色区分涨跌；不要再用红绿之外的自定义色。
+
+### 子弹图（bullet）
+
+- 横向实际值 + 目标刻度 + 浅色区间底；适合多地区/多团队的目标完成对比。
+- `categories` + `series[0].data` 实际值；`targets` 按类目顺序写目标值，渲染成竖向刻度。
+- 只使用第一条系列；目标值参与数字审计。
 
 ### 拓扑 / 关系图（graph）
 

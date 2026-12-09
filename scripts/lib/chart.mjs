@@ -35,13 +35,14 @@ export const CHART_KINDS = [
   'sunburst',
   'themeRiver',
   'candlestick',
+  'bullet',
   'graph',
   'combo',
 ]
 
 const AXIS_KINDS = new Set([
   'line', 'area', 'bar', 'bar3d', 'horizontalBar', 'stackedBar',
-  'stackedHorizontalBar', 'mirrorBar', 'waterfall', 'combo',
+  'stackedHorizontalBar', 'mirrorBar', 'waterfall', 'bullet', 'combo',
 ])
 
 export function isAxisChart(kind) {
@@ -309,6 +310,8 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return themeRiverOption(widget, theme)
     case 'candlestick':
       return candlestickOption(widget, theme)
+    case 'bullet':
+      return bulletOption(widget, theme)
     case 'graph':
       return graphOption(widget, theme)
     case 'combo':
@@ -611,6 +614,56 @@ function candlestickOption(widget, theme) {
       splitLine: { show: false },
     },
     yAxis: { type: 'value', scale: true, ...axisCommon(theme), axisLine: { show: false } },
+    series,
+  }
+}
+
+/** 子弹图：横向实际值 + 目标刻度 + 区间底色。 */
+function bulletOption(widget, theme) {
+  const categories = widget.categories || []
+  const series = (widget.series || []).slice(0, 1).map((item, index) => ({
+    name: item.name || `系列${index + 1}`,
+    type: 'bar',
+    barWidth: '46%',
+    showBackground: true,
+    backgroundStyle: { color: withAlpha(theme.text2, 0.1), borderRadius: 3 },
+    itemStyle: {
+      borderRadius: 3,
+      color: {
+        type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+        colorStops: [{ offset: 0, color: withAlpha(theme.accent, 0.95) }, { offset: 1, color: withAlpha(theme.accent2, 0.7) }],
+      },
+    },
+    data: item.data || [],
+    ...(Array.isArray(widget.targets) && widget.targets.length
+      ? {
+          markPoint: {
+            symbol: 'rect',
+            symbolSize: [3, 16],
+            label: { show: false },
+            itemStyle: { color: theme.warn, shadowBlur: 8, shadowColor: withAlpha(theme.warn, 0.5) },
+            data: categories.map((category, i) => {
+              const target = Number(widget.targets[i])
+              return Number.isFinite(target) ? { coord: [target, i] } : null
+            }).filter(Boolean),
+          },
+        }
+      : {}),
+  }))
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    grid: { ...grid(false), left: 78, right: 24 },
+    xAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
+    yAxis: {
+      type: 'category',
+      data: categories,
+      inverse: true,
+      ...axisCommon(theme),
+      axisLabel: { ...baseText(theme), width: 70, overflow: 'truncate' },
+      axisLine: { show: false },
+      splitLine: { show: false },
+    },
     series,
   }
 }

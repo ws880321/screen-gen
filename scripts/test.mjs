@@ -2033,6 +2033,11 @@ test('层级 / 河流 / K 线 / 拓扑图表 option', () => {
   }, theme)
   assert.equal(graph.series[0].type, 'graph')
   assert.equal(graph.series[0].links.length, 1)
+  const bullet = buildChartOption({
+    kind: 'bullet', categories: ['A', 'B'], series: [{ name: '完成', data: [1, 2] }], targets: [2, 3],
+  }, theme)
+  assert.equal(bullet.series[0].type, 'bar')
+  assert.equal(bullet.series[0].markPoint.data.length, 2, 'bullet 应为每个类目画目标刻度')
   const bad = validateSpec({
     title: 'x', layout: { type: 'row', children: [{ type: 'chart', id: 'g', title: '拓扑', kind: 'graph', nodes: [{ name: 'A' }], links: [{ source: 'A', target: 'B', value: 1 }] }] },
   })

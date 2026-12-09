@@ -1529,7 +1529,8 @@
                 "sunburst",
                 "themeRiver",
                 "candlestick",
-                "graph"
+                "graph",
+                "bullet"
               ]
             },
             "value": {
@@ -1751,6 +1752,14 @@
                 "$ref": "#/$defs/hierarchyNode"
               },
               "description": "tree / sunburst 的层级数据：{ name, value?, color?, children?[] }"
+            },
+            "targets": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "number"
+              },
+              "description": "bullet 图每个类目的目标值，按 categories 顺序"
             }
           },
           "required": [

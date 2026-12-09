@@ -26,7 +26,7 @@
 - GIS 增强：`roam` 缩放平移（右下角控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`points[].category` 分类配色、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 多层 geo 伪 3D 拉伸、`colorBy: "delta"` 同比发散色阶 + Top 变化描边、地图 hover 联动排行；`source` 可直接把 records 字段映射成点位/热力/区域；`basemap: "tiles"` 支持本地 XYZ 瓦片（render 需 `--assets shared`，deliver 自动打包，单文件降级 vector）。
 - KPI 数字滚动：只动数值、保留前后缀与小数位，`countUp: false` / `motion.countUp: false` 可关闭，`prefers-reduced-motion` 下自动静止。
 - KPI 五种形态：`kpi.variant` 支持 `number` / `ring` / `plate` / `odometer` / `compare`，矮卡片自动回退；`compare.target` 参与数字审计；示例 `examples/kpi-variants.json`。
-- 高级图表：`chart.kind` 新增 `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph`；层级用 `hierarchy`，拓扑用 `nodes` + `links`；示例 `examples/advanced-charts.json`。
+- 高级图表：`chart.kind` 新增 `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet`；层级用 `hierarchy`，拓扑用 `nodes` + `links`；示例 `examples/advanced-charts.json`。
 - 头部增强：`header.tabs:"inline"` 让页签与左标题同一行；`header.chips` 在右上角放生产/告警/版本状态胶囊；示例 `examples/header-inline.json`。
 - 主题可访问性：自动检查 WCAG 对比度，模拟红色盲/绿色盲/蓝色盲，对比度不足直接失败。
 - `--assets shared`：ECharts 与地图放到公共 `assets/`，同目录的多个大屏共用一份，单页 HTML 约 140 KB。

@@ -216,6 +216,11 @@ export default {
           ]
         }
         return
+      case 'bullet':
+        if (!w.categories?.length) w.categories = ZONES.slice(0, 6)
+        if (!w.series?.length) w.series = [{ name: '完成', data: w.categories.map(() => int(rand, 40, 96)) }]
+        if (!Array.isArray(w.targets) || !w.targets.length) w.targets = w.categories.map(() => int(rand, 80, 120))
+        return
       case 'heatmap':
         if (!w.categories?.length) w.categories = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
         if (!w.yCategories?.length) w.yCategories = ZONES.slice(0, 8)
@@ -387,6 +392,15 @@ export default {
         })
       })
     }
+    if (kind === 'bullet') {
+      if (node.targets !== undefined && !Array.isArray(node.targets)) err(`${label}: targets 必须是数字数组`)
+      else if (Array.isArray(node.targets)) {
+        node.targets.forEach((target, i) => {
+          if (!isNumericLike(target)) err(`${label}: targets[${i}] 必须是数字`)
+        })
+      }
+      if (node.series && node.series.length > 1) warn(`${label}: bullet 只使用第一条系列，其余会被忽略`)
+    }
     if (kind === 'mirrorBar' && node.series && node.series.length !== 2) {
       err(`${label}: mirrorBar 需要两条系列（左侧男性 / 右侧女性），当前 ${node.series.length} 条`)
     }
@@ -460,6 +474,10 @@ export default {
     for (const s of node.series || []) walkNumbers(id, `series[${s.name || ''}]`, s.data, 'data', out)
     for (const it of node.items || []) {
       const item = numberItem(id, `items[${it.name || ''}]`, it.value)
+      if (item) out.push(item)
+    }
+    for (const [i, target] of (node.targets || []).entries()) {
+      const item = numberItem(id, `targets[${i}]`, target)
       if (item) out.push(item)
     }
     for (const link of node.links || []) {

@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "fc8ee4220fbe914ec9778a0c3457cb7af8c4de63ca2419d413b7ae872d598cd3",
+  "schemaSha256": "568b83491b3cb3bd1cf2d123d9a07fd19fd194ddd7f3ab524ca9cf280263de58",
   "theme": {
     "canonical": [
       "deep-space",
@@ -170,6 +170,7 @@
         "slot",
         "smooth",
         "stateAxis",
+        "targets",
         "title",
         "total",
         "trend",
