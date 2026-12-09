@@ -94,7 +94,7 @@ open /tmp/screen/index.html
 | `live <spec> [--out <dir>] [--brief] [--source <url\|file\|api>]... [--interval 60] [--history 20] [--once]` | 实时网关独立入口；`--once` 只重建一次（cron）；最近 N 份变化的快照写 `<out>/live/history/`，最新一份写 `<out>/live/snapshot.json` |
 | `--version` / `version` | 输出版本号 |
 
-示例名：`alarm-center`、`production-monitor`、`city-operations`、`dataset-operations`（数据集 + 绑定）、`named-grid`（命名网格）、`state-operations`（状态切换 + 省分下钻）、`system-switch`（同页整块换系统 + 城市光斑）、`city-drill`（省市级联下钻 + 组合图 + 树状派生）、`hud-command`（`chrome: "hud"` 视觉语言）、`auto-layout`（顶层 `widgets` + `layout: "auto"` 自动选型）、`orbit-command`（`orbit` 环绕容器 + 连接线）、`hero-orbit`（`hero` 中心件 + 自动布局环绕 + 平台切换 tabs）、`emergency-command`（`red-black` 主题 + 地图 `pulse` / `links`）、`violet-launch`（`violet` 主题 + `hero` 环绕）、`stage-command`（`stage` 满屏地图 + roam/热力/标注引线）。模板名：`operations`（运维）、`comparison`（对比）、`detail`（明细滚动）、`bento`（不规则 Bento 网格）、`hero-rails`（中心主视觉 + 四周栏）、`video-panel`（视频面板）、`tech-command`（拓扑 + 旭日 + 河流 + 子弹 + K 线）。
+示例名：`alarm-center`、`production-monitor`、`city-operations`、`dataset-operations`（数据集 + 绑定）、`named-grid`（命名网格）、`state-operations`（状态切换 + 省分下钻）、`system-switch`（同页整块换系统 + 城市光斑）、`city-drill`（省市级联下钻 + 组合图 + 树状派生）、`hud-command`（`chrome: "hud"` 视觉语言）、`auto-layout`（顶层 `widgets` + `layout: "auto"` 自动选型）、`orbit-command`（`orbit` 环绕容器 + 连接线）、`hero-orbit`（`hero` 中心件 + 自动布局环绕 + 平台切换 tabs）、`emergency-command`（`red-black` 主题 + 地图 `pulse` / `links`）、`violet-launch`（`violet` 主题 + `hero` 环绕）、`stage-command`（`stage` 满屏地图 + roam/热力/标注引线）。模板名：`operations`（运维）、`comparison`（对比）、`detail`（明细滚动）、`bento`（不规则 Bento 网格）、`hero-rails`（中心主视觉 + 四周栏）、`video-panel`（视频面板）、`tech-command`（拓扑 + 旭日 + 河流 + 子弹 + K 线）、`carbon-command`（碳排综合态势）。
 
 ### 需求门禁（R1 完全覆盖）
 

@@ -1,0 +1,70 @@
+{
+  "version": "1.0",
+  "title": "碳排放综合态势",
+  "subtitle": "CARBON EMISSIONS · SITUATION & TREND",
+  "theme": "carbon-green-energy",
+  "header": {
+    "layout": "left",
+    "chips": [{ "label": "双碳专题", "tone": "ok" }, { "label": "月度", "tone": "accent" }]
+  },
+  "hud": { "left": "发改专题", "location": "北京市" },
+  "dataStatus": { "asOf": "2026-12-09 10:00", "versionLabel": "演示口径", "sources": [{ "name": "能源消费统计" }, { "name": "碳排放核算" }, { "name": "经济运行平台" }] },
+  "layout": {
+    "type": "grid",
+    "gap": 14,
+    "columns": [1, 1, 1, 1],
+    "rows": "0.62fr 1.5fr 1fr",
+    "areas": [
+      ["k1", "k2", "k3", "k4"],
+      ["map", "map", "rank", "mix"],
+      ["trend", "trend", "hot", "energy"]
+    ],
+    "children": [
+      { "type": "kpi", "id": "k1", "title": "碳排放总量", "value": 8426, "unit": "万吨", "delta": -2.6, "deltaGood": false, "spark": [920, 910, 900, 892, 880, 868, 858, 848, 842, 840, 838, 836] },
+      { "type": "kpi", "id": "k2", "title": "单位 GDP 碳排放", "value": 0.86, "unit": "吨/万元", "delta": -4.2, "deltaGood": false },
+      { "type": "kpi", "id": "k3", "title": "非化石能源占比", "value": 18.6, "unit": "%", "max": 30, "variant": "ring", "tone": "success", "delta": 1.8 },
+      { "type": "kpi", "id": "k4", "title": "外调电力占比", "value": 32.4, "unit": "%", "delta": 2.1 },
+      {
+        "type": "map", "id": "map", "title": "各区碳排放分布", "scope": "province", "province": "北京",
+        "regions": [
+          { "name": "朝阳区", "value": 82 }, { "name": "海淀区", "value": 76 }, { "name": "丰台区", "value": 64 },
+          { "name": "石景山区", "value": 42 }, { "name": "通州区", "value": 51 }, { "name": "顺义区", "value": 58 },
+          { "name": "大兴区", "value": 55 }, { "name": "昌平区", "value": 48 }, { "name": "房山区", "value": 46 },
+          { "name": "门头沟区", "value": 28 }, { "name": "怀柔区", "value": 24 }, { "name": "平谷区", "value": 22 },
+          { "name": "密云区", "value": 20 }, { "name": "延庆区", "value": 16 }
+        ],
+        "ring": { "value": 8426, "unit": "万吨", "label": "全市碳排放", "ticks": 84, "tone": "warn" },
+        "labelTop": 5
+      },
+      { "type": "rank", "id": "rank", "title": "行业排放排行", "items": [
+        { "name": "电力热力", "value": 2860 }, { "name": "工业制造", "value": 2186 }, { "name": "交通运输", "value": 1246 },
+        { "name": "建筑", "value": 986 }, { "name": "居民生活", "value": 742 }, { "name": "其他", "value": 406 }
+      ] },
+      { "type": "chart", "id": "mix", "title": "能源消费结构", "kind": "donut", "items": [
+        { "name": "煤炭", "value": 38 }, { "name": "石油", "value": 22 }, { "name": "天然气", "value": 18 },
+        { "name": "电力", "value": 16 }, { "name": "其他", "value": 6 }
+      ] },
+      { "type": "chart", "id": "trend", "title": "排放总量与强度趋势", "kind": "combo",
+        "categories": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+        "axisName": ["排放（万吨）", "强度（吨/万元）"],
+        "series": [
+          { "name": "碳排放", "type": "bar", "data": [720, 690, 680, 670, 680, 700, 730, 740, 720, 690, 680, 670] },
+          { "name": "单位 GDP 碳排放", "type": "line", "axis": 1, "smooth": true, "data": [0.92, 0.90, 0.89, 0.88, 0.88, 0.89, 0.90, 0.91, 0.90, 0.88, 0.87, 0.86] }
+        ] },
+      { "type": "list", "id": "hot", "title": "重点变化行业", "items": [
+        { "time": "电力", "level": "major", "text": "排放环比下降 4.2%，煤电占比继续回落" },
+        { "time": "交通", "level": "minor", "text": "柴油消费上升 2.1%，关注货运强度" },
+        { "time": "制造", "level": "critical", "text": "钢铁行业排放反弹 3.6%，需复核产量" },
+        { "time": "建筑", "level": "info", "text": "天然气替代推进，排放同比下降 1.8%" }
+      ] },
+      { "type": "chart", "id": "energy", "title": "分品种能源消费", "kind": "stackedBar",
+        "categories": ["电力", "工业", "交通", "建筑"],
+        "series": [
+          { "name": "煤炭", "data": [68, 92, 12, 8] },
+          { "name": "石油", "data": [12, 18, 76, 6] },
+          { "name": "天然气", "data": [8, 22, 10, 42] },
+          { "name": "电力", "data": [82, 46, 18, 38] }
+        ] }
+    ]
+  }
+}
