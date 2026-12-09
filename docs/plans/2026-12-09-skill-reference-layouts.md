@@ -143,9 +143,9 @@
 
 ## K. 验收与回归
 
-- [x] repo 自测全绿（2026-12-09：380 通过）
+- [x] repo 自测全绿（2026-12-09：382 通过）
 - [x] golden 全量重算（新增 media / sankey / ring / 空态样式后有意更新）
-- [x] 已安装 skill 同步后自测全绿（380 通过）
+- [x] 已安装 skill 同步后自测全绿（382 通过）
 - [x] 更新 `catalog.json` / `docs/dsl.md` / `references/*` / `SKILL.md`
 - [x] 更新 zip 包
 - [x] 提交并推送（`f3349c5` 已补推；今日 7 个提交）
@@ -159,8 +159,7 @@
 
 ## M. 当前状态（2026-12-09）
 
-- 今日完成：stage.safeArea opt-in、本地媒体打包、Sankey、视频面板、地图外环/hideOverlap、client-live state、单值 null/缺月/空态
-- 待定：F 客户端布局切换（A/B 二选一，需单独评估 1120 状态的产物结构与深链兼容）
-- 本地/远端：`feat/visual-v2-canvas-profiles`，自测 380 通过
-- 已安装 skill：380 通过
+- 今日完成：stage.safeArea opt-in、本地媒体打包、Sankey、视频面板、地图外环/hideOverlap、client-live state、单值 null/缺月/空态、分视图构建（F 方案 B）
+- 本地/远端：`feat/visual-v2-canvas-profiles`，自测 382 通过
+- 已安装 skill：382 通过
 - zip：`/Users/wangshuai/Desktop/screen-gen-skill-2026-12-09.zip`
