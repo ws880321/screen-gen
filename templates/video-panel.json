@@ -1,0 +1,75 @@
+{
+  "version": "1.0",
+  "title": "视频监控面板",
+  "subtitle": "VIDEO PANEL · CAMERA FEED",
+  "theme": "deep-space",
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "image",
+      "id": "camera",
+      "title": "东门卡口摄像头",
+      "media": "video",
+      "poster": "./assets/camera-poster.svg",
+      "fit": "cover"
+    },
+    "overlay": [
+      {
+        "type": "text",
+        "id": "camera-title",
+        "title": "东门卡口 · 摄像头 A",
+        "chip": "LIVE",
+        "chipTone": "bad",
+        "panel": "translucent",
+        "size": "lg",
+        "content": "1080P · 25fps · 实时画面\n更新时间 2026-12-09 09:00",
+        "rect": { "x": 24, "y": 120, "w": 620, "h": 150 }
+      },
+      {
+        "type": "status",
+        "id": "camera-status",
+        "title": "链路状态",
+        "panel": "translucent",
+        "columns": 1,
+        "items": [
+          { "name": "视频流", "status": "online", "detail": "码率 4.2 Mbps" },
+          { "name": "网络", "status": "online", "detail": "延迟 18 ms" },
+          { "name": "存储", "status": "warning", "detail": "剩余 12%" }
+        ],
+        "rect": { "x": 1536, "y": 120, "w": 360, "h": 260 }
+      },
+      {
+        "type": "kpi",
+        "id": "camera-queue",
+        "title": "当前排队",
+        "value": 8,
+        "unit": "辆",
+        "delta": 12.5,
+        "deltaGood": false,
+        "panel": "translucent",
+        "rect": { "x": 1536, "y": 400, "w": 360, "h": 150 }
+      },
+      {
+        "type": "metrics",
+        "id": "camera-metrics",
+        "title": "卡口指标",
+        "panel": "translucent",
+        "columns": 3,
+        "items": [
+          { "name": "过车", "value": 1286, "unit": "辆" },
+          { "name": "平均车速", "value": 42, "unit": "km/h" },
+          { "name": "拥堵指数", "value": 1.6 }
+        ],
+        "rect": { "x": 24, "y": 780, "w": 760, "h": 170 }
+      },
+      {
+        "type": "chart",
+        "id": "camera-flow",
+        "title": "近 12 小时车流",
+        "kind": "line",
+        "panel": "translucent",
+        "rect": { "x": 800, "y": 780, "w": 1096, "h": 170 }
+      }
+    ]
+  }
+}

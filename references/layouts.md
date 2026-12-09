@@ -348,6 +348,7 @@
 - **地图主显示区保护（opt-in）**：`stage.base` 是 `map` 时，只有显式写 `stage.safeArea` 才启用遮挡校验，浮层覆盖该区域直接 error。省略 `safeArea` 时不做校验（旧 stage 屏行为不变）。推荐值 `18.75% / 9.63% / 62.5% / 59.26%`；类 3D 大屏的左右栏、底部栏应放在安全区外。
 - `panel`：`solid`（默认）/ `translucent`（半透明磨砂）/ `none`（无底板）。
 - `base` 可以是 `map`、`image` 或 `media:"video"` 的 image；静态 3D 场景用图片/视频铺满，HUD 用 overlay 压在上面。图片/视频底图会自动铺满（无需 `bleed`），本地文件会复制到 `dist/assets/media/`，参考 `templates/hero-media.json`。
+- 视频监控面板参考 `templates/video-panel.json`：`base` 写 `media:"video"` + `poster`，标题/状态/时间/指标分别用 `text` / `status` / `metrics` / `kpi` 浮层；没有 `src` 时自动降级为封面，不会出破图。
 - `bleed: true` 的底图去掉面板内边距、边框与阴影，图表直接铺满。
 - 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left"}`，视图轴写 `"nav": "center"`。
 - 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。

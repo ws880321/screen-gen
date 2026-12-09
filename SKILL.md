@@ -401,6 +401,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 无数据空态用组件级 `emptyText` / `emptyHint`，不要手写占位 HTML。
 - 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。本地图片/视频写相对 `src`（相对 screen.json），渲染会自动复制到 `dist/assets/media/` 并改写引用；参考 `templates/hero-media.json`。
 - 中央 hero + 左右信息栏 + 顶部 KPI/底部明细用 `layout.type:"hero-rails"`，hero 天然不被侧栏覆盖；参考 `templates/hero-rails.json`。
+- 视频监控面板用 `stage.base` 的 `media:"video"` + `poster`，标题/状态/指标走 `text` / `status` / `metrics` 浮层；参考 `templates/video-panel.json`，没有 `src` 时自动降级为封面。
 - 地图常驻标注用 `map.calloutStyle:"card"`，不要手写 HTML 卡片。顶部“标题左/页签中/时钟右”用 `header.layout:"left"` + 轴 `nav:"center"`。
 - KPI 在 120px 高度即可显示 sparkline（compact 18px）。
 - 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时，显式写 `stage.safeArea` 才启用遮挡校验，覆盖会直接报错；不写则不校验（opt-in）。`hero-rails` 结构自带安全区，无需配置。

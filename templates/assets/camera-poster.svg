@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="视频面板封面占位图">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#060d1c"/>
+      <stop offset="0.6" stop-color="#0b1a33"/>
+      <stop offset="1" stop-color="#050a14"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#13233d"/>
+      <stop offset="1" stop-color="#080f1d"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="0.5" cy="0" r="1">
+      <stop offset="0" stop-color="#ffd479" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#ffb347" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#7dd3fc" fill-opacity="0.05"/>
+    </pattern>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#night)"/>
+  <path d="M0 1080 720 400h480l720 680Z" fill="url(#road)"/>
+  <path d="M960 430v650" stroke="#f8fafc" stroke-opacity="0.5" stroke-width="7" stroke-dasharray="46 38"/>
+  <path d="M760 1080 930 430M1160 1080 990 430" stroke="#7dd3fc" stroke-opacity="0.18" stroke-width="4"/>
+  <g fill="#38bdf8" opacity="0.65">
+    <rect x="300" y="470" width="70" height="26" rx="8"/>
+    <rect x="1560" y="560" width="82" height="30" rx="9"/>
+  </g>
+  <g fill="#f87171" opacity="0.7">
+    <rect x="380" y="470" width="16" height="8" rx="3"/>
+    <rect x="1626" y="560" width="16" height="8" rx="3"/>
+  </g>
+  <g fill="url(#lamp)">
+    <circle cx="250" cy="250" r="200"/>
+    <circle cx="1670" cy="210" r="220"/>
+  </g>
+  <g stroke="#334155" stroke-width="10" opacity="0.9">
+    <path d="M210 0v430M1710 0v390"/>
+  </g>
+  <rect width="1920" height="1080" fill="url(#scan)"/>
+  <rect x="40" y="40" width="1840" height="1000" fill="none" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="22 14"/>
+</svg>

@@ -1743,6 +1743,26 @@ test('text / custom / image 组件可渲染', () => {
   assert.ok(result.html.includes('window.__CHINA_GEO__='))
 })
 
+test('视频面板：video 标签、poster 降级与占位', () => {
+  const layoutWith = widget => ({ title: '视频', layout: { type: 'row', children: [widget] } })
+  const video = renderHtml(layoutWith({
+    type: 'image', id: 'v1', media: 'video', src: 'data:video/mp4;base64,AAAA',
+    poster: 'data:image/png;base64,AA==', controls: true,
+  }))
+  assert.ok(video.html.includes('<video class="image"'))
+  assert.ok(video.html.includes('poster="data:image/png;base64,AA=="'))
+  assert.match(video.html, /autoplay muted loop controls playsinline preload="metadata"/)
+
+  const posterOnly = renderHtml(layoutWith({
+    type: 'image', id: 'v2', media: 'video', poster: 'data:image/png;base64,AA==',
+  }))
+  assert.ok(posterOnly.html.includes('<img class="image is-poster"'), '无 src 时应降级为 poster')
+  assert.ok(!posterOnly.html.includes('<video'), '降级后不应输出 video 标签')
+
+  const empty = renderHtml(layoutWith({ type: 'image', id: 'v3', media: 'video' }))
+  assert.ok(empty.html.includes('class="image-placeholder">VIDEO<'), '无视频无封面应显示 VIDEO 占位')
+})
+
 console.log('\n组合图（combo）')
 function comboOption(series, extra = {}) {
   const spec = {
@@ -5182,6 +5202,20 @@ test('init --template 复制布局模板', () => {
     const spec = JSON.parse(fs.readFileSync(path.join(tmp, 'demo', 'screen.json'), 'utf8'))
     assert.equal(spec.title, '运营监控中心')
     assert.ok(spec.layout.children.length >= 2)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('init --template 同时复制主视觉媒体资产', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-template-media-'))
+  try {
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'screen-gen.mjs'), 'init', path.join(tmp, 'demo'), '--template', 'video-panel',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr)
+    assert.ok(fs.existsSync(path.join(tmp, 'demo', 'assets', 'camera-poster.svg')), '模板封面应随 init 复制')
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })

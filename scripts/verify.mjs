@@ -334,6 +334,7 @@ function main() {
         specPatch,
         timing,
         demo: opts.demo,
+        baseDir: path.dirname(specPath),
         auditSource: auditSettings.sourceText,
         auditAllow: auditSettings.allow,
         force: opts.force,
@@ -343,6 +344,11 @@ function main() {
       fs.mkdirSync(outDir, { recursive: true })
       fs.writeFileSync(htmlPath, result.html, 'utf8')
       fs.writeFileSync(path.join(outDir, 'screen.json'), JSON.stringify(result.doc, null, 2), 'utf8')
+      for (const asset of result.mediaAssets || []) {
+        const target = path.join(outDir, asset.path)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.copyFileSync(asset.from, target)
+      }
       timing.add('write')
       // 写盘成功后才标记产物，避免写失败后 statSync 再抛一次
       renderResult = result

@@ -573,6 +573,11 @@ export async function startLive(opts) {
       const prepared = applyLivePayload(spec, payload, { asOf })
       const result = renderScreen(prepared.spec, { ...renderOptions, data: prepared.data })
       if (stopped) return state
+      for (const asset of result.mediaAssets || []) {
+        const target = path.join(outDir, asset.path)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        if (!fs.existsSync(target)) fs.copyFileSync(asset.from, target)
+      }
       // 数据没变就跳过重建与版本递增，避免浏览器每个间隔都整页刷新
       const hash = contentHash(result.html)
       if (hash === state.hash) {
@@ -635,6 +640,11 @@ export async function startLive(opts) {
     else if (!opts.once) {
       try {
         const result = renderScreen(spec, { ...renderOptions, data: initialData })
+        for (const asset of result.mediaAssets || []) {
+          const target = path.join(outDir, asset.path)
+          fs.mkdirSync(path.dirname(target), { recursive: true })
+          if (!fs.existsSync(target)) fs.copyFileSync(asset.from, target)
+        }
         state.hash = contentHash(result.html)
         writeAtomic(htmlPath, result.html)
         writeAtomic(screenPath, JSON.stringify(result.doc, null, 2))
