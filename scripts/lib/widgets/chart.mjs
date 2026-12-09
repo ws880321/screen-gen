@@ -95,7 +95,7 @@ export default {
       return (Array.isArray(node.nodes) && node.nodes.length > 0)
         || (Array.isArray(node.links) && node.links.length > 0)
     }
-    if (kind === 'tree' || kind === 'sunburst') {
+    if (kind === 'tree' || kind === 'sunburst' || kind === 'treemap') {
       return Array.isArray(node.hierarchy) && node.hierarchy.length > 0
     }
     if (kind === 'heatmap') {
@@ -168,6 +168,7 @@ export default {
         return
       case 'tree':
       case 'sunburst':
+      case 'treemap':
         if (!w.hierarchy?.length) {
           w.hierarchy = [
             { name: '全部业务', children: [
@@ -368,7 +369,7 @@ export default {
         }
       })
     }
-    if (kind === 'tree' || kind === 'sunburst') {
+    if (kind === 'tree' || kind === 'sunburst' || kind === 'treemap') {
       const checkNode = (item, path) => {
         if (!item || typeof item !== 'object') { err(`${label}: ${path} 必须是对象`); return }
         if (!item.name) err(`${label}: ${path} 缺少 name`)

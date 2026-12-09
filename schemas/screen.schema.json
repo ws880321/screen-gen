@@ -1530,7 +1530,8 @@
                 "themeRiver",
                 "candlestick",
                 "graph",
-                "bullet"
+                "bullet",
+                "treemap"
               ]
             },
             "value": {

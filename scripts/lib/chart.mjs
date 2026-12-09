@@ -33,6 +33,7 @@ export const CHART_KINDS = [
   'sankey',
   'tree',
   'sunburst',
+  'treemap',
   'themeRiver',
   'candlestick',
   'bullet',
@@ -306,6 +307,8 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return treeOption(widget, theme)
     case 'sunburst':
       return sunburstOption(widget, theme)
+    case 'treemap':
+      return treemapOption(widget, theme)
     case 'themeRiver':
       return themeRiverOption(widget, theme)
     case 'candlestick':
@@ -542,6 +545,34 @@ function sunburstOption(widget, theme) {
         { r0: '70%', r: '86%', label: { position: 'outside', padding: 2, silent: false } },
       ],
       emphasis: { focus: 'ancestor' },
+    }],
+  }
+}
+
+/** 矩形树图：层级构成，面积编码。 */
+function treemapOption(widget, theme) {
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    series: [{
+      type: 'treemap',
+      data: hierarchyData(widget.hierarchy),
+      roam: false,
+      nodeClick: false,
+      breadcrumb: { show: false },
+      top: 6,
+      left: 6,
+      right: 6,
+      bottom: 6,
+      label: { show: true, color: theme.text, fontSize: 11, fontFamily: theme.font, overflow: 'truncate' },
+      upperLabel: { show: false },
+      itemStyle: { borderColor: theme.bg, borderWidth: 2, gapWidth: 2 },
+      levels: [
+        { itemStyle: { borderWidth: 0, gapWidth: 2 } },
+        { itemStyle: { borderWidth: 0, gapWidth: 2 }, colorSaturation: [0.35, 0.6] },
+        { itemStyle: { borderWidth: 0, gapWidth: 1 }, colorSaturation: [0.45, 0.75] },
+      ],
+      emphasis: { itemStyle: { borderColor: theme.accent2, borderWidth: 2 } },
     }],
   }
 }

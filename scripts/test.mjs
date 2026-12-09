@@ -2017,6 +2017,8 @@ test('层级 / 河流 / K 线 / 拓扑图表 option', () => {
   assert.equal(tree.series[0].data[0].children.length, 1)
   const sun = buildChartOption({ kind: 'sunburst', hierarchy: [{ name: '全部', children: [{ name: 'A', value: 1 }] }] }, theme)
   assert.equal(sun.series[0].type, 'sunburst')
+  const treemap = buildChartOption({ kind: 'treemap', hierarchy: [{ name: '全部', children: [{ name: 'A', value: 1 }] }] }, theme)
+  assert.equal(treemap.series[0].type, 'treemap')
   const river = buildChartOption({
     kind: 'themeRiver', categories: ['1月', '2月'],
     series: [{ name: 'A', data: [1, 2] }, { name: 'B', data: [3, 4] }],

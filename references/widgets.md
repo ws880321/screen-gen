@@ -216,10 +216,10 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 值域固定 **0–3**：`0 无 / 1 低 / 2 中 / 3 高`，渲染器自动生成语义色 visualMap（绿/黄/红），不要再自造色阶。
 - 单元格不要放长标签；详细字段放到下方表格或 tooltip。
 
-### 层级 / 旭日（tree / sunburst）
+### 层级 / 旭日 / 树图（tree / sunburst / treemap）
 
 - 用于组织架构、业务分类、目录层级；`hierarchy: [{ name, value?, color?, children?[] }]`。
-- `tree` 适合看层级关系，`sunburst` 适合看层级构成占比；同一份 `hierarchy` 可以切换。
+- `tree` 适合看层级关系，`sunburst` 适合看层级构成占比，`treemap` 用矩形面积表达层级构成；同一份 `hierarchy` 可以切换。
 - 叶节点写 `value`；父节点可省略，由叶节点汇总。层级建议 ≤4 层、节点 ≤40。
 
 ```json
