@@ -111,7 +111,7 @@ node scripts/bench.mjs list
 - `scripts/bench.mjs` + `benchmarks/bench.json` 记录「需求原文 → screen.json → dist → 评分 → 耗时/token」。用户要求做第 N 个验证需求时：`bench add`（登记原文）→ `bench start`（记录会话 offset）→ 生成/渲染 → `bench finish --spec --dist --render-ms`（复制产物、截图、汇总 token、跑 screen-score、重建页面）。
 - token 来自 Claude Code 会话 JSONL：`finish` 读取 `start` 记录的字节偏移之后新增的 assistant 消息，按 `message.id` 去重；会话切换时按 `startedAt` 回退到最新会话。手动覆盖用 `--tokens-total`。
 - 评分走本机 `~/.claude/skills/screen-score`（`python3.10` + numpy/Pillow）；产出 `score/{result,evidence,gate}.json` 与 `report.md`。页面 `benchmarks/index.html` 由 `bench build` 生成，单文件离线。
-- `finish` / `seal` 会把生成当时的 skill 产物固化为快照：`meta.artifacts` 记录 dist/index.html、截图、spec、评分等文件的字节数与 sha256，`meta.skill` 记录 skill 版本/DSL/提交；`bench verify` 复核未被改动。`dist/` 与截图作为历史证据入库，不再忽略。
+- `finish` / `seal` 会把生成当时的 skill 产物固化为快照：`meta.artifacts` 记录 dist/index.html、截图、spec、评分等文件的字节数与 sha256，`meta.skill` 记录 skill 版本/DSL/提交；`bench verify` 复核未被改动。案例目录、产物与生成页面只保留本地，不入库；工具代码与 README 仍提交。
 
 ## Conventions and gotchas
 - ESM only, zero dependencies, Node >=18.

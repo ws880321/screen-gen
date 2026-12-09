@@ -2,9 +2,10 @@
 .tmp-*
 node_modules/
 dist/
-# 验证台账里的产物是历史快照，要入库
-!benchmarks/projects/*/dist/
-!benchmarks/projects/*/dist/**
+# 验证台账的案例、产物与生成页面只保留本地，不入库；工具代码与 README 仍提交
+benchmarks/projects/
+benchmarks/index.html
+benchmarks/bench.json
 .screen-cache/
 
 # 本地演示产物，不入库

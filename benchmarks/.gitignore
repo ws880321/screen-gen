@@ -1,2 +1,5 @@
-# 产物是生成当时的 skill 快照，默认随台账一起入库（dist/index.html + screenshot.png）。
-# 如果后续 100 条体积太大，再在这里改为外置存储，并在 meta.json 保留 artifacts 哈希。
+# 案例、产物、生成页面只保留本地，不入库。
+# 工具代码（scripts/bench.mjs、lib/bench-*.mjs）与本 README 正常提交。
+projects/
+index.html
+bench.json
