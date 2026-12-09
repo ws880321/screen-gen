@@ -34,6 +34,7 @@ import {
   requireRequirement,
   saveBench,
   summarizeBench,
+  summarizePatterns,
   usageFromMeta,
 } from './lib/bench-store.mjs'
 import { renderBenchSite } from './lib/bench-site.mjs'
@@ -50,12 +51,13 @@ function usage() {
 
 用法:
   bench init [--target 100]
-  bench add --id R001 --title "标题" [--industry 行业] [--tags a,b] [--requirement prd.md]
+  bench add --id R001 --title "标题" [--industry 行业] [--tags a,b] [--patterns H2,L1,K1,S9] [--requirement prd.md]
   bench start --id R001 [--model 模型名]
   bench finish --id R001 --spec screen.json --dist dist
        [--screenshot screen.png] [--render-ms 1200] [--profile default]
        [--tokens-total 12345] [--no-score] [--no-build]
   bench score --id R001 [--profile default]
+  bench tag --id R001 --patterns H2,L1,K1,S9
   bench seal --id R001      # 记录产物 sha256 + skill 版本/提交
   bench verify --id R001    # 复核产物快照是否被改动
   bench build
@@ -288,7 +290,8 @@ function doAdd(opts) {
   const title = opts.title || opts._[1]
   if (!id || !title) throw new Error('用法：bench add --id R001 --title "标题" --requirement prd.md')
   const tags = opts.tags ? String(opts.tags).split(',').map(tag => tag.trim()).filter(Boolean) : []
-  const item = addRequirement(bench, { id, title, industry: opts.industry, tags })
+  const patterns = opts.patterns ? String(opts.patterns).split(',').map(item => item.trim()).filter(Boolean) : []
+  const item = addRequirement(bench, { id, title, industry: opts.industry, tags, patterns })
   const dir = projectDir(root, item.id)
   fs.mkdirSync(dir, { recursive: true })
   let text
@@ -329,6 +332,7 @@ function doStart(opts) {
     model: opts.model || previous.model || '',
     commit: gitCommit(),
     tokens: null,
+    patterns: item.patterns || previous.patterns || [],
     sample: false,
     warnings: [],
   }
@@ -375,6 +379,7 @@ function doFinish(opts) {
     durationMs: Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt)),
     renderMs: opts.renderMs !== undefined ? Number(opts.renderMs) : (meta.renderMs ?? null),
     profile: opts.profile || meta.profile || bench.profile || 'default',
+    patterns: item.patterns || meta.patterns || [],
     model: opts.model || meta.model || (tokens?.models || []).join(', ') || '',
     commit: meta.commit || gitCommit(),
     tokens,
@@ -411,6 +416,7 @@ function doFinish(opts) {
     durationMs: nextMeta.durationMs,
     tokens: tokens?.total ?? null,
     sample: false,
+    patterns: item.patterns || meta.patterns || [],
   }
   saveBench(root, bench)
   if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
@@ -441,6 +447,23 @@ function doScore(opts) {
   saveBench(root, bench)
   if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
   log(opts, { ok: true, id: item.id, score }, `✓ ${item.id} 评分：${score.score}（${score.grade}）· ${score.decision || '—'}`)
+}
+
+function doTag(opts) {
+  const root = opts.root
+  const bench = loadBench(root)
+  const item = requireRequirement(bench, opts.id || opts._[0])
+  if (!opts.patterns) throw new Error('用法：bench tag --id R001 --patterns H2,L1,K1,S9')
+  item.patterns = String(opts.patterns).split(',').map(value => value.trim()).filter(Boolean)
+  const metaFile = path.join(projectDir(root, item.id), 'meta.json')
+  const meta = readJson(metaFile)
+  if (meta) {
+    meta.patterns = item.patterns
+    fs.writeFileSync(metaFile, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
+  }
+  saveBench(root, bench)
+  if (!opts.noBuild) doBuild({ ...opts, json: false, quiet: true })
+  log(opts, { ok: true, id: item.id, patterns: item.patterns }, `✓ ${item.id} 模式：${item.patterns.join(' / ')}`)
 }
 
 function doSeal(opts) {
@@ -508,7 +531,8 @@ function doBuild(opts) {
   const bench = loadBench(root)
   const entries = collectEntries(root, bench)
   const summary = summarizeBench(bench)
-  const html = renderBenchSite({ root, bench, entries, summary })
+  const patterns = summarizePatterns(entries)
+  const html = renderBenchSite({ root, bench, entries, summary, patterns })
   fs.mkdirSync(root, { recursive: true })
   fs.writeFileSync(benchPaths(root).site, html, 'utf8')
   if (opts.quiet) return
@@ -589,6 +613,7 @@ function main() {
       case 'start': doStart(opts); break
       case 'finish': doFinish(opts); break
       case 'score': doScore(opts); break
+      case 'tag': doTag(opts); break
       case 'seal': doSeal(opts); break
       case 'verify': doVerify(opts); break
       case 'build': doBuild(opts); break

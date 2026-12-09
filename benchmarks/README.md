@@ -53,6 +53,7 @@ node scripts/bench.mjs finish --id R001 \
 
 # 5. 单独重跑评分 / 重建页面
 node scripts/bench.mjs score --id R001
+node scripts/bench.mjs tag --id R001 --patterns H2,L1,K1,S9   # 模式标签
 node scripts/bench.mjs seal --id R001     # 固化产物哈希 + skill 版本/提交
 node scripts/bench.mjs verify --id R001   # 复核快照未被改动
 node scripts/bench.mjs build
@@ -89,7 +90,8 @@ node scripts/bench.mjs list
 
 - 完成度、平均分、可用率、平均耗时/token、阻断数
 - 评分趋势条
-- 搜索 / 状态 / 90+ / 阻断 / 行业筛选
+- 搜索 / 状态 / 90+ / 阻断 / 行业 / 模式筛选
+- 模式效果：按 H/L/K/S 聚合平均分、耗时、token
 - 列表只保留缩略图、标题、行业与分数；所有细节都在弹窗里
 - 点击记录打开全屏弹窗，页签切换「需求原文 / 成片 / 评分 / 文件」；成片用 iframe 等比缩放，spec、评分报告、gate、meta、截图都在弹窗内预览，不新开窗口
 - 深链 `benchmarks/index.html#R001` 直接打开该条弹窗

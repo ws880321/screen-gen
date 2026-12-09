@@ -126,7 +126,7 @@ function stat(label, value, sub = '') {
  * @param {{ root: string, bench: object, entries: Array, summary: object }} input
  * @returns {string}
  */
-export function renderBenchSite({ root, bench, entries, summary }) {
+export function renderBenchSite({ root, bench, entries, summary, patterns = [] }) {
   const withFiles = entries.map(entry => ({ entry, files: availability(root, entry) }))
   const rows = withFiles.map(({ entry, files }, index) => runCard(entry, index, files)).join('')
   const done = summary.done
@@ -137,6 +137,7 @@ export function renderBenchSite({ root, bench, entries, summary }) {
     title: entry.title,
     industry: entry.industry,
     tags: entry.tags,
+    patterns: entry.patterns || [],
     status: entry.status,
     score: entry.score,
     grade: entry.grade,
@@ -225,6 +226,15 @@ h1 em{font-style:italic;color:var(--acid)}
 .trend-bar b{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font:10px/1 var(--mono);color:var(--muted)}
 .trend-empty,.trend-note{margin:0;color:var(--dim);font:11px/1.5 var(--mono)}
 .trend-note{margin-top:8px}
+.patterns{margin-top:26px;border:1px solid var(--line);border-radius:16px;padding:18px 22px;background:rgba(10,14,20,.5)}
+.pattern-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.pattern-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:rgba(20,27,37,.42)}
+.pattern-card>b{font:600 16px/1 var(--mono);color:var(--cyan)}
+.pattern-count{display:inline-block;margin-left:8px;color:var(--dim);font:10px/1 var(--mono)}
+.pattern-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 0}
+.pattern-card dt{font:9px/1 var(--mono);letter-spacing:.08em;color:var(--dim)}
+.pattern-card dd{margin:4px 0 0;font:12px/1 var(--mono)}
+.tag.is-pattern{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent)}
 .controls{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;gap:10px;
   margin:32px 0 16px;padding:12px 0;background:linear-gradient(180deg,rgba(7,9,12,.96),rgba(7,9,12,.82) 80%,transparent)}
 .controls input,.controls select{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
@@ -403,6 +413,17 @@ h1 em{font-style:italic;color:var(--acid)}
     ${trendBars(entries)}
   </section>
 
+  <section class="patterns" aria-label="模式效果">
+    <div class="trend-head"><span>Pattern effect</span><b>同一模式的平均分 / 耗时 / token</b></div>
+    <div class="pattern-grid">
+      ${patterns.map(item => `<div class="pattern-card" data-pattern="${esc(item.pattern)}">
+        <b>${esc(item.pattern)}</b>
+        <span class="pattern-count">${item.count} 条</span>
+        <dl><div><dt>平均分</dt><dd>${item.avgScore ?? '—'}</dd></div><div><dt>耗时</dt><dd>${fmtDuration(item.avgDurationMs)}</dd></div><div><dt>TOKEN</dt><dd>${fmtTokens(item.avgTokens)}</dd></div></dl>
+      </div>`).join('') || '<p class="trend-empty">先给记录打模式标签，这里会出现模式效果。</p>'}
+    </div>
+  </section>
+
   <section class="controls" aria-label="筛选">
     <input id="q" type="search" placeholder="搜索需求 ID / 标题 / 行业 / 标签…" autocomplete="off"/>
     <button class="chip is-active" data-filter="all" type="button">全部</button>
@@ -411,6 +432,7 @@ h1 em{font-style:italic;color:var(--acid)}
     <button class="chip" data-filter="high" type="button">90+</button>
     <button class="chip" data-filter="block" type="button">阻断</button>
     <select id="industry" aria-label="行业筛选"><option value="">全部行业</option></select>
+    <select id="pattern" aria-label="模式筛选"><option value="">全部模式</option></select>
     <span class="spacer"></span>
     <span class="count" id="count">${entries.length} 条</span>
   </section>
@@ -482,6 +504,7 @@ h1 em{font-style:italic;color:var(--acid)}
   var runs = Array.prototype.slice.call(document.querySelectorAll('.run'));
   var q = document.getElementById('q');
   var industry = document.getElementById('industry');
+  var patternSelect = document.getElementById('pattern');
   var count = document.getElementById('count');
   var chips = Array.prototype.slice.call(document.querySelectorAll('[data-filter]'));
   var filter = 'all';
@@ -490,6 +513,7 @@ h1 em{font-style:italic;color:var(--acid)}
   industries.sort().forEach(function(name){
     var option = document.createElement('option'); option.value = name; option.textContent = name; industry.appendChild(option);
   });
+  data.forEach(function(item){ (item.patterns||[]).forEach(function(pattern){ if (![...patternSelect.options].some(o=>o.value===pattern)) { var o=document.createElement('option'); o.value=pattern; o.textContent=pattern; patternSelect.appendChild(o); } }); });
   function apply(){
     var term = (q.value || '').trim().toLowerCase();
     var show = 0;
@@ -502,6 +526,7 @@ h1 em{font-style:italic;color:var(--acid)}
       else if (filter === 'high') ok = Number(row.getAttribute('data-score')) >= 90;
       else if (filter === 'block') ok = (item.blockingCodes || []).length > 0;
       if (ok && industry.value) ok = item.industry === industry.value;
+      if (ok && patternSelect.value) ok = (item.patterns || []).includes(patternSelect.value);
       if (ok && term) ok = String(row.getAttribute('data-search') || '').indexOf(term) >= 0;
       row.hidden = !ok;
       if (ok) show += 1;
@@ -518,6 +543,7 @@ h1 em{font-style:italic;color:var(--acid)}
   });
   q.addEventListener('input', apply);
   industry.addEventListener('change', apply);
+  patternSelect.addEventListener('change', apply);
   apply();
 
   function escapeHtml(value){
@@ -679,7 +705,7 @@ h1 em{font-style:italic;color:var(--acid)}
     current = item;
     mId.textContent = item.id;
     mTitle.textContent = item.title;
-    mTags.innerHTML = tagHtml(item);
+    mTags.innerHTML = tagHtml(item) + (item.patterns || []).map(function(pattern){ return '<em class="tag is-pattern">' + escapeHtml(pattern) + '</em>'; }).join('');
     mScore.className = 'modal-score ' + scoreClass(item.score);
     mScore.innerHTML = '<b>' + fmt(item.score) + '</b><small>' + escapeHtml(item.grade || (item.status === 'done' ? '未评分' : '待完成')) + '</small>';
     mMeta.innerHTML = [

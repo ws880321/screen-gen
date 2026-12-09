@@ -41,7 +41,7 @@ import { buildPlan, formatPlan } from './plan.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
-import { parseUsage, summarizeBench } from './lib/bench-store.mjs'
+import { parseUsage, summarizeBench, summarizePatterns } from './lib/bench-store.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
@@ -871,6 +871,17 @@ test('fmt 保持语义：格式化前后渲染产物一致', () => {
     const formatted = JSON.parse(formatJson(spec))
     assert.equal(renderHtml(formatted).html, renderHtml(spec).html, `${name} 格式化改变了渲染结果`)
   }
+})
+
+test('lint DSL061：同屏 KPI 形态超过 2 种', () => {
+  const spec = {
+    title: 'kpi lint', layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k1', title: 'A', value: 1 },
+      { type: 'kpi', id: 'k2', title: 'B', value: 2, variant: 'ring' },
+      { type: 'kpi', id: 'k3', title: 'C', value: 3, variant: 'odometer' },
+    ] },
+  }
+  assert.ok(lintSpec(spec).findings.some(finding => finding.code === 'DSL061'), '应提示 KPI 形态过多')
 })
 
 test('lint CLI 输出稳定规则码', () => {
@@ -3511,6 +3522,13 @@ test('bench CLI：init / add / finish / build 生成验证页', () => {
     assert.ok(meta.skill?.version, 'finish 应记录 skill 版本')
     const verify = run(['verify', '--id', 'R001'])
     assert.equal(verify.status, 0, verify.stderr || verify.stdout)
+    const tag = run(['tag', '--id', 'R001', '--patterns', 'H2,L1,K1'])
+    assert.equal(tag.status, 0, tag.stderr)
+    const tagged = JSON.parse(fs.readFileSync(path.join(root, 'bench.json'), 'utf8'))
+    assert.deepEqual(tagged.requirements[0].patterns, ['H2', 'L1', 'K1'])
+    const patternSummary = summarizePatterns([{ patterns: ['H2', 'L1', 'K1'], score: 80, durationMs: 1000, tokens: 10 }, { patterns: ['H2'], score: 90, durationMs: 2000, tokens: 20 }])
+    assert.equal(patternSummary.find(item => item.pattern === 'H2').count, 2)
+    assert.equal(patternSummary.find(item => item.pattern === 'H2').avgScore, 85)
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     assert.ok(html.includes('100 个需求'))
     assert.ok(html.includes('测试需求'))

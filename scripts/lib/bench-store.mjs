@@ -87,6 +87,7 @@ export function addRequirement(bench, input) {
     title: String(input.title),
     industry: input.industry ? String(input.industry) : '',
     tags: Array.isArray(input.tags) ? input.tags : [],
+    patterns: Array.isArray(input.patterns) ? input.patterns : [],
     status: 'pending',
     project: projectSlug(input.id),
     createdAt: new Date().toISOString(),
@@ -211,6 +212,32 @@ export function usageFromMeta(meta, now = new Date().toISOString()) {
   return usage
 }
 
+/** 按 H/L/K/S 模式聚合：样本数、平均分、平均耗时/token。 */
+export function summarizePatterns(entries) {
+  const map = new Map()
+  for (const entry of entries) {
+    for (const pattern of entry.patterns || []) {
+      if (!pattern) continue
+      if (!map.has(pattern)) map.set(pattern, { pattern, count: 0, scores: [], durations: [], tokens: [] })
+      const bucket = map.get(pattern)
+      bucket.count += 1
+      if (Number.isFinite(entry.score)) bucket.scores.push(entry.score)
+      if (Number.isFinite(entry.durationMs)) bucket.durations.push(entry.durationMs)
+      if (Number.isFinite(entry.tokens)) bucket.tokens.push(entry.tokens)
+    }
+  }
+  const avg = values => (values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null)
+  return [...map.values()]
+    .map(item => ({
+      pattern: item.pattern,
+      count: item.count,
+      avgScore: avg(item.scores),
+      avgDurationMs: avg(item.durations),
+      avgTokens: avg(item.tokens),
+    }))
+    .sort((a, b) => b.count - a.count || String(a.pattern).localeCompare(String(b.pattern)))
+}
+
 export function summarizeBench(bench) {
   const total = bench.requirements.length
   const done = bench.requirements.filter(item => item.status === 'done').length
@@ -262,6 +289,7 @@ export function collectEntries(root, bench) {
       title: item.title,
       industry: item.industry || '',
       tags: item.tags || [],
+      patterns: item.patterns || meta.patterns || [],
       status: item.status || 'pending',
       createdAt: item.createdAt || null,
       completedAt: item.completedAt || meta.finishedAt || null,

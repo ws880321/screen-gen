@@ -74,7 +74,21 @@ export function lintSpec(spec, options = {}) {
   for (const line of validation.warnings) add(findings, seen, structuredError(line, 'warn'))
   for (const line of validation.infos) add(findings, seen, structuredError(line, 'info'))
 
-  for (const widget of flattenWidgets(spec?.layout)) {
+  const widgets = flattenWidgets(spec?.layout)
+  const kpiVariants = new Set()
+  for (const widget of widgets) {
+    if (widget?.type === 'kpi') kpiVariants.add(widget.variant || 'number')
+  }
+  if (kpiVariants.size > 2) {
+    add(findings, seen, {
+      code: 'DSL061',
+      level: 'warn',
+      path: 'layout',
+      message: `同屏 KPI 形态有 ${kpiVariants.size} 种（${[...kpiVariants].join(' / ')}），建议最多 2 种，避免指标视觉失焦`,
+    })
+  }
+
+  for (const widget of widgets) {
     if (widget?.id && !KEBAB_ID.test(widget.id)) {
       add(findings, seen, {
         code: 'DSL011',
