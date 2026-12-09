@@ -31,6 +31,11 @@ export const CHART_KINDS = [
   'funnel',
   'heatmap',
   'sankey',
+  'tree',
+  'sunburst',
+  'themeRiver',
+  'candlestick',
+  'graph',
   'combo',
 ]
 
@@ -198,7 +203,7 @@ function buildChartOptionBody(widget, theme, size = {}) {
 }
 
 // 地图/飞线/特效散点做形变会糊成一团，只让数据类系列参与过渡
-const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap', 'heatmap', 'sankey'])
+const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap', 'heatmap', 'sankey', 'themeRiver', 'tree', 'sunburst', 'candlestick'])
 
 /**
  * 统一动效：入场补间更长、切状态走缓入缓出，数据系列开 universalTransition。
@@ -296,6 +301,16 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return heatmapOption(widget, theme)
     case 'sankey':
       return sankeyOption(widget, theme, size)
+    case 'tree':
+      return treeOption(widget, theme)
+    case 'sunburst':
+      return sunburstOption(widget, theme)
+    case 'themeRiver':
+      return themeRiverOption(widget, theme)
+    case 'candlestick':
+      return candlestickOption(widget, theme)
+    case 'graph':
+      return graphOption(widget, theme)
     case 'combo':
       return comboOption(widget, theme, size)
     default:
@@ -451,6 +466,186 @@ function sankeyOption(widget, theme, size = {}) {
       },
       data,
       links,
+    }],
+  }
+}
+
+/** 层级数据 → ECharts tree/sunburst 的 data。 */
+function hierarchyData(nodes) {
+  return (Array.isArray(nodes) ? nodes : []).filter(node => node && node.name).map(node => {
+    const out = { name: String(node.name) }
+    if (node.value !== undefined) out.value = Number(node.value)
+    if (node.color) out.itemStyle = { color: node.color }
+    if (Array.isArray(node.children) && node.children.length) out.children = hierarchyData(node.children)
+    return out
+  })
+}
+
+/** 树图：组织、目录、分类层级。 */
+function treeOption(widget, theme) {
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    series: [{
+      type: 'tree',
+      data: hierarchyData(widget.hierarchy),
+      layout: 'orthogonal',
+      orient: 'LR',
+      top: '4%',
+      left: '8%',
+      bottom: '4%',
+      right: '20%',
+      symbolSize: 7,
+      initialTreeDepth: 2,
+      expandAndCollapse: false,
+      roam: false,
+      label: {
+        show: true,
+        position: 'left',
+        verticalAlign: 'middle',
+        align: 'right',
+        color: theme.text2,
+        fontSize: 10,
+        fontFamily: theme.font,
+      },
+      leaves: {
+        label: { show: true, position: 'right', align: 'left', color: theme.text2 },
+      },
+      itemStyle: { color: withAlpha(theme.accent, 0.85), borderColor: theme.accent2, borderWidth: 1 },
+      lineStyle: { color: withAlpha(theme.accent, 0.28), width: 1.2, curveness: 0.5 },
+      emphasis: { focus: 'descendant' },
+    }],
+  }
+}
+
+/** 旭日图：层级构成占比。 */
+function sunburstOption(widget, theme) {
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    series: [{
+      type: 'sunburst',
+      data: hierarchyData(widget.hierarchy),
+      radius: ['10%', '86%'],
+      center: ['50%', '52%'],
+      nodeClick: false,
+      sort: null,
+      label: { rotate: 'radial', color: theme.text, fontSize: 10, fontFamily: theme.font },
+      itemStyle: { borderColor: theme.bg, borderWidth: 1.5 },
+      levels: [
+        {},
+        { r0: '10%', r: '42%', label: { rotate: 0 } },
+        { r0: '42%', r: '70%', label: { align: 'right' } },
+        { r0: '70%', r: '86%', label: { position: 'outside', padding: 2, silent: false } },
+      ],
+      emphasis: { focus: 'ancestor' },
+    }],
+  }
+}
+
+/** 主题河流：多类别随时间的构成变化。 */
+function themeRiverOption(widget, theme) {
+  const categories = widget.categories || []
+  const series = widget.series || []
+  const data = []
+  categories.forEach((category, index) => {
+    for (const item of series) {
+      const value = Number(item.data?.[index])
+      if (Number.isFinite(value)) data.push([index, value, item.name || '系列'])
+    }
+  })
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    legend: legendFor(theme, series, series.length > 1),
+    singleAxis: {
+      top: 34,
+      bottom: 26,
+      left: 12,
+      right: 12,
+      type: 'category',
+      boundaryGap: false,
+      data: categories,
+      axisLabel: baseText(theme),
+      axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.18) } },
+      axisTick: { show: false },
+      splitLine: { show: false },
+    },
+    series: [{
+      type: 'themeRiver',
+      data,
+      label: { show: false },
+      itemStyle: { opacity: 0.86 },
+      emphasis: { focus: 'series' },
+      lineStyle: { width: 1 },
+    }],
+  }
+}
+
+/** K 线：开盘/收盘/最低/最高。 */
+function candlestickOption(widget, theme) {
+  const categories = widget.categories || []
+  const series = (widget.series || []).map((item, index) => ({
+    name: item.name || `系列${index + 1}`,
+    type: 'candlestick',
+    data: item.data || [],
+    itemStyle: {
+      color: theme.ok,
+      color0: theme.bad,
+      borderColor: theme.ok,
+      borderColor0: theme.bad,
+      shadowBlur: 10,
+      shadowColor: withAlpha(theme.accent, 0.2),
+    },
+  }))
+  return {
+    animationDuration: 700,
+    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    legend: legendFor(theme, series, series.length > 1),
+    grid: grid(series.length > 1),
+    xAxis: {
+      type: 'category',
+      data: categories,
+      ...axisCommon(theme),
+      axisLabel: categoryAxisLabel(theme, categories),
+      splitLine: { show: false },
+    },
+    yAxis: { type: 'value', scale: true, ...axisCommon(theme), axisLine: { show: false } },
+    series,
+  }
+}
+
+/** 拓扑/关系图：节点 + 边，力导向或环形。 */
+function graphOption(widget, theme) {
+  const nodesIn = (Array.isArray(widget.nodes) ? widget.nodes : []).filter(node => node && node.name)
+  const linksIn = (Array.isArray(widget.links) ? widget.links : []).filter(link => link && link.source && link.target)
+  const colors = theme.colors || []
+  const maxValue = Math.max(1, ...nodesIn.map(node => Math.abs(Number(node.value)) || 0))
+  const nodes = nodesIn.map((node, index) => ({
+    name: String(node.name),
+    value: Number(node.value) || 0,
+    symbolSize: 10 + Math.round(((Math.abs(Number(node.value)) || 0) / maxValue) * 18),
+    itemStyle: { color: node.color || colors[index % Math.max(1, colors.length)] || theme.accent },
+  }))
+  const links = linksIn.map(link => ({
+    source: String(link.source),
+    target: String(link.target),
+    value: Number(link.value) || 0,
+  }))
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    series: [{
+      type: 'graph',
+      layout: 'force',
+      data: nodes,
+      links,
+      roam: true,
+      draggable: true,
+      force: { repulsion: 90, edgeLength: [40, 120], gravity: 0.12 },
+      label: { show: true, color: theme.text2, fontSize: 10, fontFamily: theme.font },
+      lineStyle: { color: withAlpha(theme.accent, 0.32), width: 1.1, curveness: 0.12 },
+      emphasis: { focus: 'adjacency', lineStyle: { width: 2.2 }, itemStyle: { shadowBlur: 18, shadowColor: withAlpha(theme.accent, 0.5) } },
     }],
   }
 }

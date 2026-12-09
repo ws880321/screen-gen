@@ -1,0 +1,342 @@
+{
+  "version": "1.0",
+  "title": "高级图表形态",
+  "theme": "deep-space",
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.26,
+        "gap": 14,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "k1",
+            "title": "层级节点",
+            "value": 18,
+            "unit": "个",
+            "delta": 3.2
+          },
+          {
+            "type": "kpi",
+            "id": "k2",
+            "title": "主题流",
+            "value": 3,
+            "unit": "类",
+            "delta": 0
+          },
+          {
+            "type": "kpi",
+            "id": "k3",
+            "title": "拓扑边",
+            "value": 6,
+            "unit": "条",
+            "delta": 0
+          },
+          {
+            "type": "kpi",
+            "id": "k4",
+            "title": "波动区间",
+            "value": 104,
+            "unit": "点",
+            "delta": 1.6
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "c-tree",
+            "title": "业务层级",
+            "kind": "tree",
+            "weight": 1,
+            "hierarchy": [
+              {
+                "name": "全部业务",
+                "children": [
+                  {
+                    "name": "数字员工",
+                    "value": 612,
+                    "children": [
+                      {
+                        "name": "智能问答",
+                        "value": 286
+                      },
+                      {
+                        "name": "文档处理",
+                        "value": 196
+                      },
+                      {
+                        "name": "流程自动化",
+                        "value": 130
+                      }
+                    ]
+                  },
+                  {
+                    "name": "MaaS",
+                    "value": 386,
+                    "children": [
+                      {
+                        "name": "模型调用",
+                        "value": 218
+                      },
+                      {
+                        "name": "应用开发",
+                        "value": 108
+                      },
+                      {
+                        "name": "算力调度",
+                        "value": 60
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "c-sun",
+            "title": "构成旭日",
+            "kind": "sunburst",
+            "weight": 1,
+            "hierarchy": [
+              {
+                "name": "全部",
+                "children": [
+                  {
+                    "name": "数字员工",
+                    "value": 612,
+                    "children": [
+                      {
+                        "name": "问答",
+                        "value": 286
+                      },
+                      {
+                        "name": "文档",
+                        "value": 196
+                      },
+                      {
+                        "name": "流程",
+                        "value": 130
+                      }
+                    ]
+                  },
+                  {
+                    "name": "MaaS",
+                    "value": 386,
+                    "children": [
+                      {
+                        "name": "模型",
+                        "value": 218
+                      },
+                      {
+                        "name": "开发",
+                        "value": 108
+                      },
+                      {
+                        "name": "算力",
+                        "value": 60
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "c-graph",
+            "title": "系统拓扑",
+            "kind": "graph",
+            "weight": 1,
+            "nodes": [
+              {
+                "name": "统一网关",
+                "value": 80
+              },
+              {
+                "name": "认证中心",
+                "value": 50
+              },
+              {
+                "name": "模型路由",
+                "value": 70
+              },
+              {
+                "name": "计费中心",
+                "value": 40
+              },
+              {
+                "name": "Token 平台",
+                "value": 60
+              },
+              {
+                "name": "数字员工",
+                "value": 90
+              },
+              {
+                "name": "MaaS",
+                "value": 85
+              }
+            ],
+            "links": [
+              {
+                "source": "统一网关",
+                "target": "认证中心",
+                "value": 1
+              },
+              {
+                "source": "统一网关",
+                "target": "模型路由",
+                "value": 2
+              },
+              {
+                "source": "模型路由",
+                "target": "计费中心",
+                "value": 2
+              },
+              {
+                "source": "模型路由",
+                "target": "Token 平台",
+                "value": 2
+              },
+              {
+                "source": "数字员工",
+                "target": "统一网关",
+                "value": 1
+              },
+              {
+                "source": "MaaS",
+                "target": "统一网关",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "c-river",
+            "title": "构成河流",
+            "kind": "themeRiver",
+            "weight": 1.4,
+            "categories": [
+              "1月",
+              "2月",
+              "3月",
+              "4月",
+              "5月",
+              "6月"
+            ],
+            "series": [
+              {
+                "name": "数字员工",
+                "data": [
+                  62,
+                  70,
+                  76,
+                  84,
+                  92,
+                  98
+                ]
+              },
+              {
+                "name": "MaaS",
+                "data": [
+                  38,
+                  42,
+                  46,
+                  52,
+                  58,
+                  64
+                ]
+              },
+              {
+                "name": "生态",
+                "data": [
+                  18,
+                  20,
+                  22,
+                  25,
+                  27,
+                  30
+                ]
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "c-candle",
+            "title": "月度区间",
+            "kind": "candlestick",
+            "weight": 1,
+            "categories": [
+              "1月",
+              "2月",
+              "3月",
+              "4月",
+              "5月",
+              "6月"
+            ],
+            "series": [
+              {
+                "name": "指数",
+                "data": [
+                  [
+                    82,
+                    88,
+                    79,
+                    91
+                  ],
+                  [
+                    88,
+                    86,
+                    84,
+                    92
+                  ],
+                  [
+                    86,
+                    94,
+                    85,
+                    96
+                  ],
+                  [
+                    94,
+                    91,
+                    88,
+                    98
+                  ],
+                  [
+                    91,
+                    99,
+                    90,
+                    102
+                  ],
+                  [
+                    99,
+                    96,
+                    94,
+                    104
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "subtitle": "ADVANCED CHARTS · TREE / SUNBURST / GRAPH / RIVER / CANDLE"
+}

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`f551b6c91a1f48c0a0814265c2b47516844675da9f459cc4fe75cf6d26843e17`
+> DSL 版本：`1.0` · schema sha256：`fc8ee4220fbe914ec9778a0c3457cb7af8c4de63ca2419d413b7ae872d598cd3`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -157,7 +157,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` |  |
 | `value` | 否 | number \| string | gauge / ring 的单值 |
 | `unit` | 否 | `string` | gauge / ring / sankey 单位 |
 | `color` | 否 | `string` | gauge / ring 主色 |
@@ -187,6 +187,7 @@
 | `y2Min` | 否 | `number` | 右轴最小值 |
 | `y2Max` | 否 | `number` | 右轴最大值 |
 | `linkGroup` | 否 | `string` | 与同组 metrics 做悬停联动 |
+| `hierarchy` | 否 | array<`hierarchyNode`> | tree / sunburst 的层级数据：{ name, value?, color?, children?[] } |
 
 #### chart.nodes
 
@@ -887,6 +888,15 @@
 | `rightWidth` | 否 | `number` | 右栏占内容区宽度比例，默认 0.18 |
 | `topHeight` | 否 | `number` | 顶部条占内容区高度比例，默认 0.12 |
 | `bottomHeight` | 否 | `number` | 底部条占内容区高度比例，默认 0.20 |
+
+### hierarchyNode
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 是 | `string` |  |
+| `value` | 否 | `number` |  |
+| `color` | 否 | `string` |  |
+| `children` | 否 | array<`hierarchyNode`> |  |
 
 ## 主题
 

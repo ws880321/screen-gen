@@ -1524,7 +1524,12 @@
                 "funnel",
                 "heatmap",
                 "sankey",
-                "combo"
+                "combo",
+                "tree",
+                "sunburst",
+                "themeRiver",
+                "candlestick",
+                "graph"
               ]
             },
             "value": {
@@ -1738,6 +1743,14 @@
             "linkGroup": {
               "type": "string",
               "description": "与同组 metrics 做悬停联动"
+            },
+            "hierarchy": {
+              "type": "array",
+              "maxItems": 80,
+              "items": {
+                "$ref": "#/$defs/hierarchyNode"
+              },
+              "description": "tree / sunburst 的层级数据：{ name, value?, color?, children?[] }"
             }
           },
           "required": [
@@ -3385,6 +3398,31 @@
       },
       "additionalProperties": false,
       "description": "中央 hero + 左右信息栏 + 可选顶部 KPI 条/底部明细条的布局；hero 区域天然不被侧栏/底栏覆盖"
+    },
+    "hierarchyNode": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/hierarchyNode"
+          }
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

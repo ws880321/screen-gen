@@ -20,6 +20,10 @@
 | 完成度 / 当前水位 | `progress` 或 `chart` + `gauge` |
 | 流程转化 | `chart` + `funnel` |
 | 能量/资金多级流向（带流量） | `chart` + `sankey` |
+| 组织/目录层级 | `chart` + `tree` / `sunburst` |
+| 多类别构成随时间变化 | `chart` + `themeRiver` |
+| 价格/区间/波动 | `chart` + `candlestick` |
+| 系统依赖/关系拓扑 | `chart` + `graph` |
 | 地理分布 | `map` |
 | 排行 | `rank` |
 | 明细记录 | `table` |
@@ -210,6 +214,36 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `categories` 是横轴，`yCategories` 是纵轴；`series[0].data` 写 `[xIndex, yIndex, value]` 三元组。
 - 值域固定 **0–3**：`0 无 / 1 低 / 2 中 / 3 高`，渲染器自动生成语义色 visualMap（绿/黄/红），不要再自造色阶。
 - 单元格不要放长标签；详细字段放到下方表格或 tooltip。
+
+### 层级 / 旭日（tree / sunburst）
+
+- 用于组织架构、业务分类、目录层级；`hierarchy: [{ name, value?, color?, children?[] }]`。
+- `tree` 适合看层级关系，`sunburst` 适合看层级构成占比；同一份 `hierarchy` 可以切换。
+- 叶节点写 `value`；父节点可省略，由叶节点汇总。层级建议 ≤4 层、节点 ≤40。
+
+```json
+{ "type": "chart", "id": "org", "title": "业务层级", "kind": "tree",
+  "hierarchy": [{ "name": "全部业务", "children": [
+    { "name": "数字员工", "value": 612 }, { "name": "MaaS", "value": 386 }
+  ] }] }
+```
+
+### 主题河流（themeRiver）
+
+- 多类别随时间的构成变化，比堆叠面积更能看出此消彼长。
+- `categories` 是时间/阶段，`series` 每项 `{ name, data }`；x 轴自动按类目索引绘制。
+- 类目 6–12 个、系列 3–5 个为宜。
+
+### K 线（candlestick）
+
+- `categories` + `series[0].data` 的 `[开, 收, 低, 高]` 四元组；适合价格/区间/波动。
+- 自动用主题的 ok/bad 语义色区分涨跌；不要再用红绿之外的自定义色。
+
+### 拓扑 / 关系图（graph）
+
+- `nodes: [{ name, value? }]` + `links: [{ source, target, value? }]`；力导向布局，可拖拽/缩放。
+- 节点大小按 value 相对大小计算；链接的 source/target 必须存在于 nodes。
+- 节点 5–15 个最易读；超过 20 个建议改用桑基或树图。
 
 ### 桑基 / 能量流（sankey）
 

@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "f551b6c91a1f48c0a0814265c2b47516844675da9f459cc4fe75cf6d26843e17",
+  "schemaSha256": "fc8ee4220fbe914ec9778a0c3457cb7af8c4de63ca2419d413b7ae872d598cd3",
   "theme": {
     "canonical": [
       "deep-space",
@@ -147,6 +147,7 @@
         "emptyTone",
         "half",
         "hidden",
+        "hierarchy",
         "icon",
         "id",
         "indicators",

@@ -512,7 +512,7 @@ test('未知主题报错', () => {
 test('未知图表类型报错', () => {
   const spec = {
     title: 'x',
-    layout: { type: 'row', children: [{ type: 'chart', kind: 'sunburst', series: [{ data: [1] }] }] },
+    layout: { type: 'row', children: [{ type: 'chart', kind: 'wordcloud', series: [{ data: [1] }] }] },
   }
   assert.ok(validateSpec(spec).errors.some(e => e.includes('未知图表类型')))
 })
@@ -2008,6 +2008,35 @@ test('sankey：状态切换生成图表补丁', () => {
   const diff = payload.states['season=winter'].charts['chart-flow']
   assert.ok(Array.isArray(diff) && JSON.stringify(diff).includes('260'), '冬季应把连线数值补进图表补丁')
   assert.match(result.html, /class="[^"]*w-chart[^"]*"/)
+})
+
+test('层级 / 河流 / K 线 / 拓扑图表 option', () => {
+  const theme = resolveTheme('deep-space')
+  const tree = buildChartOption({ kind: 'tree', hierarchy: [{ name: '全部', children: [{ name: 'A', value: 1 }] }] }, theme)
+  assert.equal(tree.series[0].type, 'tree')
+  assert.equal(tree.series[0].data[0].children.length, 1)
+  const sun = buildChartOption({ kind: 'sunburst', hierarchy: [{ name: '全部', children: [{ name: 'A', value: 1 }] }] }, theme)
+  assert.equal(sun.series[0].type, 'sunburst')
+  const river = buildChartOption({
+    kind: 'themeRiver', categories: ['1月', '2月'],
+    series: [{ name: 'A', data: [1, 2] }, { name: 'B', data: [3, 4] }],
+  }, theme)
+  assert.equal(river.series[0].type, 'themeRiver')
+  assert.deepEqual(river.series[0].data[0], [0, 1, 'A'], 'themeRiver 的 x 必须是类目索引')
+  const candle = buildChartOption({
+    kind: 'candlestick', categories: ['1月'],
+    series: [{ name: '指数', data: [[10, 12, 9, 13]] }],
+  }, theme)
+  assert.equal(candle.series[0].type, 'candlestick')
+  const graph = buildChartOption({
+    kind: 'graph', nodes: [{ name: 'A' }, { name: 'B' }], links: [{ source: 'A', target: 'B', value: 1 }],
+  }, theme)
+  assert.equal(graph.series[0].type, 'graph')
+  assert.equal(graph.series[0].links.length, 1)
+  const bad = validateSpec({
+    title: 'x', layout: { type: 'row', children: [{ type: 'chart', id: 'g', title: '拓扑', kind: 'graph', nodes: [{ name: 'A' }], links: [{ source: 'A', target: 'B', value: 1 }] }] },
+  })
+  assert.ok(bad.errors.some(line => line.includes('不在 nodes 中')), bad.errors.join('; '))
 })
 
 test('combo：柱 + 右轴折线生成双 Y 轴', () => {

@@ -88,5 +88,10 @@
     "sha256": "d1e13c9a6ee72b32f9f7668a82a00bd2800b62c736d6776682045057dfde1328",
     "bytes": 1202950,
     "budgetBytes": 2500000
+  },
+  "advanced-charts": {
+    "sha256": "ddaf3e572f507bf4dc0caa98b92c69b5ac353b4846051962a761de55ce1ca82b",
+    "bytes": 1188945,
+    "budgetBytes": 2500000
   }
 }

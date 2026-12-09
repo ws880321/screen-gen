@@ -22,6 +22,10 @@ function Chart(node, rect, ctx) {
  */
 function chartNote(node) {
   if (node.emptyHint) return node.emptyHint
+  // 缺月提示只对常规月度趋势图有意义；themeRiver / candlestick 等 6 期图不误报
+  const kind = node.kind || 'line'
+  const monthlyKinds = new Set(['line', 'area', 'bar', 'stackedBar', 'combo'])
+  if (!monthlyKinds.has(kind)) return ''
   const categories = Array.isArray(node.categories) ? node.categories : []
   if (categories.length >= 1 && categories.length < 12
     && categories.every(item => /^\d{1,2}\s*月$/.test(String(item).trim()))) {
@@ -86,6 +90,13 @@ export default {
     if (kind === 'sankey') {
       return (Array.isArray(node.nodes) && node.nodes.length > 0)
         || (Array.isArray(node.links) && node.links.length > 0)
+    }
+    if (kind === 'graph') {
+      return (Array.isArray(node.nodes) && node.nodes.length > 0)
+        || (Array.isArray(node.links) && node.links.length > 0)
+    }
+    if (kind === 'tree' || kind === 'sunburst') {
+      return Array.isArray(node.hierarchy) && node.hierarchy.length > 0
     }
     if (kind === 'heatmap') {
       return Array.isArray(node.categories) && node.categories.length > 0
@@ -154,6 +165,56 @@ export default {
           ]
         }
         if (!w.unit) w.unit = 'MWh'
+        return
+      case 'tree':
+      case 'sunburst':
+        if (!w.hierarchy?.length) {
+          w.hierarchy = [
+            { name: '全部业务', children: [
+              { name: '数字员工', value: 612, children: [{ name: '智能问答', value: 286 }, { name: '文档处理', value: 196 }, { name: '流程自动化', value: 130 }] },
+              { name: 'MaaS 平台', value: 386, children: [{ name: '模型调用', value: 218 }, { name: '应用开发', value: 108 }, { name: '算力调度', value: 60 }] },
+            ] },
+          ]
+        }
+        return
+      case 'themeRiver':
+        if (!w.categories?.length) w.categories = ['1月', '2月', '3月', '4月', '5月', '6月']
+        if (!w.series?.length) {
+          w.series = ['数字员工', 'MaaS', '生态'].map(name => ({
+            name,
+            data: w.categories.map(() => int(rand, 20, 100)),
+          }))
+        }
+        return
+      case 'candlestick':
+        if (!w.categories?.length) w.categories = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月']
+        if (!w.series?.length) {
+          let base = int(rand, 80, 120)
+          const data = w.categories.map(() => {
+            const open = base
+            const close = open + int(rand, -12, 14)
+            const low = Math.min(open, close) - int(rand, 1, 6)
+            const high = Math.max(open, close) + int(rand, 1, 6)
+            base = close
+            return [open, close, low, high]
+          })
+          w.series = [{ name: '指数', data }]
+        }
+        return
+      case 'graph':
+        if (!w.nodes?.length) {
+          w.nodes = ['统一网关', '认证中心', '模型路由', '计费中心', 'Token 平台', '数字员工', 'MaaS'].map((name, i) => ({ name, value: 20 + i * 8 }))
+        }
+        if (!w.links?.length) {
+          w.links = [
+            { source: '统一网关', target: '认证中心', value: 1 },
+            { source: '统一网关', target: '模型路由', value: 2 },
+            { source: '模型路由', target: '计费中心', value: 2 },
+            { source: '模型路由', target: 'Token 平台', value: 2 },
+            { source: '数字员工', target: '统一网关', value: 1 },
+            { source: 'MaaS', target: '统一网关', value: 1 },
+          ]
+        }
         return
       case 'heatmap':
         if (!w.categories?.length) w.categories = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -236,6 +297,7 @@ export default {
       || Array.isArray(node.items) && node.items.length
       || Array.isArray(node.nodes) && node.nodes.length
       || Array.isArray(node.links) && node.links.length
+      || Array.isArray(node.hierarchy) && node.hierarchy.length
       || isNumericLike(node.value)
     if (!hasData) info(`${label}: 未提供数据，将使用内置演示数据`)
     if (node.total !== undefined && !isNumericLike(node.total)) err(`${label}: total 必须是数字`)
@@ -299,6 +361,30 @@ export default {
           if (link.source && !declared.has(link.source)) err(`${label}: links[${i}].source "${link.source}" 不在 nodes 中`)
           if (link.target && !declared.has(link.target)) err(`${label}: links[${i}].target "${link.target}" 不在 nodes 中`)
         }
+      })
+    }
+    if (kind === 'tree' || kind === 'sunburst') {
+      const checkNode = (item, path) => {
+        if (!item || typeof item !== 'object') { err(`${label}: ${path} 必须是对象`); return }
+        if (!item.name) err(`${label}: ${path} 缺少 name`)
+        if (Array.isArray(item.children)) item.children.forEach((child, i) => checkNode(child, `${path}.children[${i}]`))
+      }
+      ;(node.hierarchy || []).forEach((item, i) => checkNode(item, `hierarchy[${i}]`))
+      if (!node.hierarchy?.length) info(`${label}: 未提供 hierarchy，将使用内置演示数据`)
+    }
+    if (kind === 'graph') {
+      const names = new Set((node.nodes || []).map(item => item?.name).filter(Boolean))
+      ;(node.links || []).forEach((link, i) => {
+        if (!link?.source || !link?.target) err(`${label}: links[${i}] 缺少 source / target`)
+        if (names.size && link?.source && !names.has(link.source)) err(`${label}: links[${i}].source "${link.source}" 不在 nodes 中`)
+        if (names.size && link?.target && !names.has(link.target)) err(`${label}: links[${i}].target "${link.target}" 不在 nodes 中`)
+      })
+    }
+    if (kind === 'candlestick') {
+      ;(node.series || []).forEach((series, si) => {
+        ;(series?.data || []).forEach((point, pi) => {
+          if (!Array.isArray(point) || point.length < 4) err(`${label}: series[${si}].data[${pi}] 需要 [开, 收, 低, 高] 四个数`)
+        })
       })
     }
     if (kind === 'mirrorBar' && node.series && node.series.length !== 2) {
@@ -384,6 +470,14 @@ export default {
       const value = numberItem(id, `nodes[${item.name || ''}]`, item.value)
       if (value) out.push(value)
     }
+    const walkTree = (items, path) => {
+      ;(items || []).forEach((item, i) => {
+        const value = numberItem(id, `${path}[${item?.name || i}]`, item?.value)
+        if (value) out.push(value)
+        if (Array.isArray(item?.children)) walkTree(item.children, `${path}[${item?.name || i}].children`)
+      })
+    }
+    walkTree(node.hierarchy, 'hierarchy')
     return out
   },
 }
