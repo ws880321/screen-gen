@@ -30,6 +30,31 @@ function jsonForHtml(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
+/**
+ * 地图外环：纯 CSS 刻度环 + 可选数字/单位读数，压在地图边缘之上。
+ * 不参与布局/安全区计算，也不进 ECharts option，所以状态切换时无需重绘。
+ */
+function ringMarkup(node, theme) {
+  if (!node.ring) return ''
+  const cfg = node.ring === true ? {} : node.ring
+  const tones = { info: theme.accent2 || theme.accent, ok: theme.ok, warn: theme.warn, bad: theme.bad }
+  const tone = Object.prototype.hasOwnProperty.call(tones, cfg.tone) ? cfg.tone : 'info'
+  const color = cfg.color || tones[tone] || theme.accent
+  const ticks = Math.min(180, Math.max(8, Math.round(Number(cfg.ticks) || 72)))
+  const step = (360 / ticks).toFixed(3)
+  const hasValue = cfg.value !== undefined && cfg.value !== null && cfg.value !== ''
+  const numeric = Number(cfg.value)
+  const value = hasValue ? (Number.isFinite(numeric) ? numeric.toLocaleString('en-US') : esc(cfg.value)) : ''
+  const unit = cfg.unit ? `<em>${esc(cfg.unit)}</em>` : ''
+  const label = cfg.label ? `<small>${esc(cfg.label)}</small>` : ''
+  const readout = hasValue || label
+    ? `<span class="ring-readout">${value ? `<b>${value}</b>` : ''}${unit}${label}</span>`
+    : ''
+  return `<div class="map-ring is-${tone}" style="--ring-color:${attr(color)};--ring-step:${step}deg" aria-hidden="true">`
+    + '<i class="ring-edge"></i><i class="ring-ticks"></i>'
+    + `${readout}</div>`
+}
+
 function MapWidget(node, rect, ctx) {
   const rootAxis = node.drill ? ctx.axisByName?.get(node.drill) : null
   const provinceValue = rootAxis && ctx.stateValues ? ctx.stateValues[rootAxis.name] : null
@@ -197,7 +222,7 @@ function MapWidget(node, rect, ctx) {
   const metricScript = metricData
     ? `<script type="application/json" class="map-metric-data">${jsonForHtml(metricData)}</script>`
     : ''
-  return panel(view, rect, chartEl(view, rect, ctx, option, meta) + metricScript + controls, ctx, {
+  return panel(view, rect, ringMarkup(view, ctx.theme) + chartEl(view, rect, ctx, option, meta) + metricScript + controls, ctx, {
     className: rootAxis ? 'w-map is-drillable' : 'w-map',
     actions: metricActions || undefined,
   })
@@ -350,6 +375,20 @@ export default {
           const hasCoord = Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))
           if (!hasCoord && !item.name) warn(`${label}: callout[${i}] 需要 name 或 lng/lat`)
         })
+      }
+    }
+    if (node.ring !== undefined) {
+      if (node.ring !== true && (typeof node.ring !== 'object' || node.ring === null)) {
+        warn(`${label}: ring 只能是 true 或 { value, unit, label, ticks, tone, color }`)
+      }
+      else {
+        const ring = node.ring === true ? {} : node.ring
+        if (ring.value !== undefined && !isNumericLike(ring.value)) {
+          warn(`${label}: ring.value 建议写数字，当前 ${JSON.stringify(ring.value)} 会原样显示`)
+        }
+        if (ring.ticks !== undefined && (!Number.isFinite(Number(ring.ticks)) || Number(ring.ticks) < 8 || Number(ring.ticks) > 180)) {
+          warn(`${label}: ring.ticks 建议在 8–180`)
+        }
       }
     }
     if (node.map3d !== undefined) {

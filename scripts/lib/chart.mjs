@@ -1522,6 +1522,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
     .map((p, i) => ({ i, weight: p.weight }))
     .sort((a, b) => b.weight - a.weight)
   const labeled = new Set(ranked.slice(0, labelTop).map(item => item.i))
+  // 同名 callout 已经展示名称+数值，点位不再重复标注，避免 hideOverlap 把 callout 挤掉
+  const calloutNames = new Set((widget.callout || []).map(item => item?.name).filter(Boolean))
   // 点位分类：同名 category 使用同一主题色，便于在地图上区分类型
   const categories = [...new Set(rawPoints.map(p => p.category).filter(Boolean))]
   const categoryColor = category => {
@@ -1538,7 +1540,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
       symbolSize: Math.round((6 + (weight / pointMax) * 16) * 10) / 10,
       itemStyle: color ? { color } : undefined,
     }
-    if (labeled.has(i)) {
+    if (labeled.has(i) && !calloutNames.has(p.name)) {
       point.label = {
         show: true,
         position: 'right',
@@ -1778,6 +1780,13 @@ function buildMapOptionBase(widget, theme, options = {}) {
   }
   if (callouts.length) {
     const cardMode = callouts.some(item => item.card)
+    const toneColor = tone => ({
+      ok: theme.ok,
+      warn: theme.warn,
+      bad: theme.bad,
+      info: accent2,
+    })[tone] || null
+    for (const item of callouts) item.toneColor = toneColor(item.tone)
     series.push({
       name: '标注引线',
       type: 'lines',
@@ -1786,7 +1795,10 @@ function buildMapOptionBase(widget, theme, options = {}) {
       silent: true,
       symbol: 'none',
       lineStyle: { color: withAlpha(accent2, 0.7), width: 1, type: 'dashed', curveness: 0 },
-      data: callouts.map(item => ({ coords: [[item.lng, item.lat], [item.labelLng, item.labelLat]] })),
+      data: callouts.map(item => ({
+        coords: [[item.lng, item.lat], [item.labelLng, item.labelLat]],
+        ...(item.toneColor ? { lineStyle: { color: withAlpha(item.toneColor, 0.8) } } : {}),
+      })),
     })
     series.push({
       name: '标注',
@@ -1796,6 +1808,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
       silent: true,
       symbolSize: 3,
       itemStyle: { color: accent2 },
+      labelLayout: { hideOverlap: true },
       label: {
         show: true,
         position: 'right',
@@ -1811,11 +1824,27 @@ function buildMapOptionBase(widget, theme, options = {}) {
         borderRadius: cardMode ? 6 : 4,
         ...(cardMode ? { align: 'left', verticalAlign: 'middle', overflow: 'break', width: 128 } : {}),
       },
-      data: callouts.map(item => ({
-        name: item.display || item.text,
-        value: [item.labelLng, item.labelLat],
-        ...(item.width ? { label: { width: item.width } } : {}),
-      })),
+      data: callouts.map(item => {
+        const label = {
+          ...(item.toneColor ? {
+            borderColor: withAlpha(item.toneColor, 0.82),
+            backgroundColor: withAlpha(theme.bg, 0.94),
+          } : {}),
+          ...(item.width ? { width: item.width } : {}),
+        }
+        return {
+          name: item.display || item.text,
+          value: [item.labelLng, item.labelLat],
+          ...(item.toneColor ? {
+            itemStyle: {
+              color: item.toneColor,
+              shadowBlur: 10,
+              shadowColor: withAlpha(item.toneColor, 0.6),
+            },
+          } : {}),
+          ...(Object.keys(label).length ? { label } : {}),
+        }
+      }),
     })
   }
   const pieces = Array.isArray(widget.pieces) && widget.pieces.length ? widget.pieces : null

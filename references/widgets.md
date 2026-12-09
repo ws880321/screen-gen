@@ -219,7 +219,8 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   ```
 - **分类点位**：`points` / `pulse` 项可加 `category`，同名分类使用同一主题色。
 - **热力**：`heatmap: [{ lng, lat, value }]` 叠加在 geo 上，自动生成独立色阶。
-- **常驻标注**：`callout: [{ name, text?, lng?, lat?, dx?, dy? }]` 画锚点、引线与标签；不写经纬度时按城市名解析，`dx` / `dy` 是标签相对锚点的像素偏移。
+- **常驻标注**：`callout: [{ name, text?, value?, unit?, tone?, lng?, lat?, dx?, dy? }]` 画锚点、引线与标签；不写经纬度时按城市名解析，`dx` / `dy` 是标签相对锚点的像素偏移。`tone: "ok" | "warn" | "bad" | "info"` 让锚点、卡片描边和引线统一用语义色；标签自动 `hideOverlap`，空间不够时隐藏低优先级标注，同名点位不再重复标名称。
+- **外环**：`ring: true` 或 `{ value, unit, label, ticks, tone, color }` 在地图四周画刻度环与读数胶囊（如“1,286 万 累计接入”）。纯 CSS 装饰，不占布局/安全区；`ticks` 8–180，默认 72。
 - **弧线**：`links` 项可加 `curve`（-1–1），控制飞线弧度。
 - **变化着色**：`regions[].delta` + `colorBy: "delta"` 用发散色阶表达同比增减，`topChange` 给变化最大的前 N 个区域加描边；总量仍保留在 tooltip/明细。地图 hover 会联动高亮排行中的同区域。
 - **缩放/平移**：`roam: true | "move" | "scale"`，配合 `zoom` / `center` / `minZoom` / `maxZoom`；地图右下角自动出现 + / − / 复位按钮。

@@ -1597,6 +1597,41 @@ test('地图图层：roam / 热力 / 标注引线 / 弧线 / 无底图', () => {
   assert.ok(point.data[0].value[0] > 116.4, 'WGS84 点位应转换到 GCJ-02')
 })
 
+test('map.ring：外环刻度与读数，callout tone 着色与避让', () => {
+  const theme = resolveTheme('deep-space')
+  const option = buildMapOption({
+    regions: [{ name: '北京', value: 10 }],
+    callout: [
+      { name: '北京', value: 10, unit: '万', tone: 'bad', card: true },
+      { name: '上海', value: 8, tone: 'ok' },
+    ],
+  }, theme)
+  const leader = option.series.find(item => item.name === '标注引线')
+  const mark = option.series.find(item => item.name === '标注')
+  assert.equal(mark.labelLayout.hideOverlap, true, 'callout 标签应 hideOverlap')
+  assert.equal(mark.data[0].itemStyle.color, theme.bad, 'bad tone 应使用主题 bad 色')
+  assert.equal(mark.data[1].itemStyle.color, theme.ok, 'ok tone 应使用主题 ok 色')
+  assert.ok(mark.data[0].label.borderColor, '卡片描边应跟随 tone')
+  assert.equal(leader.data[0].lineStyle.color.length > 0, true, '引线颜色应跟随 tone')
+
+  const spec = {
+    version: '1.0', title: '外环', theme: 'deep-space',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'map', id: 'm1', title: '接入', regions: [{ name: '广东', value: 10 }],
+        ring: { value: 1286, unit: '万', label: '接入', ticks: 90, tone: 'ok' },
+      }],
+    },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('class="map-ring is-ok"'), 'ring 未渲染')
+  assert.ok(html.includes('--ring-step:4.000deg'), '刻度数量应换算成角度')
+  assert.ok(html.includes('1,286'), '读数应千分位')
+  assert.ok(html.includes('万') && html.includes('接入'), '单位与标签应出现')
+})
+
 test('stage：满屏底图 + 浮层 px/% 坐标', () => {
   const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'dsl', 'valid', 'stage.json'), 'utf8'))
   const { errors } = validateSpecRaw(spec)
@@ -3883,7 +3918,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 160_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 165_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),

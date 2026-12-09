@@ -1917,6 +1917,49 @@
               ],
               "description": "callout 默认样式：text 单行文字，card 多行卡片（名称/数值/状态）"
             },
+            "ring": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "ticks": {
+                      "type": "number",
+                      "minimum": 8,
+                      "maximum": 180
+                    },
+                    "tone": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "ok",
+                        "warn",
+                        "bad"
+                      ]
+                    },
+                    "color": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "地图外环刻度/光带：true 或 { value, unit, label, ticks, tone, color }；纯装饰，不占安全区"
+            },
             "heatmap": {
               "type": "array",
               "items": {

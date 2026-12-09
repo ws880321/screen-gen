@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`ad656554bbeeb99230f5b4ee0d2b1bc2d03b2ed9ae2b78eacce7c1cde856b023`
+> DSL 版本：`1.0` · schema sha256：`b0973b810d7c6381a7a1c85b7f874168c9fad429a30fddcff5a8e2635bc50e33`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -234,6 +234,7 @@
 | `source` | 否 | `object` | 把 records/datasets 的行直接映射成地图点位/热力/区域 |
 | `callout` | 否 | array<`object`> | 常驻标注 + 引线：{ name, text?, lng?, lat?, dx?, dy? }；未写经纬度时按城市名解析 |
 | `calloutStyle` | 否 | `text` / `card` | callout 默认样式：text 单行文字，card 多行卡片（名称/数值/状态） |
+| `ring` | 否 | `boolean` \| `object` | 地图外环刻度/光带：true 或 { value, unit, label, ticks, tone, color }；纯装饰，不占安全区 |
 | `heatmap` | 否 | array<`object`> | 热力图点：{ lng, lat, value }，需要地理坐标系 |
 | `regions` | 否 | array<`object`> |  |
 | `labels` | 否 | `boolean` |  |
@@ -280,6 +281,17 @@
 | `tone` | 否 | `ok` / `warn` / `bad` / `info` |  |
 | `card` | 否 | `boolean` | 该条 callout 使用卡片样式 |
 | `width` | 否 | `number` |  |
+
+#### map.ring
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `ticks` | 否 | `number` |  |
+| `tone` | 否 | `info` / `ok` / `warn` / `bad` |  |
+| `color` | 否 | `string` |  |
 
 #### map.heatmap
 

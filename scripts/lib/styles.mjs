@@ -177,6 +177,22 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
   background:color-mix(in srgb, var(--panel) 70%, transparent);color:var(--text);font-size:14px;
   line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
 .map-ctl button:hover{border-color:var(--accent);color:var(--accent)}
+.map-ring{position:absolute;inset:0;z-index:2;pointer-events:none;--ring-color:var(--accent-2);--ring-step:5deg}
+.map-ring .ring-edge{position:absolute;inset:2.2%;border-radius:50%;border:1px solid var(--ring-color);opacity:.3;
+  box-shadow:0 0 26px -6px var(--ring-color)}
+.map-ring .ring-edge::after{content:"";position:absolute;inset:7%;border-radius:50%;border:1px dashed var(--ring-color);
+  opacity:.55}
+.map-ring .ring-ticks{position:absolute;inset:4.2%;border-radius:50%;color:var(--ring-color);opacity:.5;
+  background:repeating-conic-gradient(from -90deg,currentColor 0 .7deg,transparent .7deg var(--ring-step));
+  -webkit-mask:radial-gradient(circle at 50% 50%,transparent 0 76%,#000 76% 78.5%,transparent 78.5%);
+  mask:radial-gradient(circle at 50% 50%,transparent 0 76%,#000 76% 78.5%,transparent 78.5%)}
+.map-ring .ring-readout{position:absolute;left:50%;top:1.6%;transform:translateX(-50%);display:inline-flex;
+  align-items:baseline;gap:5px;padding:3px 12px;border-radius:999px;border:1px solid var(--ring-color);
+  background:color-mix(in srgb,var(--bg) 80%,transparent);white-space:nowrap;opacity:.94}
+.map-ring .ring-readout b{font-family:var(--font-num);font-size:15px;font-weight:600;color:var(--ring-color);
+  font-variant-numeric:tabular-nums}
+.map-ring .ring-readout em{font-style:normal;font-size:10px;color:var(--text-2)}
+.map-ring .ring-readout small{font-size:10px;color:var(--text-2);letter-spacing:.06em}
 body[data-mode="light"] .seg{background:rgba(15,23,42,.03)}
 body[data-mode="light"] .seg-btn.is-active{color:var(--on-accent)}
 body[data-mode="light"] .scope-chip,

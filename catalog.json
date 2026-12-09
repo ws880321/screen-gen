@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "ad656554bbeeb99230f5b4ee0d2b1bc2d03b2ed9ae2b78eacce7c1cde856b023",
+  "schemaSha256": "b0973b810d7c6381a7a1c85b7f874168c9fad429a30fddcff5a8e2635bc50e33",
   "theme": {
     "canonical": [
       "deep-space",
@@ -245,6 +245,7 @@
         "pulse",
         "rect",
         "regions",
+        "ring",
         "roam",
         "rowDrill",
         "scope",
