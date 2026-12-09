@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "46a69b3a23dd985ba1a6907389944de8f9bd6343b3bb028f2a955dfd74fd6203",
+  "schemaSha256": "ad656554bbeeb99230f5b4ee0d2b1bc2d03b2ed9ae2b78eacce7c1cde856b023",
   "theme": {
     "canonical": [
       "deep-space",
@@ -149,10 +149,12 @@
         "kind",
         "legend",
         "linkGroup",
+        "links",
         "markLine",
         "markPoint",
         "max",
         "min",
+        "nodes",
         "panel",
         "percent",
         "rect",

@@ -1,0 +1,88 @@
+{
+  "version": "1.0",
+  "title": "园区能源流向",
+  "subtitle": "ENERGY FLOW · SOURCE TO LOAD",
+  "theme": "carbon-green-energy",
+  "layout": {
+    "type": "col",
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "weight": 0.24,
+        "gap": 14,
+        "children": [
+          { "type": "kpi", "id": "supply", "title": "总供电量", "value": 486, "unit": "MWh", "delta": 4.8 },
+          { "type": "kpi", "id": "renew", "title": "新能源占比", "value": 32.6, "unit": "%", "delta": 2.4 },
+          { "type": "kpi", "id": "storage", "title": "储能吞吐", "value": 175, "unit": "MWh", "delta": -1.6 },
+          { "type": "kpi", "id": "efficiency", "title": "综合效率", "value": 92.4, "unit": "%", "delta": 0.9 }
+        ]
+      },
+      {
+        "type": "row",
+        "weight": 1,
+        "gap": 14,
+        "children": [
+          {
+            "type": "chart",
+            "id": "flow-sankey",
+            "title": "能量流（MWh）",
+            "kind": "sankey",
+            "weight": 2.3,
+            "unit": "MWh",
+            "nodes": [
+              { "name": "电网", "color": "#38bdf8" },
+              { "name": "光伏", "color": "#fbbf24" },
+              { "name": "风电", "color": "#34d399" },
+              { "name": "储能", "color": "#a78bfa" },
+              { "name": "PCS", "color": "#818cf8" },
+              { "name": "负荷", "color": "#f472b6" },
+              { "name": "充电桩", "color": "#22d3ee" }
+            ],
+            "links": [
+              { "source": "电网", "target": "储能", "value": 120 },
+              { "source": "电网", "target": "负荷", "value": 260 },
+              { "source": "电网", "target": "充电桩", "value": 45 },
+              { "source": "光伏", "target": "储能", "value": 80 },
+              { "source": "光伏", "target": "负荷", "value": 65 },
+              { "source": "风电", "target": "负荷", "value": 70 },
+              { "source": "储能", "target": "PCS", "value": 95 },
+              { "source": "PCS", "target": "负荷", "value": 88 }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 1,
+            "gap": 14,
+            "children": [
+              {
+                "type": "progress",
+                "id": "consume",
+                "title": "消纳与荷电",
+                "weight": 1,
+                "items": [
+                  { "name": "光伏消纳率", "value": 96, "unit": "%" },
+                  { "name": "风电消纳率", "value": 91, "unit": "%" },
+                  { "name": "储能 SOC", "value": 68, "unit": "%" }
+                ]
+              },
+              {
+                "type": "status",
+                "id": "units",
+                "title": "设备状态",
+                "weight": 1,
+                "columns": 2,
+                "items": [
+                  { "name": "主变 T1", "status": "online", "detail": "负载 72%" },
+                  { "name": "PCS-1", "status": "running", "detail": "充放电中" },
+                  { "name": "光伏阵列", "status": "online", "detail": "出力 145 MWh" },
+                  { "name": "充电站 A", "status": "warning", "detail": "2 枪离线" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

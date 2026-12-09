@@ -1456,6 +1456,7 @@
                 "scatter",
                 "funnel",
                 "heatmap",
+                "sankey",
                 "combo"
               ]
             },
@@ -1468,7 +1469,7 @@
             },
             "unit": {
               "type": "string",
-              "description": "gauge / ring 单位"
+              "description": "gauge / ring / sankey 单位"
             },
             "color": {
               "type": "string",
@@ -1512,6 +1513,57 @@
               "items": {
                 "$ref": "#/$defs/item"
               }
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "color": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "sankey 节点；value 省略时按入边求和"
+            },
+            "links": {
+              "type": "array",
+              "maxItems": 80,
+              "items": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "target",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "sankey 连线 source → target；value 为流量"
             },
             "total": {
               "type": "number",

@@ -395,6 +395,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 ## 扩展能力速记
 
 - 二维风险矩阵用 `chart kind: "heatmap"`（`categories` × `yCategories`，值 0–3）。
+- 能量流/资金流用 `chart kind: "sankey"`（`nodes` + `links: [{source,target,value}]`，`unit` 写单位）；参考 `examples/energy-flow.json`，不要用 `flow` 步骤条硬画流量。
 - 区县/园区级底图用 `map.geo: "<name>"`，GeoJSON 放 `assets/geo/<name>.json`；`regions` 名称与 GeoJSON 一致。下钻聚焦用 `focusDrill`（默认开），压暗非选中区县用 `dimOthers`。
 - 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。
 - 无数据空态用组件级 `emptyText` / `emptyHint`，不要手写占位 HTML。

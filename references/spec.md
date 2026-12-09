@@ -351,6 +351,7 @@
 | `gauge` | `value` + `max` + `unit` | 仪表盘 |
 | `scatter` | `series: [{name, data: [[x,y]]}]` | 散点 |
 | `funnel` | `items` | 漏斗 |
+| `sankey` | `nodes` + `links` | 桑基 / 能量流：`links: [{ source, target, value }]`，`unit` 写单位 |
 | `combo` | `categories` + `series`（每项带 `type` / `axis`） | 柱线组合、双 Y 轴、堆叠 + 总量 |
 
 补充字段：

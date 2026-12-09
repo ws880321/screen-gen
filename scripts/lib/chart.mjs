@@ -30,6 +30,7 @@ export const CHART_KINDS = [
   'scatter',
   'funnel',
   'heatmap',
+  'sankey',
   'combo',
 ]
 
@@ -197,7 +198,7 @@ function buildChartOptionBody(widget, theme, size = {}) {
 }
 
 // 地图/飞线/特效散点做形变会糊成一团，只让数据类系列参与过渡
-const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap', 'heatmap'])
+const NO_MORPH = new Set(['map', 'lines', 'effectScatter', 'effectLine', 'graph', 'custom', 'treemap', 'heatmap', 'sankey'])
 
 /**
  * 统一动效：入场补间更长、切状态走缓入缓出，数据系列开 universalTransition。
@@ -293,6 +294,8 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return funnelOption(widget, theme)
     case 'heatmap':
       return heatmapOption(widget, theme)
+    case 'sankey':
+      return sankeyOption(widget, theme, size)
     case 'combo':
       return comboOption(widget, theme, size)
     default:
@@ -364,6 +367,91 @@ function heatmapOption(widget, theme) {
       showLabel: true,
     },
     series,
+  }
+}
+
+/**
+ * 桑基/能量流：nodes 可省略 name 之外的字段，links 用 source/target/value。
+ * 节点值按入边求和补全；标签直接写「名称 + 数值 + 单位」，避免依赖 formatter 函数
+ * （option 要能纯 JSON 序列化进离线产物）。
+ */
+function sankeyOption(widget, theme, size = {}) {
+  const nodesIn = (Array.isArray(widget.nodes) ? widget.nodes : []).filter(n => n && n.name)
+  const linksIn = (Array.isArray(widget.links) ? widget.links : []).filter(l => l && l.source && l.target)
+  const names = []
+  const seen = new Set()
+  const addName = name => {
+    if (!name || seen.has(name)) return
+    seen.add(name)
+    names.push(name)
+  }
+  for (const node of nodesIn) addName(node.name)
+  for (const link of linksIn) { addName(link.source); addName(link.target) }
+
+  const inbound = new Map()
+  const outbound = new Map()
+  const links = []
+  for (const link of linksIn) {
+    const value = Number(link.value)
+    if (!Number.isFinite(value)) continue
+    links.push({ source: link.source, target: link.target, value })
+    inbound.set(link.target, (inbound.get(link.target) || 0) + value)
+    outbound.set(link.source, (outbound.get(link.source) || 0) + value)
+  }
+
+  const unit = widget.unit ? String(widget.unit) : ''
+  const declared = new Map(nodesIn.map(node => [node.name, node]))
+  const data = names.map((name, i) => {
+    const node = declared.get(name) || {}
+    const own = Number(node.value)
+    // 汇点取入边、源点取出边；声明的 value 优先
+    const value = Number.isFinite(own) ? own : ((inbound.get(name) || 0) || (outbound.get(name) || 0))
+    return {
+      name,
+      value,
+      itemStyle: {
+        color: node.color || palette(theme, i),
+        borderColor: withAlpha(theme.bg, 0.55),
+        borderWidth: 1,
+      },
+      label: {
+        formatter: `${name}\n${compactTotal(value)}${unit ? ` ${unit}` : ''}`,
+      },
+    }
+  })
+
+  const compact = size.w && size.w < 460
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    series: [{
+      type: 'sankey',
+      left: '6%',
+      right: '12%',
+      top: 10,
+      bottom: 10,
+      nodeWidth: compact ? 10 : 14,
+      nodeGap: size.h && size.h < 220 ? 9 : 14,
+      nodeAlign: 'justify',
+      draggable: false,
+      emphasis: { focus: 'adjacency' },
+      itemStyle: { borderWidth: 0 },
+      lineStyle: {
+        color: 'gradient',
+        opacity: 0.42,
+        curveness: 0.5,
+        shadowBlur: 8,
+        shadowColor: withAlpha(theme.accent, 0.22),
+      },
+      label: {
+        color: theme.text2,
+        fontSize: compact ? 10 : 11,
+        fontFamily: theme.font,
+        lineHeight: 15,
+      },
+      data,
+      links,
+    }],
   }
 }
 

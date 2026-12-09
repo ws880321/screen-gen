@@ -24,6 +24,11 @@
     "bytes": 1771617,
     "budgetBytes": 2500000
   },
+  "energy-flow": {
+    "sha256": "170a1fc242ec25c8cf928d3f6b1368529ae49ad1e766a2f5f611b8e9c483cc5d",
+    "bytes": 1179444,
+    "budgetBytes": 2500000
+  },
   "emergency-command": {
     "sha256": "e0c80d4508650e602bfafd087fb7d52011766aa4baddbdde19aae63624cb2a2e",
     "bytes": 1771784,

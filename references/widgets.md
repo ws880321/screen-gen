@@ -19,6 +19,7 @@
 | 多维评分 | `chart` + `radar` |
 | 完成度 / 当前水位 | `progress` 或 `chart` + `gauge` |
 | 流程转化 | `chart` + `funnel` |
+| 能量/资金多级流向（带流量） | `chart` + `sankey` |
 | 地理分布 | `map` |
 | 排行 | `rank` |
 | 明细记录 | `table` |
@@ -178,6 +179,15 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `categories` 是横轴，`yCategories` 是纵轴；`series[0].data` 写 `[xIndex, yIndex, value]` 三元组。
 - 值域固定 **0–3**：`0 无 / 1 低 / 2 中 / 3 高`，渲染器自动生成语义色 visualMap（绿/黄/红），不要再自造色阶。
 - 单元格不要放长标签；详细字段放到下方表格或 tooltip。
+
+### 桑基 / 能量流（sankey）
+
+- 用于「电网 → 储能 → PCS → 负荷」这类多级流向，比步骤条（`flow`）多了每条链路的流量；参考 `examples/energy-flow.json`。
+- 数据：`nodes: [{ name, color? }]` + `links: [{ source, target, value }]`；`nodes` 可省略，渲染器会按 links 自动补节点。
+- 节点标签自动写「名称 / 数值 单位」，数值取声明的 `value`，未声明时汇点按入边求和、源点按出边求和；`unit` 写单位（如 `MWh`）。
+- `links` 的 `source` / `target` 必须能在 `nodes` 里找到（写了 nodes 时），否则 check 直接报错。
+- 节点 5–10 个、链路 8–20 条最易读；超过两层汇合不要硬塞，拆成两张图。
+- 支持 `state`（切状态的 links 会生成图表补丁）、`bind` 与数字审计。
 
 ## map
 

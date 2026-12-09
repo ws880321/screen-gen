@@ -1754,6 +1754,67 @@ function comboOption(series, extra = {}) {
   return renderHtml(spec).charts[0].option
 }
 
+test('sankey：节点/连线、源点出边汇总与数值标签', () => {
+  const option = buildChartOption({
+    kind: 'sankey',
+    unit: 'MWh',
+    nodes: [{ name: '电网' }, { name: '储能' }, { name: '负荷', color: '#ff0000' }],
+    links: [
+      { source: '电网', target: '储能', value: 120 },
+      { source: '储能', target: '负荷', value: 90 },
+      { source: '电网', target: '负荷', value: 260 },
+    ],
+  }, resolveTheme('deep-space'))
+  const series = option.series[0]
+  assert.equal(series.type, 'sankey')
+  assert.equal(series.links.length, 3)
+  const source = series.data.find(node => node.name === '电网')
+  const sink = series.data.find(node => node.name === '负荷')
+  assert.ok(source.label.formatter.includes('380 MWh'), '源点应按出边汇总')
+  assert.ok(sink.label.formatter.includes('350 MWh'), '汇点应按入边汇总')
+  assert.equal(sink.itemStyle.color, '#ff0000', '节点自定义颜色应生效')
+  assert.equal(series.lineStyle.color, 'gradient')
+  assert.ok(series.data.every(node => node.label.formatter.includes('MWh')), '标签应带单位')
+
+  const bad = validateSpec({
+    title: 'sankey', layout: {
+      type: 'row',
+      children: [{ type: 'chart', id: 'f', title: '流', kind: 'sankey', nodes: [{ name: 'A' }], links: [{ source: 'A', target: 'B', value: 1 }] }],
+    },
+  })
+  assert.ok(bad.errors.some(line => line.includes('不在 nodes 中')), bad.errors.join(';'))
+})
+
+test('sankey：状态切换生成图表补丁', () => {
+  const spec = {
+    title: 'sankey 状态', layout: {
+      type: 'row',
+      children: [{
+        type: 'chart', id: 'flow', title: '能量流', kind: 'sankey', unit: 'MWh',
+        links: [{ source: '电网', target: '负荷', value: 100 }],
+      }],
+    },
+    state: {
+      axes: {
+        season: {
+          control: 'segment',
+          default: 'summer',
+          options: [
+            { value: 'summer', label: '夏' },
+            { value: 'winter', label: '冬', widgets: { flow: { links: [{ source: '电网', target: '负荷', value: 260 }] } } },
+          ],
+        },
+      },
+    },
+  }
+  const result = renderHtml(spec)
+  const payload = result.stateData
+  assert.ok(payload.states['season=winter'], '缺少冬季状态')
+  const diff = payload.states['season=winter'].charts['chart-flow']
+  assert.ok(Array.isArray(diff) && JSON.stringify(diff).includes('260'), '冬季应把连线数值补进图表补丁')
+  assert.match(result.html, /class="[^"]*w-chart[^"]*"/)
+})
+
 test('combo：柱 + 右轴折线生成双 Y 轴', () => {
   const option = comboOption([
     { name: '新增', type: 'bar', data: [10, 20, 30] },

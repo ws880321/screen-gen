@@ -64,6 +64,10 @@ export default {
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
     if (PIE_KINDS.has(kind)) return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'scatter') return hasSeriesData(node.series)
+    if (kind === 'sankey') {
+      return (Array.isArray(node.nodes) && node.nodes.length > 0)
+        || (Array.isArray(node.links) && node.links.length > 0)
+    }
     if (kind === 'heatmap') {
       return Array.isArray(node.categories) && node.categories.length > 0
         && Array.isArray(node.yCategories) && node.yCategories.length > 0
@@ -113,6 +117,24 @@ export default {
             data: Array.from({ length: 26 }, () => [int(rand, 10, 100), int(rand, 10, 100)]),
           }]
         }
+        return
+      case 'sankey':
+        if (!w.nodes?.length) {
+          w.nodes = ['电网', '光伏', '风电', '储能', 'PCS', '负荷', '充电桩'].map(name => ({ name }))
+        }
+        if (!w.links?.length) {
+          w.links = [
+            { source: '电网', target: '储能', value: 120 },
+            { source: '电网', target: '负荷', value: 260 },
+            { source: '电网', target: '充电桩', value: 45 },
+            { source: '光伏', target: '储能', value: 80 },
+            { source: '光伏', target: '负荷', value: 65 },
+            { source: '风电', target: '负荷', value: 70 },
+            { source: '储能', target: 'PCS', value: 95 },
+            { source: 'PCS', target: '负荷', value: 88 },
+          ]
+        }
+        if (!w.unit) w.unit = 'MWh'
         return
       case 'heatmap':
         if (!w.categories?.length) w.categories = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -193,6 +215,8 @@ export default {
     }
     const hasData = Array.isArray(node.series) && node.series.length
       || Array.isArray(node.items) && node.items.length
+      || Array.isArray(node.nodes) && node.nodes.length
+      || Array.isArray(node.links) && node.links.length
       || isNumericLike(node.value)
     if (!hasData) info(`${label}: 未提供数据，将使用内置演示数据`)
     if (node.total !== undefined && !isNumericLike(node.total)) err(`${label}: total 必须是数字`)
@@ -240,6 +264,23 @@ export default {
           }
         })
       }
+    }
+    if (kind === 'sankey') {
+      if (node.series?.length) warn(`${label}: sankey 使用 nodes / links，series 会被忽略`)
+      if (node.categories?.length) warn(`${label}: sankey 不使用 categories，节点请写进 nodes`)
+      const declared = new Set((node.nodes || []).map(item => item?.name).filter(Boolean))
+      ;(node.links || []).forEach((link, i) => {
+        if (!link || typeof link !== 'object') {
+          err(`${label}: links[${i}] 必须是对象`)
+          return
+        }
+        if (!link.source || !link.target) err(`${label}: links[${i}] 缺少 source / target`)
+        if (!isNumericLike(link.value)) err(`${label}: links[${i}].value 必须是数字`)
+        if (declared.size) {
+          if (link.source && !declared.has(link.source)) err(`${label}: links[${i}].source "${link.source}" 不在 nodes 中`)
+          if (link.target && !declared.has(link.target)) err(`${label}: links[${i}].target "${link.target}" 不在 nodes 中`)
+        }
+      })
     }
     if (kind === 'mirrorBar' && node.series && node.series.length !== 2) {
       err(`${label}: mirrorBar 需要两条系列（左侧男性 / 右侧女性），当前 ${node.series.length} 条`)
@@ -315,6 +356,14 @@ export default {
     for (const it of node.items || []) {
       const item = numberItem(id, `items[${it.name || ''}]`, it.value)
       if (item) out.push(item)
+    }
+    for (const link of node.links || []) {
+      const item = numberItem(id, `links[${link.source || ''}→${link.target || ''}]`, link.value)
+      if (item) out.push(item)
+    }
+    for (const item of node.nodes || []) {
+      const value = numberItem(id, `nodes[${item.name || ''}]`, item.value)
+      if (value) out.push(value)
     }
     return out
   },

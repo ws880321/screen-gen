@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`46a69b3a23dd985ba1a6907389944de8f9bd6343b3bb028f2a955dfd74fd6203`
+> DSL 版本：`1.0` · schema sha256：`ad656554bbeeb99230f5b4ee0d2b1bc2d03b2ed9ae2b78eacce7c1cde856b023`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -153,15 +153,17 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `combo` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` |  |
 | `value` | 否 | number \| string | gauge / ring 的单值 |
-| `unit` | 否 | `string` | gauge / ring 单位 |
+| `unit` | 否 | `string` | gauge / ring / sankey 单位 |
 | `color` | 否 | `string` | gauge / ring 主色 |
 | `categories` | 否 | array<string \| number> |  |
 | `yCategories` | 否 | array<string \| number> | heatmap 纵轴类目（区县/对象），series.data 用 [xIndex, yIndex, value] |
 | `series` | 否 | array<`series`> |  |
 | `axisName` | 否 | array<`string`> | combo 图的轴标题：[左轴, 右轴] |
 | `items` | 否 | array<`item`> |  |
+| `nodes` | 否 | array<`object`> | sankey 节点；value 省略时按入边求和 |
+| `links` | 否 | array<`object`> | sankey 连线 source → target；value 为流量 |
 | `total` | 否 | `number` | 分项合计的期望值，仅供 audit 核对 |
 | `indicators` | 否 | array<`object`> |  |
 | `legend` | 否 | `boolean` |  |
@@ -181,6 +183,22 @@
 | `y2Min` | 否 | `number` | 右轴最小值 |
 | `y2Max` | 否 | `number` | 右轴最大值 |
 | `linkGroup` | 否 | `string` | 与同组 metrics 做悬停联动 |
+
+#### chart.nodes
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `color` | 否 | `string` |  |
+
+#### chart.links
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `source` | 否 | `string` |  |
+| `target` | 否 | `string` |  |
+| `value` | 否 | `number` |  |
 
 #### chart.indicators
 
