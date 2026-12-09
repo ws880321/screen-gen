@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`b0973b810d7c6381a7a1c85b7f874168c9fad429a30fddcff5a8e2635bc50e33`
+> DSL 版本：`1.0` · schema sha256：`951d7439a1867f7e1dabdab18f0e5224ed585f81829a09af561e92765136cdf6`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -107,7 +107,8 @@
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
 | `emptyText` | 否 | `string` | 无数据时显示的主文案，默认“暂无数据” |
-| `emptyHint` | 否 | `string` | 无数据时的补充说明 |
+| `emptyHint` | 否 | `string` | 无数据时的补充说明；单值 null 时也会作为 -- 下方的解释 |
+| `emptyTone` | 否 | `ok` / `warn` / `bad` / `info` | 空态语义色：无预警用 ok，无滞后用 ok，接口异常用 warn/bad |
 | `icon` | 否 | `alert` / `shield` / `server` / `chart` / `map` / `users` / `database` / `cpu` / `network` / `clock` / `target` / `gauge` | 标题前的六边形图标铭牌（可选） |
 | `trend` | 否 | `trend` |  |
 | `chip` | 否 | `string` | 标题栏右侧状态胶囊文案，如“实时”“异常” |
@@ -133,7 +134,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"kpi"` |  |
-| `value` | 否 | number \| string |  |
+| `value` | 否 | number \| string \| null | null 渲染为 --，并用 emptyHint/emptyText 说明 |
 | `countUp` | 否 | `boolean` | KPI 数字滚动，默认开启 |
 | `unit` | 否 | `string` |  |
 | `delta` | 否 | `number` |  |
@@ -747,7 +748,7 @@
 |------|------|------|------|
 | `label` | 否 | `string` | 指标名 |
 | `name` | 否 | `string` | label 的旧写法，二者等价 |
-| `value` | 否 | number \| string |  |
+| `value` | 否 | number \| string \| null | null 渲染为 --，副行显示暂无数据 |
 | `unit` | 否 | `string` |  |
 | `delta` | 否 | `number` |  |
 | `deltaUnit` | 否 | `string` |  |
@@ -848,7 +849,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `name` | 否 | `string` |  |
-| `value` | 否 | `number` |  |
+| `value` | 否 | number \| null |  |
 | `color` | 否 | `string` |  |
 | `max` | 否 | `number` |  |
 | `unit` | 否 | `string` |  |

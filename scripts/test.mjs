@@ -614,6 +614,57 @@ test('emptyText / emptyHint：数据组件空态可定制', () => {
   assert.ok(validateSpec(spec).errors.length === 0, 'emptyText/emptyHint 不应导致校验错误')
 })
 
+test('单值 null：KPI / metrics 显示 -- 与空态说明', () => {
+  const spec = {
+    version: '1.0', title: '空值', theme: 'deep-space',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '完成率', value: null, unit: '%', emptyHint: '当日无计划', delta: 3 },
+        {
+          type: 'metrics', id: 'm1', title: '指标', emptyHint: '接口未返回',
+          items: [
+            { label: '到位率', value: null, unit: '%' },
+            { label: '项目数', value: 12, unit: '个' },
+          ],
+        },
+      ],
+    },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('kpi-empty') && result.html.includes('当日无计划'), 'KPI null 应显示原因')
+  assert.ok(result.html.includes('<b>--</b>'), 'KPI null 应显示 --')
+  assert.ok(!result.html.includes('▲ 3'), 'KPI null 不应显示涨跌')
+  assert.ok(result.html.includes('metric-cell is-empty'), 'metrics null 单元格应有空态标记')
+  assert.ok(result.html.includes('接口未返回'), 'metrics null 应显示说明')
+  assert.ok(result.html.includes('12'), '同组正常值仍应渲染')
+  assert.deepEqual(validateSpec(spec).errors, [])
+})
+
+test('图表缺月断点与空态语义色', () => {
+  const spec = {
+    version: '1.0', title: '缺月', theme: 'deep-space',
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'chart', id: 'c1', title: '月度', kind: 'line', categories: ['1月', '3月'], series: [{ name: '值', data: [10, null] }] },
+        {
+          type: 'status', id: 's1', title: '告警', emptyText: '无预警', emptyHint: '当前无告警', emptyTone: 'ok',
+          items: [],
+        },
+      ],
+    },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('数据月份不足 12 个'), '缺月应提示')
+  assert.ok(result.html.includes('chart-note'), '图表应渲染说明胶囊')
+  assert.ok(result.html.includes('connectNulls":false'), '折线应保留 null 断点')
+  const status = result.html.match(/<section[^>]*data-id="s1"[\s\S]*?<\/section>/)?.[0] || ''
+  assert.ok(status.includes('placeholder is-ok'), '空态应使用 ok 语义色')
+  assert.ok(status.includes('无预警'), '空态文案应保留')
+  assert.ok(!status.includes('离线') && !status.includes('运行中'), '显式空态不应被演示数据覆盖')
+})
+
 test('map.geo：自定义 GeoJSON 内联并注册 custom-* 地图', () => {
   const spec = {
     version: '1.0',

@@ -37,6 +37,14 @@
 { "type": "chart", "id": "risk", "title": "未来七天预警", "emptyText": "未来七天无霜冻/高温风险", "emptyHint": "可切换到其他区县查看" }
 ```
 
+空态规则：
+
+- 写了 `emptyText` 或 `emptyTone` 的组件 **不会被演示数据覆盖**；`items: []` / 无值的 KPI 保留空态，适合「无预警」「无滞后项目」的正向状态。
+- `emptyTone: "ok" | "warn" | "bad" | "info"` 给空态主文案加语义色；无预警用 `ok`，接口异常用 `warn` / `bad`。
+- 单值缺失（KPI `value: null`、metrics `items[].value: null`）显示 `--`，副行显示 `emptyHint` / `emptyText`（默认「暂无数据」），不再显示演示涨跌或 sparkline。
+- 图表 `series[].data` 里的 `null` 表示该点缺失：折线留断点（`connectNulls: false`）；月份类目不足 12 个或含 null 时，右下角自动出现说明胶囊（可用 `emptyHint` 覆盖）。
+- 「无预警/安全态」直接写 `{ "type": "status", "emptyText": "无预警", "emptyHint": "当前无告警", "emptyTone": "ok" }`，不要塞一条假数据。
+
 标题栏右侧可以挂两样东西，不用为组件加专门字段：
 
 - `trend`：涨跌三角标，`{ "value": -8.6, "unit": "%", "label": "较昨日", "good": true }`。正数 ▲、负数 ▼，`good` 默认「涨为好」，`good: false` 用于「越低越好」的指标；`unit` 紧跟在数值后（如 `%`）。

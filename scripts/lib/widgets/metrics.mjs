@@ -9,17 +9,21 @@ function Metrics(node, rect, ctx) {
   const items = node.items || []
   const columns = Math.max(1, Math.min(6, node.columns || (items.length > 6 ? 3 : 2)))
   const cells = items.map(item => {
+    const empty = item.value === null || item.value === undefined
+      || (typeof item.value === 'string' && item.value.trim() === '')
     const delta = Number.isFinite(item.delta) ? item.delta : null
     const good = item.deltaGood === false ? delta < 0 : delta > 0
     const tone = delta == null || delta === 0 ? 'flat' : good ? 'ok' : 'bad'
     const arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '·'
-    const deltaHtml = delta == null
-      ? ''
-      : `<div class="metric-delta is-${tone}">${arrow}${Math.abs(delta)}${esc(item.deltaUnit || '%')}</div>`
+    const deltaHtml = empty
+      ? `<div class="metric-delta is-empty">${esc(node.emptyHint || node.emptyText || '暂无数据')}</div>`
+      : delta == null
+        ? ''
+        : `<div class="metric-delta is-${tone}">${arrow}${Math.abs(delta)}${esc(item.deltaUnit || '%')}</div>`
     const linkKey = item.label ?? item.name ?? ''
-    return `<div class="metric-cell"${node.linkGroup ? ` data-link-key="${attr(linkKey)}"` : ''}>`
+    return `<div class="metric-cell${empty ? ' is-empty' : ''}"${node.linkGroup ? ` data-link-key="${attr(linkKey)}"` : ''}>`
       + `<div class="metric-label">${esc(item.label ?? item.name ?? '')}</div>`
-      + `<div class="metric-value">${esc(item.value ?? '--')}<small>${esc(item.unit || '')}</small></div>`
+      + `<div class="metric-value">${empty ? '--' : esc(item.value)}<small>${empty ? '' : esc(item.unit || '')}</small></div>`
       + `${deltaHtml}</div>`
   }).join('')
   return panel(node, rect, `<div class="metrics" style="--metric-columns:${columns}">${cells}</div>`, ctx, { className: 'w-metrics', linkGroup: node.linkGroup })
@@ -62,7 +66,7 @@ export default {
         return
       }
       if (item.value === undefined) err(`${label}: items[${i}] 缺少 value`)
-      else if (!isNumericLike(item.value)) err(`${label}: items[${i}].value 必须是数字（当前 ${JSON.stringify(item.value)}）`)
+      else if (item.value !== null && !isNumericLike(item.value)) err(`${label}: items[${i}].value 必须是数字或 null（当前 ${JSON.stringify(item.value)}）`)
       const itemValue = Number(item.value)
       const changeMetric = /同比|增速|增长|变化|波动|差/.test(String(item.label || item.name || ''))
       if (item.unit === '%' && Number.isFinite(itemValue) && (itemValue > 100 || (itemValue < 0 && !changeMetric))) {

@@ -10,7 +10,26 @@ function Chart(node, rect, ctx) {
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
   const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
   const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
-  return panel(node, rect, chartEl(node, rect, ctx, option, meta), ctx, { className: 'w-chart', linkGroup: node.linkGroup })
+  const note = chartNote(node)
+  const body = chartEl(node, rect, ctx, option, meta)
+    + (note ? `<div class="chart-note">${esc(note)}</div>` : '')
+  return panel(node, rect, body, ctx, { className: 'w-chart', linkGroup: node.linkGroup })
+}
+
+/**
+ * 局部缺数的说明：优先用 emptyHint；月类目不满 12 个或系列有 null 时自动提示。
+ * 整块无数据仍走统一的空态占位，不会到渲染这里。
+ */
+function chartNote(node) {
+  if (node.emptyHint) return node.emptyHint
+  const categories = Array.isArray(node.categories) ? node.categories : []
+  if (categories.length >= 1 && categories.length < 12
+    && categories.every(item => /^\d{1,2}\s*月$/.test(String(item).trim()))) {
+    return '数据月份不足 12 个'
+  }
+  const gap = (node.series || []).some(series => Array.isArray(series?.data)
+    && series.data.some(value => value === null || value === undefined || value === ''))
+  return gap ? '存在缺失数据点' : ''
 }
 
 function Pie(node, rect, ctx) {

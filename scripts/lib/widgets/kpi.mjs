@@ -3,9 +3,10 @@ import { checkNumericList } from '../checks-shared.mjs'
 import { numberItem, walkNumbers } from '../collect-shared.mjs'
 import { int, seriesValues } from '../demo-shared.mjs'
 import { isBlank, isNumericLike } from '../numbers.mjs'
-import { attr, esc, nonEmpty, panel } from './shared.mjs'
+import { attr, esc, panel } from './shared.mjs'
 
 function Kpi(node, rect, ctx) {
+  const empty = isBlank(node.value)
   // number 原样显示；字符串视为用户预格式化好的值（如 "1.2万"），不再转数字
   const value = Number.isFinite(node.value)
     ? node.value
@@ -21,9 +22,14 @@ function Kpi(node, rect, ctx) {
       + ` data-prefix="${attr(parts[1])}" data-suffix="${attr(parts[3])}">${esc(value)}</b>`
     : `<b>${esc(value)}</b>`
   const unit = node.unit ? `<span class="kpi-unit">${esc(node.unit)}</span>` : ''
-  const hasDelta = Number.isFinite(node.delta)
+  const hasDelta = !empty && Number.isFinite(node.delta)
   let deltaHtml = ''
-  if (hasDelta) {
+  if (empty) {
+    // 单值缺失：主值显示 --，副行解释原因（emptyHint / emptyText），不再显示演示涨跌
+    const reason = node.emptyHint || node.emptyText || '暂无数据'
+    deltaHtml = `<div class="kpi-meta"><span class="kpi-delta-label kpi-empty">${esc(reason)}</span></div>`
+  }
+  else if (hasDelta) {
     const up = node.delta >= 0
     const good = node.deltaTone === 'good'
       ? true
@@ -40,7 +46,7 @@ function Kpi(node, rect, ctx) {
     deltaHtml = `<div class="kpi-meta"><span class="kpi-delta-label">${esc(node.hint)}</span></div>`
   }
 
-  const spark = Array.isArray(node.spark) && node.spark.length > 1 && rect.h >= 112
+  const spark = !empty && Array.isArray(node.spark) && node.spark.length > 1 && rect.h >= 112
   let sparkHtml = ''
   if (spark) {
     const el = `spark-${node.id}`
@@ -88,10 +94,11 @@ export default {
   needsTitle: false,
   dataWidget: true,
   render: Kpi,
-  hasData: node => nonEmpty(node.value),
+  // 显式 null 也算「有数据」：渲染 --，而不是整卡换成空态占位
+  hasData: node => node.value !== undefined && !(typeof node.value === 'string' && node.value.trim() === ''),
   demo(w, rand) {
-    // 只补空值：任何非空写法（包括 "1.2万"）都是用户数据，不能覆盖
-    if (isBlank(w.value)) w.value = demoValue(w, rand)
+    // 只补空值：显式 null 表示「本期无数据」，保留 --；"1.2万" 等写法是用户数据
+    if (isBlank(w.value) && w.value !== null) w.value = demoValue(w, rand)
     if (!w.unit) w.unit = '项'
     // hint 是用户显式写的副标题；补 delta 会让它被 ▲10.9% 顶掉
     if (!Number.isFinite(w.delta) && !w.hint) w.delta = Number((int(rand, -180, 220) / 10).toFixed(1))
@@ -104,7 +111,8 @@ export default {
     }
   },
   validate(node, label, { err, warn, info }) {
-    if (isBlank(node.value)) info(`${label}: 未提供 value，将使用演示数据`)
+    if (node.value === null) info(`${label}: value 为 null，将显示 -- 与 emptyHint`)
+    else if (isBlank(node.value)) info(`${label}: 未提供 value，将使用演示数据`)
     else if (typeof node.value !== 'number' && typeof node.value !== 'string') {
       err(`${label}: value 必须是数字或字符串`)
     }

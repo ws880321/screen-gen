@@ -64,7 +64,9 @@ export function renderWidget(node, rect, ctx) {
   if (isDataWidget(node.type) && !hasWidgetData(node)) {
     const text = node.emptyText || '暂无数据'
     const hint = node.emptyHint ? `<div class="empty-hint">${esc(node.emptyHint)}</div>` : ''
-    return panel(node, rect, `<div class="placeholder">${esc(text)}${hint}</div>`, ctx, { className: `w-${node.type}` })
+    // emptyTone 让「无预警」「无滞后」这类空态用正向/告警语义色，而不是灰色缺口
+    const tone = ['ok', 'warn', 'bad', 'info'].includes(node.emptyTone) ? ` is-${node.emptyTone}` : ''
+    return panel(node, rect, `<div class="placeholder${tone}">${esc(text)}${hint}</div>`, ctx, { className: `w-${node.type}` })
   }
   const def = getWidgetDef(node.type)
   if (!def) {
@@ -74,6 +76,9 @@ export function renderWidget(node, rect, ctx) {
 }
 
 export function fillWidgetDemo(node, rand) {
+  // 显式写了 emptyText / emptyTone 表示「这就是空态」，不要再用演示数据盖掉；
+  // 例如「无预警」绿色安全态、接口未返回时的占位。
+  if (node.emptyText || node.emptyTone) return
   getWidgetDef(node.type)?.demo?.(node, rand)
 }
 

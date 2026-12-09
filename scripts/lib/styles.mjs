@@ -295,7 +295,18 @@ body[data-mode="light"] .state-back{background:rgba(15,23,42,.03)}
 .pie-legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pie-legend b{margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .placeholder{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.placeholder.is-ok{color:var(--ok)}
+.placeholder.is-warn{color:var(--warn)}
+.placeholder.is-bad{color:var(--bad)}
+.placeholder.is-info{color:var(--accent-2)}
 .empty-hint{margin-top:6px;color:var(--text-2);font-size:11px;opacity:.82}
+.placeholder[class*=" is-"] .empty-hint{color:inherit;opacity:.78}
+.chart-note{position:absolute;right:10px;bottom:6px;z-index:2;padding:1px 8px;border-radius:999px;
+  font-size:10px;letter-spacing:.03em;color:var(--text-2);background:color-mix(in srgb,var(--bg) 78%,transparent);
+  border:1px solid var(--border);pointer-events:none;opacity:.9}
+.kpi-empty{color:var(--muted);font-size:11px}
+.metric-delta.is-empty{color:var(--muted);font-size:10px;letter-spacing:.02em}
+.metric-cell.is-empty .metric-value{color:var(--muted)}
 body[data-mode="light"] .w{box-shadow:
   inset 0 1px 0 rgba(255,255,255,.85),
   0 24px 48px -34px rgba(15,23,42,.32),

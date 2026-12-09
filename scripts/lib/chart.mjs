@@ -608,6 +608,8 @@ function lineOption(widget, theme, area) {
       name: s.name || `系列${i + 1}`,
       type: 'line',
       smooth: widget.smooth !== false,
+      // null 表示当月缺失：断点，不用直线把缺口连起来
+      connectNulls: false,
       showSymbol: false,
       symbol: 'circle',
       symbolSize: 5,

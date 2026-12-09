@@ -1163,7 +1163,17 @@
         },
         "emptyHint": {
           "type": "string",
-          "description": "无数据时的补充说明"
+          "description": "无数据时的补充说明；单值 null 时也会作为 -- 下方的解释"
+        },
+        "emptyTone": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "warn",
+            "bad",
+            "info"
+          ],
+          "description": "空态语义色：无预警用 ok，无滞后用 ok，接口异常用 warn/bad"
         },
         "icon": {
           "type": "string",
@@ -1299,8 +1309,10 @@
             "value": {
               "type": [
                 "number",
-                "string"
-              ]
+                "string",
+                "null"
+              ],
+              "description": "null 渲染为 --，并用 emptyHint/emptyText 说明"
             },
             "countUp": {
               "type": "boolean",
@@ -1405,8 +1417,10 @@
         "value": {
           "type": [
             "number",
-            "string"
-          ]
+            "string",
+            "null"
+          ],
+          "description": "null 渲染为 --，副行显示暂无数据"
         },
         "unit": {
           "type": "string"
@@ -3192,13 +3206,16 @@
     },
     "item": {
       "type": "object",
-      "description": "rank/progress 用 name+value；timeline 用 time+text；status/list 用 name+status/level",
+      "description": "rank/progress 用 name+value；timeline 用 time+text；status/list 用 name+status/level；value 为 null 表示单点缺数",
       "properties": {
         "name": {
           "type": "string"
         },
         "value": {
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "color": {
           "type": "string"
