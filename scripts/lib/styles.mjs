@@ -376,6 +376,39 @@ body[data-mode="light"] .tbl-head{background:linear-gradient(90deg, rgba(37,99,2
 .kpi.tone-success::before{background:linear-gradient(180deg, var(--ok), transparent)}
 .kpi.has-spark .kpi-value b{font-size:calc(var(--kpi-value-size,40px) * .88)}
 .kpi.compact .kpi-value b{font-size:calc(var(--kpi-value-size,40px) * .78)}
+/* KPI 变体：环 / 异形底板 / 分格数字 / 目标对比 */
+.kpi.is-plate{overflow:hidden}
+.kpi.is-plate .kpi-plate{position:absolute;inset:3px 4px;z-index:0;border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--panel) 86%,transparent),color-mix(in srgb,var(--accent) 10%,transparent));
+  clip-path:polygon(9% 0,100% 0,100% 76%,91% 100%,0 100%,0 24%);
+  filter:drop-shadow(0 0 12px color-mix(in srgb,var(--accent) 24%,transparent))}
+.kpi.is-plate .kpi-label,.kpi.is-plate .kpi-value,.kpi.is-plate .kpi-meta{position:relative;z-index:1;padding-left:10px;padding-right:10px}
+.kpi.is-plate .kpi-label{padding-top:8px}
+.kpi.is-plate .kpi-meta{padding-bottom:8px}
+.kpi.is-odometer .kpi-value{gap:4px}
+.kpi-odometer{font-variant-numeric:tabular-nums}
+.kpi-digit{display:inline-flex;align-items:center;justify-content:center;min-width:.72em;height:1.32em;padding:0 .06em;
+  border-radius:4px;border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,transparent),color-mix(in srgb,var(--bg) 86%,transparent));
+  font-family:var(--font-num);font-size:calc(var(--kpi-value-size,40px) * .9);font-weight:600;
+  color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.kpi-odometer-sep{font-family:var(--font-num);font-size:calc(var(--kpi-value-size,40px) * .6);color:var(--muted);align-self:flex-end;margin-bottom:.18em}
+.kpi.is-ring{justify-content:center;gap:4px}
+.kpi-ring{position:relative;height:min(132px,calc(100% - 48px));max-width:52%;aspect-ratio:1;margin:2px auto;display:grid;place-items:center}
+.kpi-ring::before{content:"";position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(var(--ring-color) calc(var(--ring-pct) * 1%),color-mix(in srgb,var(--text) 12%,transparent) 0);
+  -webkit-mask:radial-gradient(circle at 50% 50%,transparent 0 61%,#000 61% 73%,transparent 73%);
+  mask:radial-gradient(circle at 50% 50%,transparent 0 61%,#000 61% 73%,transparent 73%)}
+.kpi-ring::after{content:"";position:absolute;inset:12%;border-radius:50%;border:1px solid color-mix(in srgb,var(--ring-color) 22%,transparent)}
+.kpi-ring-center{position:relative;z-index:1;display:flex;align-items:baseline;gap:3px}
+.kpi-ring-center b{font-family:var(--font-num);font-size:calc(var(--kpi-value-size,40px) * .62);font-weight:600;color:var(--text);line-height:1}
+.kpi.is-compare{gap:5px}
+.kpi-compare{display:flex;flex-direction:column;gap:4px}
+.kpi-compare-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
+.kpi-compare-row b{font-family:var(--font-num);font-size:calc(var(--kpi-value-size,40px) * .56);color:var(--text);font-weight:600;line-height:1}
+.kpi-compare-bar{height:5px;border-radius:999px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden}
+.kpi-compare-bar i{display:block;height:100%;border-radius:999px}
+.kpi-compare-bar.is-target i{background:color-mix(in srgb,var(--muted) 55%,transparent)}
 .kpi.compact{gap:5px;padding:9px 14px 8px 17px}
 
 /* ---------- 排行 ---------- */

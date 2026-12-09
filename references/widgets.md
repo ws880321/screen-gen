@@ -70,6 +70,29 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   "delta": 12.4, "deltaGood": false, "deltaLabel": "较昨日", "tone": "danger" }
 ```
 
+### KPI 形态（`variant`）
+
+同一个数值可以换 5 种表达，默认 `number`：
+
+| variant | 形态 | 额外字段 | 适用 |
+|---|---|---|---|
+| `number` | 主数字 + 单位 + 环比 + sparkline | — | 默认，最稳 |
+| `ring` | 环形进度 + 中心数字 | `max`（默认 100） | 完成率/水位/占比，卡片高度 ≥155px |
+| `plate` | 斜切异形底板 + 数字 | — | 需要更强视觉锚点的 1–2 个 KPI |
+| `odometer` | 分格数字（翻牌感） | — | 单个超大数字，强冲击力 |
+| `compare` | 实际 vs 目标双条 | `target` | 目标达成、预算/产能对比 |
+
+```json
+{ "type": "kpi", "id": "kpi-cap", "title": "容量利用率", "value": 78.4, "unit": "%",
+  "max": 100, "variant": "ring", "tone": "success" }
+{ "type": "kpi", "id": "kpi-goal", "title": "年度目标", "value": 86, "target": 100,
+  "unit": "%", "variant": "compare" }
+```
+
+- 同一屏最多用 2 种形态；`ring` / `compare` 在矮卡片里会自动退回 `number`，避免溢出。
+- `ring` 的 `max` 不参与审计；`compare` 的 `target` 会参与数字审计。
+- 参考 `examples/kpi-variants.json`。
+
 ## metrics
 
 **适合**：一个面板里并排 4–6 个迷你指标（2×3 / 3×2），替代把 `table` 当指标格用。

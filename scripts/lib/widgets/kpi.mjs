@@ -61,13 +61,58 @@ function Kpi(node, rect, ctx) {
   const tone = node.tone === 'danger' || node.tone === 'warning' || node.tone === 'success'
     ? ` tone-${node.tone}`
     : ''
+  let variant = ['ring', 'plate', 'odometer', 'compare'].includes(node.variant) ? node.variant : 'number'
+  if (variant === 'ring' && rect.h < 155) variant = 'number'
+  if (variant === 'compare' && rect.h < 120) variant = 'number'
+  const toneColor = tone
+    ? (node.tone === 'danger' ? ctx.theme.bad : node.tone === 'warning' ? ctx.theme.warn : ctx.theme.ok)
+    : (node.color || ctx.theme.accent)
   // 手写版的 KPI 是「卡内标签置顶」，不占面板标题栏；编号与四角标也一并省掉
   const label = node.title ? `<div class="kpi-label">${esc(node.title)}</div>` : ''
-  const body = `<div class="kpi${tone}${spark ? ' has-spark' : ''}${rect.h < 140 ? ' compact' : ''}">`
+  const variantClass = variant === 'number' ? '' : ` is-${variant}`
+  const plate = variant === 'plate' ? '<i class="kpi-plate" aria-hidden="true"></i>' : ''
+  let content = `<div class="kpi-value">${valueHtml}${unit}</div>`
+  let showSpark = spark
+  if (variant === 'ring') {
+    showSpark = false
+    const numeric = Number(node.value)
+    const max = Number(node.max) > 0 ? Number(node.max) : 100
+    const pct = Number.isFinite(numeric) ? Math.max(0, Math.min(100, (numeric / max) * 100)) : 0
+    const ringValue = Number.isFinite(numeric) ? String(Math.round(numeric * 100) / 100) : '--'
+    content = `<div class="kpi-ring" style="--ring-pct:${pct.toFixed(2)};--ring-color:${attr(toneColor)}">`
+      + `<div class="kpi-ring-center"><b>${esc(ringValue)}</b>${unit}</div>`
+      + '</div>'
+  }
+  else if (variant === 'odometer') {
+    showSpark = false
+    const chars = Array.from(String(value))
+    content = `<div class="kpi-value kpi-odometer">${chars.map(ch => (
+      /\d/.test(ch)
+        ? `<span class="kpi-digit">${esc(ch)}</span>`
+        : `<span class="kpi-odometer-sep">${esc(ch)}</span>`
+    )).join('')}${unit}</div>`
+  }
+  else if (variant === 'compare') {
+    showSpark = false
+    const actual = Number(node.value)
+    const target = Number(node.target)
+    const maxValue = Math.max(Math.abs(actual) || 0, Math.abs(target) || 0, 1)
+    const actualPct = Number.isFinite(actual) ? Math.max(0, Math.min(100, (Math.abs(actual) / maxValue) * 100)) : 0
+    const targetPct = Number.isFinite(target) ? Math.max(0, Math.min(100, (Math.abs(target) / maxValue) * 100)) : 0
+    const targetText = Number.isFinite(target) ? `${Math.round(target * 100) / 100}${node.unit ? esc(node.unit) : ''}` : '—'
+    content = '<div class="kpi-compare">'
+      + `<div class="kpi-compare-row"><span>实际</span><b>${esc(value)}${unit}</b></div>`
+      + `<div class="kpi-compare-bar"><i style="width:${actualPct.toFixed(1)}%;background:${attr(toneColor)}"></i></div>`
+      + `<div class="kpi-compare-row"><span>目标</span><b>${targetText}</b></div>`
+      + `<div class="kpi-compare-bar is-target"><i style="width:${targetPct.toFixed(1)}%"></i></div>`
+      + '</div>'
+  }
+  const body = `<div class="kpi${tone}${spark && showSpark ? ' has-spark' : ''}${rect.h < 140 ? ' compact' : ''}${variantClass}">`
+    + plate
     + label
-    + `<div class="kpi-value">${valueHtml}${unit}</div>`
+    + content
     + deltaHtml
-    + sparkHtml
+    + (showSpark ? sparkHtml : '')
     + '</div>'
   return panel(node, rect, body, ctx, { className: 'w-kpi', title: false })
 }
@@ -101,6 +146,13 @@ export default {
     // 只补空值：显式 null 表示「本期无数据」，保留 --；"1.2万" 等写法是用户数据
     if (isBlank(w.value) && w.value !== null) w.value = demoValue(w, rand)
     if (!w.unit) w.unit = '项'
+    if (w.variant === 'compare' && !Number.isFinite(Number(w.target))) {
+      const base = Number(w.value)
+      w.target = Number.isFinite(base) ? Math.round(base * 1.2 * 100) / 100 : 100
+    }
+    if (w.variant === 'ring' && !(Number(w.max) > 0)) {
+      w.max = w.unit === '%' ? 100 : (Number(w.value) > 0 ? Math.round(Number(w.value) * 1.2 * 100) / 100 : 100)
+    }
     // hint 是用户显式写的副标题；补 delta 会让它被 ▲10.9% 顶掉
     if (!Number.isFinite(w.delta) && !w.hint) w.delta = Number((int(rand, -180, 220) / 10).toFixed(1))
     if (!w.spark) {
@@ -130,11 +182,25 @@ export default {
       if (!Array.isArray(node.spark)) err(`${label}: spark 必须是数组`)
       else checkNumericList(node.spark, label, 'spark', err, warn)
     }
+    if (node.variant !== undefined && !['number', 'ring', 'plate', 'odometer', 'compare'].includes(node.variant)) {
+      err(`${label}: variant 只能是 number / ring / plate / odometer / compare`)
+    }
+    if (node.variant === 'compare' && !isNumericLike(node.target)) {
+      err(`${label}: variant "compare" 需要数字 target`)
+    }
+    if (node.max !== undefined && (!Number.isFinite(Number(node.max)) || Number(node.max) <= 0)) {
+      warn(`${label}: max 必须是大于 0 的数字`)
+    }
+    if (node.variant === 'odometer' && typeof node.value === 'string' && !/^[-\d.,]+$/.test(node.value.trim())) {
+      warn(`${label}: odometer 适合纯数字，当前 value "${node.value}" 会按字符拆开`)
+    }
   },
   numbers(node, id) {
     const out = []
     const value = numberItem(id, 'value', node.value)
     if (value) out.push(value)
+    const target = numberItem(id, 'target', node.target)
+    if (target) out.push(target)
     const delta = numberItem(id, 'delta', node.delta, 'derived')
     if (delta) out.push(delta)
     walkNumbers(id, 'spark', node.spark, 'derived', out)

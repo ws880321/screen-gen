@@ -1360,6 +1360,25 @@
             },
             "color": {
               "type": "string"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "number",
+                "ring",
+                "plate",
+                "odometer",
+                "compare"
+              ],
+              "description": "数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比"
+            },
+            "max": {
+              "type": "number",
+              "description": "ring 变体的最大值，默认 100"
+            },
+            "target": {
+              "type": "number",
+              "description": "compare 变体的目标值"
             }
           },
           "required": [

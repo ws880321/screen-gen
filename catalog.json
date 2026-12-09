@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "951d7439a1867f7e1dabdab18f0e5224ed585f81829a09af561e92765136cdf6",
+  "schemaSha256": "36cc96a7aa5e1a78aa8f348f1f2a7fe73dfa75dc56b37fb5dc7459fa2dcf5ec3",
   "theme": {
     "canonical": [
       "deep-space",
@@ -85,17 +85,20 @@
         "hint",
         "icon",
         "id",
+        "max",
         "panel",
         "rect",
         "rowDrill",
         "slot",
         "spark",
+        "target",
         "title",
         "tone",
         "trend",
         "type",
         "unit",
         "value",
+        "variant",
         "weight"
       ],
       "dataShape": {

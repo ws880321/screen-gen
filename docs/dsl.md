@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`951d7439a1867f7e1dabdab18f0e5224ed585f81829a09af561e92765136cdf6`
+> DSL 版本：`1.0` · schema sha256：`36cc96a7aa5e1a78aa8f348f1f2a7fe73dfa75dc56b37fb5dc7459fa2dcf5ec3`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -146,6 +146,9 @@
 | `spark` | 否 | array<`number`> |  |
 | `hint` | 否 | `string` |  |
 | `color` | 否 | `string` |  |
+| `variant` | 否 | `number` / `ring` / `plate` / `odometer` / `compare` | 数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比 |
+| `max` | 否 | `number` | ring 变体的最大值，默认 100 |
+| `target` | 否 | `number` | compare 变体的目标值 |
 
 ### chart
 

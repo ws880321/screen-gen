@@ -612,6 +612,30 @@ test('KPI 数值浮点尾巴收敛到最多两位小数', () => {
   assert.ok(decimals.html.includes('86.4') && !decimals.html.includes('86.399'), '应保留两位小数以内的值')
 })
 
+test('KPI 变体：ring / plate / odometer / compare', () => {
+  const spec = {
+    title: 'KPI 形态', layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k-ring', title: '容量', value: 78.4, unit: '%', max: 100, variant: 'ring', tone: 'success' },
+        { type: 'kpi', id: 'k-plate', title: '在线率', value: 96.8, unit: '%', variant: 'plate', delta: 1.2 },
+        { type: 'kpi', id: 'k-odo', title: 'Token', value: 48600, unit: 'M', variant: 'odometer' },
+        { type: 'kpi', id: 'k-compare', title: '目标', value: 86, target: 100, unit: '%', variant: 'compare' },
+      ],
+    },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('is-ring') && html.includes('--ring-pct:78.40'), 'ring 变体应输出百分比变量')
+  assert.ok(html.includes('kpi-plate'), 'plate 变体应输出异形底板')
+  assert.ok((html.match(/<span class="kpi-digit">/g) || []).length === 5, 'odometer 应为每个数字输出一格')
+  assert.ok(html.includes('kpi-compare') && html.includes('目标'), 'compare 变体应输出实际/目标')
+  const badVariant = { ...spec, layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: 'x', value: 1, variant: 'pie' }] } }
+  assert.ok(validateSpec(badVariant).errors.some(line => line.includes('variant 只能是')))
+  const badCompare = { ...spec, layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: 'x', value: 1, variant: 'compare' }] } }
+  assert.ok(validateSpec(badCompare).errors.some(line => line.includes('需要数字 target')))
+})
+
 test('emptyText / emptyHint：数据组件空态可定制', () => {
   const spec = {
     version: '1.0',
@@ -4182,7 +4206,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 165_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 170_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
