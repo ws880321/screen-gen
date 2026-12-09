@@ -92,29 +92,33 @@ function runCard(entry, index, files) {
   const thumb = files.thumb
     ? `<img src="${esc(entry.files.thumb)}" alt="${esc(entry.title)} 截图" loading="lazy"/>`
     : `<div class="thumb-empty">${pending ? '待生成' : '无截图'}</div>`
-  const search = [entry.id, entry.title, entry.industry, ...(entry.tags || [])].join(' ').toLowerCase()
+  const search = [entry.id, entry.title, entry.industry, ...(entry.tags || []), ...(entry.patterns || [])].join(' ').toLowerCase()
   const tags = (entry.tags || []).filter(tag => tag !== entry.industry).slice(0, 3)
   const badges = [
     entry.sample ? '<em class="tag is-sample">样例</em>' : '',
     entry.industry ? `<em class="tag">${esc(entry.industry)}</em>` : '',
     ...tags.map(tag => `<em class="tag">${esc(tag)}</em>`),
+    ...(entry.patterns || []).slice(0, 3).map(pattern => `<em class="tag is-pattern">${esc(pattern)}</em>`),
   ].filter(Boolean).join('')
   return `<article class="run${pending ? ' is-pending' : ''}${entry.sample ? ' is-sample' : ''}"`
     + ` data-index="${index}" data-status="${pending ? 'pending' : 'done'}"`
     + ` data-score="${score ?? ''}" data-industry="${esc(entry.industry)}" data-search="${esc(search)}"`
     + ` tabindex="0" role="button" aria-label="打开 ${esc(entry.id)} ${esc(entry.title)} 详情">`
-    + `<div class="run-no"><span>${String(index + 1).padStart(3, '0')}</span><small>${esc(entry.id)}</small></div>`
-    + `<div class="run-thumb">${thumb}</div>`
+    + `<div class="run-thumb">${thumb}`
+    + `<span class="run-no"><b>${String(index + 1).padStart(3, '0')}</b><small>${esc(entry.id)}</small></span>`
+    + `</div>`
     + `<div class="run-main">`
     + `<div class="run-tags">${badges}</div>`
     + `<h3>${esc(entry.title)}</h3>`
     + `<p class="run-sub">${esc(excerpt(entry))}</p>`
     + `</div>`
+    + `<div class="run-foot">`
     + `<div class="run-score ${scoreClass(score)}">`
     + `<b>${score === null ? '—' : esc(score)}</b>`
     + `<small>${score === null ? (pending ? '待完成' : '未评分') : esc(entry.grade || decisionLabel(entry.decision))}</small>`
     + `</div>`
     + `<span class="run-open">打开详情 →</span>`
+    + `</div>`
     + `</article>`
 }
 
@@ -247,33 +251,37 @@ h1 em{font-style:italic;color:var(--acid)}
 .chip.is-active{background:var(--acid);border-color:var(--acid);color:#101400;font-weight:700}
 .controls .spacer{flex:1}
 .controls .count{font:11px/1 var(--mono);color:var(--dim)}
-.runs{display:flex;flex-direction:column;gap:10px}
-.run{position:relative;display:grid;grid-template-columns:78px 196px minmax(0,1fr) 108px;gap:18px;align-items:center;
-  padding:14px 18px 14px 14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(120deg,rgba(16,21,29,.8),rgba(10,14,20,.55));
-  transition:border-color .18s ease,transform .18s ease,background .18s ease;cursor:pointer}
-.run:hover,.run:focus-visible{border-color:var(--line-2);transform:translateY(-1px);outline:none}
+.runs{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.run{position:relative;display:flex;flex-direction:column;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;
+  background:linear-gradient(120deg,rgba(16,21,29,.8),rgba(10,14,20,.55));
+  transition:border-color .18s ease,transform .18s ease,background .18s ease;cursor:pointer;min-width:0}
+.run:hover,.run:focus-visible{border-color:var(--line-2);transform:translateY(-2px);outline:none}
 .run:focus-visible{box-shadow:0 0 0 2px var(--cyan)}
 .run.is-pending{opacity:.72}
 .run.is-pending:hover{opacity:1}
 .run.is-sample{background:linear-gradient(120deg,rgba(255,193,77,.05),rgba(10,14,20,.55))}
-.run-no{font:500 22px/1 var(--mono);color:var(--dim);display:flex;flex-direction:column;gap:6px}
-.run-no small{font:10px/1 var(--mono);letter-spacing:.12em;color:var(--dim)}
-.run-thumb{aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--ink-2);border:1px solid var(--line);position:relative}
-.run-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.thumb-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font:10px/1 var(--mono);letter-spacing:.12em;background:repeating-linear-gradient(135deg,rgba(148,178,205,.05) 0 8px,transparent 8px 16px)}
-.run-main{min-width:0;padding-right:70px}
+.run-thumb{aspect-ratio:16/9;border-bottom:1px solid var(--line);overflow:hidden;background:var(--ink-2);position:relative}
+.run-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s var(--ease-out-expo,cubic-bezier(.16,1,.3,1))}
+.run:hover .run-thumb img{transform:scale(1.03)}
+.run-no{position:absolute;left:10px;top:9px;display:inline-flex;align-items:baseline;gap:6px;padding:4px 8px;border-radius:999px;
+  background:rgba(4,8,13,.68);border:1px solid var(--line);backdrop-filter:blur(6px);font:10px/1 var(--mono);color:var(--muted)}
+.run-no b{font:600 14px/1 var(--mono);color:var(--text);letter-spacing:-.02em}
+.run-no small{font:10px/1 var(--mono);letter-spacing:.1em;color:var(--dim)}
+.run-main{padding:12px 14px 0;min-width:0}
 .run-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.tag{font:10px/1.6 var(--mono);letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;font-style:normal}
+.tag{font:10px/1.6 var(--mono);letter-spacing:.06em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;font-style:normal}
 .tag.is-sample{color:var(--amber);border-color:rgba(255,193,77,.4)}
-.run h3{margin:0;font:600 17px/1.35 var(--sans);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.run-sub{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.run-score{text-align:right;border-left:1px solid var(--line);padding-left:16px}
-.run-score b{display:block;font:500 34px/1 var(--mono);letter-spacing:-.03em}
+.tag.is-pattern{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 38%,transparent)}
+.run h3{margin:0;font:600 16px/1.4 var(--sans);letter-spacing:.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.run-sub{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.run-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:auto;padding:12px 14px 14px;border-top:1px solid var(--line)}
+.run-score{text-align:left}
+.run-score b{display:block;font:500 28px/1 var(--mono);letter-spacing:-.03em}
 .run-score.high b{color:var(--acid)} .run-score.mid b{color:var(--amber)} .run-score.low b{color:var(--coral)}
 .run-score.none b{color:var(--dim)}
-.run-score small{display:block;margin-top:7px;color:var(--muted);font-size:11px}
-.run-open{position:absolute;right:16px;bottom:10px;font:10px/1 var(--mono);letter-spacing:.08em;color:var(--dim);opacity:0;transform:translateX(-4px);transition:opacity .18s ease,transform .18s ease}
-.run:hover .run-open,.run:focus-visible .run-open{opacity:1;transform:none;color:var(--cyan)}
+.run-score small{display:block;margin-top:5px;color:var(--muted);font-size:11px}
+.run-open{font:10px/1 var(--mono);letter-spacing:.08em;color:var(--dim);transition:color .18s ease,transform .18s ease}
+.run:hover .run-open,.run:focus-visible .run-open{color:var(--cyan);transform:translateX(3px)}
 .empty-queue{margin-top:26px;padding:22px;border:1px dashed var(--line-2);border-radius:14px;color:var(--muted);font-size:13px;line-height:1.8}
 .empty-queue code{font-family:var(--mono);color:var(--acid);font-size:12px}
 .foot{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:16px 30px;justify-content:space-between;color:var(--dim);font:11px/1.6 var(--mono)}
@@ -314,19 +322,14 @@ h1 em{font-style:italic;color:var(--acid)}
 .panel-head span{color:var(--dim);font:10px/1 var(--mono)}
 .panel pre{white-space:pre-wrap;word-break:break-word;margin:0;padding:16px;border:1px solid var(--line);border-radius:11px;
   background:rgba(6,9,13,.86);color:var(--muted);font:11px/1.7 var(--mono);max-height:100%;overflow:auto}
-.stage-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px}
-.seg-view{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg-view button{border:0;background:none;color:var(--muted);padding:7px 12px;cursor:pointer;font:10px/1 var(--mono);letter-spacing:.08em}
-.seg-view button:hover{color:var(--text)}
-.seg-view button.is-active{background:var(--acid);color:#101400;font-weight:700}
-#m-stage-hint{color:var(--dim);font:10px/1.5 var(--mono)}
-.stage-wrap{position:relative;width:100%;height:calc(min(930px,95vh) - 370px);min-height:300px;margin:0 auto;background:#03060a;
-  border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.stage-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#03060a}
-.stage-wrap iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;background:#04070c}
-.stage-fallback[hidden]{display:none}
-.stage-fallback{display:flex;align-items:center;justify-content:center;height:100%;color:var(--dim);font:11px/1.6 var(--mono)}
-.stage-fallback img{width:100%;height:100%;object-fit:contain}
+.shot-wrap{width:100%;max-height:calc(min(930px,95vh) - 330px);display:flex;justify-content:center;align-items:center;
+  background:#03060a;border:1px solid var(--line);border-radius:12px;overflow:auto}
+.shot-link{position:relative;display:block;line-height:0;max-width:100%;max-height:100%}
+.shot-link img{display:block;max-width:100%;max-height:calc(min(930px,95vh) - 332px);object-fit:contain;margin:0 auto}
+.shot-hint{position:absolute;right:12px;bottom:12px;padding:6px 10px;border-radius:999px;background:rgba(4,8,13,.78);
+  border:1px solid var(--line-2);color:var(--cyan);font:10px/1.2 var(--mono);letter-spacing:.06em}
+.shot-link:hover .shot-hint{background:var(--acid);color:#101400;border-color:var(--acid)}
+.shot-empty{display:flex;align-items:center;justify-content:center;min-height:340px;width:100%;color:var(--dim);font:11px/1.6 var(--mono)}
 .stage-note{margin:10px 0 0;color:var(--dim);font:10px/1.6 var(--mono)}
 .score-hero{display:flex;align-items:flex-end;gap:18px;margin-bottom:18px}
 .score-hero b{font:500 64px/1 var(--mono);letter-spacing:-.05em}
@@ -361,18 +364,15 @@ h1 em{font-style:italic;color:var(--acid)}
   .mast{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(3,1fr)}
   .stat:nth-child(4){border-left:0}
-  .run{grid-template-columns:60px 150px minmax(0,1fr) 92px}
+  .runs{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 }
 @media(max-width:760px){
   .wrap{padding:28px 18px 70px}
   .stats{grid-template-columns:repeat(2,1fr)}
   .stat:nth-child(odd){border-left:0}
-  .run{grid-template-columns:44px minmax(0,1fr) 82px;gap:12px;padding:12px}
-  .run-thumb{display:none}
+  .runs{grid-template-columns:1fr}
   .run h3{white-space:normal}
-  .run-sub{display:none}
-  .run-no{font-size:15px}
-  .run-score b{font-size:26px}
+  .run-sub{-webkit-line-clamp:2}
   .modal{padding:0}
   .modal-shell{width:100vw;height:100vh;border-radius:0}
   .modal-head{padding:16px}
@@ -473,19 +473,8 @@ h1 em{font-style:italic;color:var(--acid)}
         <pre id="m-brief"></pre>
       </section>
       <section class="panel" data-panel="screen" role="tabpanel" hidden>
-        <div class="stage-tools">
-          <div class="seg-view" role="group" aria-label="成片视图">
-            <button type="button" data-view="live" class="is-active">交互成片</button>
-            <button type="button" data-view="shot">静态截图</button>
-          </div>
-          <span id="m-stage-hint"></span>
-        </div>
-        <div class="stage-wrap" id="m-stage">
-          <iframe id="m-iframe" title="成片预览"></iframe>
-          <img id="m-stage-shot" class="stage-shot" alt="成片静态截图" hidden/>
-          <div class="stage-fallback" id="m-stage-fallback"></div>
-        </div>
-        <p class="stage-note">弹窗内按容器等比缩放 1920×1080 成片；交互视图带 <code>?still</code> 关闭入场动效。原始 HTML 在「文件」页签。</p>
+        <div class="shot-wrap" id="m-shot"></div>
+        <p class="stage-note">点击截图在新窗口打开真实产物；原始 HTML 与截图在「文件」页签。</p>
       </section>
       <section class="panel" data-panel="score" role="tabpanel" hidden>
         <div id="m-score-body"></div>
@@ -564,57 +553,10 @@ h1 em{font-style:italic;color:var(--acid)}
   var mScoreBody = document.getElementById('m-score-body');
   var mFiles = document.getElementById('m-files');
   var mFilePreview = document.getElementById('m-file-preview');
-  var mStage = document.getElementById('m-stage');
-  var mIframe = document.getElementById('m-iframe');
-  var mStageShot = document.getElementById('m-stage-shot');
-  var mStageFallback = document.getElementById('m-stage-fallback');
-  var mStageHint = document.getElementById('m-stage-hint');
-  var viewButtons = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
+  var mShot = document.getElementById('m-shot');
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
-  var current = null;
 
-  function fitStage(){
-    if (!mIframe.getAttribute('src') || mStage.clientWidth === 0) return;
-    var w = mStage.clientWidth;
-    var h = mStage.clientHeight;
-    var scale = Math.min(w / 1920, h / 1080);
-    var x = Math.max(0, (w - 1920 * scale) / 2);
-    var y = Math.max(0, (h - 1080 * scale) / 2);
-    mIframe.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
-  }
-  function setView(mode){
-    var item = current;
-    if (!item) return;
-    var live = item.available && item.available.dist;
-    var shot = item.available && item.available.screenshot;
-    if (mode === 'live' && !live) mode = 'shot';
-    if (mode === 'shot' && !shot) mode = live ? 'live' : 'none';
-    viewButtons.forEach(function(btn){
-      var active = btn.getAttribute('data-view') === mode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    mIframe.hidden = mode !== 'live';
-    mStageShot.hidden = mode !== 'shot';
-    mStageFallback.hidden = mode !== 'none';
-    if (mode === 'live') {
-      mStageShot.removeAttribute('src');
-      if (!mIframe.getAttribute('src') || mIframe.getAttribute('src') === 'about:blank') {
-        mIframe.setAttribute('src', item.files.dist + '?still');
-      }
-      requestAnimationFrame(fitStage);
-    }
-    else if (mode === 'shot') {
-      mIframe.setAttribute('src', 'about:blank');
-      mStageShot.setAttribute('src', item.files.screenshot);
-    }
-    else {
-      mIframe.setAttribute('src', 'about:blank');
-      mStageShot.removeAttribute('src');
-      mStageFallback.innerHTML = '<span>尚未生成成片。</span>';
-    }
-  }
   function tab(name){
     tabButtons.forEach(function(btn){
       var active = btn.getAttribute('data-tab') === name;
@@ -622,7 +564,6 @@ h1 em{font-style:italic;color:var(--acid)}
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     panels.forEach(function(panel){ panel.hidden = panel.getAttribute('data-panel') !== name; });
-    if (name === 'screen') requestAnimationFrame(fitStage);
   }
   tabButtons.forEach(function(btn){ btn.addEventListener('click', function(){ tab(btn.getAttribute('data-tab')); }); });
 
@@ -689,7 +630,7 @@ h1 em{font-style:italic;color:var(--acid)}
     }).join('');
   }
   function showFile(key, kind, item){
-    if (kind === 'dist') { tab('screen'); return; }
+    if (kind === 'dist') { window.open(item.files.dist, '_blank', 'noopener'); return; }
     if (kind === 'image') {
       mFilePreview.innerHTML = '<img class="shot-preview" src="' + escapeHtml(item.files.screenshot) + '" alt="全尺寸截图"/>';
       return;
@@ -728,13 +669,16 @@ h1 em{font-style:italic;color:var(--acid)}
         showFile(card.getAttribute('data-file'), card.getAttribute('data-kind'), item);
       });
     });
-    mIframe.setAttribute('src', 'about:blank');
-    mStageShot.removeAttribute('src');
-    mStageFallback.innerHTML = '';
-    mStageHint.textContent = location.protocol === 'file:'
-      ? 'file:// 下交互视图可能被浏览器拦截，可切「静态截图」或运行 bench serve'
-      : '交互视图在弹窗内运行，可缩放地图';
-    setView(item.available && item.available.dist ? 'live' : (item.available && item.available.screenshot ? 'shot' : 'none'));
+    if (item.available && item.available.screenshot) {
+      var href = item.available.dist ? item.files.dist : item.files.screenshot;
+      var hint = item.available.dist ? '点击打开真实产物 ↗' : '点击查看原图 ↗';
+      mShot.innerHTML = '<a class="shot-link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener">'
+        + '<img src="' + escapeHtml(item.files.screenshot) + '" alt="成片截图"/>'
+        + '<span class="shot-hint">' + hint + '</span></a>';
+    }
+    else {
+      mShot.innerHTML = '<div class="shot-empty">尚未生成成片截图。</div>';
+    }
     tab('brief');
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
@@ -745,17 +689,11 @@ h1 em{font-style:italic;color:var(--acid)}
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
-    mIframe.setAttribute('src', 'about:blank');
-    current = null;
     try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ }
   }
-  viewButtons.forEach(function(btn){
-    btn.addEventListener('click', function(){ setView(btn.getAttribute('data-view')); });
-  });
   document.getElementById('m-close').addEventListener('click', close);
   modal.addEventListener('click', function(event){ if (event.target === modal) close(); });
   document.addEventListener('keydown', function(event){ if (event.key === 'Escape' && modal.classList.contains('is-open')) close(); });
-  window.addEventListener('resize', fitStage);
   runs.forEach(function(row){
     row.addEventListener('click', function(){ open(Number(row.getAttribute('data-index'))); });
     row.addEventListener('keydown', function(event){

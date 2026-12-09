@@ -3536,7 +3536,7 @@ test('bench CLI：init / add / finish / build 生成验证页', () => {
     assert.ok(html.includes('bench-data'))
     assert.ok(html.includes('class="modal"'), '详情应走全屏弹窗')
     assert.ok(html.includes('data-tab="screen"'), '弹窗应有成片页签')
-    assert.ok(!html.includes('target="_blank"'), '不应再新开窗口')
+    assert.ok(html.includes('shot-link') && html.includes('target="_blank"'), '成片应只留截图并在新窗口打开真实产物')
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })

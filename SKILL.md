@@ -470,7 +470,7 @@ node scripts/bench.mjs build
 - 统一页面：`benchmarks/index.html`（需求原文、产物、评分、耗时/token 全部汇总）。
 - `start` 记录当前 Claude 会话 JSONL 偏移，`finish` 自动统计该段任务的 token 与墙钟时间；评分走本机 `screen-score`。
 - 这是允许主动截图与跑评分的场景：截图用于评分探针和缩略图，不额外做 A/B 视觉对比。
-- 流程与目录约定见 `benchmarks/README.md`；目标是累计 100 条需求。
+- 流程与目录约定见 `benchmarks/README.md`；目标是累计 100 条需求。需求原文由用户提供，不要自行编造需求入账。
 
 ---
 
