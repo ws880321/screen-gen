@@ -42,6 +42,10 @@ export const CLIENT_LIVE_JS = `
   var hasLive = false;
   var lastAsOf = null;
   var badge = null;
+  var latest = null;
+  var requestSeq = 0;
+  var appliedSeq = 0;
+  var applyTimer = null;
   var STATUS_TEXT = { online: '在线', running: '运行中', warning: '告警', error: '故障', offline: '离线', idle: '空闲' };
   var LEVEL_TEXT = { critical: '严重', major: '重要', minor: '次要', info: '提示' };
   var TL_TEXT = { done: '已完成', active: '进行中', pending: '待开始', error: '异常', warning: '警告' };
@@ -104,19 +108,39 @@ export const CLIENT_LIVE_JS = `
     }
     var value = root.querySelector('.kpi-value');
     if (!value) return;
+    var empty = data.value === null;
     if (data.value !== undefined) {
       var b = value.querySelector('b');
       if (!b) { b = document.createElement('b'); value.insertBefore(b, value.firstChild); }
       b.removeAttribute('data-countup');
-      b.textContent = str(data.value);
+      b.textContent = empty ? '--' : str(data.value);
     }
     if (data.unit !== undefined) {
       var unit = value.querySelector('.kpi-unit');
-      if (data.unit) {
+      if (data.unit && !empty) {
         if (!unit) { unit = document.createElement('span'); unit.className = 'kpi-unit'; value.appendChild(unit); }
         unit.textContent = str(data.unit);
       }
       else if (unit) { unit.remove(); }
+    }
+    var spark = root.querySelector('.kpi-spark');
+    if (spark) spark.hidden = empty;
+    var host = root.querySelector('.kpi');
+    var meta = host ? host.querySelector('.kpi-meta') : null;
+    if (empty) {
+      var reason = data.emptyHint || data.emptyText || '暂无数据';
+      if (!meta) { meta = document.createElement('div'); meta.className = 'kpi-meta'; host.appendChild(meta); }
+      var deltaEl = meta.querySelector('.kpi-delta');
+      if (deltaEl) deltaEl.remove();
+      var emptyEl = meta.querySelector('.kpi-delta-label');
+      if (!emptyEl) { emptyEl = document.createElement('span'); emptyEl.className = 'kpi-delta-label'; meta.appendChild(emptyEl); }
+      emptyEl.classList.add('kpi-empty');
+      emptyEl.textContent = str(reason);
+      return;
+    }
+    if (meta) {
+      var clearEmpty = meta.querySelector('.kpi-empty');
+      if (clearEmpty) { clearEmpty.classList.remove('kpi-empty'); clearEmpty.textContent = ''; }
     }
     if (data.delta !== undefined) updateDelta(root, data);
   }
@@ -130,16 +154,23 @@ export const CLIENT_LIVE_JS = `
     host.style.setProperty('--metric-columns', columns);
     clear(host);
     data.items.forEach(function (item) {
-      var cell = document.createElement('div'); cell.className = 'metric-cell';
+      var empty = item.value === null || item.value === undefined;
+      var cell = document.createElement('div'); cell.className = 'metric-cell' + (empty ? ' is-empty' : '');
       var label = document.createElement('div'); label.className = 'metric-label';
       label.textContent = str(item.label != null ? item.label : item.name);
       var value = document.createElement('div'); value.className = 'metric-value';
-      value.textContent = str(item.value != null ? item.value : '--');
-      var small = document.createElement('small'); small.textContent = str(item.unit);
+      value.textContent = empty ? '--' : str(item.value);
+      var small = document.createElement('small'); small.textContent = empty ? '' : str(item.unit);
       value.appendChild(small);
       cell.appendChild(label);
       cell.appendChild(value);
-      if (typeof item.delta === 'number' && isFinite(item.delta)) {
+      if (empty) {
+        var note = document.createElement('div');
+        note.className = 'metric-delta is-empty';
+        note.textContent = str(data.emptyHint || data.emptyText || '暂无数据');
+        cell.appendChild(note);
+      }
+      else if (typeof item.delta === 'number' && isFinite(item.delta)) {
         var delta = item.delta;
         var good = item.deltaGood === false ? delta < 0 : delta > 0;
         var tone = delta === 0 ? 'flat' : good ? 'ok' : 'bad';
@@ -352,6 +383,7 @@ export const CLIENT_LIVE_JS = `
     if (!payload || typeof payload !== 'object') return;
     hasLive = true;
     hide();
+    latest = payload;
     if (payload.asOf) lastAsOf = payload.asOf;
     else if (payload.dataStatus && payload.dataStatus.asOf) lastAsOf = payload.dataStatus.asOf;
     updateDataStatus(payload);
@@ -365,9 +397,22 @@ export const CLIENT_LIVE_JS = `
     });
   }
 
+  // 300ms 防抖：多个接口/状态切换在同一刷新窗口只重绘一次
+  function schedule(payload) {
+    latest = payload;
+    hasLive = true;
+    if (applyTimer) clearTimeout(applyTimer);
+    applyTimer = setTimeout(function () {
+      applyTimer = null;
+      // requestId 竞态保护：只应用最后一次请求的数据
+      if (latest && latest.__seq >= appliedSeq) apply(latest);
+    }, 300);
+  }
+
   function poll() {
     if (busy) return;
     busy = true;
+    var seq = ++requestSeq;
     var controller = window.AbortController ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, 10000) : 0;
     var headers = {};
@@ -384,16 +429,28 @@ export const CLIENT_LIVE_JS = `
         etag = res.headers.get('ETag') || etag;
         return res.json();
       })
-      .then(function (payload) { if (payload) apply(payload); })
+      .then(function (payload) {
+        if (!payload || seq < appliedSeq) return;
+        appliedSeq = seq;
+        payload.__seq = seq;
+        schedule(payload);
+      })
       .catch(function () {
-        // 首屏还没成功取过数时不打扰用户：内嵌快照就是基线
-        if (hasLive) show('实时数据不可达，显示快照' + (lastAsOf ? ' · ' + lastAsOf : ''));
+        // 失败保留 last-good（DOM 不动），只显示 stale 角标
+        if (hasLive) show('实时数据不可达，显示旧数据' + (lastAsOf ? ' · ' + lastAsOf : ''));
       })
       .then(function () {
         if (timer) clearTimeout(timer);
         busy = false;
       });
   }
+
+  // 状态切换后把最新数据重新贴到新 DOM，避免新状态沿用上一状态的旧值
+  window.__SCREEN_ON_STATE__ = function () {
+    if (!latest) return;
+    var stale = latest;
+    setTimeout(function () { apply(stale); }, 0);
+  };
 
   // 页面不可见时暂停轮询，回到前台立即补一次
   setInterval(function () { if (!document.hidden) poll(); }, pollMs);

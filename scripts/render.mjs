@@ -1297,7 +1297,8 @@ function renderStatefulHtml(spec, options, state) {
   const scriptSrc = assetMode === 'cdn'
     ? `'unsafe-inline' ${ECHARTS_CDN}`
     : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
-  const connectSrc = spec.live?.mode === 'client' ? "'self'" : "'none'"
+  const clientLive = spec.live?.mode === 'client'
+  const connectSrc = clientLive ? "'self'" : "'none'"
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(chartEntries)};</script>`
   const stateTag = `<script>window.__SCREEN_STATE__=${safeJson(payload)};</script>`
@@ -1340,6 +1341,7 @@ ${stageTag}
 ${fxTag}
 <script>${RUNTIME_FN}
 ;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
+${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
 `

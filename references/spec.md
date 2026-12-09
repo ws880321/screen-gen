@@ -1178,11 +1178,12 @@ spec 里可以写好默认值，CLI 参数优先：
 ```
 
 - 支持组件：`kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`，不支持 `rowClick` / `export` / `rowDrill` / `groupBy` / `highlight` / `sort`，分组/排序/高亮请在接口侧预计算）；其他类型（map / hero / flow / image / custom 等）会在 `check` 时直接报错，请改用 gateway。
-- 不支持 `state`；多状态屏请用 gateway。
+- 支持 `state`：轮询更新当前状态可见的组件；切换 segment / drill 后会把最新 payload 重新贴到新状态 DOM，不会沿用上一状态的旧值。payload 按组件 `id` 匹配，新状态里不存在的 `id` 自动跳过。
+- 轮询节奏按看板周期配置 `pollMs`：5 分钟（300000）/ 30 分钟（1800000）；同一刷新窗口内多次响应有 300ms 防抖，并用 requestId 只应用最后一次请求。
+- 失败时保留 last-good（DOM 不动）并显示 stale 角标；首屏还没成功取过数时保持静默。
 - `metrics` 可在 payload 里带 `columns`（1–6）；省略时按 items 数推断（>6 为 3 列，否则 2 列）。
 - `auth` 只能是 `same-origin` / `none`，不内嵌 token；写成 `server` 会报错。`none` 使用 `credentials:"omit"`，不发送同源 Cookie。
 - 产物 CSP 为 `connect-src 'self'`；接口必须同源（跨域请用同源代理）。
-- 失败时保留内嵌快照并显示 stale 角标；首屏还没成功取过数时保持静默。
 - 页面不可见时暂停轮询，回到前台立即补一次；单次请求 10s 超时，避免请求堆积。
 - `deliver --check` 对 client 模式放行 `connect-src 'self'` 与同源 `fetch`，仍会拦截外链 / WebSocket / eval。
 

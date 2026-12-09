@@ -155,10 +155,6 @@ export function validateSpec(spec, options = {}) {
         if (live.auth === 'server') {
           err('client 模式不内嵌 token：live.auth 只能是 same-origin / none')
         }
-        const axes = spec.state?.axes && typeof spec.state.axes === 'object' ? spec.state.axes : null
-        if (axes && Object.keys(axes).length) {
-          err('client 模式暂不支持 state；请使用 gateway，或拆成单状态屏')
-        }
         const allowed = new Set(['kpi', 'metrics', 'progress', 'text', 'chart', 'rank', 'status', 'list', 'timeline', 'table'])
         const layout = spec.layout && typeof spec.layout === 'object'
           ? spec.layout

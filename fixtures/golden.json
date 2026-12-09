@@ -1,82 +1,82 @@
 {
   "alarm-center": {
-    "sha256": "d14b88b2cdd6b2ab937fdd30780c1737b2bc7409b882244b96346cb39b51edbf",
-    "bytes": 1778482,
+    "sha256": "3aa49e45383a3e150bede2cb9a2b37e4fbd0734def19b4c9cf9c522729810fec",
+    "bytes": 1778749,
     "budgetBytes": 2500000
   },
   "auto-layout": {
-    "sha256": "d74849c3a06dacf09c1f420c0a02b3b5db702252cef6840bfd21de3c1047a996",
-    "bytes": 1769829,
+    "sha256": "599e0f2b4fa12b367ed8e88269e6aeea682ec47a08faa1559514a72961c095e1",
+    "bytes": 1770096,
     "budgetBytes": 2500000
   },
   "city-drill": {
-    "sha256": "d5e3ed3c73fe64367b6febf65a1d9bd0c2d481c442f9830ce3f59b8dbf3c8440",
-    "bytes": 3071284,
+    "sha256": "7c28553bb6877220a3a40696d97a983b44028a9dea4ec38cea4dee7a43168f4f",
+    "bytes": 3071552,
     "budgetBytes": 3105045
   },
   "city-operations": {
-    "sha256": "37c14d28f6d921f0ea3851256a9c4fc72e409d700f91a5a1fa1fc65815a81aab",
-    "bytes": 1777614,
+    "sha256": "93f18a41a8b933a92a707ae8ae31e9d0eb3d68e9a756c4387817230e803225c1",
+    "bytes": 1777881,
     "budgetBytes": 2500000
   },
   "dataset-operations": {
-    "sha256": "6f8b37b421e666aed0951cefe0e4abafb5a73532553f2da4074849262ebe8bbe",
-    "bytes": 1773780,
+    "sha256": "b0cfe29197228cca983125c9c595217a08c1a194b5f8245e5b367c5d19b122a2",
+    "bytes": 1774047,
     "budgetBytes": 2500000
   },
   "energy-flow": {
-    "sha256": "ee75ce9c68ee7c98cda5988e4730b2063130f4e251406224b83d4189409c00c6",
-    "bytes": 1181565,
+    "sha256": "f9cc3b490a9179363bb35001894ea0b37e8af22bf3173dc4cf5ea3cb8625bd00",
+    "bytes": 1181832,
     "budgetBytes": 2500000
   },
   "emergency-command": {
-    "sha256": "ec26f19cb5b79ad85391a2ae204e8e681798922ef395aa7421f3367d239faa6a",
-    "bytes": 1773905,
+    "sha256": "249bad74513cc92fde931334782255b27f19e865dfedd0f26bca14980b749591",
+    "bytes": 1774172,
     "budgetBytes": 2500000
   },
   "hero-orbit": {
-    "sha256": "7b5027294dac31bf17fd00d6db97e72b2b37c52df3f69a78fd2117db4ecab743",
-    "bytes": 1201517,
+    "sha256": "4d5f2aff70c8428307908b92f9990115ef918c49eacaddd272ca672182b7be43",
+    "bytes": 1201785,
     "budgetBytes": 2000000
   },
   "hud-command": {
-    "sha256": "113b12cd2d3f496dd31450714696b458f4dd10772ace727c4af1647868865c2e",
-    "bytes": 1779620,
+    "sha256": "8bd4aead735f285c6b35503516adcfa64cd56cdc98529b47aaa46959fd2bb3a5",
+    "bytes": 1779887,
     "budgetBytes": 2500000
   },
   "named-grid": {
-    "sha256": "b5e3dd431c764bf161699095d20dad927905f82dce97c296d56847ef0d2e7e8c",
-    "bytes": 1769766,
+    "sha256": "4eb31cee6115589a9df141054e571296b4cf26ee85cb45e842d593c7883524f4",
+    "bytes": 1770033,
     "budgetBytes": 2500000
   },
   "orbit-command": {
-    "sha256": "cb429b08d0ab15bd2feef1daccefba00970d52d27e3aa5a4971f928fe0e02cd5",
-    "bytes": 1763711,
+    "sha256": "32316885afe9e2aea571306625eccbc9b9fe74b578422a1fb15c237a37192967",
+    "bytes": 1763978,
     "budgetBytes": 2500000
   },
   "production-monitor": {
-    "sha256": "dd6d1598c2609abcee1becd281507092e5125b44510fc5f8379553c55c6e6322",
-    "bytes": 1198281,
+    "sha256": "3cc5235b7561604946cc3ac991d1e69228a1fc38e8070638478736254a24b968",
+    "bytes": 1198548,
     "budgetBytes": 2000000
   },
   "state-operations": {
-    "sha256": "a6392566827ff5d4342b73ccb4b438498d7bfeacc35409e6b648574e01eea3f1",
-    "bytes": 2604248,
+    "sha256": "b74d9eccad1306b359bbe4b7c063ee7671de5eadf9db3f89a977519cf8818405",
+    "bytes": 2604516,
     "budgetBytes": 3000000
   },
   "system-switch": {
-    "sha256": "aaacefa28a362cb36019f7808fa9158680c43bc794314dc475a8b366fe0682f2",
-    "bytes": 2233761,
+    "sha256": "ef96bd936bc4cc6997f5cfca356f9ef4400b731d6e0348285ab4cd9b31fda688",
+    "bytes": 2234029,
     "budgetBytes": 2500000
   },
   "violet-launch": {
-    "sha256": "05952deebf52638770c025c4f305507727c520a288bae65e5b9d6e7bf506a2c2",
-    "bytes": 1201338,
+    "sha256": "36274ec474ef512c37e5fccbe0644169feb44724eb0001571dfdeab061dd4274",
+    "bytes": 1201606,
     "budgetBytes": 2000000
   },
   "stage-command": {
-    "sha256": "b50daaaa683ecb321076e870c33b9a003f5853aa1996a11e80f1333acc350e9b",
-    "bytes": 1763543,
+    "sha256": "1b7fe22e526728c6cdb86ff1891533acaf8511d4e51a68b6848227c81490f6be",
+    "bytes": 1763810,
     "budgetBytes": 3000000
   }
 }

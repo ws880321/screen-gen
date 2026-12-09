@@ -388,7 +388,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 鉴权只在服务端：`SCREEN_LIVE_TOKEN`（Bearer）与 `SCREEN_LIVE_HEADERS`（JSON 对象，附加/覆盖请求头）；落盘产物仍是离线快照（`connect-src 'none'`），只有网关返回的预览页放开 `'self'`。
 - 输入是 `brief.json` 时加 `--brief`：每次取数前重新编译契约，改 brief 自动重建。
 - `--once` 适合 cron 定时重建；运行中改 spec/brief 会自动重建，不用重启；`--history <n>` 保留最近 N 份变化快照（默认 20，0 关闭）。默认值写在 spec 的 `live` 字段，CLI 参数优先。
-- `live.mode: "client"` 不走网关：产物内拉取同源接口，支持 `kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`），不支持 `state`；接口返回已解析的组件字段（不跑 derive），细节见 [references/spec.md](references/spec.md#客户端模式livemode-client)。
+- `live.mode: "client"` 不走网关：产物内拉取同源接口，支持 `kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`），并支持 `state`（切状态后重新贴最新数据，300ms 防抖 + requestId 防竞态，失败保留 last-good）；接口返回已解析的组件字段（不跑 derive），细节见 [references/spec.md](references/spec.md#客户端模式livemode-client)。
 
 ---
 

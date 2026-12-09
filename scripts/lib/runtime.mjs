@@ -1203,6 +1203,10 @@ function bootScreen(options) {
     });
     restoreMapMetrics();
     restoreTableSorts();
+    // client-live 等外部运行时可在状态切换后把最新数据重新贴到新 DOM
+    if (typeof window.__SCREEN_ON_STATE__ === 'function') {
+      try { window.__SCREEN_ON_STATE__(key) } catch (err) { /* 外部钩子失败不影响状态切换 */ }
+    }
   }
 
   var values = valuesFromHash();

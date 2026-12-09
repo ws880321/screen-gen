@@ -6486,8 +6486,25 @@ test('client live：CSP self、内联运行时与组件支持矩阵', () => {
     layout: { type: 'row', children: [{ type: 'table', id: 'tb', title: '表', scroll: 'none', rowClick: true, columns: [{ key: 'a', label: 'A' }], rows: [{ a: 1 }] }] },
   }
   assert.ok(validateSpec(clickTable).errors.some(line => line.includes('不支持 rowClick')))
-  const badState = { ...base, state: { axes: { s: { control: 'segment', default: 'a', options: [{ value: 'a' }] } } } }
-  assert.ok(validateSpec(badState).errors.some(line => line.includes('不支持 state')))
+  const withState = {
+    ...base,
+    state: {
+      axes: {
+        s: {
+          control: 'segment', default: 'a',
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B', widgets: { k: { value: 2 } } },
+          ],
+        },
+      },
+    },
+  }
+  assert.deepEqual(validateSpec(withState).errors, [], 'client 模式应支持 state')
+  const stateHtml = renderHtml(withState).html
+  assert.ok(stateHtml.includes('__SCREEN_LIVE_CLIENT__'), '有状态屏也应注入客户端轮询')
+  assert.ok(stateHtml.includes('__SCREEN_ON_STATE__'), '状态切换后应重新贴数据')
+  assert.ok(stateHtml.includes('requestSeq') && stateHtml.includes('applyTimer'), '缺少 requestId / 300ms 防抖')
   const badAuth = { ...base, live: { ...base.live, auth: 'server' } }
   assert.ok(validateSpec(badAuth).errors.some(line => line.includes('不内嵌 token')))
   assert.ok(validateSpec({ ...base, live: { ...base.live, endpoint: '' } }).errors.some(line => line.includes('必须配置 live.endpoint')))
