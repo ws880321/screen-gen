@@ -1178,6 +1178,10 @@ function bootScreen(options) {
         btns[b].classList.toggle('is-active', on);
         btns[b].setAttribute('aria-pressed', on ? 'true' : 'false');
       }
+      var sels = doc.querySelectorAll('select[data-axis="' + axis.name + '"]');
+      for (var s = 0; s < sels.length; s += 1) {
+        if (String(sels[s].value) !== String(value)) sels[s].value = String(value);
+      }
     });
 
     var drilledAxis = deepestDrilled(values);
@@ -1402,11 +1406,13 @@ function bootScreen(options) {
       skinClose();
       return;
     }
-    var seg = target.closest('.seg-btn, .skin-swatch');
+    var seg = target.closest('.seg-btn, .skin-swatch, .w-panel-tab, .w-title-action');
     if (seg) {
       var axis = seg.getAttribute('data-axis');
       var value = seg.getAttribute('data-value');
       if (axis) setAxis(axis, value);
+      var more = seg.closest('.seg-more');
+      if (more) more.removeAttribute('open');
       if (seg.classList.contains('skin-swatch')) skinClose();
       return;
     }
@@ -1425,8 +1431,32 @@ function bootScreen(options) {
       sortTable(sortHead);
       return;
     }
+    var pageBtn = target.closest('[data-media-page]');
+    if (pageBtn) {
+      var wall = pageBtn.closest('.media-wall');
+      if (wall) {
+        var page = pageBtn.getAttribute('data-media-page');
+        var pages = wall.querySelectorAll('.media-page');
+        var pageBtns = wall.querySelectorAll('[data-media-page]');
+        for (var pi = 0; pi < pages.length; pi += 1) {
+          pages[pi].classList.toggle('is-active', pages[pi].getAttribute('data-page') === page);
+        }
+        for (var pb = 0; pb < pageBtns.length; pb += 1) {
+          pageBtns[pb].classList.toggle('is-active', pageBtns[pb] === pageBtn);
+        }
+      }
+      return;
+    }
     var item = target.closest('[data-drill-value]');
     if (item) activateDrillItem(item);
+  });
+
+  add(doc, 'change', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var select = target.closest('select[data-axis]');
+    if (!select) return;
+    setAxis(select.getAttribute('data-axis'), select.value);
   });
 
   function activateDrillItem(item) {

@@ -1,11 +1,13 @@
 import { buildMapOption } from '../chart.mjs'
 import { findCityPoint } from '../city-points.mjs'
+import { toGcj02 } from '../coord.mjs'
 import { numberItem } from '../collect-shared.mjs'
 import { PROVINCES, int } from '../demo-shared.mjs'
 import { allProvinces, fullCityName, provinceEntry, resolveCity } from '../geo-index.mjs'
 import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-names.mjs'
 import { SCOPE_VALUES, inferMapScope } from '../map-scope.mjs'
 import { isNumericLike } from '../numbers.mjs'
+import { iconSvg } from '../icons.mjs'
 import { attr, chartEl, esc, panel } from './shared.mjs'
 
 let regionNamesCache = null
@@ -53,6 +55,147 @@ function ringMarkup(node, theme) {
   return `<div class="map-ring is-${tone}" style="--ring-color:${attr(color)};--ring-step:${step}deg" aria-hidden="true">`
     + '<i class="ring-edge"></i><i class="ring-ticks"></i>'
     + `${readout}</div>`
+}
+
+const THREE_HEAT_COLORS = ['#0f3b66', '#1d6fa5', '#38bdf8', '#a5f3fc', '#fbbf24', '#f97316']
+
+/** 把 points / bars 归一成 three-map-3d 的 { lng, lat, properties } 数组。 */
+function threePointData(list, coord) {
+  const out = []
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (!raw) continue
+    let lng
+    let lat
+    let value
+    let name
+    let category
+    let province
+    let fields = {}
+    if (Array.isArray(raw)) {
+      lng = raw[0]
+      lat = raw[1]
+      value = raw[2]
+    }
+    else {
+      lng = raw.lng
+      lat = raw.lat
+      value = raw.value
+      name = raw.name
+      category = raw.category
+      province = raw.province
+      if (raw.fields && typeof raw.fields === 'object') fields = { ...raw.fields }
+    }
+    if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) {
+      const hit = findCityPoint(name, province)
+      if (hit) { lng = hit.lng; lat = hit.lat }
+    }
+    if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) continue
+    const point = toGcj02(Number(lng), Number(lat), coord)
+    const properties = { ...fields }
+    if (name !== undefined) properties.name = name
+    if (value !== undefined) properties.value = value
+    if (category !== undefined) properties.category = category
+    out.push({ lng: point[0], lat: point[1], properties })
+  }
+  return out
+}
+
+/** three 引擎的组件载荷：只带区县数值与外观配置，渲染在浏览器端完成。 */
+function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }) {
+  const regions = (node.regions || [])
+    .filter(region => region && region.name !== undefined && region.name !== null)
+    .map((region) => {
+      // 除 value 之外的数值字段一并带给浏览器端，colorField / colorBy=delta 都能取到
+      const fields = region.fields && typeof region.fields === 'object' ? { ...region.fields } : {}
+      for (const [key, raw] of Object.entries(region)) {
+        if (key === 'name' || key === 'value' || key === 'fields') continue
+        if (raw !== null && raw !== '' && Number.isFinite(Number(raw))) fields[key] = raw
+      }
+      return {
+        name: nameOf(region.name),
+        value: region.value,
+        fields,
+      }
+    })
+  const cfg = node.three && typeof node.three === 'object' ? node.three : {}
+  const tooltipFields = node.tooltip && Array.isArray(node.tooltip.fields)
+    ? node.tooltip.fields
+      .filter(field => field && field.key && field.label)
+      .map(field => ({
+        key: field.key,
+        label: field.label,
+        unit: field.unit || '',
+        digits: field.digits === undefined ? null : Number(field.digits),
+      }))
+    : []
+  const subOption = value => (
+    value === false ? false : value === true ? {} : (value && typeof value === 'object' ? value : null)
+  )
+  return {
+    mapName,
+    mode: node.colorBy === 'delta' ? 'delta' : 'value',
+    colorField: node.colorField || 'value',
+    heightField: node.heightField || null,
+    regions,
+    points: threePointData(node.points, node.coord),
+    bars: threePointData(node.bars, node.coord),
+    tooltip: tooltipFields,
+    drill: rootAxis ? { axis: rootAxis.name, child: childAxis ? childAxis.name : null } : null,
+    three: {
+      height: Number.isFinite(Number(cfg.height)) ? Number(cfg.height) : 4,
+      tilt: Number.isFinite(Number(cfg.tilt)) ? Number(cfg.tilt) : 52,
+      material: typeof cfg.material === 'string' ? cfg.material : 'metal',
+      legend: cfg.legend !== false,
+      legendTitle: typeof cfg.legendTitle === 'string' ? cfg.legendTitle : '',
+      colors: Array.isArray(cfg.colors) && cfg.colors.length >= 2 ? cfg.colors.slice() : THREE_HEAT_COLORS.slice(),
+      controls: ['both', 'rotate', 'zoom', 'none'].includes(cfg.controls) ? cfg.controls : 'both',
+      heightRange: Array.isArray(cfg.heightRange) && cfg.heightRange.length === 2
+        && cfg.heightRange.every(n => Number.isFinite(Number(n)))
+        ? cfg.heightRange.map(Number)
+        : null,
+      effects: subOption(cfg.effects),
+      poi: subOption(cfg.poi),
+      bar: subOption(cfg.bar),
+    },
+  }
+}
+
+function ThreeMapWidget(node, rect, ctx, opts) {
+  let title = node.title
+  if (opts.rootAxis && !opts.atNation && node.title) {
+    const short = cityShortName(normalizeProvince(opts.provinceValue))
+    const full = normalizeProvince(opts.provinceValue)
+    title = title.indexOf('全国') >= 0 ? title.replace(/全国省?分?/, full) : `${title} · ${short}`
+  }
+  else if (opts.scopeProvince && node.title && title.indexOf('全国') >= 0) {
+    title = title.replace(/全国省?分?/, normalizeProvince(opts.scopeProvince))
+  }
+  const view = title === node.title ? node : { ...node, title }
+  const payload = threeMapPayload(node, opts)
+  const el = `chart-${node.id}`
+  const container = `<div class="echart three-map" id="${attr(el)}" role="img"`
+    + ` aria-label="${attr(node.title || '三维地图')}"></div>`
+  // 有状态屏把数据放进 payload，组件 HTML 保持一致，切页时地图实例可以原地更新
+  let body = container
+  if (ctx.threeMaps) ctx.threeMaps.push({ el, data: payload })
+  else body += `<script type="application/json" class="three-data">${jsonForHtml(payload)}</script>`
+  const stageBase = !!ctx.stageBaseId && node.id === ctx.stageBaseId
+  return panel(view, rect, ringMarkup(view, ctx.theme) + body, ctx, {
+    className: opts.rootAxis ? 'w-map is-three is-drillable' : 'w-map is-three',
+    title: (view.bleed || stageBase) ? view.titleBar === true : undefined,
+  })
+}
+
+function pedestalMarkup(node) {
+  if (!node.pedestal) return ''
+  const cfg = node.pedestal === true ? {} : node.pedestal
+  const rings = Math.max(1, Math.min(4, Math.round(Number(cfg.rings) || 3)))
+  const tone = ['accent', 'ok', 'warn', 'bad'].includes(cfg.tone) ? cfg.tone : 'accent'
+  const width = Math.max(30, Math.min(95, Number(cfg.width) || 68))
+  const reflection = cfg.reflection !== false
+  const ringHtml = Array.from({ length: rings }, (_, i) => `<i class="pedestal-ring" style="--ring-i:${i}"></i>`).join('')
+  return `<div class="map-pedestal is-${tone}${reflection ? ' has-reflection' : ''}" style="--pedestal-w:${width}%" aria-hidden="true">`
+    + `${ringHtml}<i class="pedestal-base"></i></div>`
 }
 
 function MapWidget(node, rect, ctx) {
@@ -150,6 +293,18 @@ function MapWidget(node, rect, ctx) {
     }
   }
 
+  if (node.engine === 'three') {
+    return ThreeMapWidget(node, rect, ctx, {
+      mapName,
+      nameOf,
+      rootAxis,
+      childAxis,
+      provinceValue,
+      atNation,
+      scopeProvince,
+    })
+  }
+
   const option = buildMapOption(node, ctx.theme, {
     mapName,
     nameOf,
@@ -222,9 +377,28 @@ function MapWidget(node, rect, ctx) {
   const metricScript = metricData
     ? `<script type="application/json" class="map-metric-data">${jsonForHtml(metricData)}</script>`
     : ''
-  return panel(view, rect, ringMarkup(view, ctx.theme) + chartEl(view, rect, ctx, option, meta) + metricScript + controls, ctx, {
+  const stageBase = !!ctx.stageBaseId && node.id === ctx.stageBaseId
+  const rail = Array.isArray(node.rail) ? node.rail.filter(item => item && (item.label || item.value)) : []
+  const railHtml = rail.length
+    ? `<div class="map-rail">${rail.map((item, index) => {
+      const active = item.active === true || index === 0
+      const axisAttr = item.axis ? ` data-axis="${attr(item.axis)}" data-value="${attr(item.value ?? item.label)}"` : ''
+      return `<button type="button" class="map-rail-btn${active ? ' is-active' : ''}"${axisAttr}>`
+        + `<span class="map-rail-icon">${iconSvg(item.icon || 'chart')}</span><span>${esc(item.label || item.value || '')}</span></button>`
+    }).join('')}</div>`
+    : ''
+  const popovers = Array.isArray(node.popovers) ? node.popovers.filter(item => item && item.title) : []
+  const popoverHtml = popovers.map((item, index) => {
+    const fields = (item.fields || []).map(field => `<div class="map-popover-row"><span>${esc(field.label || '')}</span><b>${esc(field.value ?? '')}</b></div>`).join('')
+    const x = Number.isFinite(Number(item.x)) ? `${Number(item.x)}%` : '50%'
+    const y = Number.isFinite(Number(item.y)) ? `${Number(item.y)}%` : '40%'
+    return `<div class="map-popover" style="left:${x};top:${y};--pop-delay:${index * 0.15}s">`
+      + `<div class="map-popover-title">${esc(item.title)}</div>${fields}</div>`
+  }).join('')
+  return panel(view, rect, ringMarkup(view, ctx.theme) + pedestalMarkup(view) + chartEl(view, rect, ctx, option, meta) + metricScript + controls + railHtml + popoverHtml, ctx, {
     className: rootAxis ? 'w-map is-drillable' : 'w-map',
     actions: metricActions || undefined,
+    title: (view.bleed || stageBase) ? view.titleBar === true : undefined,
   })
 }
 
@@ -353,6 +527,10 @@ export default {
     }
     checkPoints(node.points, 'points')
     checkPoints(node.pulse, 'pulse')
+    checkPoints(node.bars, 'bars')
+    if (node.bars !== undefined && node.engine !== 'three') {
+      warn(`${label}: bars 只在 engine "three" 下渲染，当前会被忽略`)
+    }
     if (node.roam !== undefined && ![true, false, 'move', 'scale'].includes(node.roam)) {
       warn(`${label}: roam 只能是 true / false / "move" / "scale"`)
     }
@@ -404,6 +582,55 @@ export default {
     if (node.map3d !== undefined) {
       if (node.map3d !== 'extrude') warn(`${label}: map3d 目前只支持 "extrude"`)
       if (node.roam) warn(`${label}: map3d "extrude" 为静态伪 3D，roam 会被忽略`)
+    }
+    if (node.engine !== undefined && !['echarts', 'three'].includes(node.engine)) {
+      warn(`${label}: engine 只能是 echarts / three，当前 ${JSON.stringify(node.engine)}`)
+    }
+    if (node.engine === 'three') {
+      if (node.map3d !== undefined) warn(`${label}: engine "three" 已自带真 3D，map3d 会被忽略`)
+      if (node.basemap === 'tiles') warn(`${label}: engine "three" 不支持本地瓦片底图，basemap 会被忽略`)
+      for (const field of ['pulse', 'heatmap', 'links', 'callout']) {
+        if (Array.isArray(node[field]) && node[field].length) {
+          warn(`${label}: engine "three" 暂不支持 ${field}，该字段会被忽略`)
+        }
+      }
+      if (node.roam !== undefined) warn(`${label}: engine "three" 用 three.controls 控制交互，roam 会被忽略`)
+      for (const field of ['focusDrill', 'dimOthers', 'labels', 'min', 'max', 'zoom', 'metrics', 'pieces', 'topChange']) {
+        if (node[field] !== undefined) warn(`${label}: engine "three" 暂不支持 ${field}，该字段会被忽略`)
+      }
+      if (node.three !== undefined && (typeof node.three !== 'object' || node.three === null || Array.isArray(node.three))) {
+        warn(`${label}: three 必须是对象`)
+      }
+      if (node.three?.controls !== undefined && !['both', 'rotate', 'zoom', 'none'].includes(node.three.controls)) {
+        warn(`${label}: three.controls 只能是 both / rotate / zoom / none`)
+      }
+      if (node.three?.material !== undefined && !['standard', 'metal', 'chrome', 'gloss'].includes(node.three.material)) {
+        warn(`${label}: three.material 只能是 standard / metal / chrome / gloss`)
+      }
+      if (node.three?.tilt !== undefined && (!Number.isFinite(Number(node.three.tilt)) || Number(node.three.tilt) < 0 || Number(node.three.tilt) > 90)) {
+        warn(`${label}: three.tilt 建议在 0–90`)
+      }
+      if (node.three?.height !== undefined && (!Number.isFinite(Number(node.three.height)) || Number(node.three.height) <= 0)) {
+        warn(`${label}: three.height 必须是正数`)
+      }
+      if (node.three?.colors !== undefined && (!Array.isArray(node.three.colors) || node.three.colors.length < 2)) {
+        warn(`${label}: three.colors 至少需要 2 个颜色`)
+      }
+      for (const field of ['effects', 'poi', 'bar']) {
+        const value = node.three?.[field]
+        if (value !== undefined && value !== false && value !== true && (typeof value !== 'object' || value === null || Array.isArray(value))) {
+          warn(`${label}: three.${field} 必须是对象或 false`)
+        }
+      }
+      if (node.three?.heightRange !== undefined) {
+        const range = node.three.heightRange
+        if (!Array.isArray(range) || range.length !== 2 || !range.every(n => Number.isFinite(Number(n)))) {
+          warn(`${label}: three.heightRange 必须是 [min, max] 两个数字`)
+        }
+        else if (Number(range[0]) > Number(range[1])) {
+          warn(`${label}: three.heightRange 的 min 不能大于 max`)
+        }
+      }
     }
     if (node.basemap !== undefined && !['vector', 'none', 'tiles'].includes(node.basemap)) {
       warn(`${label}: basemap 只能是 vector / none / tiles`)

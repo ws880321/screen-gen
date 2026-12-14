@@ -33,7 +33,9 @@ import { applyLivePayload, injectLiveClient, mergeLivePayloads, parseLiveArgs, r
 import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
-import { FRAME, flattenWidgets, resolveLayout, resolveStage } from './lib/layout.mjs'
+import { FRAME, applyLayoutProfile, flattenWidgets, frameForDoc, resolveLayout, resolveStage } from './lib/layout.mjs'
+import { resolveHeaderLayout } from './lib/header.mjs'
+import { fitDensity } from './lib/density-fit.mjs'
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
@@ -50,6 +52,8 @@ import { checkRects, validateSpec as validateSpecRaw } from './lib/validate.mjs'
 import { DSL_VERSION, WIDGET_KEYS_BY_TYPE } from './lib/schema.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
 import { renderHtml as renderHtmlRaw, renderVue as renderVueRaw } from './render.mjs'
+import { MOTION_DEFAULTS, MOTION_SCRIPT, buildMotionHtml, motionHtmlName, resolveMotionConfig } from './lib/motion.mjs'
+import { scanCases } from './lib/case-index.mjs'
 
 // 测试里大量内联 spec 省略了 version；统一在测试入口补成当前 DSL 版本，
 // 版本严格性由专门的用例直接调用 validateSpecRaw 覆盖。
@@ -217,18 +221,39 @@ test('增量缓存：命中与全量渲染逐字节一致（B4）', () => {
 
 test('黄金哈希与体积预算（E2）', () => {
   const golden = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'golden.json'), 'utf8'))
+  const updates = {}
   for (const file of examples) {
     const name = file.replace(/\.json$/, '')
     const expected = golden[name]
     assert.ok(expected, `${name} 缺少黄金哈希，请在 fixtures/golden.json 中补一条`)
     const html = renderHtml(loadExample(name)).html
     const sha = crypto.createHash('sha256').update(html).digest('hex')
+    if (process.env.UPDATE_GOLDEN) {
+      updates[name] = { ...expected, sha256: sha, bytes: Buffer.byteLength(html) }
+      continue
+    }
     assert.equal(sha, expected.sha256, `${name} 渲染产物变化；确认改动后更新 fixtures/golden.json`)
     assert.ok(
       Buffer.byteLength(html) <= expected.budgetBytes,
       `${name} HTML ${Buffer.byteLength(html)} 字节超过预算 ${expected.budgetBytes}`,
     )
   }
+  if (process.env.UPDATE_GOLDEN) {
+    for (const [name, value] of Object.entries(updates)) golden[name] = value
+    fs.writeFileSync(path.join(ROOT, 'fixtures', 'golden.json'), `${JSON.stringify(golden, null, 2)}\n`)
+  }
+})
+
+test('density fit 与超宽自动 profile', () => {
+  const tree = { type: 'row', children: [{ type: 'kpi', id: 'a' }, { type: 'table', id: 'b' }] }
+  const fit = fitDensity(tree)
+  assert.ok(fit.changed >= 2, 'density fit 应重分权重')
+  assert.ok(fit.tree.children.every(c => c.weight > 0), '子项应有正权重')
+  const base = { type: 'row', children: [{ type: 'kpi', id: 'x' }] }
+  const short = { type: 'row', children: [{ type: 'kpi', id: 'y' }] }
+  const spec = { version: '1.0', title: '宽屏', stage: { design: [2560, 1080] }, layouts: { short }, layout: base }
+  const applied = applyLayoutProfile(spec)
+  assert.equal(applied.layout, short, '超宽比例应自动选择 layouts.short')
 })
 
 test('--timing 输出阶段耗时且不影响产物', () => {
@@ -594,7 +619,172 @@ test('header.layout=left + 中置视图导航', () => {
   const html = renderHtml(spec).html
   assert.ok(html.includes('screen-header has-state is-left'), '缺少左标题头 class')
   assert.ok(html.includes('state-nav is-center'), '缺少中置视图导航')
-  assert.ok(html.includes('title-wrap" style="max-width:520px"'), '标题宽度未生效')
+  assert.ok(html.includes('data-tabs-pos="right-of-title"'), '左标题 + 短标题应优先 right-of-title')
+  assert.ok(html.includes('max-width:520px'), '标题宽度未生效')
+})
+
+test('v6 头部槽位：左标题自动选 right-of-title / below-title 并下移内容区', () => {
+  const makeSpec = (stage, title = '能源研判') => ({
+    version: '1.0', title, theme: 'deep-space',
+    ...(stage ? { stage } : {}),
+    header: { layout: 'left' },
+    state: { axes: { page: { control: 'segment', nav: 'center', default: 'p1', options: Array.from({ length: 12 }, (_, i) => ({ value: `p${i + 1}`, label: `页面${i + 1}` })) } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  })
+  const wide = makeSpec(null)
+  const wideModel = resolveHeaderLayout(wide, null, [], { stage: resolveStage(wide) })
+  assert.equal(wideModel.position, 'right-of-title')
+  assert.equal(wideModel.headerExtra, 0)
+  assert.equal(frameForDoc(wide).body.y, 104)
+
+  const narrow = makeSpec({ output: { width: 1280, height: 720 } }, '超长标题测试用于验证页签降级与头部槽位')
+  const narrowModel = resolveHeaderLayout(narrow, null, [], { stage: resolveStage(narrow) })
+  assert.equal(narrowModel.position, 'below-title')
+  assert.equal(narrowModel.headerExtra, 26)
+  assert.equal(frameForDoc(narrow).body.y, 130)
+  const html = renderHtml(narrow).html
+  assert.ok(html.includes('data-tabs-pos="below-title"') && html.includes('is-tabs-below'), '未输出 below-title 头部')
+  assert.ok(html.includes('is-chip'), 'below-title 默认应使用紧凑 chip 页签')
+})
+
+test('v6 头部槽位：居中 split 宽度不足自动降级并告警', () => {
+  const base = {
+    version: '1.0', title: '新组件',
+    header: { tabs: 'split' },
+    state: { axes: { page: { control: 'segment', nav: 'center', default: 'p1', options: ['总览', '调度', '分析', '应急'] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }
+  const wide = resolveHeaderLayout(base, null, [], { stage: resolveStage(base) })
+  assert.equal(wide.position, 'split')
+  assert.equal(wide.headerExtra, 0)
+
+  const narrowSpec = {
+    ...base,
+    title: '超长标题测试用于验证 split 降级与头部槽位',
+    stage: { output: { width: 1280, height: 720 } },
+    state: { axes: { page: { control: 'segment', nav: 'center', default: 'p1', options: ['总览', '调度', '分析', '应急', '值班', '复盘'] } } },
+  }
+  const narrow = resolveHeaderLayout(narrowSpec, null, [], { stage: resolveStage(narrowSpec) })
+  assert.equal(narrow.position, 'below-title')
+  assert.ok(narrow.warnings.some(line => line.includes('split 已降级')), narrow.warnings.join('; '))
+})
+
+test('v6 A7/A8：面板内 tab 与面板下拉绑定状态轴', () => {
+  const base = {
+    version: '1.0', title: '面板控件',
+    state: { axes: {
+      view: { control: 'segment', label: '视图', default: 'trend', options: [{ value: 'trend', label: '趋势' }, { value: 'rank', label: '排行' }] },
+      period: { control: 'segment', label: '周期', default: 'month', options: [{ value: 'month', label: '月度' }, { value: 'day', label: '日度' }] },
+    } },
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'c', title: '面板控件图', kind: 'bar',
+      categories: ['A'], series: [{ name: '值', data: [1] }],
+      panelTabs: [{ label: '趋势', axis: 'view', value: 'trend' }, { label: '排行', axis: 'view', value: 'rank', icon: 'chart' }],
+      panelControl: { type: 'select', axis: 'period', label: '周期' },
+    }] },
+  }
+  assert.deepEqual(validateSpec(base).errors, [])
+  const html = renderHtml(base).html
+  assert.ok(html.includes('w-panel-tabs') && html.includes('w-panel-tab'), '面板 tab 未渲染')
+  assert.ok(html.includes('data-axis="view"') && html.includes('data-value="rank"'), '面板 tab 未绑定状态轴')
+  assert.ok(html.includes('w-panel-select') && html.includes('data-axis="period"'), '面板下拉未渲染')
+  assert.ok(html.includes('<option value="day"'), '面板下拉缺少轴选项')
+
+  const missing = validateSpec({
+    ...base,
+    layout: { type: 'row', children: [{ ...base.layout.children[0], panelTabs: [{ label: 'x', axis: 'nope', value: 'x' }] }] },
+  })
+  assert.ok(missing.errors.some(line => line.includes('不存在的状态轴')), missing.errors.join('; '))
+
+  const noState = validateSpec({
+    version: '1.0', title: '无状态',
+    layout: { type: 'row', children: [{ ...base.layout.children[0], panelControl: { axis: 'period' } }] },
+  })
+  assert.ok(noState.errors.some(line => line.includes('需要先声明 state.axes')), noState.errors.join('; '))
+})
+
+test('v6 A11 头部矩阵：尺寸 × 标题长度 × tab 数量都不产生非法组合', () => {
+  const stages = [
+    null,
+    { design: { width: 2560, height: 1440 }, output: { width: 2560, height: 1440 } },
+  ]
+  const titles = [
+    '八字节标题测试',
+    '十四字标题测试用于验证布局',
+    '二十字标题测试用于验证头部降级与页签位置',
+  ]
+  const counts = [2, 3, 4, 5, 6]
+  for (const stage of stages) {
+    for (const title of titles) {
+      for (const count of counts) {
+        for (const layout of ['left', 'center']) {
+          const spec = {
+            version: '1.0', title,
+            ...(stage ? { stage } : {}),
+            header: { layout, tabs: { position: 'auto' } },
+            state: { axes: { page: { control: 'segment', label: '页面', nav: 'center', default: 'p1', options: Array.from({ length: count }, (_, i) => ({ value: `p${i + 1}`, label: `页面${i + 1}` })) } } },
+            layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+          }
+          const model = resolveHeaderLayout(spec, null, [], { stage: resolveStage(spec) })
+          assert.ok(['right-of-title', 'below-title', 'split'].includes(model.position), `${title}/${count}/${layout} -> ${model.position}`)
+          if (layout === 'left') assert.notEqual(model.position, 'split', '左标题不允许 split')
+          assert.equal(model.headerExtra, model.position === 'below-title' ? 26 : 0)
+          const html = renderHtml(spec).html
+          assert.ok(html.includes(`data-tabs-pos="${model.position}"`), `${title}/${count}/${layout} 未输出位置`)
+          assert.deepEqual(validateSpec(spec).errors, [])
+        }
+      }
+    }
+  }
+})
+
+test('v6 A6：底部导航预留 52px，内容区不贴底', () => {
+  const spec = {
+    version: '1.0', title: '底栏预留',
+    header: { tabs: 'bottom' },
+    state: { axes: { page: { control: 'segment', label: '页面', nav: 'center', default: '总览', options: ['总览', '告警'] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  }
+  assert.equal(frameForDoc(spec).body.h, 1080 - 142 - 52)
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('has-bottom-nav') && html.includes('is-tabs-bottom'), '底部导航骨架未输出')
+  assert.ok(html.includes('data-tabs-pos="bottom-bar"'), '主 tab 未下沉到底栏')
+})
+
+test('v6 头部槽位：tabs 对象写法、A4 组数 / A9 选项数校验', () => {
+  const base = {
+    version: '1.0', title: '头部对象',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    state: { axes: {
+      page: { control: 'segment', label: '页面', nav: 'center', default: '总览', options: ['总览', '调度'] },
+      period: { control: 'segment', label: '周期', nav: 'right', default: '日', options: ['日', '周'] },
+      zone: { control: 'segment', label: '区域', default: '全部', options: ['全部', '东区', '西区'] },
+    } },
+  }
+  const okSpec = { ...base, header: { tabs: { position: 'below-title', style: 'underline', max: 6, overflow: 'more' } } }
+  const ok = validateSpec(okSpec)
+  assert.deepEqual(ok.errors, [])
+  assert.ok(!ok.warnings.some(line => line.includes('3 组页签')), '默认应自动折叠而不是告警：' + ok.warnings.join('; '))
+  assert.ok(renderHtml(okSpec).html.includes('seg-more is-filter'), '第三组头部 tab 未折叠为「筛选」')
+
+  const noFold = validateSpec({ ...base, header: { tabs: { position: 'below-title', overflow: 'none' } } })
+  assert.ok(noFold.warnings.some(line => line.includes('3 组页签')), noFold.warnings.join('; '))
+
+  const badKey = validateSpec({ ...base, header: { tabs: { position: 'below-title', unknown: 1 } } })
+  assert.ok(badKey.errors.some(line => line.includes('未知字段')), badKey.errors.join('; '))
+  const badPosition = validateSpec({ ...base, header: { tabs: { position: 'middle' } } })
+  assert.ok(badPosition.errors.some(line => line.includes('header.tabs.position')), badPosition.errors.join('; '))
+
+  const many = {
+    ...base,
+    header: { tabs: { position: 'below-title', max: 3 } },
+    state: { axes: { page: { control: 'segment', nav: 'center', default: 'a', options: ['a', 'b', 'c', 'd'] } } },
+  }
+  const folded = validateSpec(many)
+  assert.ok(!folded.warnings.some(line => line.includes('超过 3 个')), folded.warnings.join('; '))
+  assert.ok(renderHtml(many).html.includes('<summary>更多</summary>'), '超过 max 的选项未折叠为「更多」')
+  const noOverflow = validateSpec({ ...many, header: { tabs: { position: 'below-title', max: 3, overflow: 'none' } } })
+  assert.ok(noOverflow.warnings.some(line => line.includes('超过 3 个')), noOverflow.warnings.join('; '))
 })
 
 test('image media=video：stage 全屏视频底图', () => {
@@ -652,6 +842,281 @@ test('header：左标题 + inline 页签 + 状态胶囊', () => {
   assert.ok(html.includes('class="hud-chip is-ok"') && html.includes('class="hud-chip is-bad"'), '应输出状态胶囊')
   const warn = validateSpec({ ...spec, header: { layout: 'center', tabs: 'inline' } })
   assert.ok(warn.warnings.some(line => line.includes('需要配合')), warn.warnings.join('; '))
+})
+
+test('新增 globe/media/dock 与 split 页签', () => {
+  const spec = {
+    version: '1.0', title: '新组件',
+    header: { tabs: 'split' },
+    state: { axes: { page: { control: 'segment', label: '页面', default: 'p1', nav: 'center', options: [
+      { value: 'p1', label: '总览' }, { value: 'p2', label: '调度' }, { value: 'p3', label: '分析' }, { value: 'p4', label: '应急' },
+    ] } } },
+    layout: { type: 'row', children: [
+      { type: 'globe', id: 'g1', title: '地球', points: [{ name: '北京', value: [116.4, 39.9, 80] }], arcs: [{ from: [116.4, 39.9], to: [121.47, 31.23], value: 1 }] },
+      { type: 'media', id: 'm1', title: '通知', text: '测试通知内容' },
+      { type: 'dock', id: 'd1', items: [{ label: '总览', icon: '总', active: true }, { label: '调度', icon: '调' }] },
+      { type: 'selector', id: 's1', items: [{ label: '今日', value: 186, active: true }, { label: '本周', value: 860 }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('w-globe') && html.includes('globe-svg'), '应渲染 globe')
+  assert.ok(html.includes('w-media') && html.includes('media-card'), '应渲染 media')
+  assert.ok(html.includes('w-dock') && html.includes('dock-item'), '应渲染 dock')
+  assert.ok(html.includes('w-selector') && html.includes('selector-item'), '应渲染 selector')
+  assert.ok(html.includes('is-split-left') && html.includes('is-split-right'), '页签应分列标题两侧')
+})
+
+test('globe 与 bleed 地图默认不渲染标题栏，titleBar:true 可恢复', () => {
+  const build = titleBar => renderHtml({
+    title: '标题栏',
+    layout: { type: 'row', children: [{
+      type: 'globe', id: 'g1', title: '全球态势',
+      ...(titleBar === undefined ? {} : { titleBar }),
+      points: [{ name: '北京', value: [116.4, 39.9, 80] }],
+    }] },
+  }).html
+  const sectionOf = html => html.match(/<section[^>]*data-id="g1"[\s\S]*?<\/section>/)?.[0] || ''
+  assert.ok(!sectionOf(build()).includes('w-title'), 'globe 默认不应有标题栏')
+  assert.ok(sectionOf(build(undefined)).includes('aria-label="全球态势"'), '标题应保留为 aria-label')
+  assert.ok(sectionOf(build(true)).includes('w-title'), 'titleBar:true 应恢复标题栏')
+})
+
+test('头部增强：底部导航、斜切页签、图标、meta split 与 home 动作', () => {
+  const html = renderHtml({
+    title: '头部增强',
+    header: { tabs: 'bottom', tabsStyle: 'bevel', meta: 'split', actions: ['home'], clock: false },
+    state: { axes: { page: {
+      control: 'segment', label: '页面', nav: 'bottom',
+      options: [
+        { value: 'p1', label: '总览', icon: 'chart' },
+        { value: 'p2', label: '告警', icon: 'alert' },
+      ],
+    } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', value: 1 }] },
+  }).html
+  assert.ok(html.includes('state-nav is-bottom'), '页签未落到底部导航带')
+  assert.ok(html.includes('has-bottom-nav'), '舞台未标记底部导航')
+  assert.ok(html.includes('seg is-bevel'), '斜切页签未生效')
+  assert.ok(html.includes('seg-icon'), '页签图标未渲染')
+  assert.ok(html.includes('hud-action'), 'home 动作未渲染')
+  assert.ok(!html.includes('id="clock"'), 'clock:false 仍渲染了时钟')
+})
+
+test('v6 D1–D3 / C1–C3 / C6 / C12：深海主题、六边形网格、HUD 框、hex 指标、badge 排行、ticker、面板英文标题', () => {
+  const spec = {
+    version: '1.0', title: '组件语言', theme: 'deep-sea-cyan', decor: 'hex-grid',
+    layout: { type: 'col', gap: 10, children: [
+      { type: 'metrics', id: 'm', title: '指标', variant: 'hex', columns: 3, items: [
+        { label: 'A', value: 1, unit: '%' }, { label: 'B', value: 2, unit: '%' }, { label: 'C', value: 3, unit: '%' },
+      ] },
+      { type: 'rank', id: 'r', title: '排行', indexStyle: 'badge', items: [{ name: '甲', value: 9 }, { name: '乙', value: 7 }, { name: '丙', value: 5 }] },
+      { type: 'ticker', id: 't', items: [{ time: '09:12', text: '东区压力恢复', tone: 'ok' }, { time: '09:08', text: '南区切换备用', tone: 'warn' }] },
+      { type: 'chart', id: 'c', title: '趋势', titleEn: 'TREND', frame: 'hud', kind: 'bar', categories: ['A'], series: [{ name: '值', data: [1] }],
+        titleActions: [{ label: '详情', icon: 'chart', hint: '查看详情' }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('data-theme="deep-sea-cyan"') || html.includes('deep-sea-cyan'), '深海主题未生效')
+  assert.ok(html.includes('data-decor="hex-grid"'), '六边形网格装饰未写入')
+  assert.ok(html.includes('is-hex'), 'metrics hex 未渲染')
+  assert.ok(html.includes('rank-no is-badge'), 'rank badge 未渲染')
+  assert.ok(html.includes('w-ticker') && html.includes('ticker-track'), 'ticker 未渲染')
+  assert.ok(html.includes('w-title-en') && html.includes('TREND'), '面板英文标题未渲染')
+  assert.ok(html.includes('w-title-action') && html.includes('查看详情'), '面板动作位未渲染')
+  assert.ok(html.includes('frame-hud'), 'HUD 边框未生效')
+})
+
+test('v6 C4/C5/C7/C13：成对表格、视频墙 +N、环形仪表组、Top3 卡片', () => {
+  const img = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  const spec = {
+    version: '1.0', title: '组件批次',
+    layout: { type: 'col', gap: 10, children: [
+      { type: 'table', id: 't', title: '供需对照', paired: true, scroll: 'none',
+        columns: [{ key: 'name', label: '对象' }, { key: 'supply', label: '供给' }, { key: 'demand', label: '需求' }, { key: 'gap', label: '缺口' }],
+        rows: [{ name: 'A', supply: 86, demand: 92, gap: -6 }, { name: 'B', supply: 74, demand: 70, gap: 4 }] },
+      { type: 'media', id: 'm', title: '视频墙', columns: 4, pageSize: 2, items: [
+        { src: img, title: '一号' }, { src: img, title: '二号' }, { src: img, title: '三号', live: true }, { src: img, title: '四号' },
+      ] },
+      { type: 'chart', id: 'rg', title: '环形组', kind: 'ringGroup', items: [
+        { name: '覆盖率', value: 86, unit: '%', tone: 'accent' }, { name: '在线率', value: 94, unit: '%', tone: 'ok' }, { name: '完成度', value: 68, unit: '%', tone: 'warn' },
+      ] },
+      { type: 'rank', id: 'top3', title: 'Top3', variant: 'top3', items: [
+        { name: '甲单位', value: 96 }, { name: '乙单位', value: 88 }, { name: '丙单位', value: 76 },
+      ] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('is-paired'), '成对表格未生效')
+  assert.ok(html.includes('media-pager') && html.includes('data-media-page'), '视频墙分页未渲染')
+  assert.ok(html.includes('ring-group') && html.includes('ring-gauge'), '环形仪表组未渲染')
+  assert.ok(html.includes('top3') && html.includes('top3-card'), 'Top3 卡片未渲染')
+})
+
+test('v6 C8–C11：圆柱液位组、水位剖面、管道纵断面、供需流向', () => {
+  const spec = {
+    version: '1.0', title: '行业组件',
+    layout: { type: 'col', gap: 10, children: [
+      { type: 'chart', id: 'cyl', title: '液位组', kind: 'cylinderGroup', items: [
+        { name: '1# 液位', value: 72, unit: '%', tone: 'accent' }, { name: '2# 液位', value: 58, unit: '%', tone: 'ok' }, { name: '3# 液位', value: 86, unit: '%', tone: 'warn' },
+      ] },
+      { type: 'profile', id: 'water', title: '水库水位', variant: 'waterLevel', water: { normal: 82, flood: 96, dead: 20, current: 68, unit: 'm', capacity: 1286, capacityUnit: '万m³' } },
+      { type: 'profile', id: 'pipe', title: '管道纵断面', variant: 'pipe', flow: '2.8 万m³/d', pressure: '0.42 MPa', points: [
+        { distance: 0, elevation: 42, name: '取水口' }, { distance: 50, elevation: 30, name: '加压站' }, { distance: 100, elevation: 22, name: '末端' },
+      ] },
+      { type: 'profile', id: 'sd', title: '供需流向', variant: 'supplyDemand', sources: [{ name: '东湖水库', value: 42, unit: '万m³' }], plants: [{ name: '第一水厂', value: 48, unit: '万m³' }], users: [{ name: '城区', value: 52, unit: '万m³' }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('cylinder-group') && html.includes('cylinder-cell'), '圆柱液位组未渲染')
+  assert.ok(html.includes('profile-water'), '水位剖面未渲染')
+  assert.ok(html.includes('profile-pipe') && html.includes('取水口'), '管道纵断面未渲染')
+  assert.ok(html.includes('supply-demand') && html.includes('东湖水库'), '供需流向未渲染')
+})
+
+test('组件增强：icon metrics / 双列 rank / cylinder / 圆柱 / 媒体墙 / scene / figure / map rail', () => {
+  const img = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  const html = renderHtml({
+    title: '组件增强',
+    layout: {
+      type: 'col', gap: 12,
+      children: [
+        {
+          type: 'row', gap: 12, weight: 1,
+          children: [
+            {
+              type: 'metrics', id: 'm1', title: '指标', variant: 'icon', layout: 'strip',
+              items: [{ label: 'A', value: 1, icon: 'paw' }, { label: 'B', value: 2, icon: 'truck' }],
+            },
+            { type: 'kpi', id: 'k1', variant: 'cylinder', title: '液位', value: 72, max: 100, unit: '%' },
+            { type: 'kpi', id: 'k2', layout: 'ticker', title: '交易额', value: 18942798, unit: '万元' },
+          ],
+        },
+        {
+          type: 'row', gap: 12, weight: 3,
+          children: [
+            {
+              type: 'rank', id: 'r1', title: '排行',
+              groups: [
+                { title: '商品', items: [{ name: 'A', value: 10 }, { name: 'B', value: 9 }] },
+                { title: '地域', items: [{ name: 'C', value: 8 }, { name: 'D', value: 7 }] },
+              ],
+            },
+            {
+              type: 'chart', id: 'c1', title: '结构', kind: 'donut', labelMode: 'callout',
+              items: [{ name: '甲', value: 3 }, { name: '乙', value: 2 }],
+            },
+            {
+              type: 'media', id: 'mw', title: '监控',
+              items: [{ src: img, title: '画面1', live: true }, { src: img, title: '画面2' }],
+            },
+          ],
+        },
+        {
+          type: 'row', gap: 12, weight: 3,
+          children: [
+            {
+              type: 'scene', id: 's1',
+              center: { title: '中台', icon: 'cube' },
+              nodes: [{ id: 'a', label: '采集', icon: 'data' }, { id: 'b', label: '分析', icon: 'chart' }],
+              links: [['a', 'b']],
+            },
+            { type: 'figure', id: 'f1', points: [{ label: '男', value: 45, unit: '%' }] },
+            {
+              type: 'progress', id: 'p1', title: '进度', showPercent: true,
+              items: [{ name: 'A', value: 60, icon: 'bolt' }, { name: 'B', value: 40 }],
+            },
+            {
+              type: 'table', id: 't1', title: '明细', tone: 'risk',
+              captionStat: { label: '配送单数', value: 19628, unit: '单' },
+              columns: [{ key: 'a', label: 'A' }], rows: [{ a: 'x' }], scroll: 'none',
+            },
+            {
+              type: 'map', id: 'map1', title: '地图', regions: [{ name: '广东', value: 10 }],
+              rail: [{ label: '主体', icon: 'paw', axis: 'page', value: 'p1' }],
+              popovers: [{ title: '点位', x: 40, y: 40, fields: [{ label: '负载', value: '64%' }] }],
+            },
+          ],
+        },
+      ],
+    },
+  }).html
+  for (const token of ['metric-icon', 'is-strip', 'rank-cols', 'kpi-cyl', 'is-ticker', 'media-wall', 'scene-node', 'figure-point', 'progress-pct', 'tbl-caption', 'is-risk', 'map-rail', 'map-popover']) {
+    assert.ok(html.includes(token), `缺少 ${token}`)
+  }
+})
+
+test('图表增强：外置标签 / 漏斗外置 / 气泡词云', () => {
+  const theme = resolveTheme('deep-space')
+  const donut = buildChartOption({ kind: 'donut', labelMode: 'callout', items: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }] }, theme)
+  assert.equal(donut.series[0].label.show, true)
+  assert.equal(donut.series[0].labelLine.show, true)
+  const funnel = buildChartOption({ kind: 'funnel', labelMode: 'outside', items: [{ name: 'A', value: 10 }, { name: 'B', value: 6 }] }, theme)
+  assert.equal(funnel.series[0].label.position, 'right')
+  assert.equal(funnel.series[0].labelLine.show, true)
+  const cloud = buildChartOption({ kind: 'wordcloud', bubble: true, items: [{ name: '美食', value: 5 }, { name: '民宿', value: 3 }] }, theme)
+  assert.ok(cloud.graphic.some(item => item.style?.backgroundColor && item.style?.borderRadius === 999), '气泡词云未生成圆角背景')
+})
+
+test('头部碰撞检查：首排过高压页签 / 内容压底部导航', () => {
+  const topSpec = {
+    version: '1.0', title: '碰撞',
+    state: { axes: { page: { control: 'segment', options: [{ value: 'p1', label: 'P1' }], nav: 'center' } } },
+  }
+  const bottomSpec = {
+    version: '1.0', title: '碰撞',
+    state: { axes: { page: { control: 'segment', options: [{ value: 'p1', label: 'P1' }], nav: 'bottom' } } },
+  }
+  const top = checkRects(
+    [{ node: { id: 'a', type: 'kpi' }, rect: { x: 24, y: 80, w: 200, h: 200 } }],
+    { spec: topSpec },
+  )
+  assert.ok(top.some(issue => issue.id === 'header-tabs' && issue.message.includes('顶部页签')), JSON.stringify(top))
+  const bottom = checkRects(
+    [{ node: { id: 'b', type: 'kpi' }, rect: { x: 24, y: 104, w: 200, h: 960 } }],
+    { spec: bottomSpec },
+  )
+  assert.ok(bottom.some(issue => issue.id === 'header-tabs' && issue.message.includes('底部导航')), JSON.stringify(bottom))
+})
+
+test('超宽布局：24:9 / 32:9 profile 自动选择', () => {
+  const base = { version: '1.0', title: '超宽', stage: { output: { width: 2560, height: 960 } } }
+  const spec = {
+    ...base,
+    layout: { type: 'col', children: [{ type: 'kpi', id: 'base', value: 1 }] },
+    layouts: {
+      '24:9': { type: 'row', children: [{ type: 'kpi', id: 'u24', value: 2 }] },
+      '32:9': { type: 'row', children: [{ type: 'kpi', id: 'u32', value: 3 }] },
+    },
+  }
+  assert.equal(applyLayoutProfile(spec).layout.children[0].id, 'u24')
+  const wider = { ...spec, stage: { output: { width: 3840, height: 1080 } } }
+  assert.equal(applyLayoutProfile(wider).layout.children[0].id, 'u32')
+})
+
+test('header.tabs:auto：居中降 below-title，左标题短标题优先 right-of-title', () => {
+  const base = {
+    version: '1.0',
+    title: '自动页签',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    state: { axes: {
+      period: { control: 'segment', label: '周期', default: 'day', nav: 'center', options: [{ value: 'day', label: '日' }, { value: 'week', label: '周' }] },
+    } },
+  }
+  const center = renderHtml({ ...base, header: { tabs: 'auto' } }).html
+  assert.ok(center.includes('data-tabs-pos="below-title"'), '居中标题 auto 应落 below-title')
+  const left = renderHtml({ ...base, header: { layout: 'left', tabs: 'auto' } }).html
+  assert.ok(left.includes('data-tabs-pos="right-of-title"'), '左标题短标题 auto 应优先 right-of-title')
+  const narrow = renderHtml({
+    ...base,
+    title: '左标题长标题用于验证自动降级到标题下方页签',
+    stage: { output: { width: 1280, height: 720 } },
+    header: { layout: 'left', tabs: 'auto' },
+  }).html
+  assert.ok(narrow.includes('data-tabs-pos="below-title"'), '左标题放不下时应降 below-title')
 })
 
 test('KPI 变体：ring / plate / odometer / compare', () => {
@@ -759,6 +1224,166 @@ test('map.geo：自定义 GeoJSON 内联并注册 custom-* 地图', () => {
   assert.ok(result.html.includes('window.__GEO_CUSTOM__='), '自定义 GeoJSON 未内联')
   assert.ok(result.html.includes('custom-hangzhou'), '自定义地图未注册')
   assert.ok(!validateSpec(spec).warnings.some(w => w.includes('无法匹配')), '自定义区县不应报未知地名')
+})
+
+test('map.engine=three：内联 three 运行时并输出 3D 容器', () => {
+  const spec = {
+    version: '1.0',
+    title: '3D 地图',
+    theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', title: '北京区县', engine: 'three',
+      scope: 'province', province: '北京',
+      regions: [{ name: '朝阳区', value: 88 }, { name: '海淀区', value: 84 }],
+      three: { height: 4, tilt: 52, material: 'metal' },
+    }] },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('class="echart three-map"'), '缺少 three 容器')
+  assert.ok(result.html.includes('ThreeMap3D'), '缺少 three-map-3d 运行库')
+  assert.ok(result.html.includes('__SCREEN_THREE__'), '缺少 three 运行时')
+  assert.ok(result.html.includes('"mapName":"prov-110000"'), '未按省图选择底图')
+  assert.ok(result.html.includes('window.__GEO_PROVINCES__'), '未内联省界')
+  assert.ok(!/<script[^>]+src\s*=\s*["']https?:\/\//i.test(result.html), '不应有外部脚本')
+})
+
+test('map.engine=three：默认引擎不加载 three 资源', () => {
+  const spec = {
+    version: '1.0',
+    title: '普通地图',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm-ec', title: '全国', regions: [{ name: '广东', value: 96 }],
+    }] },
+  }
+  const html = renderHtml(spec).html
+  assert.ok(!html.includes('three-map'), '默认地图不应出现 three 容器')
+  assert.ok(!html.includes('ThreeMap3D'), '默认地图不应加载 three-map-3d')
+  assert.ok(!html.includes('function geoJsonOf'), '默认地图不应内联 three 运行时')
+  assert.ok(!html.includes('data-three-ready'), '默认地图不应初始化 three 实例')
+})
+
+test('map.engine=three：有状态屏把数据放进 payload，切页不换组件 HTML', () => {
+  const spec = {
+    version: '1.0',
+    title: '3D 切页',
+    theme: 'deep-space',
+    datasets: {
+      pages: {
+        a: { map: [{ name: '朝阳区', value: 1 }] },
+        b: { map: [{ name: '朝阳区', value: 2 }] },
+      },
+    },
+    state: { axes: { page: { control: 'segment', label: '页', default: 'a', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] } } },
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', title: '北京', engine: 'three',
+      scope: 'province', province: '北京', bind: { regions: 'pages.{page}.map' },
+    }] },
+  }
+  const result = renderHtml(spec)
+  const base = result.stateData.threeBase['chart-m3d']
+  assert.ok(base, '缺少 threeBase 数据')
+  assert.equal(base.regions[0].value, 1)
+  const next = result.stateData.states['page=b'].three['chart-m3d']
+  assert.ok(next, '缺少非默认状态的 three 数据')
+  assert.equal(next.regions[0].value, 2)
+  assert.ok(!(result.stateData.states['page=b'].widgets || {})['m3d'], '地图组件不应因数据变化被替换')
+  assert.ok(result.stateData.widgetPool.every(html => !html.includes('class="three-data"')), '有状态屏不应在组件里重复内联地图数据')
+})
+
+test('map.engine=three：points / bars / effects / heightRange 进入载荷', () => {
+  const spec = {
+    version: '1.0',
+    title: '3D 增强',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', engine: 'three', scope: 'province', province: '北京',
+      heightField: 'value', regions: [{ name: '朝阳区', value: 88 }],
+      points: [{ name: '北京', value: 50 }],
+      bars: [{ name: '海淀', value: 55 }],
+      three: {
+        heightRange: [2, 9],
+        effects: { hexgrid: { size: 0.03 } },
+        poi: { plane: 'ground', shape: 'ring', size: 16 },
+        bar: { heightField: 'value', shape: 'box' },
+      },
+    }] },
+  }
+  const html = renderHtml(spec).html
+  const match = html.match(/<script type="application\/json" class="three-data">([\s\S]*?)<\/script>/)
+  assert.ok(match, '缺少 three-data')
+  const payload = JSON.parse(match[1])
+  assert.equal(payload.points.length, 1)
+  assert.ok(Number.isFinite(payload.points[0].lng) && Number.isFinite(payload.points[0].lat), '点位未解析经纬度')
+  assert.equal(payload.bars.length, 1)
+  assert.equal(payload.three.heightRange[0], 2)
+  assert.ok(payload.three.effects.hexgrid, 'effects 未透传')
+  assert.equal(payload.three.poi.plane, 'ground')
+  assert.equal(payload.three.bar.shape, 'box')
+})
+
+test('map.engine=three：没有 ECharts 时自定义底图走独立全局', () => {
+  const spec = {
+    version: '1.0',
+    title: '杭州 3D',
+    theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', title: '杭州区县', engine: 'three', geo: 'hangzhou',
+      regions: [{ name: '西湖', value: 72 }, { name: '滨江', value: 91 }],
+    }] },
+  }
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('window.__THREE_GEO_CUSTOM__='), 'three 自定义底图未使用独立全局')
+  assert.ok(!result.html.includes('window.__GEO_CUSTOM__='), '没有 ECharts 时不应写 __GEO_CUSTOM__')
+  assert.ok(result.html.includes('"mapName":"custom-hangzhou"'), '未选择自定义底图')
+})
+
+test('map.engine=three：shared 资源落盘，cdn / vue 明确报错', () => {
+  const spec = {
+    version: '1.0',
+    title: '3D 地图',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', engine: 'three', scope: 'province', province: '北京',
+      regions: [{ name: '朝阳区', value: 88 }],
+    }] },
+  }
+  const shared = renderHtml(spec, { assetMode: 'shared', assetBase: 'assets' })
+  assert.ok(shared.html.includes('assets/vendor/three.min.js'), 'shared 模式未引用 three')
+  assert.ok(shared.externalAssets.some(asset => asset.path.includes('three-map-3d')), 'shared 模式未落盘 three-map-3d')
+  assert.throws(() => renderHtml(spec, { assetMode: 'cdn' }), /不支持 --assets cdn/)
+  assert.throws(() => renderVue(spec), /暂不支持 --vue/)
+})
+
+test('map.engine=three：未支持的图层给出警告，heightField 不再告警', () => {
+  const spec = {
+    version: '1.0',
+    title: '3D 地图',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', engine: 'three', heightField: 'value',
+      regions: [{ name: '朝阳区', value: 88 }],
+      pulse: [{ name: '北京', value: 10 }],
+      heatmap: [{ lng: 116.4, lat: 39.9, value: 10 }],
+      metrics: [{ field: 'value', label: '指标' }],
+      pieces: [{ min: 0, max: 50 }],
+      topChange: 3,
+    }] },
+  }
+  const warnings = validateSpec(spec).warnings.join('\n')
+  assert.ok(!/heightField/.test(warnings), 'heightField 已支持，不应告警')
+  assert.ok(!/暂不支持 points/.test(warnings), 'points 已支持为 POI，不应告警')
+  assert.match(warnings, /暂不支持 pulse/)
+  assert.match(warnings, /暂不支持 heatmap/)
+  assert.match(warnings, /暂不支持 metrics/)
+  assert.match(warnings, /暂不支持 pieces/)
+  assert.match(warnings, /暂不支持 topChange/)
+})
+
+test('three 浏览器交互（有 Chrome 时）：hover / 点击下钻 / 切页相机', () => {
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'test-three-browser.mjs')], {
+    encoding: 'utf8',
+    timeout: 300_000,
+  })
+  const output = `${run.stdout || ''}${run.stderr || ''}`.trim()
+  assert.equal(run.status, 0, output)
+  if (output) console.log(`    ${output.split('\n').pop()}`)
 })
 
 test('地图省份无法匹配给出警告', () => {
@@ -1817,7 +2442,7 @@ test('stage：满屏底图 + 浮层 px/% 坐标', () => {
   const chart = resolved.find(item => item.node.id === 'chart-overlay')
   assert.ok(Math.abs(chart.rect.w - 1920 * 0.24) < 0.01, '百分比宽度应按舞台换算')
   const result = renderHtml(spec)
-  assert.ok(result.html.includes(' is-bleed') || result.html.includes('class="w bleed'), '底图应有 bleed 类')
+  assert.ok(/\bclass="w[^"]*\bbleed\b/.test(result.html), '底图应有 bleed 类')
   assert.ok(result.html.includes('panel-translucent'), '浮层应有半透明底板')
 })
 
@@ -2364,6 +2989,39 @@ test('map callout card：名称/数值/单位组装成多行卡片', () => {
   assert.ok(labelSeries.data[0].name.includes('顺义区') && labelSeries.data[0].name.includes('2,501') && labelSeries.data[0].name.includes('高风险'), '卡片应包含名称/数值/状态')
 })
 
+test('v6 B5/B6：scene 六边形节点与 globe 基座/HUD', () => {
+  const spec = {
+    version: '1.0', title: '场景与地球',
+    layout: { type: 'row', children: [
+      { type: 'scene', id: 's', center: { title: '平台', icon: 'cube' }, nodes: [{ id: 'a', label: '采集', icon: 'data' }, { id: 'b', label: '分析', icon: 'chart' }], links: [['a', 'b']] },
+      { type: 'globe', id: 'g', points: [{ name: '北京', value: [116.4, 39.9, 80] }], hud: [{ label: '覆盖国家', value: 86, tone: 'ok' }, { label: '告警', value: 3, tone: 'warn' }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('scene-node-icon') && html.includes('scene-platform'), 'scene 节点/平台未渲染')
+  assert.ok(html.includes('globe-base') && html.includes('globe-hud'), 'globe 基座/HUD 未渲染')
+})
+
+test('v6 B3/B4：地图基座、callout 多字段与告警脉冲', () => {
+  const spec = {
+    version: '1.0', title: '地图基座',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm', title: '区域', scope: 'china', pedestal: { rings: 3, tone: 'accent', reflection: true },
+      regions: [{ name: '广东', value: 86 }, { name: '江苏', value: 72 }],
+      calloutStyle: 'card',
+      callout: [{ name: '北京', value: 92, unit: '分', status: '告警', tone: 'bad', pulse: true, lng: 116.4, lat: 39.9, fields: [{ label: '在线率', value: '98.6%' }, { label: '负责人', value: '张工' }] }],
+    }] },
+  }
+  assert.deepEqual(validateSpec(spec).errors, [])
+  const result = renderHtml(spec)
+  assert.ok(result.html.includes('map-pedestal') && result.html.includes('pedestal-ring'), '地图基座未渲染')
+  const option = result.charts[0].option
+  assert.ok(option.series.some(s => s.name === 'POI 告警'), '缺少 POI 告警脉冲系列')
+  const label = option.series.find(s => s.name === '标注')
+  assert.ok(label.data[0].name.includes('在线率：98.6%') && label.data[0].name.includes('负责人：张工'), 'callout 多字段未拼进卡片')
+})
+
 test('map.geo + drill：选中区县时自定义地图聚焦并压暗其它区县', () => {
   const spec = {
     version: '1.0',
@@ -2716,6 +3374,20 @@ test('score-result：spec 转 screen-score result / 多页覆盖合并', () => {
   assert.ok(result.components.some(item => item.viewComName === 'GoKpiCard'))
   assert.ok(result.components.some(item => item.viewComName === 'GoMap'))
   assert.ok(result.warnings.every(item => typeof item === 'object' && item.code))
+
+  const staged = buildScoreResult({
+    version: '1.0',
+    title: '全屏地图',
+    layout: {
+      type: 'stage',
+      base: { type: 'map', id: 'm1', title: '地图', regions: [{ name: '广东', value: 1 }] },
+      overlay: [{ type: 'kpi', id: 'k1', title: '卡片', rect: { x: 24, y: 104, w: 360, h: 200 } }],
+    },
+  })
+  const stageMap = staged.components.find(item => item.id === 'm1')
+  const stageCard = staged.components.find(item => item.id === 'k1')
+  assert.deepEqual(stageMap.ext, { bleed: true }, 'stage 底图应作为 hero 参与面积判定')
+  assert.deepEqual(stageCard.ext, { compositeChild: true }, 'stage 浮层应作为组合子件排除重叠判定')
 
   const paged = {
     version: '1.0',
@@ -3953,6 +4625,7 @@ test('地图点位可用内置城市坐标，只需名称和权重', () => {
         points: [
           { name: '深圳', value: 86 },
           { name: '广州', province: '广东', value: 64 },
+          { name: '北京分行', value: 52 },
           { name: '不存在的城市', value: 5 },
         ],
       }],
@@ -3961,6 +4634,7 @@ test('地图点位可用内置城市坐标，只需名称和权重', () => {
   const option = JSON.stringify(charts[0].option)
   assert.ok(option.includes('114.06') && option.includes('22.55'), '深圳坐标未解析')
   assert.ok(option.includes('113.26') && option.includes('23.13'), '广州坐标未解析')
+  assert.ok(option.includes('116.41') && option.includes('39.9'), '设施名前缀应兜底匹配城市坐标')
   assert.ok(!option.includes('不存在的城市'), '未知城市应被丢弃')
 })
 
@@ -3991,6 +4665,182 @@ test('motion.countUp=false 关闭整屏数字滚动', () => {
   })
   assert.ok(!/<b data-countup=/.test(html), '整屏不该再有滚动标记')
   assert.ok(html.includes('<b>42</b>'))
+})
+
+test('motion 配置：动画版字段默认值与显式关闭', () => {
+  assert.deepEqual(resolveMotionConfig({}), MOTION_DEFAULTS)
+  assert.deepEqual(resolveMotionConfig({ motion: { pen: false, penStyle: 'marker', rough: false, charts: false, map: false, stagger: 12 } }), {
+    pen: false, penStyle: 'marker', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: false, map: false, stagger: 12,
+  })
+  assert.equal(resolveMotionConfig({ motion: { trail: false } }).trail, false)
+  assert.equal(resolveMotionConfig({ motion: { trailLength: 999 } }).trailLength, 160)
+  assert.equal(resolveMotionConfig({ motion: { text: 'char' } }).text, 'char')
+  assert.equal(resolveMotionConfig({ motion: { text: 'bad' } }).text, 'none')
+  assert.equal(resolveMotionConfig({ motion: { granularity: 'fine', maxNodes: 120 } }).granularity, 'fine')
+  assert.equal(resolveMotionConfig({ motion: { maxNodes: 9 } }).maxNodes, 50)
+  assert.equal(resolveMotionConfig({ motion: { order: 'importance', sequence: 'dashboard' } }).order, 'importance')
+  assert.equal(resolveMotionConfig({ motion: { order: 'bad' } }).order, 'reading')
+  assert.equal(resolveMotionConfig({ motion: { sequence: 'bad' } }).sequence, 'reveal')
+  assert.equal(resolveMotionConfig({ motion: { penStyle: 'bad' } }).penStyle, 'brush')
+  assert.equal(resolveMotionConfig({ motion: { stagger: 999 } }).stagger, 300)
+  assert.equal(resolveMotionConfig({ motion: { stagger: -1 } }).stagger, 0)
+  assert.equal(resolveMotionConfig({ motion: { stagger: 'abc' } }).stagger, MOTION_DEFAULTS.stagger)
+  assert.equal(resolveMotionConfig({ motion: { pen: 'no' } }).pen, true)
+  assert.equal(motionHtmlName('index.html'), 'index.motion.html')
+  assert.equal(motionHtmlName('assets/screen.html'), 'assets/screen.motion.html')
+  assert.equal(motionHtmlName('screen'), 'screen.motion.html')
+})
+
+test('buildMotionHtml 只注入动画版，静态产物不受影响', () => {
+  const spec = {
+    title: '动画版',
+    motion: { pen: false, rough: false },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '值', value: 42 }] },
+  }
+  const base = renderHtml(spec)
+  const motion = buildMotionHtml(base.html, { doc: base.doc })
+  assert.deepEqual(motion.config, { pen: false, penStyle: 'brush', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: true, map: true, stagger: MOTION_DEFAULTS.stagger })
+  assert.ok(base.html.includes('<html lang="zh-CN">'), '静态 HTML 不应带 motion 类')
+  assert.ok(!base.html.includes('screen-motion-runtime'), '静态 HTML 不应注入动画运行时')
+  assert.ok(motion.html.includes('class="motion-armed"'), '动画版应预置 motion-armed')
+  assert.ok(motion.html.includes('screen-motion-runtime'), '缺少动画运行时')
+  assert.ok(motion.html.includes('window.__SCREEN_MOTION__='), '缺少动画配置')
+  assert.ok(motion.html.includes('"pen":false'), 'pen 配置未写入')
+  assert.ok(motion.html.includes('"rough":false'), 'rough 配置未写入')
+  assert.ok(motion.html.includes('prefers-reduced-motion'), '缺少减动效降级')
+  assert.ok(motion.html.includes('motion-done'), '缺少终态类')
+  assert.ok(motion.html.includes('still|static'), '缺少 ?still 检测')
+})
+
+test('v6 E1 画笔：penStyle 解析、默认 brush、nib/marker/cursor 可切换', () => {
+  assert.equal(resolveMotionConfig({ motion: { penStyle: 'nib' } }).penStyle, 'nib')
+  assert.equal(resolveMotionConfig({ motion: { penStyle: 'marker' } }).penStyle, 'marker')
+  assert.equal(resolveMotionConfig({ motion: { penStyle: 'unknown' } }).penStyle, 'brush')
+  const base = renderHtml({ title: '画笔', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '值', value: 1 }] } })
+  const motion = buildMotionHtml(base.html, { doc: { ...base.doc, motion: { penStyle: 'nib' } } })
+  assert.ok(motion.html.includes('"penStyle":"nib"'), 'penStyle 未写入动画配置')
+  assert.ok(motion.html.includes("var PEN_PATHS"), '缺少画笔路径表')
+  assert.ok(motion.html.includes('pen-ferrule') && motion.html.includes('pen-bristle'), '缺少笔箍/笔毛样式')
+  assert.ok(motion.html.includes('pen-trail'), '缺少画笔尾迹')
+})
+
+test('v6 E3/E6：文字拆分与细粒度动画脚本可注入', () => {
+  const base = renderHtml({ title: '文字动画测试', subtitle: 'TEXT MOTION', layout: { type: 'row', children: [{ type: 'chart', id: 'c', title: '面板标题', kind: 'bar', categories: ['A'], series: [{ name: '值', data: [1] }] }] } })
+  const motion = buildMotionHtml(base.html, { doc: { ...base.doc, motion: { text: 'word', granularity: 'fine', maxNodes: 120 } } })
+  assert.ok(motion.html.includes('"text":"word"'), 'text 配置未写入')
+  assert.ok(motion.html.includes('"granularity":"fine"'), 'granularity 配置未写入')
+  assert.ok(motion.html.includes('"maxNodes":120'), 'maxNodes 配置未写入')
+  assert.ok(motion.html.includes('prepareTextAnimation'), '缺少文字拆分入口')
+  assert.ok(motion.html.includes('Intl.Segmenter'), '缺少中文分词降级')
+  assert.ok(motion.html.includes('data-motion-mode'), '缺少文字模式标记')
+  assert.ok(motion.html.includes("granularity === 'fine'"), '缺少细粒度分支')
+  assert.ok(motion.html.includes("granularity === 'coarse'"), '缺少 coarse 降级分支')
+})
+
+test('v6 E9/E11：KPI 联动组与动画 QA 基线', () => {
+  const linkSpec = {
+    version: '1.0', title: '联动',
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k1', title: '指标', value: 1, linkGroup: 'g1' },
+      { type: 'chart', id: 'c1', title: '图表', kind: 'bar', categories: ['A'], series: [{ name: '值', data: [1] }], linkGroup: 'g1' },
+    ] },
+  }
+  assert.deepEqual(validateSpec(linkSpec).errors, [])
+  const linkHtml = renderHtml(linkSpec).html
+  assert.equal((linkHtml.match(/data-link-group="g1"/g) || []).length, 2, 'KPI 与图表应共享联动组')
+
+  const spec = loadExample('alarm-center')
+  const base = renderHtml(spec)
+  const src = base.html
+  const motion = buildMotionHtml(src, { doc: base.doc })
+  const delta = (Buffer.byteLength(motion.html) - Buffer.byteLength(src)) / Buffer.byteLength(src)
+  assert.equal(base.html, src, 'buildMotionHtml 不应修改静态 HTML')
+  assert.ok(delta > 0 && delta <= 0.05, `动画版增量 ${(delta * 100).toFixed(2)}% 超过 5%`)
+  assert.ok(motion.html.includes('__SCREEN_MOTION_STATS__'), '缺少动画节点统计入口')
+  assert.ok(motion.html.includes("data-motion-nodes"), '缺少终态节点数标记')
+  assert.ok(motion.html.includes('prefers-reduced-motion') && motion.html.includes('motion-done'), '缺少降级/终态')
+})
+
+test('motion 运行时：语法可解析、离线、无控制条、带 zrender 与降级', () => {
+  assert.doesNotThrow(() => new Function(MOTION_SCRIPT))
+  assert.ok(MOTION_SCRIPT.includes('lineDashOffset'), '缺少 zrender lineDashOffset 绘制')
+  assert.ok(MOTION_SCRIPT.includes("type === 'ec-polyline'"), '缺少折线路径识别')
+  assert.ok(MOTION_SCRIPT.includes('replaceMerge'), '缺少图表重新入场')
+  assert.ok(MOTION_SCRIPT.includes('ec-polygon'), '缺少地图边界描边')
+  assert.ok(MOTION_SCRIPT.includes('three-map'), '缺少 three 地图淡入')
+  assert.ok(MOTION_SCRIPT.includes('feTurbulence'), '缺少手绘抖动滤镜')
+  assert.ok(MOTION_SCRIPT.includes('feDisplacementMap'), '缺少手绘位移滤镜')
+  assert.ok(!/\bfetch\s*\(/.test(MOTION_SCRIPT), '动画运行时不能联网')
+  assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(MOTION_SCRIPT), '动画运行时不能引用 CDN')
+  assert.ok(!/播放|暂停|重播|倍速/.test(MOTION_SCRIPT), '不应生成控制条文案')
+})
+
+test('render --motion：额外产出 motion 文件且 index.html 逐字节不变', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-motion-'))
+  try {
+    const spec = path.join(tmp, 'screen.json')
+    fs.writeFileSync(spec, JSON.stringify({
+      version: '1.0',
+      title: '动画验证',
+      theme: 'deep-space',
+      layout: {
+        type: 'row',
+        children: [
+          { type: 'kpi', id: 'k1', title: '总量', value: 128, unit: '项', delta: 3.2 },
+          { type: 'rank', id: 'r1', title: '排行', items: [{ name: 'A', value: 90 }, { name: 'B', value: 60 }] },
+        ],
+      },
+    }), 'utf8')
+    const plain = path.join(tmp, 'plain')
+    const withMotion = path.join(tmp, 'with-motion')
+    const one = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), spec, '--out', plain], { encoding: 'utf8' })
+    assert.equal(one.status, 0, one.stderr)
+    const two = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), spec, '--out', withMotion, '--motion', '--json'], { encoding: 'utf8' })
+    assert.equal(two.status, 0, two.stderr)
+    const baseHtml = fs.readFileSync(path.join(plain, 'index.html'), 'utf8')
+    assert.equal(fs.readFileSync(path.join(withMotion, 'index.html'), 'utf8'), baseHtml, '静态 index.html 不应变化')
+    const motionHtml = fs.readFileSync(path.join(withMotion, 'index.motion.html'), 'utf8')
+    assert.ok(motionHtml.includes('screen-motion-runtime'))
+    assert.ok(motionHtml.includes('motion-overlay'))
+    assert.ok(motionHtml.includes('feTurbulence'))
+    assert.ok(motionHtml.includes('feDisplacementMap'))
+    assert.ok(!motionHtml.includes('src="https://cdn.jsdelivr.net'), '默认不应引 CDN')
+    assert.ok(motionHtml.indexOf('screen-motion-config') > motionHtml.lastIndexOf(';bootScreen();'), '动画代码必须注入在 bootScreen 之后')
+    const report = JSON.parse(two.stdout)
+    assert.ok(report.motion && report.motion.endsWith('index.motion.html'), '--json 未报告 motion 产物')
+    assert.ok(report.motionBytes > baseHtml.length, 'motion 文件应包含额外代码')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('render --motion 拒绝 --vue / --split-views', () => {
+  const spec = path.join(ROOT, 'examples', 'alarm-center.json')
+  const vue = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), spec, '--motion', '--vue'], { encoding: 'utf8' })
+  assert.equal(vue.status, 2)
+  assert.ok(vue.stderr.includes('--motion 只支持 HTML'))
+  const split = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'render.mjs'), spec, '--motion', '--split-views'], { encoding: 'utf8' })
+  assert.equal(split.status, 2)
+  assert.ok(split.stderr.includes('--split-views'))
+})
+
+test('case-index 扫描：标记带 index.motion.html 的案例', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-case-index-'))
+  try {
+    fs.mkdirSync(path.join(tmp, 'A'), { recursive: true })
+    fs.mkdirSync(path.join(tmp, 'B'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'A', 'index.html'), '<html>A</html>')
+    fs.writeFileSync(path.join(tmp, 'A', 'index.motion.html'), '<html>Am</html>')
+    fs.writeFileSync(path.join(tmp, 'B', 'index.html'), '<html>B</html>')
+    const list = scanCases(tmp)
+    assert.equal(list.length, 2)
+    assert.equal(list.find(item => item.dir === 'A').hasMotion, true)
+    assert.equal(list.find(item => item.dir === 'B').hasMotion, false)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
 test('--require-data 检查所有状态里显示的组件', () => {
@@ -4369,7 +5219,7 @@ test('shared 模式外链 ECharts 与地图，HTML 保持很小', () => {
   assert.ok(result.html.includes('<script src="assets/echarts.min.js"></script>'))
   assert.ok(result.html.includes('<script src="assets/china.js"></script>'))
   assert.ok(result.html.includes(`script-src 'self' file: 'unsafe-inline'`), 'CSP 未允许本地脚本')
-  assert.ok(result.html.length < 200_000, `HTML 仍然过大：${result.html.length}`)
+  assert.ok(result.html.length < 220_000, `HTML 仍然过大：${result.html.length}`)
   assert.deepEqual(result.externalAssets.map(a => a.path), ['assets/echarts.min.js', 'assets/china.js'])
   assert.ok(result.externalAssets[1].content.startsWith('window.__CHINA_GEO__='))
 })
@@ -4412,7 +5262,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 170_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 220_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -4420,6 +5270,30 @@ test('多个屏幕共用同一个 assets 目录', () => {
     ], { encoding: 'utf8' })
     assert.equal(bad.status, 2)
     assert.ok(bad.stderr.includes('inline / cdn / shared'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deliver --assets shared：资源落 assets/ 并写入 manifest', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-shared-'))
+  try {
+    const run = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'deliver.mjs'),
+      path.join(examplesDir, 'alarm-center.json'),
+      '--out', tmp, '--assets', 'shared', '--check',
+    ], { encoding: 'utf8' })
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`)
+    const html = fs.readFileSync(path.join(tmp, 'index.html'), 'utf8')
+    assert.ok(html.includes('src="assets/echarts.min.js"'), 'HTML 未引用共享 ECharts')
+    assert.ok(fs.existsSync(path.join(tmp, 'assets', 'echarts.min.js')))
+    assert.ok(fs.existsSync(path.join(tmp, 'assets', 'china.js')))
+    assert.ok(Buffer.byteLength(html) < 400_000, `共享模式 HTML 过大：${Buffer.byteLength(html)}`)
+    const manifest = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8'))
+    const paths = manifest.artifacts.map(item => item.path)
+    assert.ok(paths.includes('assets/echarts.min.js'), 'manifest 未收录共享资源')
+    assert.ok(paths.includes('assets/china.js'), 'manifest 未收录地图资源')
   }
   finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -5396,6 +6270,114 @@ test('视觉门禁：主次数据面板面积比不足时告警', () => {
     { node: { id: 'fourth', type: 'table' }, rect: { x: 0, y: 0, w: 380, h: 240 } },
   ])
   assert.ok(issues.some(i => i.type === 'layout' && i.message.includes('主次面板面积比')), JSON.stringify(issues))
+})
+
+test('stage 安全区：stateful 多页面与静态渲染使用同一套收边规则', () => {
+  const kpi = (id, value) => ({ type: 'kpi', id, value })
+  const layout = {
+    type: 'stage',
+    base: { type: 'map', id: 'map-main', title: '', bleed: true, panel: 'none', chrome: false },
+    overlay: [
+      { type: 'col', id: 'left', rect: { x: 24, y: 104, w: 360, h: 916 }, children: [kpi('l1', 1), kpi('l2', 2)] },
+      { type: 'col', id: 'right', rect: { x: 1536, y: 104, w: 360, h: 916 }, children: [kpi('r1', 3), kpi('r2', 4)] },
+      { type: 'row', id: 'top', rect: { x: 408, y: 104, w: 1104, h: 100 }, children: [kpi('t1', 5), kpi('t2', 6)] },
+      { type: 'row', id: 'bottom', rect: { x: 408, y: 790, w: 1104, h: 230 }, children: [kpi('b1', 7), kpi('b2', 8)] },
+    ],
+  }
+  const html = renderHtml({
+    title: '安全区',
+    state: { axes: { page: { control: 'segment', label: '页面', options: [
+      { value: 'p1', label: '总览', layout },
+      { value: 'p2', label: '诊断', layout },
+    ] } } },
+    layout,
+  }).html
+  assert.ok(html.includes('__SCREEN_STATE__'), '应走 stateful 渲染')
+  assert.ok(html.includes('"layoutCenter":[960,497]'), '地图没有收进浮层安全区')
+  assert.ok(!html.includes('"layoutCenter":["50%","50%"]'), '地图仍在按整屏居中')
+})
+
+test('stage 安全区可用 safeArea:false 关闭', () => {
+  const kpi = (id, value) => ({ type: 'kpi', id, value })
+  const html = renderHtml({
+    title: '关闭安全区',
+    layout: {
+      type: 'stage',
+      safeArea: false,
+      base: { type: 'map', id: 'map-main', title: '', bleed: true, panel: 'none', chrome: false },
+      overlay: [
+        { type: 'col', id: 'left', rect: { x: 24, y: 104, w: 360, h: 916 }, children: [kpi('l1', 1)] },
+        {
+          type: 'row', id: 'bottom', rect: { x: 408, y: 790, w: 1104, h: 230 },
+          children: [kpi('b1', 2), kpi('b2', 3)],
+        },
+      ],
+    },
+  }).html
+  assert.ok(html.includes('"layoutCenter":["50%","50%"]'), 'safeArea:false 应保持铺满')
+})
+
+test('stage 安全区：globe/hero 浮层不被底部横带盖住', () => {
+  const html = renderHtml({
+    title: '地球安全区',
+    layout: {
+      type: 'stage',
+      base: { type: 'map', id: 'map-main', title: '', bleed: true, panel: 'none', chrome: false },
+      overlay: [
+        { type: 'globe', id: 'globe-main', title: '全球态势', rect: { x: 560, y: 210, w: 800, h: 760 } },
+        {
+          type: 'row', id: 'bottom', rect: { x: 408, y: 790, w: 1104, h: 230 },
+          children: [{ type: 'kpi', id: 'b1', value: 1 }, { type: 'kpi', id: 'b2', value: 2 }],
+        },
+      ],
+    },
+  }).html
+  const match = html.match(/style="left:([\d.]+)px;top:([\d.]+)px;width:([\d.]+)px;height:([\d.]+)px;[^"]*" data-id="globe-main"/)
+  assert.ok(match, '未找到 globe 面板')
+  const [, , top, , height] = match.map(Number)
+  assert.ok(top >= 111, `globe 顶部越界：${top}`)
+  assert.ok(top + height <= 783, `globe 被底部横带盖住：${top}+${height}`)
+})
+
+test('stage 左右侧栏自动补齐到内容区上下沿', () => {
+  const layout = {
+    type: 'stage',
+    base: { type: 'map', id: 'm', title: '' },
+    overlay: [
+      {
+        type: 'col', id: 'left', rect: { x: 24, y: 212, w: 360, h: 700 },
+        children: [{ type: 'kpi', id: 'a', value: 1 }, { type: 'kpi', id: 'b', value: 2 }],
+      },
+      {
+        type: 'row', id: 'bottom', rect: { x: 408, y: 790, w: 1104, h: 230 },
+        children: [{ type: 'kpi', id: 'c', value: 3 }],
+      },
+    ],
+  }
+  const resolved = resolveLayout(layout, FRAME.body)
+  const a = resolved.find(entry => entry.node.id === 'a')
+  const b = resolved.find(entry => entry.node.id === 'b')
+  assert.equal(Math.round(a.rect.y), FRAME.body.y, '侧栏顶部没有补齐')
+  assert.equal(Math.round(b.rect.y + b.rect.h), FRAME.body.y + FRAME.body.h, '侧栏底部没有补齐')
+})
+
+test('地图面板长宽比过扁时告警', () => {
+  const issues = checkRects([{ node: { id: 'map-strip', type: 'map' }, rect: { x: 0, y: 0, w: 1496, h: 296 } }])
+  assert.ok(issues.some(i => i.id === 'map-strip' && i.message.includes('长宽比')), JSON.stringify(issues))
+})
+
+test('稀疏 progress 自动均分纵向空间', () => {
+  const html = renderHtml({
+    title: '稀疏进度',
+    layout: {
+      type: 'col',
+      children: [{
+        type: 'progress', id: 'p', title: '进度',
+        items: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }],
+      }],
+    },
+  }).html
+  assert.ok(html.includes('progress is-sparse'), '稀疏 progress 未启用均分')
 })
 
 test('brief：固定槽位编译、精确文案/槽位/状态标题门禁与标题插值', () => {

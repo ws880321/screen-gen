@@ -47,9 +47,12 @@
         "auto",
         "none",
         "grid",
-        "star"
+        "star",
+        "radar",
+        "mechanical",
+        "hex-grid"
       ],
-      "description": "舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / star 星点"
+      "description": "舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框"
     },
     "theme": {
       "$ref": "#/$defs/theme"
@@ -126,12 +129,99 @@
           "description": "左对齐标题最大宽度"
         },
         "tabs": {
+          "description": "状态页签位置：兼容旧字符串 below / inline / auto / split / bottom；v6 推荐对象写法，position 可选 auto / below-title / right-of-title / split / bottom-bar / header-right / none",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "below",
+                "inline",
+                "auto",
+                "split",
+                "bottom"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "below-title",
+                    "right-of-title",
+                    "split",
+                    "bottom-bar",
+                    "header-right",
+                    "none"
+                  ],
+                  "description": "页签位置：auto 自动 / below-title 标题下方 / right-of-title 标题右侧（仅 left）/ split 标题两侧 / bottom-bar 底部导航带 / header-right 右侧 / none 不显示"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "pill",
+                    "bevel",
+                    "underline",
+                    "chip"
+                  ],
+                  "description": "该组页签外观：pill / bevel / underline / chip"
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12,
+                  "description": "单个状态轴最多显示多少个选项；默认 6"
+                },
+                "overflow": {
+                  "type": "string",
+                  "enum": [
+                    "more",
+                    "none"
+                  ],
+                  "description": "超限处理：more 折叠为「更多」，none 不折叠"
+                }
+              }
+            }
+          ]
+        },
+        "tabsStyle": {
           "type": "string",
           "enum": [
-            "below",
-            "inline"
+            "pill",
+            "bevel",
+            "underline",
+            "chip"
           ],
-          "description": "状态页签位置：below 默认在标题下方；inline 与左对齐标题同一行"
+          "description": "页签外观：pill 胶囊 / bevel 斜切 banner / underline 极简下划线 / chip 紧凑方块（below-title 默认）"
+        },
+        "meta": {
+          "type": "string",
+          "enum": [
+            "default",
+            "split"
+          ],
+          "description": "头部两侧信息：default 日期左/天气右；split 天气左/日期右"
+        },
+        "compact": {
+          "type": "boolean",
+          "description": "紧凑头部：标题和副标题缩小一档"
+        },
+        "clock": {
+          "type": "boolean",
+          "description": "是否显示右上角时钟，默认 true"
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "enum": [
+              "home"
+            ]
+          },
+          "description": "头部右侧动作按钮，目前支持 home"
         },
         "chips": {
           "type": "array",
@@ -177,10 +267,109 @@
         "countUp": {
           "type": "boolean",
           "description": "KPI 数字滚动动画，默认开启；prefers-reduced-motion 下自动关闭"
+        },
+        "pen": {
+          "type": "boolean",
+          "description": "render --motion 动画版：画笔光标跟随描边路径，默认开启"
+        },
+        "penStyle": {
+          "type": "string",
+          "enum": [
+            "brush",
+            "nib",
+            "marker",
+            "cursor",
+            "none"
+          ],
+          "description": "画笔形态：brush 默认 / nib 细笔尖 / marker 粗头 / cursor 旧箭头 / none 只隐藏笔"
+        },
+        "rough": {
+          "type": "boolean",
+          "description": "render --motion 动画版：描边加手绘抖动滤镜（feTurbulence + feDisplacementMap），默认开启"
+        },
+        "charts": {
+          "type": "boolean",
+          "description": "render --motion 动画版：图表入场动画（折线绘制/柱状生长/饼环展开），默认开启"
+        },
+        "map": {
+          "type": "boolean",
+          "description": "render --motion 动画版：地图边界描边、点位与飞线入场，默认开启"
+        },
+        "stagger": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300,
+          "description": "render --motion 动画版：逐项延迟毫秒数，默认 70"
+        },
+        "trail": {
+          "type": "boolean",
+          "description": "画笔尾迹，默认开启"
+        },
+        "trailLength": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 160,
+          "description": "尾迹保留长度（px），默认 100"
+        },
+        "text": {
+          "type": "string",
+          "enum": [
+            "none",
+            "line",
+            "word",
+            "char",
+            "typewriter"
+          ],
+          "description": "标题文字动画：none 关闭 / line 整行 / word 按词 / char 按字 / typewriter 打字机；只作用于标题白名单"
+        },
+        "textMaxChars": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 80,
+          "description": "文字拆分的最大字数，超过自动降级为 line；默认 24"
+        },
+        "textSpeed": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 3,
+          "description": "文字动画速度倍率，默认 1"
+        },
+        "granularity": {
+          "type": "string",
+          "enum": [
+            "coarse",
+            "normal",
+            "fine"
+          ],
+          "description": "动画粒度：coarse 只动画面板 / normal 面板+行 / fine 到单元格/单柱/单扇区/单点"
+        },
+        "maxNodes": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000,
+          "description": "fine 粒度最多动画节点数，超限自动降级；默认 600"
+        },
+        "order": {
+          "type": "string",
+          "enum": [
+            "reading",
+            "value",
+            "importance"
+          ],
+          "description": "动画编排顺序：reading 阅读动线 / value 大指标优先 / importance 主视觉优先"
+        },
+        "sequence": {
+          "type": "string",
+          "enum": [
+            "reveal",
+            "dashboard",
+            "brush"
+          ],
+          "description": "编排预设：reveal 常规揭示 / dashboard KPI 先出 / brush 画笔优先"
         }
       },
       "additionalProperties": false,
-      "description": "动效开关"
+      "description": "动效开关；countUp 同时作用于静态产物，其余字段只在 render --motion 的动画版里生效"
     },
     "datasets": {
       "type": "object",
@@ -558,9 +747,20 @@
           "enum": [
             "left",
             "center",
-            "right"
+            "right",
+            "bottom"
           ],
-          "description": "segment 轴渲染到顶栏左侧/中间/右侧；左侧默认筛选，中间视图页签，右侧状态"
+          "description": "segment 轴渲染到顶栏左侧/中间/右侧或底部导航带；左侧默认筛选，中间视图页签，右侧状态"
+        },
+        "tabsStyle": {
+          "type": "string",
+          "enum": [
+            "pill",
+            "bevel",
+            "underline",
+            "chip"
+          ],
+          "description": "该轴页签外观，覆盖 header.tabsStyle"
         },
         "default": {
           "type": [
@@ -633,6 +833,10 @@
         "label": {
           "type": "string",
           "maxLength": 16
+        },
+        "icon": {
+          "type": "string",
+          "description": "页签图标名，见内置图标 home/chart/alert/cube/leaf/factory/shield/users/box/gear/map/globe/data/bolt/paw/knife/truck/finance/park/travel/building/tag/search/clock"
         },
         "theme": {
           "$ref": "#/$defs/theme"
@@ -826,12 +1030,15 @@
           "type": "string",
           "enum": [
             "deep-space",
+            "deep-sea-cyan",
             "gov-steady",
             "light-business",
             "industrial-energy",
             "carbon-green-energy",
             "red-black",
-            "violet"
+            "violet",
+            "graphite-green",
+            "deep-blue-gold"
           ]
         },
         {
@@ -841,12 +1048,15 @@
               "type": "string",
               "enum": [
                 "deep-space",
+                "deep-sea-cyan",
                 "gov-steady",
                 "light-business",
                 "industrial-energy",
                 "carbon-green-energy",
                 "red-black",
-                "violet"
+                "violet",
+                "graphite-green",
+                "deep-blue-gold"
               ]
             },
             "mode": {
@@ -1024,7 +1234,10 @@
           "description": "浮层组件；每项用 rect 指定屏幕坐标（px 或 %）"
         },
         "safeArea": {
-          "type": "object",
+          "type": [
+            "object",
+            "boolean"
+          ],
           "properties": {
             "x": {
               "oneOf": [
@@ -1068,7 +1281,7 @@
             }
           },
           "additionalProperties": false,
-          "description": "地图主显示区（px 或 %，相对舞台）；显式写出后，浮层覆盖此区域 check 直接报错。省略则不做遮挡校验（opt-in），推荐值 18.75%/9.63%/62.5%/59.26%"
+          "description": "地图主显示区（px 或 %，相对舞台）；写对象时既作渲染安全区也作遮挡校验，推荐值 18.75%/9.63%/62.5%/59.26%。省略时按浮层自动计算安全区；写 false 关闭自动收边。浮层覆盖显式 safeArea 时 check 直接报错"
         }
       },
       "additionalProperties": false
@@ -1251,10 +1464,18 @@
             "status",
             "list",
             "flow",
+            "scene",
+            "figure",
             "hero",
             "text",
             "custom",
-            "image"
+            "image",
+            "globe",
+            "media",
+            "dock",
+            "selector",
+            "ticker",
+            "profile"
           ]
         },
         "id": {
@@ -1264,6 +1485,20 @@
         "title": {
           "type": "string",
           "maxLength": 30
+        },
+        "titleBar": {
+          "type": "boolean",
+          "description": "是否显示面板标题栏。globe 与 bleed 底图默认不显示（标题仍用于 aria-label），写 true 可恢复"
+        },
+        "frame": {
+          "type": "string",
+          "enum": [
+            "glass",
+            "technical",
+            "minimal",
+            "hud"
+          ],
+          "description": "面板边框语言：glass 玻璃、technical 细双线切角、minimal 单线极简、hud 双线切角角标"
         },
         "emptyText": {
           "type": "string",
@@ -1401,6 +1636,47 @@
         "slot": {
           "type": "string",
           "description": "契约模式槽位，如 kpi / main.left / main.right / bottom"
+        },
+        "panelTabs": {
+          "$ref": "#/$defs/panelTabList"
+        },
+        "panelControl": {
+          "$ref": "#/$defs/panelControl"
+        },
+        "titleEn": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "面板标题右侧英文小字"
+        },
+        "titleActions": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "面板标题右侧动作位；可绑定状态轴",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "axis": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "required": []
+          }
         }
       }
     },
@@ -1476,17 +1752,31 @@
                 "ring",
                 "plate",
                 "odometer",
-                "compare"
+                "compare",
+                "hex",
+                "cylinder"
               ],
-              "description": "数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比"
+              "description": "数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比 / cylinder 液位圆柱"
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "default",
+                "ticker"
+              ],
+              "description": "ticker 去掉卡片底板，作为中央翻牌/大数字使用"
             },
             "max": {
               "type": "number",
-              "description": "ring 变体的最大值，默认 100"
+              "description": "ring / cylinder 变体的最大值，默认 100"
             },
             "target": {
               "type": "number",
               "description": "compare 变体的目标值"
+            },
+            "linkGroup": {
+              "type": "string",
+              "description": "KPI 与图表/指标共用联动组；KPI 入场时同组面板轻亮一次"
             }
           },
           "required": [
@@ -1515,8 +1805,29 @@
             "columns": {
               "type": "number",
               "minimum": 1,
-              "maximum": 6,
+              "maximum": 8,
               "description": "列数；2 列适合 2×3，3 列适合 3×2"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "default",
+                "icon",
+                "hex"
+              ],
+              "description": "default / icon 每格圆形图标 / hex 六边形指标格"
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "default",
+                "strip"
+              ],
+              "description": "strip：去掉卡片底板，按条目数铺成一行裸指标条"
+            },
+            "icon": {
+              "type": "string",
+              "description": "variant:icon 时的默认图标名"
             },
             "linkGroup": {
               "type": "string",
@@ -1551,6 +1862,10 @@
         },
         "unit": {
           "type": "string"
+        },
+        "icon": {
+          "type": "string",
+          "description": "variant:icon 时的图标名"
         },
         "delta": {
           "type": "number"
@@ -1606,8 +1921,26 @@
                 "graph",
                 "bullet",
                 "treemap",
-                "wordcloud"
+                "wordcloud",
+                "ringGroup",
+                "cylinderGroup"
               ]
+            },
+            "labelMode": {
+              "type": "string",
+              "enum": [
+                "inside",
+                "callout",
+                "outside"
+              ],
+              "description": "饼/环图 callout 外置引线标签；漏斗图 outside 外置标签"
+            },
+            "legend": {
+              "type": "boolean"
+            },
+            "bubble": {
+              "type": "boolean",
+              "description": "词云气泡模式：每个词后面叠一个半透明圆，适合文旅标签云"
             },
             "value": {
               "type": [
@@ -1736,9 +2069,6 @@
                 "additionalProperties": false
               }
             },
-            "legend": {
-              "type": "boolean"
-            },
             "smooth": {
               "type": "boolean"
             },
@@ -1836,6 +2166,9 @@
                 "type": "number"
               },
               "description": "bullet 图每个类目的目标值，按 categories 顺序"
+            },
+            "tabs": {
+              "$ref": "#/$defs/panelTabList"
             }
           },
           "required": [
@@ -1879,6 +2212,10 @@
             "dimOthers": {
               "type": "boolean",
               "description": "聚焦时是否压暗非选中区域；默认 true"
+            },
+            "legend": {
+              "type": "boolean",
+              "description": "是否显示地图色阶图例（高/低），默认 true；全屏底图可设 false 避免与浮层遮挡"
             },
             "coord": {
               "type": "string",
@@ -1933,6 +2270,96 @@
               ],
               "description": "伪 3D 拉伸：多层 geo 偏移 + 阴影，纯 2D 离线实现（暂不支持 roam）"
             },
+            "engine": {
+              "type": "string",
+              "enum": [
+                "echarts",
+                "three"
+              ],
+              "description": "地图渲染引擎：echarts 默认伪 3D；three 真 3D 区县挤出（离线单文件约 +945 KB，仅支持 regions 着色）"
+            },
+            "heightField": {
+              "type": "string",
+              "description": "three 引擎高度字段：按 regions[].fields（或 value）映射区县挤出高度，归一化到全局 three.height 的 0.25–1.6 倍"
+            },
+            "colorField": {
+              "type": "string",
+              "description": "three 引擎着色字段：取 regions[].fields 中的数值，缺省用 regions[].value"
+            },
+            "three": {
+              "type": "object",
+              "properties": {
+                "height": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 20,
+                  "description": "全局挤出高度，默认 4"
+                },
+                "tilt": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 90,
+                  "description": "相机俯仰角，默认 52°"
+                },
+                "material": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "metal",
+                    "chrome",
+                    "gloss"
+                  ],
+                  "description": "材质预设，默认 metal"
+                },
+                "legend": {
+                  "type": "boolean",
+                  "description": "是否显示热力图例，默认 true"
+                },
+                "legendTitle": {
+                  "type": "string",
+                  "description": "热力图例标题"
+                },
+                "colors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "热力色带（低 → 高），缺省用内置蓝金橙色带"
+                },
+                "controls": {
+                  "type": "string",
+                  "enum": [
+                    "both",
+                    "rotate",
+                    "zoom",
+                    "none"
+                  ],
+                  "description": "轨道控制：both 旋转+缩放（默认，禁平移）/ rotate / zoom / none"
+                },
+                "heightRange": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "heightField 的输出区间（世界单位），默认按全局 height 的 0.25–1.6 倍"
+                },
+                "effects": {
+                  "type": "object",
+                  "description": "three-map-3d 效果插件：contour（轮廓高亮+点阵）/ hexgrid（蜂窝背景）/ outline / mirror / aura / grid，传 false 关闭"
+                },
+                "poi": {
+                  "type": "object",
+                  "description": "points 的 3D 打点配置：shape / plane / size / color / label / hover，写法同 three-map-3d POI"
+                },
+                "bar": {
+                  "type": "object",
+                  "description": "bars 的 3D 柱图配置：heightField / heightRange / shape / width / color / topColor / scale"
+                }
+              },
+              "description": "three 引擎外观与相机配置"
+            },
             "province": {
               "type": "string",
               "description": "scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧"
@@ -1942,7 +2369,14 @@
               "items": {
                 "$ref": "#/$defs/mapPoint"
               },
-              "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表"
+              "description": "地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表。engine=three 时渲染为 POI（three.poi 可配 plane/shape/size/label）"
+            },
+            "bars": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mapPoint"
+              },
+              "description": "engine=three 的 3D 柱图数据（写法同 points）；柱高由 three.bar.heightField 映射"
             },
             "pulse": {
               "type": "array",
@@ -2068,6 +2502,37 @@
                     "type": "number",
                     "minimum": 80,
                     "maximum": 260
+                  },
+                  "index": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "编号标记，显示在 callout 首行"
+                  },
+                  "fields": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
+                      }
+                    },
+                    "description": "POI 卡片附加字段"
+                  },
+                  "pulse": {
+                    "type": "boolean",
+                    "description": "该 POI 叠加告警脉冲"
                   }
                 },
                 "additionalProperties": false
@@ -2274,6 +2739,116 @@
             "shadow": {
               "type": "boolean",
               "description": "false 时关闭地图底色/边界阴影，只保留单层地图"
+            },
+            "atmosphere": {
+              "type": "boolean",
+              "description": "地图氛围：雷达环/扫描装饰，默认 false"
+            },
+            "rail": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string"
+                  },
+                  "axis": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "地图内左侧竖向分类按钮，可接状态轴"
+            },
+            "popovers": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "description": "地图浮层卡，x/y 为面板内百分比，适合设备/点位详情"
+            },
+            "pedestal": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rings": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "tone": {
+                      "type": "string",
+                      "enum": [
+                        "accent",
+                        "ok",
+                        "warn",
+                        "bad"
+                      ]
+                    },
+                    "reflection": {
+                      "type": "boolean"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 30,
+                      "maximum": 95
+                    }
+                  }
+                }
+              ],
+              "description": "地图基座：椭圆平台 + 多层环 + 底部倒影"
             }
           },
           "required": [
@@ -2303,8 +2878,53 @@
                 "$ref": "#/$defs/item"
               }
             },
+            "groups": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/item"
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              "description": "双列/三列排行，每组独立编号，适合商品榜 + 地域榜并排"
+            },
+            "columns": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "groups 的列数，默认等于组数"
+            },
             "max": {
               "type": "number"
+            },
+            "indexStyle": {
+              "type": "string",
+              "enum": [
+                "number",
+                "badge"
+              ],
+              "description": "序号样式：number 纯数字 / badge 前三名语义色块"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "default",
+                "top3"
+              ],
+              "description": "top3：三张 Top3 摘要卡，前三名语义色"
             }
           },
           "required": [
@@ -2354,6 +2974,33 @@
               "type": "integer",
               "minimum": 1,
               "description": "每页/当前可见行数"
+            },
+            "captionStat": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "description": "表格头部大数（如「配送单数 19628 单」）"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "default",
+                "risk"
+              ],
+              "description": "risk 给表格行加告警色左边线"
             },
             "groupBy": {
               "type": "string",
@@ -2430,6 +3077,10 @@
             "selectedField": {
               "type": "string",
               "description": "高亮行匹配字段，默认 year"
+            },
+            "paired": {
+              "type": "boolean",
+              "description": "成对列视觉分组：相邻两列同底色/分隔线，适合供给-需求、本期-同期"
             }
           },
           "required": [
@@ -2454,6 +3105,10 @@
               "items": {
                 "$ref": "#/$defs/item"
               }
+            },
+            "showPercent": {
+              "type": "boolean",
+              "description": "进度条右侧显示百分比"
             }
           },
           "required": [
@@ -2626,6 +3281,158 @@
       ],
       "unevaluatedProperties": false
     },
+    "widgetScene": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "scene"
+            },
+            "center": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "subtitle": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "面板内横向百分比，省略时按环形均分"
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "面板内纵向百分比，省略时按环形均分"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetFigure": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "figure"
+            },
+            "color": {
+              "type": "string"
+            },
+            "points": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
     "widgetText": {
       "allOf": [
         {
@@ -2784,6 +3591,12 @@
           "$ref": "#/$defs/widgetFlow"
         },
         {
+          "$ref": "#/$defs/widgetScene"
+        },
+        {
+          "$ref": "#/$defs/widgetFigure"
+        },
+        {
           "$ref": "#/$defs/widgetHero"
         },
         {
@@ -2794,6 +3607,24 @@
         },
         {
           "$ref": "#/$defs/widgetImage"
+        },
+        {
+          "$ref": "#/$defs/widgetGlobe"
+        },
+        {
+          "$ref": "#/$defs/widgetMedia"
+        },
+        {
+          "$ref": "#/$defs/widgetDock"
+        },
+        {
+          "$ref": "#/$defs/widgetSelector"
+        },
+        {
+          "$ref": "#/$defs/widgetTicker"
+        },
+        {
+          "$ref": "#/$defs/widgetProfile"
         }
       ]
     },
@@ -3378,6 +4209,10 @@
         "unit": {
           "type": "string"
         },
+        "icon": {
+          "type": "string",
+          "description": "进度/排行条目前面的图标名"
+        },
         "time": {
           "type": "string"
         },
@@ -3563,6 +4398,542 @@
         }
       },
       "additionalProperties": false
+    },
+    "widgetGlobe": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "globe"
+            },
+            "points": {
+              "type": "array",
+              "description": "地球点位：{name,value:[lng,lat,weight]} 或 {name,lng,lat,value}",
+              "items": {
+                "type": "object"
+              }
+            },
+            "arcs": {
+              "type": "array",
+              "description": "球面飞线：{from:[lng,lat],to:[lng,lat],value?,color?}",
+              "items": {
+                "type": "object"
+              }
+            },
+            "color": {
+              "type": "string",
+              "description": "主色"
+            },
+            "color2": {
+              "type": "string",
+              "description": "辅助色"
+            },
+            "autoRotate": {
+              "type": "boolean",
+              "description": "是否自动旋转，默认 true"
+            },
+            "hud": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "球体下方 HUD 标签",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "accent",
+                      "ok",
+                      "warn",
+                      "bad"
+                    ]
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetMedia": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "media"
+            },
+            "src": {
+              "type": "string",
+              "description": "图片相对路径或 data URI"
+            },
+            "title": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "meta": {
+              "type": "string"
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string"
+                  },
+                  "poster": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "live": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "src"
+                ],
+                "additionalProperties": false
+              },
+              "description": "视频/图片墙条目，配合 columns 做 2×2 / 3×2"
+            },
+            "columns": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "card",
+                "wall"
+              ]
+            },
+            "tabs": {
+              "$ref": "#/$defs/panelTabList"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "视频墙首屏显示条数；超出显示 +N 角标"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetDock": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "dock"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string"
+                  },
+                  "value": {},
+                  "axis": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetSelector": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "selector"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {},
+                  "axis": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "panelTabList": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "面板标题栏内的紧凑页签，绑定状态轴后复用运行时 data-axis 委托",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "axis",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "axis": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "icon": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "panelControl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "axis"
+      ],
+      "properties": {
+        "type": {
+          "const": "select",
+          "description": "目前支持 select 面板下拉"
+        },
+        "axis": {
+          "type": "string",
+          "description": "绑定的状态轴名"
+        },
+        "label": {
+          "type": "string",
+          "description": "下拉 aria-label，默认取轴 label"
+        },
+        "allLabel": {
+          "type": "string",
+          "description": "聚合项文案，默认沿用轴选项"
+        }
+      },
+      "description": "面板标题栏右侧下拉筛选，绑定状态轴"
+    },
+    "widgetTicker": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "ticker"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "time": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "accent",
+                      "ok",
+                      "warn",
+                      "bad",
+                      "info"
+                    ]
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            },
+            "max": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 24
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 8,
+              "maximum": 80
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetProfile": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "profile"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "waterLevel",
+                "pipe",
+                "supplyDemand"
+              ],
+              "description": "waterLevel 水位剖面 / pipe 管道纵断面 / supplyDemand 供需流向"
+            },
+            "water": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "水位剖面数据",
+              "properties": {
+                "normal": {
+                  "type": "number"
+                },
+                "flood": {
+                  "type": "number"
+                },
+                "dead": {
+                  "type": "number"
+                },
+                "current": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "capacity": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "capacityUnit": {
+                  "type": "string"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              }
+            },
+            "points": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "distance": {
+                    "type": "number"
+                  },
+                  "elevation": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "管道纵断面：距离 / 高程 / 设施名"
+            },
+            "flow": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "pressure": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "sources": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "plants": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "users": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
     }
   }
 }

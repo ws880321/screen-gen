@@ -56,9 +56,17 @@ function mediaUrl(assetBase, name) {
 export function collectLocalMedia(doc) {
   const refs = []
   for (const node of flattenWidgets(doc?.layout)) {
-    if (node.type !== 'image') continue
+    if (node.type !== 'image' && node.type !== 'media') continue
     for (const field of ['src', 'poster']) {
       if (isLocalRef(node[field])) refs.push({ node, field, value: node[field].trim() })
+    }
+    // media.items 视频墙：同样支持本地文件
+    if (node.type === 'media' && Array.isArray(node.items)) {
+      node.items.forEach((item, index) => {
+        for (const field of ['src', 'poster']) {
+          if (item && isLocalRef(item[field])) refs.push({ node, field, index, value: item[field].trim() })
+        }
+      })
     }
   }
   return refs
@@ -85,7 +93,9 @@ export function resolveMediaAssets(doc, options = {}) {
   const byFile = new Map()
   let inline = 0
 
-  for (const { node, field, value } of collectLocalMedia(doc)) {
+  for (const ref of collectLocalMedia(doc)) {
+    const { node, field, index, value } = ref
+    const target = index === undefined ? node : node.items[index]
     const from = path.resolve(baseDir, value)
     let entry = byFile.get(from)
     if (entry === undefined) {
@@ -124,7 +134,7 @@ export function resolveMediaAssets(doc, options = {}) {
       }
       byFile.set(from, entry)
     }
-    if (entry) node[field] = entry.url
+    if (entry) target[field] = entry.url
   }
 
   return { assets, inline, missing, warnings }

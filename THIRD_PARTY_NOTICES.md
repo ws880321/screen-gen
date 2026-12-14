@@ -11,6 +11,23 @@
 
 Apache ECharts 的版权归 Apache Software Foundation 及贡献者所有。使用、修改、再分发需遵守 Apache-2.0 条款，保留版权与许可声明。
 
+## three.js 0.170.0
+
+- 文件：`assets/vendor/three.min.js`、`assets/vendor/three.LICENSE`
+- 项目：https://threejs.org/
+- 许可证：MIT
+- 用途：`map.engine: "three"` 的 WebGL 运行时；仅在显式开启时内联或落到 `assets/vendor/`。
+- 构建：由 `scripts/build-three-global.mjs` 从官方 `three@0.170.0/build/three.module.min.js` 转换（末尾 `export{...}` → `window.THREE={...}`，包进 IIFE）。
+
+## three-map-3d 0.1.2
+
+- 文件：`assets/vendor/three-map-3d/index.global.min.js`、`assets/vendor/three-map-3d.LICENSE`
+- 项目：https://www.npmjs.com/package/three-map-3d
+- 许可证：MIT（`package.json` 声明；npm 包内未附 LICENSE 文件，`three-map-3d.LICENSE` 按 MIT 标准文本补齐）
+- 用途：GeoJSON 挤出、热力着色、hover/tooltip 与点击事件；仅在 `map.engine: "three"` 时加载。
+
+three.js 与 three-map-3d 的版权归各自作者所有。使用、修改、再分发需保留 MIT 版权与许可声明。
+
 ## 中国省级行政区 GeoJSON
 
 - 文件：`assets/china.json`

@@ -13,7 +13,8 @@ import { prepareDoc } from './bindings.mjs'
 import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { CONTAINER_KEYS, DSL_VERSION, SPEC_KEYS, WIDGET_KEYS, WIDGET_KEYS_BY_TYPE, nearestField } from './schema.mjs'
-import { CONTAINER_TYPES, MAX_DEPTH, applyLayoutProfile, analyzeGrid, analyzeOrbit, flattenWidgets, isContainer, resolveStage } from './layout.mjs'
+import { CONTAINER_TYPES, MAX_DEPTH, applyLayoutProfile, analyzeGrid, analyzeOrbit, flattenWidgets, frameForDoc, isContainer, resolveStage } from './layout.mjs'
+import { HEADER_TAB_OVERFLOW, HEADER_TAB_POSITIONS, HEADER_TAB_STYLES, resolveHeaderLayout } from './header.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
@@ -90,6 +91,26 @@ export function validateSpec(spec, options = {}) {
     if (spec.header.tabs === 'inline' && spec.header.layout !== 'left') {
       warn('header.tabs:"inline" 需要配合 header.layout:"left"；当前会按标题下方页签渲染')
     }
+    if (spec.header.tabs && typeof spec.header.tabs === 'object' && !Array.isArray(spec.header.tabs)) {
+      const tabs = spec.header.tabs
+      for (const key of Object.keys(tabs)) {
+        if (!['position', 'style', 'max', 'overflow'].includes(key)) {
+          err(`header.tabs: 未知字段 "${key}"，仅支持 position / style / max / overflow`)
+        }
+      }
+      if (tabs.position !== undefined && !HEADER_TAB_POSITIONS.includes(tabs.position)) {
+        err(`header.tabs.position 只能是 ${HEADER_TAB_POSITIONS.join(' / ')}，当前 "${tabs.position}"`)
+      }
+      if (tabs.style !== undefined && !HEADER_TAB_STYLES.includes(tabs.style)) {
+        err(`header.tabs.style 只能是 ${HEADER_TAB_STYLES.join(' / ')}，当前 "${tabs.style}"`)
+      }
+      if (tabs.max !== undefined && (!Number.isInteger(tabs.max) || tabs.max < 1 || tabs.max > 12)) {
+        err(`header.tabs.max 必须是 1–12 的整数，当前 ${JSON.stringify(tabs.max)}`)
+      }
+      if (tabs.overflow !== undefined && !HEADER_TAB_OVERFLOW.includes(tabs.overflow)) {
+        err(`header.tabs.overflow 只能是 ${HEADER_TAB_OVERFLOW.join(' / ')}，当前 "${tabs.overflow}"`)
+      }
+    }
     if (Array.isArray(spec.header.chips)) {
       spec.header.chips.forEach((chip, i) => {
         if (!chip || typeof chip.label !== 'string' || !chip.label.trim()) {
@@ -100,12 +121,26 @@ export function validateSpec(spec, options = {}) {
         }
       })
     }
+    const panelAxis = spec.themePanel && spec.themePanel.axis
+    const headerModel = resolveHeaderLayout(spec, null, panelAxis ? [panelAxis] : [], { stage: resolveStage(spec) })
+    for (const message of headerModel.warnings) warn(message)
+  }
+  if (!spec.state?.axes) {
+    const panelWidgets = flattenWidgets(spec.layout)
+    for (const widget of panelWidgets) {
+      const hasPanelControls = Array.isArray(widget.panelTabs)
+        || (['chart', 'media'].includes(widget.type) && Array.isArray(widget.tabs))
+        || widget.panelControl !== undefined
+      if (hasPanelControls) {
+        err(`${widget.id || widget.type || '组件'}: panelTabs / panelControl 需要先声明 state.axes`)
+      }
+    }
   }
   if (spec.density !== undefined && !['comfortable', 'compact'].includes(spec.density)) {
     err(`density 只能是 comfortable / compact，当前 "${spec.density}"`)
   }
-  if (spec.decor !== undefined && !['auto', 'none', 'grid', 'star'].includes(spec.decor)) {
-    err(`decor 只能是 auto / none / grid / star，当前 "${spec.decor}"`)
+  if (spec.decor !== undefined && !['auto', 'none', 'grid', 'hex-grid', 'star', 'radar', 'mechanical'].includes(spec.decor)) {
+    err(`decor 只能是 auto / none / grid / hex-grid / star / radar / mechanical，当前 "${spec.decor}"`)
   }
 
   if (spec.fx !== undefined && !FX_LEVELS.includes(spec.fx)) {
@@ -648,7 +683,7 @@ export function validateSpec(spec, options = {}) {
  * 布局求解后，按真实矩形再检查一次最小尺寸与溢出风险。
  * 返回 [{ id, type, w, h, level, message }]
  */
-export function checkRects(resolved) {
+export function checkRects(resolved, chrome = null) {
   const issues = []
   for (const { node, rect } of resolved) {
     const min = getWidgetDef(node.type)?.minSize
@@ -668,10 +703,37 @@ export function checkRects(resolved) {
         message: `实际尺寸 ${Math.round(rect.w)}×${Math.round(rect.h)} 过小`,
       })
     }
+    // 地图按短边等比缩放：横条/竖条格子会把地图压成一小块，两边全空。
+    // stage 的 bleed 底图由安全区控制，不参与这条判断。
+    if (node.type === 'map' && !node.bleed && rect.h > 0) {
+      const aspect = rect.w / rect.h
+      if (aspect > 2.2) {
+        issues.push({
+          id: node.id,
+          type: 'map',
+          level: 'warn',
+          message: `地图面板 ${Math.round(rect.w)}×${Math.round(rect.h)}（长宽比 ${aspect.toFixed(1)}:1）过扁，地图会按短边缩小、左右留白；建议让地图跨两行或收窄所在列（目标 1.2–1.6:1）`,
+        })
+      }
+      else if (aspect < 0.62) {
+        issues.push({
+          id: node.id,
+          type: 'map',
+          level: 'warn',
+          message: `地图面板 ${Math.round(rect.w)}×${Math.round(rect.h)}（长宽比 ${aspect.toFixed(1)}:1）过窄，地图会按短边缩小、上下留白；建议让地图跨两列或降低所在行高（目标 1.2–1.6:1）`,
+        })
+      }
+    }
     // 数据条数超过可视容量时提醒：table 走马灯/分页能看全，rank/list 等只显示前 N 条
     const capacity = getWidgetDef(node.type)?.capacity?.(node, rect)
     if (capacity && !capacity.scrolls) {
-      const count = Array.isArray(node.rows) ? node.rows.length : Array.isArray(node.items) ? node.items.length : 0
+      const count = Array.isArray(node.rows)
+        ? node.rows.length
+        : Array.isArray(node.items)
+          ? node.items.length
+          : Array.isArray(node.groups)
+            ? Math.max(0, ...node.groups.map(group => (group?.items || []).length))
+            : 0
       if (count > capacity.visible) {
         issues.push({
           id: node.id,
@@ -684,19 +746,55 @@ export function checkRects(resolved) {
   }
   // V2 视觉门禁：主次面板面积比不足时，画面会回到“所有卡片一样大”的模板感。
   // 只统计真正的数据面板，排除 KPI、文本和装饰件。
-  const dataTypes = new Set(['chart', 'map', 'table', 'rank'])
+  const dataTypes = new Set(['chart', 'map', 'table', 'rank', 'status', 'list', 'progress', 'timeline', 'metrics'])
   const areas = resolved
     .filter(({ node }) => dataTypes.has(node.type))
     .map(({ node, rect }) => ({ id: node.id || node.type, area: rect.w * rect.h }))
     .sort((a, b) => b.area - a.area)
   if (areas.length >= 4 && areas[1].area > 0) {
     const ratio = areas[0].area / areas[1].area
-    if (ratio < 1.35) {
+    if (ratio < 1.5) {
       issues.push({
         id: areas[0].id,
         type: 'layout',
         level: 'warn',
         message: `主次面板面积比仅 ${ratio.toFixed(2)}（建议 ≥1.5），画面容易缺少视觉锚点`,
+      })
+    }
+  }
+  if (chrome?.spec) issues.push(...checkChromeRects(chrome.spec, resolved))
+  return issues
+}
+
+/** 头部/页签与内容区的碰撞检查（页签不在 resolved 里，按固定带高估算） */
+function checkChromeRects(spec, resolved) {
+  if (!resolved.length) return []
+  const issues = []
+  const stage = resolveStage(spec)
+  const axes = Object.entries(spec.state?.axes || {}).map(([name, axis]) => ({ name, ...axis }))
+  const segments = axes.filter(axis => (axis.control || 'segment') === 'segment')
+  const bottom = segments.filter(axis => axis.nav === 'bottom'
+    || (spec.header?.tabs === 'bottom' && axis.nav === 'center'))
+  const top = segments.filter(axis => !bottom.includes(axis))
+  const contentTop = Math.min(...resolved.map(({ rect }) => rect.y))
+  const contentBottom = Math.max(...resolved.map(({ rect }) => rect.y + rect.h))
+  const bodyTop = frameForDoc(spec).body.y
+  if (top.length && contentTop < bodyTop) {
+    issues.push({
+      id: 'header-tabs',
+      type: 'layout',
+      level: 'warn',
+      message: `首排内容顶部 y=${Math.round(contentTop)} 与顶部页签间距不足，建议内容区从 y≥${bodyTop} 开始，或把页签改为 nav:"bottom"`,
+    })
+  }
+  if (bottom.length) {
+    const navTop = stage.height - 90
+    if (contentBottom > navTop + 1) {
+      issues.push({
+        id: 'header-tabs',
+        type: 'layout',
+        level: 'warn',
+        message: `内容区底部 y=${Math.round(contentBottom)} 压到底部导航带（顶部 ${navTop}），请缩短内容或改用顶部页签`,
       })
     }
   }

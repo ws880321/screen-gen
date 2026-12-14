@@ -10,10 +10,42 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { canonicalize } from './canonical.mjs'
-import { DSL_VERSION } from './schema.mjs'
+import { DSL_VERSION, SCHEMA_SHA256 } from './schema.mjs'
 
-const CACHE_VERSION = 4
+const CACHE_VERSION = 5
+
+/**
+ * 渲染器源码指纹：缓存键必须随组件/样式代码变化，
+ * 否则升级 screen-gen 后旧 .screen-cache 会把旧 HTML/图表配置继续吐出来。
+ */
+function rendererFingerprint() {
+  const libDir = path.dirname(fileURLToPath(import.meta.url))
+  const scriptsDir = path.resolve(libDir, '..')
+  const files = []
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const target = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(target)
+      else if (entry.isFile() && entry.name.endsWith('.mjs')) files.push(target)
+    }
+  }
+  walk(libDir)
+  const renderer = path.join(scriptsDir, 'render.mjs')
+  if (fs.existsSync(renderer)) files.push(renderer)
+  files.sort()
+  const hash = crypto.createHash('sha256')
+  for (const file of files) {
+    hash.update(path.relative(scriptsDir, file))
+    hash.update('\0')
+    hash.update(fs.readFileSync(file))
+    hash.update('\0')
+  }
+  return hash.digest('hex')
+}
+
+const RENDERER_FINGERPRINT = rendererFingerprint()
 const CACHEABLE_TYPES = new Set([
   'kpi', 'chart', 'rank', 'progress', 'timeline', 'status', 'list', 'flow', 'text', 'custom', 'image',
 ])
@@ -38,6 +70,8 @@ export class RenderCache {
     const payload = {
       v: CACHE_VERSION,
       dsl: DSL_VERSION,
+      schema: SCHEMA_SHA256,
+      renderer: RENDERER_FINGERPRINT,
       node: canonicalize(node),
       rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },
       theme: canonicalize(theme),

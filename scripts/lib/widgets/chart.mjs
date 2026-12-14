@@ -3,11 +3,13 @@ import { checkNumericList } from '../checks-shared.mjs'
 import { numberItem, walkNumbers } from '../collect-shared.mjs'
 import { MONTHS, ZONES, int, seriesValues } from '../demo-shared.mjs'
 import { isBlank, isNumericLike } from '../numbers.mjs'
-import { attr, chartEl, esc, panel } from './shared.mjs'
+import { attr, chartEl, esc, formatNum, panel } from './shared.mjs'
 
 function Chart(node, rect, ctx) {
   const kind = node.kind || 'line'
   if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
+  if (kind === 'ringGroup') return RingGroup(node, rect, ctx)
+  if (kind === 'cylinderGroup') return CylinderGroup(node, rect, ctx)
   const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
   const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
   const note = chartNote(node)
@@ -36,26 +38,78 @@ function chartNote(node) {
   return gap ? '存在缺失数据点' : ''
 }
 
+function CylinderGroup(node, rect, ctx) {
+  const items = (Array.isArray(node.items) ? node.items : []).slice(0, 4)
+  const cells = items.map((item, i) => {
+    const max = Number(item.max) || 100
+    const value = Number(item.value) || 0
+    const pct = Math.max(0, Math.min(100, (value / max) * 100))
+    const tone = ['accent', 'ok', 'warn', 'bad'].includes(item.tone)
+      ? item.tone
+      : (i === 0 ? 'accent' : i === 1 ? 'ok' : 'warn')
+    return `<div class="cylinder-cell is-${tone}">`
+      + `<div class="cylinder" style="--level:${pct.toFixed(1)}%"><span><b>${esc(formatNum(value))}</b><small>${esc(item.unit || '')}</small></span></div>`
+      + `<div class="cylinder-label">${esc(item.name || item.label || '')}</div></div>`
+  }).join('')
+  return panel(node, rect, `<div class="cylinder-group" style="--cyl-count:${Math.max(1, Math.min(4, items.length))}">${cells}</div>`, ctx, {
+    className: 'w-chart w-cylinder-group',
+    linkGroup: node.linkGroup,
+  })
+}
+
+function RingGroup(node, rect, ctx) {
+  const items = (Array.isArray(node.items) ? node.items : []).slice(0, 3)
+  const cells = items.map((item, i) => {
+    const max = Number(item.max) || 100
+    const value = Number(item.value) || 0
+    const pct = Math.max(0, Math.min(100, (value / max) * 100))
+    const tone = ['accent', 'ok', 'warn', 'bad'].includes(item.tone)
+      ? item.tone
+      : (i === 0 ? 'accent' : i === 1 ? 'ok' : 'warn')
+    return `<div class="ring-cell is-${tone}">`
+      + `<div class="ring-gauge" style="--ring-pct:${pct.toFixed(1)}%">`
+      + `<span><b>${esc(formatNum(value))}</b><small>${esc(item.unit || '')}</small></span></div>`
+      + `<div class="ring-label">${esc(item.name || item.label || '')}</div></div>`
+  }).join('')
+  return panel(node, rect, `<div class="ring-group">${cells}</div>`, ctx, {
+    className: 'w-chart w-ring-group',
+    linkGroup: node.linkGroup,
+  })
+}
+
 function Pie(node, rect, ctx) {
   const items = node.items || []
   // 图例一律用 HTML 渲染（名称 + 数值）。面板窄或类别多时改为圆环下方两列，
   // 不用 ECharts 外置标签：标签会溢出面板被裁掉，而且小扇区的文字容易互相压。
   // 面板太矮时不堆叠，否则图例会把圆环挤到几乎没有高度（CSS 另有 min-height 兜底）。
   const stacked = items.length > 0 && (rect.w < 340 || items.length > 8) && rect.h >= 200
+  const callout = node.labelMode === 'callout'
   const option = buildChartOption({ ...node, legend: false }, ctx.theme, { w: rect.w, h: rect.h })
   const series = option.series?.[0]
   if (series) {
     // 图表容器已经排除了右侧图例，圆心必须取容器中心；
     // 用 34% 偏移会让半径按较短边算出的圆环在左侧出界被裁。
     series.center = ['50%', '52%']
-    series.label = { show: false }
-    series.labelLine = { show: false }
+    series.label = callout
+      ? {
+        show: true,
+        formatter: '{b}\n{d}%',
+        color: ctx.theme.text2 || ctx.theme.text || 'inherit',
+        fontSize: 11,
+        lineHeight: 15,
+      }
+      : { show: false }
+    series.labelLine = callout
+      ? { show: true, length: 10, length2: 8, lineStyle: { color: ctx.theme.muted || ctx.theme.text2 || 'inherit' } }
+      : { show: false }
+    if (callout) series.labelLayout = { hideOverlap: true }
   }
   const el = `chart-${node.id}`
   ctx.charts.push(node.stateAxis ? { el, option, stateAxis: node.stateAxis } : { el, option })
 
   const colors = ctx.theme.colors || []
-  const legend = items.length
+  const showLegend = node.legend !== false && node.legend !== 'none'
+  const legend = items.length && showLegend
     ? `<ul class="pie-legend">${items.map((it, i) => {
       const color = it.color || colors[i % Math.max(1, colors.length)]
       // 图例宽度有限，长名称会省略号截断；title 让悬停仍能看到全名
@@ -83,6 +137,7 @@ export default {
   render: Chart,
   hasData(node) {
     const kind = node.kind || 'line'
+    if (kind === 'ringGroup' || kind === 'cylinderGroup') return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'gauge' || kind === 'ring') return isNumericLike(node.value)
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
     if (PIE_KINDS.has(kind)) return Array.isArray(node.items) && node.items.length > 0
@@ -134,6 +189,24 @@ export default {
         }
         if (!w.series?.length) {
           w.series = [{ name: '本期', data: seriesValues(rand, 5, 40, 98) }]
+        }
+        return
+      case 'cylinderGroup':
+        if (!w.items?.length) {
+          w.items = [
+            { name: '1# 液位', value: 72, unit: '%', tone: 'accent' },
+            { name: '2# 液位', value: 58, unit: '%', tone: 'ok' },
+            { name: '3# 液位', value: 86, unit: '%', tone: 'warn' },
+          ]
+        }
+        return
+      case 'ringGroup':
+        if (!w.items?.length) {
+          w.items = [
+            { name: '覆盖率', value: 86, unit: '%', tone: 'accent' },
+            { name: '在线率', value: 94, unit: '%', tone: 'ok' },
+            { name: '完成度', value: 68, unit: '%', tone: 'warn' },
+          ]
         }
         return
       case 'gauge':
@@ -304,6 +377,9 @@ export default {
     if (!CHART_KINDS.includes(kind)) {
       err(`${label}: 未知图表类型 "${kind}"，可用：${CHART_KINDS.join(', ')}`)
       return
+    }
+    if ((kind === 'ringGroup' || kind === 'cylinderGroup') && (!Array.isArray(node.items) || node.items.length === 0)) {
+      warn(`${label}: ringGroup 需要 items（最多 3 个环形指标）`)
     }
     const hasData = Array.isArray(node.series) && node.series.length
       || Array.isArray(node.items) && node.items.length

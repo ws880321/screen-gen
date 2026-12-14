@@ -1,20 +1,25 @@
 import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
 import { isNumericLike } from '../numbers.mjs'
+import { iconSvg } from '../icons.mjs'
 import { esc, panel } from './shared.mjs'
 
 function Progress(node, rect, ctx) {
   const bodyH = rect.h - (node.title ? 54 : 18)
   const items = (node.items || []).slice(0, Math.max(1, Math.floor((bodyH + 8) / 34)))
+  const showPercent = node.showPercent === true
   const rows = items.map((item, i) => {
     const max = Number.isFinite(item.max) ? item.max : 100
     const pct = Math.max(0, Math.min(100, ((Number(item.value) || 0) / max) * 100))
+    const icon = item.icon ? `<span class="progress-icon">${iconSvg(item.icon)}</span>` : ''
+    const percent = showPercent ? `<em class="progress-pct">${pct.toFixed(0)}%</em>` : ''
     return `<div class="progress-row">`
-      + `<div class="progress-top"><span>${esc(item.name)}</span><b>${esc(item.value)}${esc(item.unit || '')}</b></div>`
+      + `<div class="progress-top">${icon}<span>${esc(item.name)}</span><b>${esc(item.value)}${esc(item.unit || '')}</b>${percent}</div>`
       + `<div class="progress-bar"><i style="width:${pct.toFixed(1)}%;animation-delay:${i * 80}ms"></i></div>`
       + '</div>'
   }).join('')
-  return panel(node, rect, `<div class="progress">${rows}</div>`, ctx, { className: 'w-progress' })
+  const sparse = items.length > 0 && items.length * 34 < Math.max(0, bodyH) * 0.72
+  return panel(node, rect, `<div class="progress${sparse ? ' is-sparse' : ''}">${rows}</div>`, ctx, { className: 'w-progress' })
 }
 
 export default {

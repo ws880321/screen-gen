@@ -167,7 +167,7 @@ export function prepareForCheck(spec, data, options = {}) {
           seenWarnings.add(note)
           result.warnings.push(note)
         }
-        for (const issue of checkRects(resolved)) {
+        for (const issue of checkRects(resolved, { spec: item.doc })) {
           const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
           if (seenRects.has(key)) continue
           seenRects.add(key)
@@ -198,7 +198,7 @@ export function prepareForCheck(spec, data, options = {}) {
   result.derived = prepared.derived?.names || []
   try {
     const resolved = resolveDocLayout(result.layoutDoc)
-    result.rectIssues = checkRects(resolved)
+    result.rectIssues = checkRects(resolved, { spec: result.layoutDoc })
     for (const note of resolved.notes || []) {
       if (!result.warnings.includes(note)) result.warnings.push(note)
     }

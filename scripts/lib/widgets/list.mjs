@@ -14,7 +14,8 @@ function List(node, rect, ctx) {
       + `<span class="x"><span class="v-hide">${LEVEL_TEXT[level] || level}：</span>${esc(item.text || '')}</span>`
       + '</div>'
   }).join('')
-  return panel(node, rect, `<div class="list">${rows}</div>`, ctx, { className: 'w-list' })
+  const sparse = items.length > 0 && items.length * 44 < Math.max(0, rect.h - 50) * 0.72
+  return panel(node, rect, `<div class="list${sparse ? ' is-sparse' : ''}">${rows}</div>`, ctx, { className: 'w-list' })
 }
 
 export default {

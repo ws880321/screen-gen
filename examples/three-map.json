@@ -1,0 +1,71 @@
+{
+  "version": "1.0",
+  "title": "三维区域态势",
+  "subtitle": "3D REGION SITUATION",
+  "theme": "deep-space",
+  "hud": { "left": "实时监测", "location": "北京", "right": "三维孪生" },
+  "layout": {
+    "type": "row",
+    "gap": 12,
+    "children": [
+      {
+        "type": "map",
+        "id": "map-main",
+        "title": "北京区县三维态势",
+        "weight": 2,
+        "engine": "three",
+        "scope": "province",
+        "province": "北京",
+        "heightField": "value",
+        "regions": [
+          { "name": "东城区", "value": 68 },
+          { "name": "西城区", "value": 64 },
+          { "name": "朝阳区", "value": 88 },
+          { "name": "丰台区", "value": 72 },
+          { "name": "石景山区", "value": 52 },
+          { "name": "海淀区", "value": 84 },
+          { "name": "门头沟区", "value": 41 },
+          { "name": "房山区", "value": 58 },
+          { "name": "通州区", "value": 76 },
+          { "name": "顺义区", "value": 81 },
+          { "name": "昌平区", "value": 66 },
+          { "name": "大兴区", "value": 74 },
+          { "name": "怀柔区", "value": 38 },
+          { "name": "平谷区", "value": 44 },
+          { "name": "密云区", "value": 35 },
+          { "name": "延庆区", "value": 31 }
+        ],
+        "points": [
+          { "name": "北京", "value": 92 },
+          { "name": "朝阳", "value": 81 }
+        ],
+        "three": {
+          "height": 3.5,
+          "tilt": 52,
+          "material": "metal",
+          "heightRange": [2, 8],
+          "legendTitle": "区域指数",
+          "effects": { "hexgrid": { "size": 0.032, "color": "#2f6685", "sweep": { "period": 9 } } },
+          "poi": { "shape": "ring", "size": 15, "label": { "text": "{name}", "position": "top", "fontSize": 13 } }
+        }
+      },
+      {
+        "type": "col",
+        "weight": 0.72,
+        "gap": 10,
+        "children": [
+          { "type": "kpi", "id": "kpi-total", "title": "监测总量", "value": 1286, "unit": "点", "trend": { "value": 4.2, "label": "较昨日" }, "weight": 0.22 },
+          { "type": "kpi", "id": "kpi-alarm", "title": "异常区域", "value": 3, "unit": "个", "tone": "warning", "weight": 0.22 },
+          {
+            "type": "chart", "id": "chart-trend", "title": "指数趋势", "kind": "line",
+            "categories": ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "24:00"],
+            "series": [{ "name": "指数", "data": [42, 48, 61, 72, 68, 58, 54] }],
+            "weight": 0.56
+          }
+        ]
+      }
+    ]
+  },
+  "footer": "监测点位 1,286 · 三维渲染 60 fps",
+  "footerRight": "DATA SOURCE · 区域能源与碳排放平台"
+}

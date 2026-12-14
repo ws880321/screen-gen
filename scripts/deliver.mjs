@@ -45,6 +45,7 @@ function usage() {
     [--patch patch.json] [--requirements requirements.json]
     [--audit-source <file>] [--audit-allow <a,b>]
     [--screenshot [file]] [--gzip] [--pages] [--zip] [--check]
+    [--assets inline|shared]
     [--no-demo] [--layout <id>] [--split-views [--view-axis <name>]]
     [--json] [--force]
 
@@ -59,6 +60,7 @@ function usage() {
   --pages                按 state 分页写出 page-<key>.html
   --zip                  调用系统 zip 打包（不可用时保留目录）
   --check                交付校验：manifest 哈希、外链、eval、CSP
+  --assets <mode>        inline（默认，单文件）/ shared（ECharts、geo、three 放 assets/，HTML 更小）
   --no-demo              不补演示数据
   --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
   --split-views          分视图构建：每个视图独立 HTML + 入口 index.html
@@ -111,6 +113,15 @@ function parseArgs(argv) {
         opts.screenshot = next && !next.startsWith('-') ? argv[++i] : ''
         break
       }
+      case '--assets': {
+        const mode = value('--assets')
+        if (!['inline', 'shared'].includes(mode)) {
+          console.error(`--assets 只支持 inline / shared，收到 "${mode ?? ''}"`)
+          process.exit(2)
+        }
+        opts.assetMode = mode
+        break
+      }
       case '--gzip': opts.gzip = true; break
       case '--pages': opts.pages = true; break
       case '--zip': opts.zip = true; break
@@ -156,16 +167,26 @@ function sha256File(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
-/** 去掉内联的 ECharts 库再扫用户产物：库自带的 new Function 不参与判定。 */
+const VENDOR_FILES = [
+  'echarts.min.js',
+  'vendor/three.min.js',
+  'vendor/three-map-3d/index.global.min.js',
+]
+
+/** 去掉内联的第三方库再扫用户产物：库自带的 new Function / fetch 不参与判定。 */
 function stripVendor(html) {
-  try {
-    const vendor = fs.readFileSync(path.join(ROOT, 'assets', 'echarts.min.js'), 'utf8')
-      .replace(/<\/script/gi, '<\\/script')
-    return html.split(vendor).join('')
+  let body = html
+  for (const name of VENDOR_FILES) {
+    try {
+      const vendor = fs.readFileSync(path.join(ROOT, 'assets', name), 'utf8')
+        .replace(/<\/script/gi, '<\\/script')
+      body = body.split(vendor).join('')
+    }
+    catch {
+      // 没有该库的产物继续用原文扫描
+    }
   }
-  catch {
-    return html
-  }
+  return body
 }
 
 function scanSecurity(html, options = {}) {
@@ -301,7 +322,18 @@ export function checkDelivery(outDir) {
   return { ok: manifestOk && security.ok, manifestOk, artifacts, security, issues }
 }
 
-function exportPages(spec, outDir, renderOptions) {
+function writeExternalAssets(outDir, result, externalPaths) {
+  for (const asset of result.externalAssets || []) {
+    const target = path.join(outDir, asset.path)
+    if (externalPaths.has(asset.path)) continue
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    if (asset.content) fs.writeFileSync(target, asset.content, 'utf8')
+    else fs.copyFileSync(path.join(ROOT, 'assets', asset.source), target)
+    externalPaths.add(asset.path)
+  }
+}
+
+function exportPages(spec, outDir, renderOptions, externalPaths) {
   const state = analyzeState(JSON.parse(JSON.stringify(spec)))
   if (!state.present) return []
   const axis = state.axes.find(item => item.name === 'page')
@@ -315,6 +347,7 @@ function exportPages(spec, outDir, renderOptions) {
     const slug = String(option.value).replace(/[^\w.-]+/g, '-')
     const name = `page-${slug}.html`
     fs.writeFileSync(path.join(outDir, name), result.html, 'utf8')
+    writeExternalAssets(outDir, result, externalPaths)
     files.push(name)
   }
   return files
@@ -490,6 +523,8 @@ function main() {
   const renderOptions = {
     data,
     specPatch: splitPlan ? null : specPatch,
+    assetMode: opts.assetMode || 'inline',
+    assetBase: 'assets',
     baseDir: path.dirname(specPath),
     tilesEnabled: true,
     demo: opts.demo,
@@ -517,6 +552,7 @@ function main() {
   const htmlPath = path.join(outDir, 'index.html')
   const splitFiles = []
   const mediaNames = []
+  const externalPaths = new Set()
   const tileSeen = new Set()
   try {
     if (splitPlan) {
@@ -525,6 +561,7 @@ function main() {
         if (result.mediaMissing?.length && !opts.force) {
           fail(`E_MEDIA: 视图「${view.label}」本地媒体不存在：${result.mediaMissing.map(item => item.value).join('、')}`)
         }
+        writeExternalAssets(outDir, result, externalPaths)
         const file = view.file
         fs.writeFileSync(path.join(outDir, file), injectViewNav(result.html, splitPlan, view.value), 'utf8')
         fs.writeFileSync(path.join(outDir, file.replace(/\.html$/, '.json')), `${JSON.stringify(result.doc, null, 2)}\n`, 'utf8')
@@ -554,6 +591,13 @@ function main() {
         fail(`E_MEDIA: 本地媒体不存在：${renderResult.mediaMissing.map(item => item.value).join('、')}`)
       }
       fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
+      writeExternalAssets(outDir, renderResult, externalPaths)
+      if ((opts.assetMode || 'inline') !== 'shared' && renderResult.hasThree) {
+        const htmlBytes = fs.statSync(htmlPath).size
+        if (htmlBytes > 2_500_000) {
+          warnings.push(`单文件 ${(htmlBytes / 1048576).toFixed(1)} MB；大屏建议加 --assets shared 把 ECharts/geo/three 放到 assets/`)
+        }
+      }
       if (renderResult.tileSources?.length) {
         fs.cpSync(renderResult.tileSources[0].from, path.join(outDir, 'assets', 'tiles'), { recursive: true })
       }
@@ -596,7 +640,7 @@ function main() {
         demo: opts.demo,
         layoutRecipe: opts.layoutRecipe,
         force: opts.force,
-      })
+      }, externalPaths)
     : []
   if (opts.pages && splitPlan) warnings.push('--pages 与 --split-views 不能同时使用，已忽略 --pages')
   else if (opts.pages && !pageFiles.length) warnings.push('--pages 未找到可导出的 state 分页轴（需要 segment 轴）')
@@ -625,7 +669,8 @@ function main() {
     ...(requirements ? { requirements: { pass: requirements.pass, blocking: requirements.blocking } } : {}),
   }
 
-  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...splitFiles, ...pageFiles, ...mediaNames]
+  const assetNames = [...externalPaths]
+  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...splitFiles, ...pageFiles, ...mediaNames, ...assetNames]
   if (requirements) artifactNames.push('coverage.json', 'report.md')
   if (opts.gzip) artifactNames.push('index.html.gz')
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {

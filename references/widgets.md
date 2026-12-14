@@ -55,6 +55,12 @@
 
 - `trend`：涨跌三角标，`{ "value": -8.6, "unit": "%", "label": "较昨日", "good": true }`。正数 ▲、负数 ▼，`good` 默认「涨为好」，`good: false` 用于「越低越好」的指标；`unit` 紧跟在数值后（如 `%`）。
 - `chip` + `chipTone`：状态胶囊，`"chip": "实时"`，`chipTone` 取 `accent` / `ok` / `warn` / `bad`。适合实时性、待处置数、数据口径这类短状态，控制在 12 字内。
+- `panelTabs`：面板标题栏内的紧凑页签，把视频分类、图表维度切换从头部下沉到面板；每一项绑定一个 segment 状态轴：
+  `"panelTabs": [{ "label": "月度", "axis": "period", "value": "month" }, { "label": "日度", "axis": "period", "value": "day", "icon": "clock" }]`。
+  `chart.tabs` / `media.tabs` 是同一字段的别名。
+- `linkGroup`：KPI / 图表 / 指标共用联动组；悬停时同组高亮，动画版里 KPI 入场会给同组面板一次轻亮。
+- `panelControl`：面板标题栏右侧下拉，绑定 segment 轴：
+  `"panelControl": { "type": "select", "axis": "period", "label": "周期切换" }`。选项直接取状态轴 `options`，运行时切换状态并同步选中值。
 
 KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`trend` 是给图表、表格、列表、地图等面板标题用的。
 
@@ -87,6 +93,9 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 | `plate` | 斜切异形底板 + 数字 | — | 需要更强视觉锚点的 1–2 个 KPI |
 | `odometer` | 分格数字（翻牌感） | — | 单个超大数字，强冲击力 |
 | `compare` | 实际 vs 目标双条 | `target` | 目标达成、预算/产能对比 |
+| `cylinder` | 液位圆柱 + 数值 | `max`（默认 100） | 合格率/利用率等 4 连圆柱，参考行业套屏 |
+
+- `layout: "ticker"`：去掉卡片底板，做成中央翻牌/大数字，可和左右 `text` 组合成 ticker 带。
 
 ```json
 { "type": "kpi", "id": "kpi-cap", "title": "容量利用率", "value": 78.4, "unit": "%",
@@ -105,6 +114,10 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 - `items`：`{ label, value, unit?, delta?, deltaUnit?, deltaGood? }`。
 - `columns`：1–6，默认 2；6 项建议 3 列。
+- `variant: "icon"`：每格左侧圆形图标，适合视频墙旁的 2×3 指标；条目可用 `icon` 单独覆盖。
+- `variant: "hex"`：六边形指标格，适合深海/工业主题的数字概览。
+- `layout: "strip"`：去掉面板底板，按条目数铺成一行裸指标条，适合 hero 上方/下方。
+- `items[].icon`：内置线性图标名（`paw` / `truck` / `finance` / `chart` / `alert` 等）。
 - 数值与涨跌比 KPI 更紧凑，仍保留语义色；`deltaGood: false` 表示越低越好。
 - 缺数据时补 6 条演示指标。
 
@@ -118,6 +131,62 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 ```
 
 整屏或组件级加 `"density": "compact"` 可进一步收紧标题栏、内边距与指标格间距。
+面板边框可用 `frame` 切换：`glass` 玻璃（默认）/ `technical` 细双线切角 / `minimal` 单线极简 / `hud` 双线切角 + 角标。
+
+### rank 双列
+
+```json
+{ "type": "rank", "id": "rank-2", "title": "商品与地域排行", "columns": 2,
+  "groups": [
+    { "title": "商品", "items": [{ "name": "鹅绒服", "value": 12800 }] },
+    { "title": "地域", "items": [{ "name": "舒兰市", "value": 6594 }] }
+  ] }
+```
+
+- `groups` 每组独立编号，最多 3 列；不写 `groups` 时保持单列 `items`。
+
+### chart 补充
+
+- `labelMode: "callout"`：饼/环图用外置引线标签（名称 + 占比），适合大环图。
+- `labelMode: "outside"`：漏斗图外置标签。
+- `legend: false` / `"none"`：关闭饼/环图 HTML 图例。
+- `bubble: true`：词云每个词后叠半透明圆，做文旅标签云。
+
+### map 内嵌分类与浮层
+
+```json
+{ "type": "map", "id": "map-1", "title": "养殖分布",
+  "rail": [
+    { "label": "养殖主体", "icon": "paw", "axis": "page", "value": "p1", "active": true },
+    { "label": "存栏量", "icon": "box" }
+  ],
+  "popovers": [
+    { "title": "舒兰养殖场", "x": 46, "y": 38,
+      "fields": [{ "label": "存栏", "value": "8.2 万羽" }, { "label": "状态", "value": "正常" }] }
+  ] }
+```
+
+- `rail`：面板内左侧竖向分类按钮，可接状态轴；最多 6 个。
+- `popovers`：地图浮层卡，`x/y` 是面板内百分比；最多 4 个。
+
+### media 视频墙
+
+```json
+{ "type": "media", "id": "wall", "title": "视频监控", "columns": 2,
+  "items": [
+    { "src": "assets/cam-1.jpg", "title": "1 号舍", "live": true },
+    { "src": "assets/cam-2.jpg", "title": "2 号舍" }
+  ] }
+```
+
+- `columns` 支持 2×4 / 3×2；`pageSize` 控制首屏显示条数，超出显示 `+N` 角标。
+- `live: true` 显示 LIVE 角标；本地图片/视频会按 `assets/media` 规则打包。
+- 视频分类可写 `media.tabs`（`panelTabs` 别名），有标题时渲染在面板标题栏。
+
+### scene / figure
+
+- `scene`：中心平台 + 图标节点 + 连线，适合数据中台、产业链、生态关系；节点 `x/y` 为面板内百分比，省略时环形均分。
+- `figure`：人物轮廓 + 四周指标，适合游客画像、人员态势；`points[].x/y` 同样是百分比。
 
 ## hero
 
@@ -152,6 +221,8 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 横向条形天然适合排行，但既然有 `rank`，只有需要坐标轴刻度时才用 `horizontalBar`。
 - 类目轴不会自动隐藏标签：名称长或类别多时会旋转 30° 而不是漏掉几个（图表里只有一半类目名通常就是这里出过问题）。
 - 想要更强的体量感用 `bar3d`（渐变柱体 + 顶盖），其余用法与 `bar` 相同；系列仍建议 ≤ 2 条，3D 柱并排多了会糊。
+- `kind: "ringGroup"`：3 个环形仪表并排，`items: [{ name, value, max?, unit?, tone? }]`，适合覆盖率/在线率/完成度。
+- `kind: "cylinderGroup"`：3–4 个圆柱液位并排，`items` 同上，适合水池/油罐/料仓液位。
 
 ### 构成对比（stackedHorizontalBar）
 
@@ -273,8 +344,10 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 大屏的视觉中心，给最大面积；建议 ≥ 500×320。
 - **自定义区县底图**：写 `"geo": "hangzhou"` 使用 `assets/geo/hangzhou.json`（同名格式可扩展）；`regions` 名称必须与 GeoJSON 的 `properties.name` 一致，优先于 `scope` / `province`，并可与 `drill` 组合实现区县点击下钻。
 - **下钻聚焦**：`focusDrill: true`（默认）在下钻选中区县/地市时自动缩放到该区域并把其它区域压暗；`dimOthers: false` 可只聚焦、不压暗。
-- **常驻 callout 卡片**：`calloutStyle: "card"` 或单条 `card: true`；每条写 `{ name, value, unit, status?, lng?, lat?, dx?, dy?, width? }`，渲染成“名称 / 数值单位 / 状态”的多行卡片 + 引线。默认仍是单行文字。
+- **常驻 callout 卡片**：`calloutStyle: "card"` 或单条 `card: true`；每条写 `{ name, value, unit, status?, lng?, lat?, dx?, dy?, width?, fields?, pulse? }`，渲染成“名称 / 数值单位 / 状态 / 附加字段”的多行卡片 + 引线。`fields: [{label,value}]` 追加多字段；`pulse:true` 或 `tone:"bad"` 叠加告警脉冲。默认仍是单行文字。
+- **地图基座**：`pedestal: true` 或 `{ rings:1–4, tone, reflection, width }`，在地图底部加椭圆平台 + 多层环 + 倒影，适合悬浮主视觉。
 - **单层地图**：`shadow: false` 关掉地图底色/边界阴影；`zoom` 可整体缩小地图（含 callout），适合地图缩在中央、四周放面板的布局。
+- **全屏地图底图**：`stage` 的 `base` 地图用 `bleed: true` 铺满内容区；此时写 `"legend": false` 关掉左下角色阶图例，避免它压在浮层卡片或坐标轴上。
 - 支持省级 + 省内地市二级底图；名称写简称即可（`广东`、`内蒙古`、`广州`），城市写全称（`广州市`）也能匹配。
 - 没有 `drill` 时底图按数据自动选：所有行政区名都落在同一个省（如北京各区、杭州各区县）就用该省地市图，跨多省则用全国图；需要强制时写 `scope`（`auto` / `china` / `province`）+ `province`。只有省域汇总、没有地市数值时整省按单色显示并标注省份数值。
 - 数据值差异小的时候手动设 `min` / `max`，否则色阶会看不出差异。
@@ -312,6 +385,28 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   ```
   瓦片目录相对 `screen.json`，按 `{z}/{x}/{y}.png` 组织；`render` 需要 `--assets shared`，`deliver` 会自动复制到 `assets/tiles`；单文件 / Vue / 下钻视图会自动降级回 vector 并给出警告。当前按全国范围取瓦片，瓦片层为静态底图，数据点位与热力仍走 GCJ-02 坐标。
 - **伪 3D**：`map3d: "extrude"` 用多层 geo 偏移 + 阴影模拟拉伸厚度，纯 2D 离线实现；静态展示，`roam` 会被忽略（需真 3D 再评估 echarts-gl）。支持带状态轴的省级地图；运行时会把 geo 数组里的每个 map 都注册。**侧壁层必须与主图共用 `layoutCenter` 横坐标和 `layoutSize`，只允许纵向小偏移；不允许横向/缩放漂移。**
+- **真 3D**：`engine: "three"` 用 three.js + three-map-3d 渲染可挤出的区县地图，支持旋转/缩放、hover 抬升、tooltip、点击下钻与热力着色。默认不开启，产物会额外内联约 945 KB vendor（单文件门限 5 MB，超出请用 `--assets shared`）；`--assets cdn` / `--vue` 会明确报错。
+  ```json
+  { "type": "map", "id": "map-main", "title": "北京区县",
+    "engine": "three", "scope": "province", "province": "北京",
+    "heightField": "value",
+    "regions": [{ "name": "朝阳区", "value": 88 }, { "name": "海淀区", "value": 84 }],
+    "points": [{ "name": "朝阳", "value": 81 }],
+    "bars": [{ "name": "海淀", "value": 76 }],
+    "three": {
+      "height": 4, "tilt": 52, "material": "metal", "heightRange": [2, 9],
+      "effects": { "hexgrid": { "size": 0.03, "sweep": { "period": 8 } },
+                   "contour": { "color": "#4ade80", "dots": { "width": 0.03 } } },
+      "poi": { "shape": "ring", "plane": "ground", "size": 16, "label": { "text": "{name}" } },
+      "bar": { "heightField": "value", "heightRange": [3, 12], "shape": "box" } } }
+  ```
+  `three` 可写 `height`（全局挤出高度）/ `tilt`（俯仰角 0–90）/ `material`（`standard` / `metal` / `chrome` / `gloss`）/ `legend` / `legendTitle` / `colors` / `controls`（`both` / `rotate` / `zoom` / `none`）/ `heightRange`（heightField 输出区间）/ `effects` / `poi` / `bar`。
+  - `heightField` 按字段值映射区县高度，默认全局 `height` 的 0.25–1.6 倍，可用 `heightRange` 指定世界单位区间；`colorField` 着色，`colorBy:"delta"` 用发散色阶。
+  - `points` 渲染为 3D 打点：`three.poi` 支持 `shape` / `plane`（`billboard` / `ground`）/ `size` / `color` / `label` / `hover`，其余写法同 three-map-3d POI。
+  - `bars` 渲染为 3D 柱图：`three.bar` 支持 `heightField` / `heightRange` / `shape`（`cylinder` / `box`）/ `width` / `color` / `topColor` / `scale`。
+  - `three.effects` 直接使用 three-map-3d 效果插件：`hexgrid`（蜂窝背景）、`contour`（轮廓高亮 + 点阵）、`outline`、`mirror`、`aura`、`grid`，传 `false` 关闭。
+  - `pulse` / `heatmap` / `links` / `callout` / `metrics` / `pieces` / `topChange` / `basemap:"tiles"` 仍会告警并忽略；实例与相机在状态切换间保留，换省图时复用实例并恢复俯仰。
+  - 大屏单文件较大时用 `render --assets shared` 或 `deliver --assets shared`，把 ECharts / geo / three 放到 `assets/`，HTML 从 MB 级降到几百 KB。
 - **字段映射**：已有 `records` / `datasets` 时可直接写 `source`，把行映射成点位/热力/区域，不必先手工转 `points`：
   ```json
   { "type": "map", "source": {
@@ -323,7 +418,8 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 ## rank
 
 - 5–8 项；数值从大到小排序。
-- 前 3 名自动高亮。
+- 前 3 名自动高亮；`indexStyle: "badge"` 改成圆形语义色块。
+- `variant: "top3"`：只显示前三名摘要卡，适合排行头部摘要或小组件位。
 - 写 `"drill": "province"` 后条目可点击下钻，和地图共用同一个 drill 轴。
 - 数值差异很大时设 `max`，否则后几名条形几乎看不见。
 - 行高会均分面板高度（封顶 52px，余量并入间距），条目少也不会在底部留白；不需要为了填满而硬加数据。
@@ -337,6 +433,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   - `"marquee"`（默认）：行数超出可视区时无缝上滚。
   - `"paged"`：按 `pageSize` 分页，到页尾停一下再翻页，适合要逐页阅读的明细。
   - `"none"`：不滚动，超出部分不显示（只适合行数确定的短表）。
+- `paired: true`：相邻两列成组（同底色 + 分隔线），适合供给-需求、本期-同期对照。
 - `groupBy` 按字段分组并插入分组标题行；`sort: { "key": "字段", "dir": "asc|desc" }` 在渲染前排序。
 - `highlight` 按规则给单元格着色：`[{ "field": "状态", "op": "eq", "value": "超时", "tone": "bad" }]`，`tone` 取 `ok / warn / bad`。
 - 需要导出时设 `export: true`（或写文件名）：标题栏出现「导出」，下载当前状态下的全量行 CSV。
@@ -345,6 +442,19 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 行数超过当前尺寸能显示的数量时，`check` / `verify` 会给出容量提示；`rank`、`list`、`progress` 等没有滚动，只显示前 N 条，放不下就拆成两个组件。
 - 状态列可以用「运行中 / 告警 / 离线」这类短词。
 - `status` / `list` 也支持 `rowDrill`，默认取条目的 `name` 字段；用于子公司卡片、告警列表点选下钻。
+
+## profile
+
+**适合**：水务/管网行业的剖面与流向图，不塞进通用 chart。
+
+- `variant: "waterLevel"`：水库水位剖面，`water: { normal, flood, dead, current, min?, max?, unit?, capacity?, capacityUnit? }`，画汛限/正常/死水位线与当前水位。
+- `variant: "pipe"`：管道纵断面，`points: [{ distance, elevation, name?, value?, unit? }]`，叠加 `flow` / `pressure` 读数。
+- `variant: "supplyDemand"`：供需流向，`sources` / `plants` / `users` 各 1–6 个 `{ name, value, unit? }`，水源 → 水厂 → 用户三段。
+
+```json
+{ "type": "profile", "id": "water", "title": "水库水位", "variant": "waterLevel",
+  "water": { "normal": 82, "flood": 96, "dead": 20, "current": 68, "unit": "m", "capacity": 1286, "capacityUnit": "万m³" } }
+```
 
 ## progress
 
@@ -413,3 +523,19 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 | 文本 / 自定义 / 图片 | 0–2 |
 
 总组件数 8–20 个。少于 6 个会显得空，多于 24 个会挤。
+
+## 新增主视觉与组件（v2）
+
+- **地球 `globe`**：纯展示型离线 SVG 球体，支持 `points`（`{name,value:[lng,lat,weight]}` 或 `{name,lng,lat,value}`）、`arcs`（`{from:[lng,lat],to:[lng,lat],value?}`）、`color` / `color2`、`autoRotate`。适合全球安全态势、网络攻击、全球业务分布；不做点击下钻。球体默认不显示面板标题栏（`title` 只作 aria-label），需要标题时写 `titleBar:true`；`bleed` 地图同理。
+- **媒体卡 `media`**：`src` + `title` + `text` + `meta` + `layout:"left|right"`，用于通知公告、新闻图卡、监控缩略图。本地图片会走 `assets/media` 打包。
+- **数字选择条 `selector`**：`items[{label,value,active?,axis?}]`，横向数字/选项条，适合参考图式指标切换。
+- **底部导航 `dock`**：`items[{label,icon,active?,axis?,value?}]`，渲染圆形图标导航；带 `axis/value` 时沿用状态轴点击。
+- **KPI `variant:"hex"`**：六边形铭牌，适合工业/安全类无大卡片场景。
+- **Tab `header.tabs:"split"`**：把居中页签拆到标题左右两侧，适合参考图式的分栏导航。
+- **地图 `atmosphere:true`**：叠加雷达环/扫描氛围；`callout[].index` 可在标注首行显示编号。
+- **装饰 `decor:"mechanical"`**：内嵌机械边框、切角与四角强化，用于全屏科技/工业框架。
+- **组合图自动双轴**：系列量级差 ≥8 倍时自动把较小系列放到右轴，不再出现柱状系列被压成 0。
+
+- **密度拟合 `screen-gen fit`**：对显式 row/col 布局按组件最小尺寸重分权重，生成 `*.fit.json`，用于 20+ 模块被压到最小尺寸以下的场景。
+
+- **自动补全命令**：`screen-gen derive` 从 records 生成分类汇总 derive；`screen-gen interact` 自动补 drill/rowDrill/linkGroup；`screen-gen scaffold` 把需求页面小节映射为 screen.json 骨架；`screen-gen fit` 做密度权重拟合。

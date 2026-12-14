@@ -1,0 +1,377 @@
+{
+  "version": "1.0",
+  "title": "三维区域指挥中心",
+  "subtitle": "3D REGION COMMAND CENTER",
+  "theme": {
+    "preset": "deep-space",
+    "chrome": "hud"
+  },
+  "fx": "standard",
+  "hud": {
+    "left": "实时监测",
+    "location": "北京",
+    "right": "三维孪生"
+  },
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "map",
+      "id": "map-3d",
+      "title": "",
+      "chrome": false,
+      "engine": "three",
+      "scope": "province",
+      "province": "北京",
+      "heightField": "value",
+      "regions": [
+        {
+          "name": "东城区",
+          "value": 68
+        },
+        {
+          "name": "西城区",
+          "value": 64
+        },
+        {
+          "name": "朝阳区",
+          "value": 88
+        },
+        {
+          "name": "丰台区",
+          "value": 72
+        },
+        {
+          "name": "石景山区",
+          "value": 52
+        },
+        {
+          "name": "海淀区",
+          "value": 84
+        },
+        {
+          "name": "门头沟区",
+          "value": 41
+        },
+        {
+          "name": "房山区",
+          "value": 58
+        },
+        {
+          "name": "通州区",
+          "value": 76
+        },
+        {
+          "name": "顺义区",
+          "value": 81
+        },
+        {
+          "name": "昌平区",
+          "value": 66
+        },
+        {
+          "name": "大兴区",
+          "value": 74
+        },
+        {
+          "name": "怀柔区",
+          "value": 38
+        },
+        {
+          "name": "平谷区",
+          "value": 44
+        },
+        {
+          "name": "密云区",
+          "value": 35
+        },
+        {
+          "name": "延庆区",
+          "value": 31
+        }
+      ],
+      "points": [
+        {
+          "name": "北京",
+          "value": 92
+        },
+        {
+          "name": "朝阳",
+          "value": 81
+        },
+        {
+          "name": "海淀",
+          "value": 76
+        }
+      ],
+      "bars": [
+        {
+          "name": "朝阳",
+          "value": 88
+        },
+        {
+          "name": "海淀",
+          "value": 84
+        },
+        {
+          "name": "丰台",
+          "value": 72
+        }
+      ],
+      "three": {
+        "height": 4,
+        "tilt": 54,
+        "material": "metal",
+        "heightRange": [
+          2,
+          9
+        ],
+        "legendTitle": "区域指数",
+        "effects": {
+          "hexgrid": {
+            "size": 0.03,
+            "color": "#2f6685",
+            "sweep": {
+              "period": 8
+            }
+          },
+          "contour": {
+            "color": "#4ade80",
+            "width": 0.004,
+            "glow": 2.5,
+            "dots": {
+              "width": 0.028,
+              "size": 0.0024
+            }
+          }
+        },
+        "poi": {
+          "shape": "ring",
+          "plane": "ground",
+          "size": 16,
+          "label": {
+            "text": "{name}",
+            "position": "top",
+            "fontSize": 14
+          }
+        },
+        "bar": {
+          "heightField": "value",
+          "heightRange": [
+            3,
+            13
+          ],
+          "shape": "box",
+          "width": 1.4,
+          "color": "#38bdf8",
+          "topColor": "#a5f3fc"
+        }
+      }
+    },
+    "overlay": [
+      {
+        "type": "col",
+        "rect": {
+          "x": 24,
+          "y": 104,
+          "w": 360,
+          "h": 780
+        },
+        "gap": 10,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "kpi-total",
+            "title": "监测总量",
+            "value": 1286,
+            "unit": "点",
+            "trend": {
+              "value": 4.2,
+              "label": "较昨日"
+            },
+            "panel": "translucent",
+            "weight": 0.16
+          },
+          {
+            "type": "kpi",
+            "id": "kpi-alarm",
+            "title": "异常区域",
+            "value": 3,
+            "unit": "个",
+            "tone": "warning",
+            "panel": "translucent",
+            "weight": 0.16
+          },
+          {
+            "type": "chart",
+            "id": "chart-trend",
+            "title": "24 小时指数趋势",
+            "kind": "line",
+            "categories": [
+              "00:00",
+              "04:00",
+              "08:00",
+              "12:00",
+              "16:00",
+              "20:00",
+              "24:00"
+            ],
+            "series": [
+              {
+                "name": "指数",
+                "data": [
+                  42,
+                  48,
+                  61,
+                  72,
+                  68,
+                  58,
+                  54
+                ]
+              }
+            ],
+            "panel": "translucent",
+            "weight": 0.34
+          },
+          {
+            "type": "metrics",
+            "id": "metrics-summary",
+            "title": "关键指标",
+            "items": [
+              {
+                "label": "非化石能源占比",
+                "value": 25.8,
+                "unit": "%",
+                "delta": 1.2
+              },
+              {
+                "label": "单位 GDP 能耗",
+                "value": 0.31,
+                "unit": "吨标煤",
+                "delta": -3.4
+              },
+              {
+                "label": "碳汇量",
+                "value": 862,
+                "unit": "万吨",
+                "delta": 5.1
+              },
+              {
+                "label": "监测在线率",
+                "value": 98.6,
+                "unit": "%",
+                "delta": 0.4
+              }
+            ],
+            "panel": "translucent",
+            "weight": 0.34
+          }
+        ]
+      },
+      {
+        "type": "col",
+        "rect": {
+          "x": 1536,
+          "y": 104,
+          "w": 360,
+          "h": 780
+        },
+        "gap": 10,
+        "children": [
+          {
+            "type": "rank",
+            "id": "rank-district",
+            "title": "区域指数 TOP 8",
+            "items": [
+              {
+                "name": "朝阳区",
+                "value": 88
+              },
+              {
+                "name": "海淀区",
+                "value": 84
+              },
+              {
+                "name": "顺义区",
+                "value": 81
+              },
+              {
+                "name": "通州区",
+                "value": 76
+              },
+              {
+                "name": "大兴区",
+                "value": 74
+              },
+              {
+                "name": "丰台区",
+                "value": 72
+              },
+              {
+                "name": "东城区",
+                "value": 68
+              }
+            ],
+            "panel": "translucent",
+            "weight": 0.42
+          },
+          {
+            "type": "status",
+            "id": "status-points",
+            "title": "重点点位",
+            "columns": 2,
+            "panel": "translucent",
+            "weight": 0.29,
+            "items": [
+              {
+                "name": "朝阳站",
+                "status": "online",
+                "detail": "指数 81 · 正常"
+              },
+              {
+                "name": "海淀站",
+                "status": "online",
+                "detail": "指数 76 · 正常"
+              },
+              {
+                "name": "顺义站",
+                "status": "warning",
+                "detail": "指数 81 · 接近阈值"
+              },
+              {
+                "name": "通州站",
+                "status": "online",
+                "detail": "延迟 12 分钟"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "id": "list-actions",
+            "title": "处置建议",
+            "items": [
+              {
+                "text": "顺义区排放连续 3 日高于阈值",
+                "time": "10:42",
+                "level": "major"
+              },
+              {
+                "text": "通州站数据延迟 12 分钟",
+                "time": "10:39",
+                "level": "minor"
+              },
+              {
+                "text": "大兴区离线点位已恢复",
+                "time": "10:31",
+                "level": "info"
+              }
+            ],
+            "panel": "translucent",
+            "weight": 0.29
+          }
+        ]
+      }
+    ]
+  },
+  "footer": "监测点位 1,286 · 数据延迟 12 秒 · 三维渲染 60 fps",
+  "footerRight": "DATA SOURCE · 区域能源与碳排放平台"
+}

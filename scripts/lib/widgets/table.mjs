@@ -183,7 +183,12 @@ function Table(node, rect, ctx) {
     ? '<button type="button" class="w-action" data-export="1" title="导出 CSV">导出</button>'
     : ''
 
-  const html = `<div class="tbl${clickable || rowDrill ? ' is-clickable' : ''}"${clickable && !rowDrill ? ' data-row-click="1"' : ''} style="--cols:${cols};--row-h:${rowHeightOf(node)}px">`
+  const caption = node.captionStat && typeof node.captionStat === 'object'
+    ? `<div class="tbl-caption"><span>${esc(node.captionStat.label || '')}</span>`
+      + `<b>${esc(node.captionStat.value ?? '')}</b><small>${esc(node.captionStat.unit || '')}</small></div>`
+    : ''
+  const html = caption
+    + `<div class="tbl${clickable || rowDrill ? ' is-clickable' : ''}${node.tone === 'risk' ? ' is-risk' : ''}${node.paired ? ' is-paired' : ''}"${clickable && !rowDrill ? ' data-row-click="1"' : ''} style="--cols:${cols};--row-h:${rowHeightOf(node)}px">`
     + `<div class="tbl-head">${head}</div>`
     + `<div class="tbl-scroll">${body}</div>`
     + '</div>'

@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`db2661f2098fea28578e48ffe0f7ff3b8ef277a1edc98e7738899967c40a699f`
+> DSL 版本：`1.0` · schema sha256：`196dda5d66c49ba9d630e92db750c3334efc7c2340076186cba0ef6f7c3f5863`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -31,7 +31,7 @@
 | `subtitle` | 否 | `string` | 副标题，通常是英文 |
 | `titleStyle` | 否 | `tick` / `underline` / `capsule` | 面板标题形态：渐变 tick（默认）/ 下划线 / 胶囊 |
 | `density` | 否 | `comfortable` / `compact` | 整屏密度：compact 收紧标题栏、内边距与指标格间距 |
-| `decor` | 否 | `auto` / `none` / `grid` / `star` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / star 星点 |
+| `decor` | 否 | `auto` / `none` / `grid` / `star` / `radar` / `mechanical` / `hex-grid` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框 |
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
 | `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
@@ -40,7 +40,7 @@
 | `header` | 否 | `object` | 顶部标题区布局 |
 | `footer` | 否 | `string` | 左下角说明 |
 | `footerRight` | 否 | `string` | 右下角说明 |
-| `motion` | 否 | `object` | 动效开关 |
+| `motion` | 否 | `object` | 动效开关；countUp 同时作用于静态产物，其余字段只在 render --motion 的动画版里生效 |
 | `datasets` | 否 | `object` | 具名数据集，组件用 bind 按路径引用 |
 | `derive` | 否 | `object` | 从 records 或其他数据集计算派生数据集（分组汇总、比率、取列） |
 | `state` | 否 | `object` | 交互状态矩阵：构建期预计算所有轴组合，运行时切换 |
@@ -104,9 +104,11 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `hero` / `text` / `custom` / `image` |  |
+| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `scene` / `figure` / `hero` / `text` / `custom` / `image` / `globe` / `media` / `dock` / `selector` / `ticker` / `profile` |  |
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
+| `titleBar` | 否 | `boolean` | 是否显示面板标题栏。globe 与 bleed 底图默认不显示（标题仍用于 aria-label），写 true 可恢复 |
+| `frame` | 否 | `glass` / `technical` / `minimal` / `hud` | 面板边框语言：glass 玻璃、technical 细双线切角、minimal 单线极简、hud 双线切角角标 |
 | `emptyText` | 否 | `string` | 无数据时显示的主文案，默认“暂无数据” |
 | `emptyHint` | 否 | `string` | 无数据时的补充说明；单值 null 时也会作为 -- 下方的解释 |
 | `emptyTone` | 否 | `ok` / `warn` / `bad` / `info` | 空态语义色：无预警用 ok，无滞后用 ok，接口异常用 warn/bad |
@@ -125,6 +127,10 @@
 | `bind` | 否 | `string` \| `object` | 引用 datasets 中的数据 |
 | `rowDrill` | 否 | `string` \| `object` | 行点击下钻：axis 写 state.axes 中的 drill 轴，field 写取值字段（默认 name） |
 | `slot` | 否 | `string` | 契约模式槽位，如 kpi / main.left / main.right / bottom |
+| `panelTabs` | 否 | `panelTabList` |  |
+| `panelControl` | 否 | `panelControl` |  |
+| `titleEn` | 否 | `string` | 面板标题右侧英文小字 |
+| `titleActions` | 否 | array<`object`> | 面板标题右侧动作位；可绑定状态轴 |
 
 ## 组件类型
 
@@ -147,9 +153,11 @@
 | `spark` | 否 | array<`number`> |  |
 | `hint` | 否 | `string` |  |
 | `color` | 否 | `string` |  |
-| `variant` | 否 | `number` / `ring` / `plate` / `odometer` / `compare` | 数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比 |
-| `max` | 否 | `number` | ring 变体的最大值，默认 100 |
+| `variant` | 否 | `number` / `ring` / `plate` / `odometer` / `compare` / `hex` / `cylinder` | 数字指标形态：number 默认 / ring 环形 / plate 异形底板 / odometer 分格数字 / compare 目标对比 / cylinder 液位圆柱 |
+| `layout` | 否 | `default` / `ticker` | ticker 去掉卡片底板，作为中央翻牌/大数字使用 |
+| `max` | 否 | `number` | ring / cylinder 变体的最大值，默认 100 |
 | `target` | 否 | `number` | compare 变体的目标值 |
+| `linkGroup` | 否 | `string` | KPI 与图表/指标共用联动组；KPI 入场时同组面板轻亮一次 |
 
 ### chart
 
@@ -158,7 +166,10 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` |  |
+| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` / `ringGroup` / `cylinderGroup` |  |
+| `labelMode` | 否 | `inside` / `callout` / `outside` | 饼/环图 callout 外置引线标签；漏斗图 outside 外置标签 |
+| `legend` | 否 | `boolean` |  |
+| `bubble` | 否 | `boolean` | 词云气泡模式：每个词后面叠一个半透明圆，适合文旅标签云 |
 | `value` | 否 | number \| string | gauge / ring 的单值 |
 | `unit` | 否 | `string` | gauge / ring / sankey 单位 |
 | `color` | 否 | `string` | gauge / ring 主色 |
@@ -171,7 +182,6 @@
 | `links` | 否 | array<`object`> | sankey 连线 source → target；value 为流量 |
 | `total` | 否 | `number` | 分项合计的期望值，仅供 audit 核对 |
 | `indicators` | 否 | array<`object`> |  |
-| `legend` | 否 | `boolean` |  |
 | `smooth` | 否 | `boolean` |  |
 | `max` | 否 | `number` |  |
 | `min` | 否 | `number` |  |
@@ -190,6 +200,7 @@
 | `linkGroup` | 否 | `string` | 与同组 metrics 做悬停联动 |
 | `hierarchy` | 否 | array<`hierarchyNode`> | tree / sunburst 的层级数据：{ name, value?, color?, children?[] } |
 | `targets` | 否 | array<`number`> | bullet 图每个类目的目标值，按 categories 顺序 |
+| `tabs` | 否 | `panelTabList` |  |
 
 #### chart.nodes
 
@@ -226,6 +237,7 @@
 | `geo` | 否 | `string` | assets/geo/<geo>.json 中的自定义 GeoJSON 名称（如 hangzhou），优先于 scope |
 | `focusDrill` | 否 | `boolean` | 下钻选中区县/地市时聚焦该区域并压暗其它区域；默认 true |
 | `dimOthers` | 否 | `boolean` | 聚焦时是否压暗非选中区域；默认 true |
+| `legend` | 否 | `boolean` | 是否显示地图色阶图例（高/低），默认 true；全屏底图可设 false 避免与浮层遮挡 |
 | `coord` | 否 | `gcj02` / `wgs84` / `bd09` | 数据坐标系；渲染前统一转成 GCJ-02（内置边界坐标系） |
 | `colorBy` | 否 | `value` / `delta` | 区域着色：value 总量（默认）/ delta 同比变化（发散色阶） |
 | `deltaGood` | 否 | `boolean` | colorBy=delta 时上升是否为好，默认 false（上升标红） |
@@ -234,8 +246,13 @@
 | `tiles` | 否 | `string` | 本地 XYZ 瓦片目录（相对 screen.json），仅 basemap=tiles 且 --assets shared 时使用 |
 | `tileZoom` | 否 | `number` | 瓦片缩放级别，默认 4 |
 | `map3d` | 否 | `extrude` | 伪 3D 拉伸：多层 geo 偏移 + 阴影，纯 2D 离线实现（暂不支持 roam） |
+| `engine` | 否 | `echarts` / `three` | 地图渲染引擎：echarts 默认伪 3D；three 真 3D 区县挤出（离线单文件约 +945 KB，仅支持 regions 着色） |
+| `heightField` | 否 | `string` | three 引擎高度字段：按 regions[].fields（或 value）映射区县挤出高度，归一化到全局 three.height 的 0.25–1.6 倍 |
+| `colorField` | 否 | `string` | three 引擎着色字段：取 regions[].fields 中的数值，缺省用 regions[].value |
+| `three` | 否 | `object` | three 引擎外观与相机配置 |
 | `province` | 否 | `string` | scope=province 时指定省份（如「北京」「浙江」）；auto 下用于消歧 |
-| `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表 |
+| `points` | 否 | array<`mapPoint`> | 地图上的光斑点位（effectScatter）；城市只需写 {name, value}，坐标用内置表。engine=three 时渲染为 POI（three.poi 可配 plane/shape/size/label） |
+| `bars` | 否 | array<`mapPoint`> | engine=three 的 3D 柱图数据（写法同 points）；柱高由 three.bar.heightField 映射 |
 | `pulse` | 否 | array<`mapPoint`> | 告警热点脉冲点（effectScatter，默认主题异常色 + 更快的涟漪）；写法同 points，与 points 分系列渲染 |
 | `links` | 否 | array<`link`> | 城市间流光连线，端点写城市名或 [经度, 纬度]，仅全国视图显示 |
 | `source` | 否 | `object` | 把 records/datasets 的行直接映射成地图点位/热力/区域 |
@@ -255,6 +272,26 @@
 | `pieces` | 否 | array<`object`> | 分段 visualMap：ECharts pieces 数组；写入后图例改为分段 |
 | `metrics` | 否 | array<`object`> | 地图头部指标切换：regions[].fields 中可切换着色的字段 |
 | `shadow` | 否 | `boolean` | false 时关闭地图底色/边界阴影，只保留单层地图 |
+| `atmosphere` | 否 | `boolean` | 地图氛围：雷达环/扫描装饰，默认 false |
+| `rail` | 否 | array<`object`> | 地图内左侧竖向分类按钮，可接状态轴 |
+| `popovers` | 否 | array<`object`> | 地图浮层卡，x/y 为面板内百分比，适合设备/点位详情 |
+| `pedestal` | 否 | `boolean` \| `object` | 地图基座：椭圆平台 + 多层环 + 底部倒影 |
+
+#### map.three
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `height` | 否 | `number` | 全局挤出高度，默认 4 |
+| `tilt` | 否 | `number` | 相机俯仰角，默认 52° |
+| `material` | 否 | `standard` / `metal` / `chrome` / `gloss` | 材质预设，默认 metal |
+| `legend` | 否 | `boolean` | 是否显示热力图例，默认 true |
+| `legendTitle` | 否 | `string` | 热力图例标题 |
+| `colors` | 否 | array<`string`> | 热力色带（低 → 高），缺省用内置蓝金橙色带 |
+| `controls` | 否 | `both` / `rotate` / `zoom` / `none` | 轨道控制：both 旋转+缩放（默认，禁平移）/ rotate / zoom / none |
+| `heightRange` | 否 | array<`number`> | heightField 的输出区间（世界单位），默认按全局 height 的 0.25–1.6 倍 |
+| `effects` | 否 | `object` | three-map-3d 效果插件：contour（轮廓高亮+点阵）/ hexgrid（蜂窝背景）/ outline / mirror / aura / grid，传 false 关闭 |
+| `poi` | 否 | `object` | points 的 3D 打点配置：shape / plane / size / color / label / hover，写法同 three-map-3d POI |
+| `bar` | 否 | `object` | bars 的 3D 柱图配置：heightField / heightRange / shape / width / color / topColor / scale |
 
 #### map.source
 
@@ -288,6 +325,16 @@
 | `tone` | 否 | `ok` / `warn` / `bad` / `info` |  |
 | `card` | 否 | `boolean` | 该条 callout 使用卡片样式 |
 | `width` | 否 | `number` |  |
+| `index` | 否 | number \| string | 编号标记，显示在 callout 首行 |
+| `fields` | 否 | array<`object`> | POI 卡片附加字段 |
+| `pulse` | 否 | `boolean` | 该 POI 叠加告警脉冲 |
+
+#### map.callout.fields
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
 
 #### map.ring
 
@@ -329,6 +376,63 @@
 | `pieces` | 否 | array<`object`> |  |
 | `digits` | 否 | `integer` | tooltip 小数位 |
 
+#### map.rail
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `icon` | 否 | `string` |  |
+| `axis` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `active` | 否 | `boolean` |  |
+
+#### map.popovers
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `title` | 否 | `string` |  |
+| `x` | 否 | `number` |  |
+| `y` | 否 | `number` |  |
+| `fields` | 否 | array<`object`> |  |
+
+#### map.popovers.fields
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+
+#### map.pedestal
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `rings` | 否 | `integer` |  |
+| `tone` | 否 | `accent` / `ok` / `warn` / `bad` |  |
+| `reflection` | 否 | `boolean` |  |
+| `width` | 否 | `number` |  |
+
+### globe
+
+> 需要标题 · 需要数据 · 最小尺寸 300×300
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"globe"` |  |
+| `points` | 否 | array<`object`> | 地球点位：{name,value:[lng,lat,weight]} 或 {name,lng,lat,value} |
+| `arcs` | 否 | array<`object`> | 球面飞线：{from:[lng,lat],to:[lng,lat],value?,color?} |
+| `color` | 否 | `string` | 主色 |
+| `color2` | 否 | `string` | 辅助色 |
+| `autoRotate` | 否 | `boolean` | 是否自动旋转，默认 true |
+| `hud` | 否 | array<`object`> | 球体下方 HUD 标签 |
+
+#### globe.hud
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `tone` | 否 | `accent` / `ok` / `warn` / `bad` |  |
+
 ### rank
 
 > 需要标题 · 需要数据 · 最小尺寸 260×180
@@ -338,7 +442,18 @@
 | `type` | 是 | `"rank"` |  |
 | `drill` | 否 | `string` | 点击排行项时写入的状态轴名 |
 | `items` | 否 | array<`item`> |  |
+| `groups` | 否 | array<`object`> | 双列/三列排行，每组独立编号，适合商品榜 + 地域榜并排 |
+| `columns` | 否 | `number` | groups 的列数，默认等于组数 |
 | `max` | 否 | `number` |  |
+| `indexStyle` | 否 | `number` / `badge` | 序号样式：number 纯数字 / badge 前三名语义色块 |
+| `variant` | 否 | `default` / `top3` | top3：三张 Top3 摘要卡，前三名语义色 |
+
+#### rank.groups
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `title` | 否 | `string` |  |
+| `items` | 否 | array<`item`> |  |
 
 ### table
 
@@ -351,6 +466,8 @@
 | `rows` | 否 | array<`object`> |  |
 | `scroll` | 否 | `marquee` / `paged` / `none` / `auto` | 表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条 |
 | `pageSize` | 否 | `integer` | 每页/当前可见行数 |
+| `captionStat` | 否 | `object` | 表格头部大数（如「配送单数 19628 单」） |
+| `tone` | 否 | `default` / `risk` | risk 给表格行加告警色左边线 |
 | `groupBy` | 否 | `string` | 按字段分组，插入组标题行 |
 | `export` | 否 | `boolean` \| `string` |  |
 | `rowClick` | 否 | `boolean` \| `object` | 点击表格行打开只读详情抽屉；对象可自定义标题/副标题/说明 |
@@ -360,6 +477,15 @@
 | `sortable` | 否 | `boolean` | 表头点击本地排序；仅 scroll:"none" 支持 |
 | `selected` | 否 | string \| number | 高亮行：与 selectedField 匹配的行加 is-selected（不覆盖 highlight 语义色） |
 | `selectedField` | 否 | `string` | 高亮行匹配字段，默认 year |
+| `paired` | 否 | `boolean` | 成对列视觉分组：相邻两列同底色/分隔线，适合供给-需求、本期-同期 |
+
+#### table.captionStat
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `unit` | 否 | `string` |  |
 
 #### table.rowClick
 
@@ -378,7 +504,74 @@
 | `type` | 是 | `"metrics"` |  |
 | `items` | 否 | array<`metricItem`> |  |
 | `columns` | 否 | `number` | 列数；2 列适合 2×3，3 列适合 3×2 |
+| `variant` | 否 | `default` / `icon` / `hex` | default / icon 每格圆形图标 / hex 六边形指标格 |
+| `layout` | 否 | `default` / `strip` | strip：去掉卡片底板，按条目数铺成一行裸指标条 |
+| `icon` | 否 | `string` | variant:icon 时的默认图标名 |
 | `linkGroup` | 否 | `string` | 与同组 chart 做悬停联动 |
+
+### profile
+
+> 需要标题 · 需要数据 · 最小尺寸 320×220
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"profile"` |  |
+| `variant` | 否 | `waterLevel` / `pipe` / `supplyDemand` | waterLevel 水位剖面 / pipe 管道纵断面 / supplyDemand 供需流向 |
+| `water` | 否 | `object` | 水位剖面数据 |
+| `points` | 否 | array<`object`> | 管道纵断面：距离 / 高程 / 设施名 |
+| `flow` | 否 | number \| string |  |
+| `pressure` | 否 | number \| string |  |
+| `sources` | 否 | array<`object`> |  |
+| `plants` | 否 | array<`object`> |  |
+| `users` | 否 | array<`object`> |  |
+
+#### profile.water
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `normal` | 否 | `number` |  |
+| `flood` | 否 | `number` |  |
+| `dead` | 否 | `number` |  |
+| `current` | 否 | `number` |  |
+| `unit` | 否 | `string` |  |
+| `capacity` | 否 | number \| string |  |
+| `capacityUnit` | 否 | `string` |  |
+| `min` | 否 | `number` |  |
+| `max` | 否 | `number` |  |
+
+#### profile.points
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `distance` | 否 | `number` |  |
+| `elevation` | 否 | `number` |  |
+| `name` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+
+#### profile.sources
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+
+#### profile.plants
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
+
+#### profile.users
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `value` | 否 | number \| string |  |
+| `unit` | 否 | `string` |  |
 
 ### progress
 
@@ -388,6 +581,7 @@
 |------|------|------|------|
 | `type` | 是 | `"progress"` |  |
 | `items` | 否 | array<`item`> |  |
+| `showPercent` | 否 | `boolean` | 进度条右侧显示百分比 |
 
 ### timeline
 
@@ -397,6 +591,25 @@
 |------|------|------|------|
 | `type` | 是 | `"timeline"` |  |
 | `items` | 否 | array<`item`> |  |
+
+### ticker
+
+> 需要数据 · 最小尺寸 320×60
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"ticker"` |  |
+| `items` | 否 | array<`object`> |  |
+| `max` | 否 | `number` |  |
+| `speed` | 否 | `number` |  |
+
+#### ticker.items
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `time` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `tone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` |  |
 
 ### status
 
@@ -426,6 +639,58 @@
 | `type` | 是 | `"flow"` |  |
 | `items` | 否 | array<`item`> |  |
 | `direction` | 否 | `horizontal` / `vertical` | flow 流程方向，默认横向 |
+
+### scene
+
+> 最小尺寸 420×300
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"scene"` |  |
+| `center` | 否 | `object` |  |
+| `nodes` | 否 | array<`object`> |  |
+| `links` | 否 | array<array<`string`> \| `object`> |  |
+
+#### scene.center
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `title` | 否 | `string` |  |
+| `subtitle` | 否 | `string` |  |
+| `icon` | 否 | `string` |  |
+
+#### scene.nodes
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `id` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `icon` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `unit` | 否 | `string` |  |
+| `x` | 否 | `number` | 面板内横向百分比，省略时按环形均分 |
+| `y` | 否 | `number` | 面板内纵向百分比，省略时按环形均分 |
+| `active` | 否 | `boolean` |  |
+
+### figure
+
+> 最小尺寸 260×300
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"figure"` |  |
+| `color` | 否 | `string` |  |
+| `points` | 否 | array<`object`> |  |
+
+#### figure.points
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `unit` | 否 | `string` |  |
+| `x` | 否 | `number` |  |
+| `y` | 否 | `number` |  |
 
 ### hero
 
@@ -480,6 +745,70 @@
 | `muted` | 否 | `boolean` | video 是否静音，默认 true |
 | `controls` | 否 | `boolean` | video 是否显示控制条，默认 false |
 
+### media
+
+> 最小尺寸 260×150
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"media"` |  |
+| `src` | 否 | `string` | 图片相对路径或 data URI |
+| `title` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `meta` | 否 | `string` |  |
+| `layout` | 否 | `left` / `right` |  |
+| `items` | 否 | array<`object`> | 视频/图片墙条目，配合 columns 做 2×2 / 3×2 |
+| `columns` | 否 | `number` |  |
+| `variant` | 否 | `card` / `wall` |  |
+| `tabs` | 否 | `panelTabList` |  |
+| `pageSize` | 否 | `integer` | 视频墙首屏显示条数；超出显示 +N 角标 |
+
+#### media.items
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `src` | 否 | `string` |  |
+| `poster` | 否 | `string` |  |
+| `title` | 否 | `string` |  |
+| `live` | 否 | `boolean` |  |
+
+### dock
+
+> 最小尺寸 280×70
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"dock"` |  |
+| `items` | 是 | array<`object`> |  |
+
+#### dock.items
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `icon` | 否 | `string` |  |
+| `value` | 否 | — |  |
+| `axis` | 否 | `string` |  |
+| `active` | 否 | `boolean` |  |
+
+### selector
+
+> 最小尺寸 240×56
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"selector"` |  |
+| `items` | 是 | array<`object`> |  |
+
+#### selector.items
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `value` | 否 | — |  |
+| `axis` | 否 | `string` |  |
+| `active` | 否 | `boolean` |  |
+
 ## 交互状态
 
 ### state.axes.<name>
@@ -488,7 +817,8 @@
 |------|------|------|------|
 | `label` | 否 | `string` | 控件分组标题 |
 | `control` | 否 | `segment` / `drill` / `chart` | segment 顶栏分段按钮 / drill 地图与排行点击下钻 / chart 图表类目点击切换 |
-| `nav` | 否 | `left` / `center` / `right` | segment 轴渲染到顶栏左侧/中间/右侧；左侧默认筛选，中间视图页签，右侧状态 |
+| `nav` | 否 | `left` / `center` / `right` / `bottom` | segment 轴渲染到顶栏左侧/中间/右侧或底部导航带；左侧默认筛选，中间视图页签，右侧状态 |
+| `tabsStyle` | 否 | `pill` / `bevel` / `underline` / `chip` | 该轴页签外观，覆盖 header.tabsStyle |
 | `default` | 否 | string \| number | 默认值，省略时取第一个选项 |
 | `backLabel` | 否 | `string` | 下钻轴的返回按钮文字，默认「返回全国」 |
 | `cities` | 否 | array<`string`> \| `object` | 子级地市白名单：数组对全部省生效，对象按省名分别指定；用于避免全省地市全部展开 |
@@ -501,6 +831,7 @@
 |------|------|------|------|
 | `value` | 是 | string \| number |  |
 | `label` | 否 | `string` |  |
+| `icon` | 否 | `string` | 页签图标名，见内置图标 home/chart/alert/cube/leaf/factory/shield/users/box/gear/map/globe/data/bolt/paw/knife/truck/finance/park/travel/building/tag/search/clock |
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 该状态的效果档位 |
 | `title` | 否 | `string` |  |
@@ -601,8 +932,22 @@
 |------|------|------|------|
 | `layout` | 否 | `center` / `left` | center 默认居中标题；left 标题左对齐，配合 nav:"center" 做“标题左 / 页签中 / 时钟右” |
 | `titleMaxWidth` | 否 | `number` | 左对齐标题最大宽度 |
-| `tabs` | 否 | `below` / `inline` | 状态页签位置：below 默认在标题下方；inline 与左对齐标题同一行 |
+| `tabs` | 否 | `below` / `inline` / `auto` / `split` / `bottom` \| `object` | 状态页签位置：兼容旧字符串 below / inline / auto / split / bottom；v6 推荐对象写法，position 可选 auto / below-title / right-of-title / split / bottom-bar / header-right / none |
+| `tabsStyle` | 否 | `pill` / `bevel` / `underline` / `chip` | 页签外观：pill 胶囊 / bevel 斜切 banner / underline 极简下划线 / chip 紧凑方块（below-title 默认） |
+| `meta` | 否 | `default` / `split` | 头部两侧信息：default 日期左/天气右；split 天气左/日期右 |
+| `compact` | 否 | `boolean` | 紧凑头部：标题和副标题缩小一档 |
+| `clock` | 否 | `boolean` | 是否显示右上角时钟，默认 true |
+| `actions` | 否 | array<`home`> | 头部右侧动作按钮，目前支持 home |
 | `chips` | 否 | array<`object`> | 头部状态胶囊，如生产/预发、告警数、数据版本 |
+
+#### header.tabs
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `position` | 否 | `auto` / `below-title` / `right-of-title` / `split` / `bottom-bar` / `header-right` / `none` | 页签位置：auto 自动 / below-title 标题下方 / right-of-title 标题右侧（仅 left）/ split 标题两侧 / bottom-bar 底部导航带 / header-right 右侧 / none 不显示 |
+| `style` | 否 | `pill` / `bevel` / `underline` / `chip` | 该组页签外观：pill / bevel / underline / chip |
+| `max` | 否 | `integer` | 单个状态轴最多显示多少个选项；默认 6 |
+| `overflow` | 否 | `more` / `none` | 超限处理：more 折叠为「更多」，none 不折叠 |
 
 #### header.chips
 
@@ -616,6 +961,21 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `countUp` | 否 | `boolean` | KPI 数字滚动动画，默认开启；prefers-reduced-motion 下自动关闭 |
+| `pen` | 否 | `boolean` | render --motion 动画版：画笔光标跟随描边路径，默认开启 |
+| `penStyle` | 否 | `brush` / `nib` / `marker` / `cursor` / `none` | 画笔形态：brush 默认 / nib 细笔尖 / marker 粗头 / cursor 旧箭头 / none 只隐藏笔 |
+| `rough` | 否 | `boolean` | render --motion 动画版：描边加手绘抖动滤镜（feTurbulence + feDisplacementMap），默认开启 |
+| `charts` | 否 | `boolean` | render --motion 动画版：图表入场动画（折线绘制/柱状生长/饼环展开），默认开启 |
+| `map` | 否 | `boolean` | render --motion 动画版：地图边界描边、点位与飞线入场，默认开启 |
+| `stagger` | 否 | `integer` | render --motion 动画版：逐项延迟毫秒数，默认 70 |
+| `trail` | 否 | `boolean` | 画笔尾迹，默认开启 |
+| `trailLength` | 否 | `integer` | 尾迹保留长度（px），默认 100 |
+| `text` | 否 | `none` / `line` / `word` / `char` / `typewriter` | 标题文字动画：none 关闭 / line 整行 / word 按词 / char 按字 / typewriter 打字机；只作用于标题白名单 |
+| `textMaxChars` | 否 | `integer` | 文字拆分的最大字数，超过自动降级为 line；默认 24 |
+| `textSpeed` | 否 | `number` | 文字动画速度倍率，默认 1 |
+| `granularity` | 否 | `coarse` / `normal` / `fine` | 动画粒度：coarse 只动画面板 / normal 面板+行 / fine 到单元格/单柱/单扇区/单点 |
+| `maxNodes` | 否 | `integer` | fine 粒度最多动画节点数，超限自动降级；默认 600 |
+| `order` | 否 | `reading` / `value` / `importance` | 动画编排顺序：reading 阅读动线 / value 大指标优先 / importance 主视觉优先 |
+| `sequence` | 否 | `reveal` / `dashboard` / `brush` | 编排预设：reveal 常规揭示 / dashboard KPI 先出 / brush 画笔优先 |
 
 ### state
 
@@ -724,7 +1084,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `preset` | 否 | `deep-space` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` |  |
+| `preset` | 否 | `deep-space` / `deep-sea-cyan` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` / `graphite-green` / `deep-blue-gold` |  |
 | `mode` | 否 | `dark` / `light` |  |
 | `chrome` | 否 | `classic` / `hud` | 面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨 |
 | `id` | 否 | `string` |  |
@@ -765,7 +1125,7 @@
 | `gap` | 否 | `number` |  |
 | `base` | 是 | `layoutNode` | 铺满内容区的底图/主组件 |
 | `overlay` | 否 | array<`layoutNode`> | 浮层组件；每项用 rect 指定屏幕坐标（px 或 %） |
-| `safeArea` | 否 | `object` | 地图主显示区（px 或 %，相对舞台）；显式写出后，浮层覆盖此区域 check 直接报错。省略则不做遮挡校验（opt-in），推荐值 18.75%/9.63%/62.5%/59.26% |
+| `safeArea` | 否 | object \| boolean | 地图主显示区（px 或 %，相对舞台）；写对象时既作渲染安全区也作遮挡校验，推荐值 18.75%/9.63%/62.5%/59.26%。省略时按浮层自动计算安全区；写 false 关闭自动收边。浮层覆盖显式 safeArea 时 check 直接报错 |
 
 #### stageContainer.safeArea
 
@@ -784,6 +1144,7 @@
 | `name` | 否 | `string` | label 的旧写法，二者等价 |
 | `value` | 否 | number \| string \| null | null 渲染为 --，副行显示暂无数据 |
 | `unit` | 否 | `string` |  |
+| `icon` | 否 | `string` | variant:icon 时的图标名 |
 | `delta` | 否 | `number` |  |
 | `deltaUnit` | 否 | `string` |  |
 | `deltaGood` | 否 | `boolean` |  |
@@ -887,6 +1248,7 @@
 | `color` | 否 | `string` |  |
 | `max` | 否 | `number` |  |
 | `unit` | 否 | `string` |  |
+| `icon` | 否 | `string` | 进度/排行条目前面的图标名 |
 | `time` | 否 | `string` |  |
 | `text` | 否 | `string` |  |
 | `status` | 否 | `string` |  |
@@ -933,9 +1295,28 @@
 | `children` | 是 | `children` |  |
 | `rect` | 否 | `stageRect` |  |
 
+### panelTabList
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `label` | 否 | `string` |  |
+| `axis` | 否 | `string` |  |
+| `value` | 否 | string \| number |  |
+| `icon` | 否 | `string` |  |
+| `hint` | 否 | `string` |  |
+
+### panelControl
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 否 | `"select"` | 目前支持 select 面板下拉 |
+| `axis` | 是 | `string` | 绑定的状态轴名 |
+| `label` | 否 | `string` | 下拉 aria-label，默认取轴 label |
+| `allLabel` | 否 | `string` | 聚合项文案，默认沿用轴选项 |
+
 ## 主题
 
-规范主题：`deep-space`、`gov-steady`、`light-business`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`
+规范主题：`deep-space`、`deep-sea-cyan`、`gov-steady`、`light-business`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`、`graphite-green`、`deep-blue-gold`
 
 旧 id 仍可解析为别名：
 
@@ -996,4 +1377,4 @@ screen-gen deliver --check --out dist
 screen-gen dev screen.json --out dist [--port 8080]
 ```
 
-组件共 15 类；字段以本页与 `schemas/screen.schema.json` 为准。
+组件共 23 类；字段以本页与 `schemas/screen.schema.json` 为准。

@@ -19,12 +19,15 @@ export const FONT_DISPLAY = '"DIN Alternate", "Avenir Next Condensed", "Bahnschr
 /** 每套主题的艺术指导：圆角、模糊、标题字体、面板装饰强度，而不是只换色 */
 export const THEME_ART = {
   'deep-space': { art: 'space', radius: 10, blur: 16, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+  'deep-sea-cyan': { art: 'ocean', radius: 8, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
   'gov-steady': { art: 'paper', radius: 4, blur: 5, titleFont: 'serif', titleSize: 40, titleSpacing: 7, panelSheen: .06, panelGlow: .15, kpiSize: 38 },
   'light-business': { art: 'print', radius: 8, blur: 3, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .05, panelGlow: .10, kpiSize: 38 },
   'industrial-energy': { art: 'industrial', radius: 6, blur: 10, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
   'carbon-green-energy': { art: 'organic', radius: 16, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
   'red-black': { art: 'emergency', radius: 2, blur: 8, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
   'violet': { art: 'violet', radius: 14, blur: 18, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+  'graphite-green': { art: 'minimal', radius: 2, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .10, kpiSize: 40 },
+  'deep-blue-gold': { art: 'banner', radius: 6, blur: 12, titleFont: 'display', titleSize: 42, titleSpacing: 6, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
 }
 
 // 语义色：涨跌、异常、警告。深色底用亮色，浅色底用压深的同色相。
@@ -57,6 +60,25 @@ export const THEMES = {
     text2: '#93aecb',
     muted: '#7b99bb',
     colors: ['#4fd8ff', '#9b8cff', '#3cf2c8', '#ffb45c', '#7aa2ff', '#ff7a9c'],
+  }),
+
+  'deep-sea-cyan': pack('deep-sea-cyan', '深海青', 'dark', {
+    bg: '#020b1a',
+    bg2: '#052346',
+    glow: 'rgba(0, 174, 255, 0.22)',
+    grid: 'rgba(0, 246, 255, 0.05)',
+    panel: 'rgba(4, 28, 56, 0.78)',
+    panel2: 'rgba(2, 16, 36, 0.62)',
+    border: 'rgba(0, 174, 255, 0.26)',
+    accent: '#00aeff',
+    accent2: '#00f6ff',
+    ok: '#00db8d',
+    warn: '#ffbb00',
+    bad: '#ff7676',
+    text: '#e8f7ff',
+    text2: '#8fb8d9',
+    muted: '#6e91b3',
+    colors: ['#00aeff', '#00f6ff', '#00db8d', '#ffbb00', '#ff7676', '#5c8cff'],
   }),
 
   'gov-steady': pack('gov-steady', '政务稳重', 'dark', {
@@ -153,6 +175,38 @@ export const THEMES = {
     text2: '#c9b8e8',
     muted: '#a793c9',
     colors: ['#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e', '#8ef0a0'],
+  }),
+
+  'graphite-green': pack('graphite-green', '石墨灰绿', 'dark', {
+    bg: '#070a09',
+    bg2: '#101613',
+    glow: 'rgba(0, 255, 153, 0.14)',
+    grid: 'rgba(0, 255, 153, 0.04)',
+    panel: 'rgba(14, 20, 17, 0.82)',
+    panel2: 'rgba(20, 28, 24, 0.66)',
+    border: 'rgba(0, 255, 153, 0.18)',
+    accent: '#00ff99',
+    accent2: '#00bbff',
+    text: '#e8f2ec',
+    text2: '#9fb5a9',
+    muted: '#6f887b',
+    colors: ['#00ff99', '#00bbff', '#ff8800', '#a4aab4', '#ffffff', '#5ee0b0'],
+  }),
+
+  'deep-blue-gold': pack('deep-blue-gold', '深蓝鎏金', 'dark', {
+    bg: '#030b18',
+    bg2: '#0a1d38',
+    glow: 'rgba(230, 193, 90, 0.18)',
+    grid: 'rgba(230, 193, 90, 0.045)',
+    panel: 'rgba(7, 24, 46, 0.78)',
+    panel2: 'rgba(11, 34, 62, 0.6)',
+    border: 'rgba(230, 193, 90, 0.28)',
+    accent: '#e6c15a',
+    accent2: '#4fd8ff',
+    text: '#f3f8ff',
+    text2: '#a9c2dd',
+    muted: '#7492b3',
+    colors: ['#e6c15a', '#4fd8ff', '#3cf2c8', '#ff9f43', '#9b8cff', '#ff7a9c'],
   }),
 }
 

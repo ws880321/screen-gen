@@ -27,6 +27,8 @@ export const CHART_KINDS = [
   'radar',
   'gauge',
   'ring',
+  'ringGroup',
+  'cylinderGroup',
   'scatter',
   'funnel',
   'heatmap',
@@ -109,7 +111,7 @@ function legendFor(theme, series, show) {
 
 function axisCommon(theme) {
   return {
-    axisLabel: baseText(theme),
+    axisLabel: { ...baseText(theme), hideOverlap: true },
     axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.18) } },
     axisTick: { show: false },
     splitLine: { lineStyle: { color: withAlpha(theme.accent, 0.06) } },
@@ -214,6 +216,7 @@ function wordcloudOption(widget, theme) {
   const colors = theme.colors || []
   const golden = Math.PI * (3 - Math.sqrt(5))
   const n = sorted.length
+  const bubble = widget.bubble === true
   const graphic = sorted.map((item, index) => {
     const ratio = n <= 1 ? 1 : 1 - index / (n - 1)
     const weight = max === min ? 1 : (item.value - min) / (max - min)
@@ -222,18 +225,27 @@ function wordcloudOption(widget, theme) {
     const angle = index * golden
     const x = Math.max(8, Math.min(92, 50 + radius * 1.35 * Math.cos(angle)))
     const y = Math.max(12, Math.min(88, 50 + radius * 0.95 * Math.sin(angle)))
+    const color = colors[index % Math.max(1, colors.length)] || theme.accent
     return {
       type: 'text',
       left: `${x.toFixed(2)}%`,
       top: `${y.toFixed(2)}%`,
       style: {
         text: String(item.name),
-        fill: colors[index % Math.max(1, colors.length)] || theme.accent,
+        fill: color,
         font: `600 ${fontSize}px ${theme.font}`,
         textAlign: 'center',
         textVerticalAlign: 'middle',
         shadowBlur: theme.fx === 'off' ? 0 : 8,
-        shadowColor: withAlpha(colors[index % Math.max(1, colors.length)] || theme.accent, 0.3),
+        shadowColor: withAlpha(color, 0.3),
+        // 气泡用文字自带的圆角背景，天然以文字为中心，不会像独立 circle 那样偏移
+        ...(bubble ? {
+          backgroundColor: withAlpha(color, 0.1),
+          borderColor: withAlpha(color, 0.4),
+          borderWidth: 1,
+          borderRadius: 999,
+          padding: [Math.round(fontSize * 0.42), Math.round(fontSize * 0.64)],
+        } : {}),
       },
     }
   })
@@ -818,6 +830,17 @@ function comboOption(widget, theme, size = {}) {
     return item
   })
   applyMarks(series, widget)
+  let autoRight = false
+  if (!series.some(item => item.yAxisIndex === 1) && series.length > 1) {
+    const maxOf = item => Math.max(...(item.data || []).map(v => Math.abs(Number(v))).filter(Number.isFinite), 0)
+    const maxes = series.map(maxOf)
+    const small = maxes.indexOf(Math.min(...maxes))
+    const large = maxes.indexOf(Math.max(...maxes))
+    if (small !== large && maxes[large] > 0 && maxes[small] > 0 && maxes[large] / maxes[small] >= 8) {
+      series[small].yAxisIndex = 1
+      autoRight = true
+    }
+  }
   const rightUsed = series.some(item => item.yAxisIndex === 1)
   const hasBar = specs.some(s => s.type !== 'line' && s.type !== 'area')
   const names = Array.isArray(widget.axisName) ? widget.axisName : []
@@ -1401,6 +1424,7 @@ function pieOption(widget, theme, donut, size = {}) {
   const total = items.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
   // 占比类环形图合计固定 100，不必把「100」再写进圆心
   const showTotal = donut && total >= 10 && Math.abs(total - 100) > 0.01 && short >= 150
+  const callout = widget.labelMode === 'callout'
   return {
     animationDuration: 900,
     ...(showTotal ? {
@@ -1431,8 +1455,13 @@ function pieOption(widget, theme, donut, size = {}) {
         center: ['50%', '52%'],
         avoidLabelOverlap: true,
         itemStyle: { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 2 },
-        label: { show: false },
-        labelLine: { show: false },
+        label: callout
+          ? { show: true, formatter: '{b}\n{d}%', color: theme.text2, fontSize: 11, lineHeight: 15 }
+          : { show: false },
+        labelLine: callout
+          ? { show: true, length: 10, length2: 8, lineStyle: { color: theme.muted } }
+          : { show: false },
+        labelLayout: callout ? { hideOverlap: true } : undefined,
         emphasis: { scale: true, scaleSize: 4 },
         data: items.map((it, i) => ({
           name: it.name,
@@ -1624,6 +1653,7 @@ function scatterOption(widget, theme) {
 
 function funnelOption(widget, theme) {
   const items = widget.items || []
+  const outside = widget.labelMode === 'outside'
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'item', formatter: '{b}<br/>{c}（{d}%）' },
@@ -1632,17 +1662,26 @@ function funnelOption(widget, theme) {
       {
         type: 'funnel',
         left: '6%',
-        right: '28%',
+        right: outside ? '34%' : '28%',
         top: 10,
         bottom: 10,
         minSize: '28%',
         gap: 2,
-        label: {
-          color: theme.mode === 'light' ? '#fff' : theme.bg,
-          fontSize: 11,
-          fontWeight: 600,
-          position: 'inside',
-        },
+        label: outside
+          ? {
+            show: true,
+            position: 'right',
+            color: theme.text2,
+            fontSize: 11,
+            formatter: '{b} {c}（{d}%）',
+          }
+          : {
+            color: theme.mode === 'light' ? '#fff' : theme.bg,
+            fontSize: 11,
+            fontWeight: 600,
+            position: 'inside',
+          },
+        labelLine: outside ? { show: true, length: 10, length2: 8 } : { show: false },
         itemStyle: { borderColor: withAlpha(theme.bg, 0.8), borderWidth: 1 },
         data: items.map((it, i) => {
           const tone = it.color || palette(theme, i)
@@ -1705,9 +1744,20 @@ function normalizePoint(point, focusValue, coord) {
   }
   const weight = Number(point.value)
   if (!Number.isFinite(weight)) return null
+  if (Number.isFinite(Number(point.lng)) && Number.isFinite(Number(point.lat))) {
+    const [lng, lat] = toGcj02(Number(point.lng), Number(point.lat), coord)
+    return { name: point.name, lng, lat, weight, color: point.color, category: point.category }
+  }
   const city = findCityPoint(point.name, point.province || focusValue)
   if (!city) return null
   return { name: point.name, lng: city.lng, lat: city.lat, weight, color: point.color, category: point.category }
+}
+
+function mapLayout(widget) {
+  const safe = widget.safeRect
+  if (!safe) return { layoutCenter: ['50%', '50%'], layoutSize: '98%' }
+  const size = Math.max(120, Math.min(safe.w * 0.94, safe.h * 0.94))
+  return { layoutCenter: [safe.x + safe.w / 2, safe.y + safe.h / 2], layoutSize: size }
 }
 
 /**
@@ -1770,6 +1820,20 @@ function buildMapOptionBase(widget, theme, options = {}) {
     if (dimOthers && focusName && name !== focusName) item.itemStyle = { opacity: 0.2 }
     return item
   })
+  // 地图标签按数值高低切换深/浅文字，避免亮色区块上浅色文字看不清
+  if (widget.labels) {
+    const values = regions.map(r => Number(r.value)).filter(Number.isFinite)
+    const minV = Math.min(...values)
+    const maxV = Math.max(...values)
+    if (Number.isFinite(minV) && maxV > minV) {
+      for (const item of regions) {
+        const value = Number(item.value)
+        if (!Number.isFinite(value)) continue
+        const t = (value - minV) / (maxV - minV)
+        if (t >= 0.56) item.label = { color: theme.bg, fontSize: 10 }
+      }
+    }
+  }
   // colorBy=delta：用同比变化做发散色阶，总量仍保留在 tooltip / 明细里
   const deltaValues = regions.map(r => r.delta).filter(Number.isFinite)
   const useDelta = widget.colorBy === 'delta' && deltaValues.length > 0
@@ -1801,8 +1865,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
   const accent2 = theme.accent2
   const isLight = theme.mode === 'light'
   // 浅色主题也从主色派生色阶，换主题时地图不会永远是蓝色
-  const mapBase = isLight ? mixColor(accent, '#ffffff', 0.9) : withAlpha(accent, 0.1)
-  const mapBorder = isLight ? mixColor(accent, '#ffffff', 0.55) : withAlpha(accent, 0.6)
+  const mapBase = isLight ? mixColor(accent, '#ffffff', 0.88) : withAlpha(accent, 0.14)
+  const mapBorder = isLight ? mixColor(accent, '#ffffff', 0.5) : withAlpha(accent, 0.72)
   const mapRange = useDelta
     ? (widget.deltaGood
         ? [theme.bad, withAlpha(theme.text2, 0.18), theme.ok]
@@ -1940,10 +2004,22 @@ function buildMapOptionBase(widget, theme, options = {}) {
       [lng, lat] = toGcj02(Number(item.lng), Number(item.lat), widget.coord)
     }
     else {
-      const city = findCityPoint(item.name, item.province || pointProvince)
-      if (!city) return null
-      lng = city.lng
-      lat = city.lat
+      const match = (widget.points || []).find(p => p && p.name === item.name)
+        || (widget.pulse || []).find(p => p && p.name === item.name)
+      if (match) {
+        if (Array.isArray(match.value) && match.value.length >= 2) {
+          ;[lng, lat] = toGcj02(Number(match.value[0]), Number(match.value[1]), widget.coord)
+        }
+        else if (Number.isFinite(Number(match.lng)) && Number.isFinite(Number(match.lat))) {
+          ;[lng, lat] = toGcj02(Number(match.lng), Number(match.lat), widget.coord)
+        }
+      }
+      if (lng === undefined) {
+        const city = findCityPoint(item.name, item.province || pointProvince)
+        if (!city) return null
+        lng = city.lng
+        lat = city.lat
+      }
     }
     const dx = Number(item.dx) || 30
     const dy = Number(item.dy) || -30
@@ -1957,9 +2033,13 @@ function buildMapOptionBase(widget, theme, options = {}) {
     const valueText = shownValue
       ? `${shownValue}${unitText}`
       : ''
-    const lines = [String(item.name || '')]
+    const lines = [item.index !== undefined ? `${item.index}. ${item.name || ''}` : String(item.name || '')]
     if (valueText) lines.push(valueText)
     if (item.status) lines.push(String(item.status))
+    for (const field of item.fields || []) {
+      if (!field || !field.label) continue
+      lines.push(`${field.label}：${field.value ?? ''}`)
+    }
     const display = item.text || lines.filter(Boolean).join('\n')
     return {
       name: item.name,
@@ -1968,6 +2048,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
       card: item.card === true || widget.calloutStyle === 'card',
       width: item.width,
       tone: item.tone,
+      pulse: item.pulse === true || item.tone === 'bad',
       lng, lat, labelLng, labelLat, color: item.color,
     }
   }).filter(Boolean)
@@ -1990,8 +2071,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
         zoom: widget.zoom ?? 1.04,
         ...(focus && focus.zoom ? { zoom: focus.zoom } : {}),
         ...(focus && focus.center ? { center: focus.center } : {}),
-        layoutCenter: ['50%', '50%'],
-        layoutSize: '98%',
+        ...mapLayout(widget),
       }),
       label: {
         show: !!widget.labels && !focusValue,
@@ -2176,6 +2256,22 @@ function buildMapOptionBase(widget, theme, options = {}) {
       }),
     })
   }
+  const pulseCallouts = callouts.filter(item => item.pulse)
+  if (pulseCallouts.length) {
+    const badColor = theme.bad || accent2
+    series.push({
+      name: 'POI 告警',
+      type: 'effectScatter',
+      coordinateSystem: 'geo',
+      zlevel: 6,
+      silent: true,
+      showEffectOn: 'render',
+      rippleEffect: { brushType: 'stroke', scale: 3.2, period: 3.6 },
+      symbolSize: 7,
+      itemStyle: { color: badColor, shadowBlur: 12, shadowColor: withAlpha(badColor, 0.6) },
+      data: pulseCallouts.map(item => ({ value: [item.lng, item.lat] })),
+    })
+  }
   const pieces = Array.isArray(widget.pieces) && widget.pieces.length ? widget.pieces : null
   const regionVisual = {
     // 省域汇总视图只有一个值，色阶没有意义
@@ -2225,8 +2321,7 @@ function buildMapOptionBase(widget, theme, options = {}) {
         : undefined),
       ...(Number.isFinite(widget.minZoom) ? { minZoom: widget.minZoom } : {}),
       ...(Number.isFinite(widget.maxZoom) ? { maxZoom: widget.maxZoom } : {}),
-      layoutCenter: ['50%', '50%'],
-      layoutSize: '98%',
+      ...mapLayout(widget),
       label: { show: false },
       ...(mapName === 'china'
         ? {
@@ -2257,8 +2352,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
         layoutCenter: ['50%', `${50 + depth * 0.30}%`],
         itemStyle: {
           areaColor: mixColor(theme.panel, theme.bg, Math.min(0.9, depth * 0.26)),
-          borderColor: 'transparent',
-          borderWidth: 0,
+          borderColor: depth <= 3 ? withAlpha(accent2, 0.14) : 'transparent',
+          borderWidth: depth <= 3 ? 0.5 : 0,
           shadowBlur: 0,
           shadowColor: 'transparent',
         },
@@ -2267,8 +2362,20 @@ function buildMapOptionBase(widget, theme, options = {}) {
       if (series[0]?.type === 'map') {
         series[0].itemStyle = {
           ...(series[0].itemStyle || {}),
-          shadowBlur: 0,
-          shadowColor: 'transparent',
+          borderColor: withAlpha(accent2, 0.86),
+          borderWidth: 1,
+          shadowBlur: widget.shadow === false ? 0 : 10,
+          shadowColor: widget.shadow === false ? 'transparent' : withAlpha(accent2, 0.36),
+        }
+        series[0].emphasis = {
+          ...(series[0].emphasis || {}),
+          itemStyle: {
+            areaColor: withAlpha(accent2, 0.4),
+            borderColor: accent2,
+            borderWidth: 1.4,
+            shadowBlur: 18,
+            shadowColor: withAlpha(accent2, 0.55),
+          },
         }
         mainGeo.itemStyle = {
           ...(mainGeo.itemStyle || {}),

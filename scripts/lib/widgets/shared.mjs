@@ -89,11 +89,57 @@ export function rowDrillAttrs(node, row, options = {}) {
     : `${base} tabindex="0" role="button" aria-label="下钻到 ${attr(value)}"`
 }
 
+function axisOptions(axis) {
+  return (Array.isArray(axis?.options) ? axis.options : []).map(option => (
+    option && typeof option === 'object'
+      ? option
+      : { value: option, label: String(option) }
+  ))
+}
+
+/** v6 A7/A8：面板标题栏内的紧凑页签与下拉筛选，复用运行时 data-axis 委托 */
+function panelControls(node, ctx) {
+  const axes = Array.isArray(ctx.stateAxes) ? ctx.stateAxes : []
+  const axisMap = new Map(axes.map(axis => [axis.name, axis]))
+  const tabList = Array.isArray(node.panelTabs)
+    ? node.panelTabs
+    : (['chart', 'media'].includes(node.type) && Array.isArray(node.tabs) ? node.tabs : [])
+  const control = node.panelControl && typeof node.panelControl === 'object' ? node.panelControl : null
+  if (!tabList.length && !control) return ''
+  const tabs = tabList.length
+    ? `<span class="w-panel-tabs" role="group" aria-label="面板切换">${tabList.map(item => {
+      const axis = axisMap.get(item.axis)
+      const options = axisOptions(axis)
+      const current = String(axis?.default ?? options[0]?.value ?? '')
+      const active = String(item.value) === current
+      const icon = item.icon ? iconPlate(item.icon) : ''
+      const hint = item.hint ? ` title="${attr(item.hint)}"` : ''
+      return `<button type="button" class="w-panel-tab${active ? ' is-active' : ''}"`
+        + ` data-axis="${attr(item.axis)}" data-value="${attr(item.value)}" aria-pressed="${active}"${hint}>`
+        + `${icon}<span>${esc(item.label)}</span></button>`
+    }).join('')}</span>`
+    : ''
+  const select = control && control.axis
+    ? (() => {
+      const axis = axisMap.get(control.axis)
+      if (!axis) return ''
+      const options = axisOptions(axis)
+      const current = String(axis.default ?? options[0]?.value ?? '')
+      const label = control.label || axis.label || control.axis
+      return `<select class="w-panel-select" data-axis="${attr(control.axis)}" aria-label="${attr(label)}">`
+        + options.map(option => `<option value="${attr(option.value)}"${String(option.value) === current ? ' selected' : ''}>`
+          + `${esc(option.label ?? option.value)}</option>`).join('')
+        + '</select>'
+    })()
+    : ''
+  return tabs || select ? `<div class="w-panel-controls">${tabs}${select}</div>` : ''
+}
+
 export function panel(node, rect, body, ctx, opts = {}) {
   const bare = opts.bare ?? (!!node.bare || node.panel === 'none')
   // chrome=false 只保留面板底色与标题，去掉描边流光/扫光/角标，适合表格墙或打印
   const chrome = opts.chrome !== false && node.chrome !== false
-  const hasTitle = !!node.title && opts.title !== false
+  const hasTitle = !!node.title && opts.title !== false && node.titleBar !== false
   const quiet = opts.quiet ?? (
     node.type !== 'kpi' && node.type !== 'text' && rect.w * rect.h < 1920 * 1080 * 0.06
   )
@@ -101,6 +147,7 @@ export function panel(node, rect, body, ctx, opts = {}) {
     node.density === 'compact' && 'is-compact',
     (node.bleed || opts.bleed) && 'bleed',
     node.panel === 'translucent' && 'panel-translucent',
+    ['technical', 'minimal', 'glass'].includes(node.frame) && `frame-${node.frame}`,
     quiet && 'is-quiet',
     ctx.heroId && node.id === ctx.heroId && 'is-hero', opts.className]
     .filter(Boolean)
@@ -115,10 +162,20 @@ export function panel(node, rect, body, ctx, opts = {}) {
     ? `<em class="w-chip is-${CHIP_TONES.has(node.chipTone) ? node.chipTone : 'accent'}">${esc(node.chip)}</em>`
     : ''
   const tools = trend || chip ? `<span class="w-tools">${trend}${chip}</span>` : ''
+  const controls = hasTitle ? panelControls(node, ctx) : ''
+  const titleEn = hasTitle && node.titleEn ? `<small class="w-title-en">${esc(node.titleEn)}</small>` : ''
+  const titleActions = hasTitle && Array.isArray(node.titleActions) && node.titleActions.length
+    ? `<span class="w-title-actions">${node.titleActions.slice(0, 3).map(item => {
+      if (!item || (!item.label && !item.icon)) return ''
+      const axis = item.axis ? ` data-axis="${attr(item.axis)}" data-value="${attr(item.value)}"` : ''
+      const hint = item.hint ? ` title="${attr(item.hint)}"` : ''
+      return `<button type="button" class="w-title-action"${axis}${hint}>${item.icon ? iconPlate(item.icon) : ''}${item.label ? `<span>${esc(item.label)}</span>` : ''}</button>`
+    }).join('')}</span>`
+    : ''
   const linkGroup = opts.linkGroup ? ` data-link-group="${attr(opts.linkGroup)}"` : ''
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}"${linkGroup}>`
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
-    + `${hasTitle ? `<div class="w-title${tools || actions ? ' has-tools' : ''}">${badge}${iconPlate(node.icon)}<span>${esc(node.title)}</span>${tools}${actions}</div>` : ''}`
+    + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn ? ' has-tools' : ''}">${badge}${iconPlate(node.icon)}<span>${esc(node.title)}</span>${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
     + `<div class="w-body">${body}</div>`
     + '</section>'
 }

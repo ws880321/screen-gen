@@ -8,6 +8,11 @@
 
 import chart from './chart.mjs'
 import custom from './custom.mjs'
+import dock from './dock.mjs'
+import figure from './figure.mjs'
+import globe from './globe.mjs'
+import media from './media.mjs'
+import selector from './selector.mjs'
 import flow from './flow.mjs'
 import hero from './hero.mjs'
 import image from './image.mjs'
@@ -15,17 +20,20 @@ import kpi from './kpi.mjs'
 import list from './list.mjs'
 import map from './map.mjs'
 import metrics from './metrics.mjs'
+import profile from './profile.mjs'
 import progress from './progress.mjs'
 import rank from './rank.mjs'
+import scene from './scene.mjs'
 import status from './status.mjs'
 import table from './table.mjs'
 import text from './text.mjs'
+import ticker from './ticker.mjs'
 import timeline from './timeline.mjs'
 import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, rank, table, metrics, progress, timeline, status, list, flow, hero, text, custom, image]
+const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, image, media, dock, selector]
 
 const BY_TYPE = new Map()
 const TYPES = []

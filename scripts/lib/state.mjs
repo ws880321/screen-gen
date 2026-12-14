@@ -26,11 +26,11 @@ const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
 const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
 const AXIS_KEYS = new Set([
   'control', 'label', 'default', 'backLabel', 'options',
-  'parent', 'fromGeo', 'provinces', 'cities', 'allKey', 'resetDrill', 'nav',
+  'parent', 'fromGeo', 'provinces', 'cities', 'allKey', 'resetDrill', 'nav', 'tabsStyle',
 ])
 const OVERRIDE_KEYS = new Set([
   'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
-  'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'id', 'when',
+  'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'icon', 'id', 'when',
 ])
 const MAX_STATES = 2048
 const WARN_STATES = 400
@@ -364,7 +364,8 @@ export function analyzeState(spec) {
       name,
       label: axisRaw.label || name,
       control: AXIS_CONTROLS.has(control) ? control : 'segment',
-      nav: ['left', 'center', 'right'].includes(axisRaw.nav) ? axisRaw.nav : null,
+      nav: ['left', 'center', 'right', 'bottom'].includes(axisRaw.nav) ? axisRaw.nav : null,
+      tabsStyle: ['pill', 'bevel', 'underline', 'chip'].includes(axisRaw.tabsStyle) ? axisRaw.tabsStyle : null,
       parent,
       allKey: axisRaw.allKey === undefined || axisRaw.allKey === null ? null : axisRaw.allKey,
       fromGeo: axisRaw.fromGeo === true,
@@ -596,18 +597,66 @@ export function analyzeState(spec) {
       errors.push(`${label}: stateAxis 轴 "${widget.stateAxis}" 必须声明 control:"chart"`)
     }
   }
+  const checkPanelControls = (widget, label) => {
+    const tabs = Array.isArray(widget.panelTabs)
+      ? widget.panelTabs
+      : (['chart', 'media'].includes(widget.type) && Array.isArray(widget.tabs) ? widget.tabs : [])
+    tabs.forEach((item, i) => {
+      if (!item || typeof item !== 'object') {
+        errors.push(`${label}: panelTabs[${i}] 必须是对象`)
+        return
+      }
+      if (!item.label) errors.push(`${label}: panelTabs[${i}] 缺少 label`)
+      const axis = axisMap.get(item.axis)
+      if (!axis) {
+        errors.push(`${label}: panelTabs[${i}] 引用了不存在的状态轴 "${item.axis}"`)
+        return
+      }
+      if (axis.control !== 'segment') {
+        errors.push(`${label}: panelTabs[${i}] 轴 "${item.axis}" 必须是 segment 轴`)
+      }
+      const hit = (axis.options || []).some(option => String(option.value) === String(item.value))
+      if (!hit) errors.push(`${label}: panelTabs[${i}] 的值 "${item.value}" 不在状态轴 "${item.axis}" 的选项内`)
+    })
+    const control = widget.panelControl
+    if (control !== undefined) {
+      if (!control || typeof control !== 'object' || Array.isArray(control)) {
+        errors.push(`${label}: panelControl 必须是对象`)
+        return
+      }
+      if (control.type !== undefined && control.type !== 'select') {
+        errors.push(`${label}: panelControl.type 目前只支持 "select"`)
+      }
+      const axis = axisMap.get(control.axis)
+      if (!axis) {
+        errors.push(`${label}: panelControl 引用了不存在的状态轴 "${control.axis}"`)
+        return
+      }
+      if (axis.control !== 'segment') {
+        errors.push(`${label}: panelControl 轴 "${control.axis}" 必须是 segment 轴`)
+      }
+    }
+  }
   const checkWidgetBindings = (widget, label) => {
     checkDrill(widget, label)
     checkChartAxis(widget, label)
+    checkPanelControls(widget, label)
   }
   const mainWidgets = flattenWidgets(spec.layout)
+  const responderWidgets = [...mainWidgets]
+  for (const axis of axes) {
+    for (const option of axis.options) {
+      if (isPlainObject(option.layout)) responderWidgets.push(...flattenWidgets(option.layout))
+    }
+  }
   for (const widget of mainWidgets) {
     checkWidgetBindings(widget, widget.id || `${widget.type || '组件'}`)
   }
-  // 声明了 chart 轴却没有组件响应点击时提示，避免轴只能被 hash/代码手动切换
+  // 声明了 chart 轴却没有组件响应点击时提示，避免轴只能被 hash/代码手动切换。
+  // 响应组件可能只存在于某个状态页布局里，所以主布局 + 所有状态布局一起找。
   for (const axis of axes) {
     if (axis.control !== 'chart') continue
-    if (!mainWidgets.some(widget => widget.stateAxis === axis.name)) {
+    if (!responderWidgets.some(widget => widget.stateAxis === axis.name)) {
       warnings.push(`state.axes.${axis.name}: control:"chart" 没有组件通过 stateAxis 响应点击`)
     }
   }

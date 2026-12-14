@@ -185,9 +185,13 @@ function buildChartMatrix(signals, b) {
   ].filter(Boolean)
   const blocks = []
   if (charts.length) {
-    const perRow = charts.length <= 4 ? 2 : 3
+    // 图表矩阵也需要主视觉：第一张图放大，其余再按矩阵排，避免所有面板等权堆叠
+    const hero = charts.shift()
+    const second = charts.shift()
+    blocks.push(row([weigh(hero, 1.8), second ? weigh(second, 1) : null].filter(Boolean), 1.2))
+    const perRow = charts.length <= 3 ? 2 : 3
     for (let i = 0; i < charts.length; i += perRow) {
-      blocks.push(row(charts.slice(i, i + perRow), 1))
+      blocks.push(row(charts.slice(i, i + perRow), 0.9))
     }
   }
   if (extra.length) blocks.push(row(extra, 0.8))

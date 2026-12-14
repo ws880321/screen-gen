@@ -26,6 +26,8 @@ const VIEW_BY_TYPE = {
   list: 'GoList',
   flow: 'GoFlow',
   hero: 'GoDecorator',
+  scene: 'GoDecorator',
+  figure: 'GoDecorator',
   text: 'GoText',
   custom: 'GoText',
   image: 'GoText',
@@ -113,16 +115,35 @@ export function buildScoreResult(spec, data = null) {
   })
 
   const stageBaseId = doc.layout?.type === 'stage' ? doc.layout.base?.id : null
+  // stage 的浮层卡片是底图的组合子件：它们与满屏底图的重叠是设计语义，
+  // 不参与 hero 面积比和重叠判定；底图本身才是这一屏的 hero。
+  const stageOverlayIds = doc.layout?.type === 'stage'
+    ? new Set((doc.layout.overlay || []).flatMap(item => flattenWidgets(item)).map(node => node.id))
+    : null
   for (const { node, rect } of resolved) {
-    // stage 底图本来就是满屏背景，浮层与它的重叠是设计语义，不是布局冲突
-    const ext = stageBaseId && node.id === stageBaseId ? { compositeChild: true, bleed: true } : null
+    let ext = null
+    if (stageBaseId && node.id === stageBaseId) ext = { bleed: true }
+    else if (stageOverlayIds?.has(node.id)) ext = { compositeChild: true }
     components.push(componentOf(node, rect, ext))
   }
+  const pageAxis = spec.state?.axes?.page
+  const pages = Array.isArray(pageAxis?.options) && pageAxis.options.length > 1
+    ? pageAxis.options.map(option => {
+      const list = flattenWidgets(option.layout || doc.layout)
+      return {
+        value: option.value,
+        label: option.label || String(option.value),
+        componentCount: list.length,
+        types: [...new Set(list.map(item => item.type))],
+      }
+    })
+    : null
   return {
     ok: true,
     page: axes.length ? axes[0].name : 'page',
     componentCount: components.length,
     components,
+    ...(pages ? { pages } : {}),
     warnings: (checked.warnings || []).map(item => (
       typeof item === 'string' ? { code: 'W', message: item } : item
     )),

@@ -61,7 +61,7 @@ function Kpi(node, rect, ctx) {
   const tone = node.tone === 'danger' || node.tone === 'warning' || node.tone === 'success'
     ? ` tone-${node.tone}`
     : ''
-  let variant = ['ring', 'plate', 'odometer', 'compare'].includes(node.variant) ? node.variant : 'number'
+  let variant = ['ring', 'plate', 'odometer', 'compare', 'hex', 'cylinder'].includes(node.variant) ? node.variant : 'number'
   if (variant === 'ring' && rect.h < 155) variant = 'number'
   if (variant === 'compare' && rect.h < 120) variant = 'number'
   const toneColor = tone
@@ -92,6 +92,14 @@ function Kpi(node, rect, ctx) {
         : `<span class="kpi-odometer-sep">${esc(ch)}</span>`
     )).join('')}${unit}</div>`
   }
+  else if (variant === 'cylinder') {
+    showSpark = false
+    const numeric = Number(node.value)
+    const max = Number(node.max) > 0 ? Number(node.max) : 100
+    const pct = Number.isFinite(numeric) ? Math.max(0, Math.min(100, (numeric / max) * 100)) : 0
+    content = `<div class="kpi-cyl" style="--cyl-pct:${pct.toFixed(2)}%;--cyl-color:${attr(toneColor)}">`
+      + `<i class="kpi-cyl-fill" aria-hidden="true"></i><b>${esc(value)}</b>${unit}</div>`
+  }
   else if (variant === 'compare') {
     showSpark = false
     const actual = Number(node.value)
@@ -114,7 +122,10 @@ function Kpi(node, rect, ctx) {
     + deltaHtml
     + (showSpark ? sparkHtml : '')
     + '</div>'
-  return panel(node, rect, body, ctx, { className: 'w-kpi', title: false })
+  if (node.layout === 'ticker') {
+    return panel(node, rect, body, ctx, { className: 'w-kpi is-ticker', title: false, bare: true, linkGroup: node.linkGroup })
+  }
+  return panel(node, rect, body, ctx, { className: 'w-kpi', title: false, linkGroup: node.linkGroup })
 }
 
 /** 演示值遵守常见单位/语义，避免出现 954%、419 km/h 这类明显失真。 */
@@ -179,15 +190,17 @@ export default {
     const numeric = typeof node.value === 'number' ? node.value : Number(node.value)
     // 同比/增速本身可以是负值；只有占比类百分比才要求 0–100
     const changeMetric = /同比|增速|增长|变化|波动|差/.test(String(node.title || ''))
-    if (node.unit === '%' && Number.isFinite(numeric) && (numeric > 100 || (numeric < 0 && !changeMetric))) {
-      warn(`${label}: 百分比 value ${node.value} 超出 0–100，请确认单位或口径`)
+    // 自给率/覆盖率这类指标可以超过 100；显式 max 视为口径上限
+    const percentMax = Number.isFinite(Number(node.max)) && Number(node.max) > 100 ? Number(node.max) : 100
+    if (node.unit === '%' && Number.isFinite(numeric) && (numeric > percentMax || (numeric < 0 && !changeMetric))) {
+      warn(`${label}: 百分比 value ${node.value} 超出 0–${percentMax}，请确认单位或口径`)
     }
     if (node.spark !== undefined) {
       if (!Array.isArray(node.spark)) err(`${label}: spark 必须是数组`)
       else checkNumericList(node.spark, label, 'spark', err, warn)
     }
-    if (node.variant !== undefined && !['number', 'ring', 'plate', 'odometer', 'compare'].includes(node.variant)) {
-      err(`${label}: variant 只能是 number / ring / plate / odometer / compare`)
+    if (node.variant !== undefined && !['number', 'ring', 'plate', 'odometer', 'compare', 'hex', 'cylinder'].includes(node.variant)) {
+      err(`${label}: variant 只能是 number / ring / plate / odometer / compare / hex / cylinder`)
     }
     if (node.variant === 'compare' && !isNumericLike(node.target)) {
       err(`${label}: variant "compare" 需要数字 target`)

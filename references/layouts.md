@@ -345,13 +345,16 @@
 
 - `rect` 是设计舞台坐标（默认 1920×1080；`stage.design` 可改），支持 px 数字或百分比字符串。
 - `overlay` 的每一项可以是单个组件，也可以是 **row / col 容器**；容器同样写 `rect`，内部再按 `weight` 分配。左侧指标列、右侧告警列、底部三卡这种结构直接用容器，不要拆成十几个绝对定位组件。
-- **地图主显示区保护（opt-in）**：`stage.base` 是 `map` 时，只有显式写 `stage.safeArea` 才启用遮挡校验，浮层覆盖该区域直接 error。省略 `safeArea` 时不做校验（旧 stage 屏行为不变）。推荐值 `18.75% / 9.63% / 62.5% / 59.26%`；类 3D 大屏的左右栏、底部栏应放在安全区外。
+- **地图主显示区保护**：`stage.base` 是 `map` 时，渲染器默认按左右侧栏和上下横带自动计算安全区，地图只画在空闲矩形里；`globe` / `hero` 浮层也会被收进安全区，不再被底部横带盖住。显式写 `stage.safeArea`（对象）可自定义地图区域，并让 `check` 对覆盖该区域的浮层直接报错；写 `false` 关闭自动收边。推荐值 `18.75% / 9.63% / 62.5% / 59.26%`；类 3D 大屏的左右栏、底部栏应放在安全区外。
+- 满屏底图不显示面板标题栏：`stage.base` 地图、`bleed` 地图和 `globe` 默认只把 `title` 当 aria-label；需要标题时显式写 `titleBar:true`。
 - `panel`：`solid`（默认）/ `translucent`（半透明磨砂）/ `none`（无底板）。
 - `base` 可以是 `map`、`image` 或 `media:"video"` 的 image；静态 3D 场景用图片/视频铺满，HUD 用 overlay 压在上面。图片/视频底图会自动铺满（无需 `bleed`），本地文件会复制到 `dist/assets/media/`，参考 `templates/hero-media.json`。
 - 视频监控面板参考 `templates/video-panel.json`：`base` 写 `media:"video"` + `poster`，标题/状态/时间/指标分别用 `text` / `status` / `metrics` / `kpi` 浮层；没有 `src` 时自动降级为封面，不会出破图。
 - `bleed: true` 的底图去掉面板内边距、边框与阴影，图表直接铺满。
 - 顶部“标题左 + 页签中 + 时钟右”：顶层写 `"header": {"layout": "left", "tabs": "inline"}`，视图轴写 `"nav": "center"`；右上角状态胶囊用 `header.chips`。
-- 浮层可重叠地图，但关键地图操作区（右下角控制条）不要被盖住。
+- 左右 `col` 浮层会自动补齐到内容区上下沿，不需要手写满高；同一 x 带上下还有其它浮层时不会强拉。
+- 地图不要放进又宽又扁的格子：`row`/`grid` 里地图格子的长宽比建议 1.2–1.6，超过 2.2 时 `check` 会告警（地图按短边缩放，两边会空）。自动布局会优先给地图中心大位；显式 grid 需要自己让地图跨两行或收窄所在列。
+- 浮层默认不压地图安全区；确实要地图铺在浮层下面时写 `safeArea: false`。关键地图操作区（右下角控制条）仍不要被盖住。
 
 
 ## 9.5 左轨 + 主画布（rail）
@@ -395,7 +398,7 @@
 - `leftWidth` / `rightWidth` 是占内容区宽度比例，默认 0.18；`topHeight` / `bottomHeight` 是高度比例，默认 0.12 / 0.20。
 - `hero` 必填，可以是 map / image / video / chart 等；左右/顶/底数组可省略。
 - 适合图 1/2/3/5/8/9/10/12/14 这类构图；如果浮层位置必须自由压在地图上，用 `stage`。
-- 与 `stage` 的区别：`hero-rails` 用结构自动留出安全区，不需要写 `safeArea`；`stage` 用绝对坐标，想校验地图遮挡需显式写 `safeArea`（opt-in）。
+- 与 `stage` 的区别：`hero-rails` 用结构自动留出安全区；`stage` 用绝对坐标，地图安全区默认按浮层自动计算，可用 `safeArea` 对象覆盖或写 `false` 关闭。
 
 ### Bento 不规则网格
 

@@ -114,6 +114,7 @@ function parseArgs(argv) {
     demo: true,
     layoutRecipe: null,
     screenshot: null,
+    pages: false,
     json: false,
     force: false,
     timing: false,
@@ -153,6 +154,7 @@ function parseArgs(argv) {
         opts.screenshot = next && !next.startsWith('-') ? argv[++i] : ''
         break
       }
+      case '--pages': opts.pages = true; break
       case '--timing': opts.timing = true; break
       case '--json': opts.json = true; break
       case '-h':
@@ -169,7 +171,7 @@ function parseArgs(argv) {
   return opts
 }
 
-function findChromes() {
+export function findChromes() {
   const list = []
   const add = candidate => {
     if (candidate && !list.includes(candidate)) list.push(candidate)
@@ -191,7 +193,7 @@ function findChromes() {
   return list
 }
 
-export function takeScreenshot(htmlPath, target, size = null) {
+export function takeScreenshot(htmlPath, target, size = null, hash = '') {
   const width = Number(size?.outputWidth) || Number(size?.width) || 1920
   const height = Number(size?.outputHeight) || Number(size?.height) || 1080
   const chromes = findChromes()
@@ -200,7 +202,7 @@ export function takeScreenshot(htmlPath, target, size = null) {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true })
   // ?still 关闭进场/滚动等装饰动效，避免无头浏览器在动画中途截图（虚化/空面板）
-  const url = pathToFileURL(htmlPath).href + '?still'
+  const url = pathToFileURL(htmlPath).href + '?still' + (hash ? `#${hash}` : '')
   // 动画多的大屏在软件光栅化下可能要一分钟以上；compositor 相关开关能让截图稳定退出
   const args = [
     '--headless=new',
@@ -363,6 +365,16 @@ function main() {
   if (screenshotTarget && renderResult) {
     screenshot = takeScreenshot(htmlPath, screenshotTarget, renderResult.stage)
     if (!screenshot.ok && !errors.length) warnings.push(screenshot.error)
+    const pageAxis = spec.state?.axes?.page
+    if (opts.pages && pageAxis?.options?.length > 1) {
+      const parsed = path.parse(screenshotTarget)
+      for (const option of pageAxis.options) {
+        const file = path.join(parsed.dir, `${parsed.name}-${option.value}${parsed.ext || '.png'}`)
+        const shot = takeScreenshot(htmlPath, file, renderResult.stage, `${encodeURIComponent('page')}=${encodeURIComponent(option.value)}`)
+        if (shot.ok) console.log(`✓ 页面截图 ${path.relative(process.cwd(), file)}`)
+        else warnings.push(`页面截图失败（${option.label || option.value}）：${shot.error}`)
+      }
+    }
   }
 
   const ok = errors.length === 0 && requirementsPass

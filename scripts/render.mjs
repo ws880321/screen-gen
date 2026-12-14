@@ -25,12 +25,14 @@ import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
-import { STAGE, applyLayoutProfile, assignIds, flattenWidgets, frameFor, resolveDocLayout, resolveLayout, resolveStage, stageCssVars } from './lib/layout.mjs'
+import { STAGE, applyLayoutProfile, assignIds, flattenWidgets, frameForDoc, resolveDocLayout, resolveLayout, resolveStage, stageCssVars } from './lib/layout.mjs'
+import { normalizeHeaderTabs, resolveHeaderLayout } from './lib/header.mjs'
 import { clientLiveTag } from './lib/client-live.mjs'
 import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN } from './lib/runtime.mjs'
+import { THREE_RUNTIME_FN } from './lib/three-runtime.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
 
@@ -44,6 +46,8 @@ import { resolveMediaAssets } from './lib/media.mjs'
 import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
+import { iconSvg } from './lib/icons.mjs'
+import { buildMotionHtml, motionHtmlName } from './lib/motion.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -190,6 +194,36 @@ function safeJson(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
+const THREE_VENDOR = [
+  { path: 'assets/vendor/three.min.js', source: 'vendor/three.min.js' },
+  { path: 'assets/vendor/three-map-3d/index.global.min.js', source: 'vendor/three-map-3d/index.global.min.js' },
+]
+
+/** engine:"three" 的 vendor 脚本：inline 内联 / shared 落盘，cdn 明确拒绝。 */
+function threeScripts(hasThree, assetMode, assetBase, externalAssets, inline) {
+  if (!hasThree) return ''
+  if (assetMode === 'cdn') {
+    throw new Error('engine "three" 不支持 --assets cdn：three 没有随包 CDN；请使用 inline（单文件）或 shared')
+  }
+  const runtime = `<script>${THREE_RUNTIME_FN}</script>`
+  if (assetMode === 'shared') {
+    for (const item of THREE_VENDOR) externalAssets.push({ ...item })
+    return THREE_VENDOR.map(item => `<script src="${assetBase}/${item.source}"></script>`).join('') + runtime + '\n'
+  }
+  return THREE_VENDOR.map(item => `<script>${inline(item.source)}</script>`).join('') + runtime + '\n'
+}
+
+const THREE_INLINE_BUDGET = 5 * 1024 * 1024
+
+/** three 单文件超过 5 MB 时明确报错，避免交付一个体积失控的 HTML。 */
+function assertThreeBudget(html, hasThree, assetMode) {
+  if (!hasThree || assetMode !== 'inline') return
+  const bytes = Buffer.byteLength(html, 'utf8')
+  if (bytes > THREE_INLINE_BUDGET) {
+    throw new Error(`engine "three" 内联单文件 ${(bytes / 1048576).toFixed(2)} MB，超过 5 MB 预算；请改用 --assets shared`)
+  }
+}
+
 /** 自定义 GeoJSON：从 assets/geo/<name>.json 读取，和内置省图一样内联。 */
 function customGeoKeys(widgets) {
   const keys = new Set()
@@ -208,6 +242,16 @@ function customGeoTag(keys) {
   return `<script>window.__GEO_CUSTOM__=${safeJson(maps)};</script>`
 }
 
+/** 没有 ECharts 时不要把自定义底图写进 __GEO_CUSTOM__，否则运行时会尝试 registerMap。 */
+function threeCustomGeoTag(keys) {
+  if (!keys || !keys.length) return ''
+  const maps = {}
+  for (const key of keys) {
+    maps[key] = JSON.parse(readAsset(`geo/${key}.json`))
+  }
+  return `<script>window.__THREE_GEO_CUSTOM__=${safeJson(maps)};</script>`
+}
+
 const customFeatureCache = new Map()
 function customGeoFeatures(name) {
   if (!name) return []
@@ -222,6 +266,13 @@ function customGeoFeatures(name) {
   return customFeatureCache.get(name)
 }
 
+function stateAxesOf(doc) {
+  const raw = doc?.state?.axes
+  if (!raw) return []
+  const list = Array.isArray(raw) ? raw : Object.entries(raw).map(([name, axis]) => ({ name, ...axis }))
+  return list.filter(axis => axis && (axis.control || 'segment') === 'segment')
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -232,23 +283,89 @@ function escapeHtml(value) {
 
 /* ---------------- 骨架 ---------------- */
 
-function renderStateControls(state, hiddenAxes = []) {
-  const groupHtml = axis => `<div class="seg" role="group" aria-label="${escapeHtml(axis.label)}">`
-    + axis.options.map(option => {
-      const active = String(option.value) === String(axis.default)
-      const hint = option.hint ? ` title="${escapeHtml(option.hint)}"` : ''
-      return `<button type="button" class="seg-btn${active ? ' is-active' : ''}"`
-        + ` data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}"`
-        + ` aria-pressed="${active}"${hint}>${escapeHtml(option.label)}</button>`
+function renderStateSlots(state, hiddenAxes = [], model = null) {
+  const buttonHtml = (axis, option) => {
+    const active = String(option.value) === String(axis.default)
+    const hint = option.hint ? ` title="${escapeHtml(option.hint)}"` : ''
+    const icon = option.icon ? `<span class="seg-icon">${iconSvg(option.icon)}</span>` : ''
+    return `<button type="button" class="seg-btn${active ? ' is-active' : ''}"`
+      + ` data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}"`
+      + ` aria-pressed="${active}"${hint}>${icon}<span>${escapeHtml(option.label)}</span></button>`
+  }
+  const groupHtml = (axis, list = axis.options, styleOverride = null, limit = 0) => {
+    const style = axis.tabsStyle || styleOverride || model?.style
+    const cls = ['seg', style === 'bevel' && 'is-bevel', style === 'underline' && 'is-underline', style === 'chip' && 'is-chip'].filter(Boolean).join(' ')
+    const render = options => `<div class="${cls}" role="group" aria-label="${escapeHtml(axis.label)}">`
+      + options.map(option => buttonHtml(axis, option)).join('')
+      + '</div>'
+    const overflow = model?.tabs?.overflow || 'more'
+    if (limit > 0 && overflow !== 'none' && list.length > limit) {
+      const visible = list.slice(0, Math.max(1, limit - 1))
+      const rest = list.slice(visible.length)
+      return `<span class="seg-wrap">${render(visible)}`
+        + `<details class="seg-more is-${style}"><summary>更多</summary>`
+        + `<div class="seg-more-menu">${render(rest)}</div></details></span>`
+    }
+    return render(list)
+  }
+  const limit = model?.tabs?.max || 0
+  const visible = state.axes.filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
+  const byName = name => visible.find(axis => axis.name === name)
+  const pick = names => (names || []).map(byName).filter(Boolean)
+  const primaryAxes = model?.primary?.axes?.length
+    ? pick(model.primary.axes.map(axis => axis.name))
+    : visible.filter(axis => axis.nav === 'center')
+  const secondaryAxes = model?.secondary?.axes?.length
+    ? pick(model.secondary.axes.map(axis => axis.name))
+    : visible.filter(axis => axis.nav === 'right')
+  const filterAxes = model?.filters?.axes?.length
+    ? pick(model.filters.axes.map(axis => axis.name))
+    : visible.filter(axis => !axis.nav)
+  const bottomAxes = model?.bottom?.axes?.length
+    ? pick(model.bottom.axes.map(axis => axis.name))
+    : visible.filter(axis => axis.nav === 'bottom')
+  const style = model?.style || 'pill'
+
+  const filterGroups = filterAxes.map(axis => groupHtml(axis, axis.options, style, model?.filters?.folded ? 0 : limit)).join('')
+  const filters = model?.filters?.folded && filterGroups
+    ? `<details class="seg-more is-filter"><summary>筛选</summary><div class="seg-more-menu">${filterGroups}</div></details>`
+    : filterGroups
+  const secondary = secondaryAxes.map(axis => groupHtml(axis, axis.options, style, limit)).join('')
+  const bottom = bottomAxes.map(axis => groupHtml(axis, axis.options, style, limit)).join('')
+
+  let primary = ''
+  let splitLeft = ''
+  let splitRight = ''
+  if (model?.position === 'split' && primaryAxes.length) {
+    splitLeft = primaryAxes.map(axis => {
+      const cut = Math.ceil((axis.options || []).length / 2)
+      return groupHtml(axis, (axis.options || []).slice(0, cut), style, limit)
     }).join('')
-    + '</div>'
-  const usable = state.axes.filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
-  const left = usable.filter(axis => !axis.nav).map(groupHtml).join('')
-  const center = usable.filter(axis => axis.nav === 'center').map(groupHtml).join('')
-  const right = usable.filter(axis => axis.nav === 'right').map(groupHtml).join('')
-  return (left ? `<div class="state-controls" id="state-controls">${left}</div>` : '')
-    + (center ? `<div class="state-nav is-center" id="state-nav-center">${center}</div>` : '')
-    + (right ? `<div class="state-nav" id="state-nav">${right}</div>` : '')
+    splitRight = primaryAxes.map(axis => {
+      const cut = Math.ceil((axis.options || []).length / 2)
+      return groupHtml(axis, (axis.options || []).slice(cut), style, limit)
+    }).join('')
+  }
+  else {
+    primary = primaryAxes.map(axis => groupHtml(axis, axis.options, style, limit)).join('')
+  }
+  return { primary, splitLeft, splitRight, secondary, filters, bottom }
+}
+
+function headerTabsBottom(doc) {
+  const tabs = normalizeHeaderTabs(doc?.header || {})
+  return tabs.position === 'bottom-bar' || tabs.legacy === 'bottom'
+}
+
+/** 底部导航：底部导航带要隐藏页脚，避免两行文字叠在一起 */
+function stageHasBottomNav(doc, state) {
+  const axes = state?.axes || Object.entries(doc?.state?.axes || {}).map(([name, axis]) => ({ name, ...axis }))
+  return axes.some(axis => (axis.control || 'segment') === 'segment'
+    && (axis.nav === 'bottom' || (headerTabsBottom(doc) && axis.nav === 'center')))
+}
+
+function stageNavClass(doc, state) {
+  return stageHasBottomNav(doc, state) ? ' has-bottom-nav' : ''
 }
 
 /** 天气默认值：不联网，显示演示值，页脚会标注 */
@@ -331,22 +448,71 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
       + `<button type="button" class="state-back" id="state-back" hidden>${escapeHtml(backLabel)}</button>`
     : ''
   const headerLayout = spec.header && spec.header.layout === 'left' ? ' is-left' : ''
-  const tabsInline = spec.header && spec.header.tabs === 'inline' ? ' is-tabs-inline' : ''
+  const tabsConfig = normalizeHeaderTabs(spec.header || {})
+  const tabsInline = tabsConfig.legacy === 'inline' ? 'is-tabs-inline' : ''
+  const tabsAuto = ''
+  const compact = spec.header && spec.header.compact ? 'is-compact' : ''
+  // 左标题头部没有头部左侧余量，meta split 会压到标题，只在中置标题时启用
+  const metaSplit = spec.header && spec.header.meta === 'split' && !headerLayout
+  const clockOff = spec.header && spec.header.clock === false
   const chips = Array.isArray(spec.header?.chips) ? spec.header.chips.filter(item => item && item.label).slice(0, 4) : []
   const chipsHtml = chips.map(item => {
     const tone = ['ok', 'warn', 'bad'].includes(item.tone) ? item.tone : 'accent'
     return `<span class="hud-chip is-${tone}">${escapeHtml(item.label)}</span>`
   }).join('')
+  const actions = Array.isArray(spec.header?.actions) ? spec.header.actions : []
+  const actionHtml = actions.includes('home')
+    ? `<a class="hud-action" href="#" aria-label="返回首页" title="返回首页">${iconSvg('home', 'hud-action-icon')}</a>`
+    : ''
+  const clockHtml = clockOff ? '' : '<b id="clock">--:--:--</b>'
+  // 2925 风格：天气在左、日期在右、标题居中
+  const leftHud = metaSplit
+    ? `${weatherHtml}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}`
+    : `${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}`
+  const rightHud = metaSplit
+    ? `${actionHtml}${chipsHtml}${right}${date}${clockHtml}`
+    : `${actionHtml}${chipsHtml}${weatherHtml}${right}${clockHtml}`
   const titleStyle = spec.header && spec.header.titleMaxWidth
     ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
     : ''
   const titleLen = [...String(spec.title || '')].length
   const titleClass = titleLen > 16 ? ' class="is-long"' : ''
-  return `<header class="screen-header${state ? ' has-state' : ''}${headerLayout}${tabsInline}" data-header-layout="${headerLayout ? 'left' : 'center'}">`
-    + `<div class="hud hud-left">${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}</div>`
-    + `<div class="title-wrap"${titleStyle}><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${subtitle}</div>`
-    + `<div class="hud hud-right">${chipsHtml}${weatherHtml}${right}<b id="clock">--:--:--</b></div>`
-    + `${state ? renderStateControls(state, hiddenAxes) : ''}`
+
+  const stage = resolveStage(spec)
+  const model = resolveHeaderLayout(spec, state, hiddenAxes, { stage })
+  const slots = state
+    ? renderStateSlots(state, hiddenAxes, model)
+    : { primary: '', splitLeft: '', splitRight: '', secondary: '', filters: '', bottom: '' }
+  const primaryHtml = model.position === 'none'
+    ? ''
+    : model.position === 'split'
+      ? (slots.splitLeft ? `<div class="state-nav is-split-left" id="state-nav-center">${slots.splitLeft}</div>` : '')
+        + (slots.splitRight ? `<div class="state-nav is-split-right">${slots.splitRight}</div>` : '')
+      : (slots.primary ? `<div class="state-nav is-center" id="state-nav-center">${slots.primary}</div>` : '')
+  const filterHtml = slots.filters
+    ? `<div class="header-slot slot-tabs-filters"><div class="state-controls" id="state-controls">${slots.filters}</div></div>`
+    : ''
+  const secondaryHtml = slots.secondary
+    ? `<div class="header-slot slot-tabs-secondary"><div class="state-nav" id="state-nav">${slots.secondary}</div></div>`
+    : ''
+  const primarySlot = primaryHtml
+    ? `<div class="header-slot slot-tabs-primary">${primaryHtml}</div>`
+    : ''
+  const bottomHtml = slots.bottom
+    ? `<div class="header-slot slot-tabs-bottom"><div class="state-nav is-bottom" id="state-nav-bottom">${slots.bottom}</div></div>`
+    : ''
+  const headerClasses = ['screen-header', state ? 'has-state' : '', ...model.classes, tabsInline, tabsAuto, compact]
+    .filter(Boolean)
+    .join(' ')
+  return `<header class="${headerClasses}" data-header-layout="${headerLayout ? 'left' : 'center'}"`
+    + ` data-tabs-pos="${model.position}" data-tabs-style="${model.style}" style="${model.styleVars}">`
+    + `<div class="hud hud-left header-slot slot-left-meta">${leftHud}</div>`
+    + `<div class="title-wrap header-slot slot-title"${titleStyle}><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${subtitle}</div>`
+    + `<div class="hud hud-right header-slot slot-actions">${rightHud}</div>`
+    + filterHtml
+    + secondaryHtml
+    + primarySlot
+    + bottomHtml
     + '</header>'
 }
 
@@ -463,12 +629,131 @@ function stageBaseIdOf(doc) {
   return doc?.layout?.type === 'stage' ? (doc.layout.base?.id || null) : null
 }
 
+/** 主视觉浮层：地图底图之外的 globe / hero，也按安全区收边 */
+function isStageHero(node) {
+  return !!node && (node.type === 'globe' || node.type === 'hero')
+}
+
+/** 浮层子树里是否含主视觉；含主视觉的浮层不参与安全区扣减 */
+function containsStageHero(item) {
+  return flattenWidgets(item).some(isStageHero)
+}
+
+function collectOverlayRects(node, out = []) {
+  if (!node || typeof node !== 'object') return out
+  if (node.rect && Number.isFinite(Number(node.rect.w))) {
+    out.push({
+      x: Number(node.rect.x),
+      y: Number(node.rect.y),
+      w: Number(node.rect.w),
+      h: Number(node.rect.h),
+    })
+  }
+  for (const key of ['children', 'overlay', 'top', 'left', 'right', 'bottom', 'ring']) {
+    const list = node[key]
+    if (Array.isArray(list)) list.forEach(child => collectOverlayRects(child, out))
+  }
+  return out
+}
+
+function safeLength(value, total) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim().endsWith('%')) {
+    return (Number.parseFloat(value) / 100) * total
+  }
+  return Number(value)
+}
+
+/**
+ * stage 安全区：侧栏和上下横带占掉的区域不再给地图/主视觉使用。
+ * 静态渲染和 stateful 多页面渲染共用这一份计算，避免两条路径行为不一致。
+ */
+export function stageSafeRect(doc, resolved) {
+  if (doc?.layout?.type !== 'stage' || !Array.isArray(doc.layout.overlay)) return null
+  const stage = resolveStage(doc)
+  const body = frameForDoc(doc, null, stage).body
+  const overlays = []
+  for (const item of doc.layout.overlay) {
+    if (!item || containsStageHero(item)) continue
+    collectOverlayRects(item, overlays)
+  }
+  let left = body.x
+  let right = body.x + body.w
+  let top = body.y
+  let bottom = body.y + body.h
+  for (const r of overlays) {
+    const cx = r.x + r.w / 2
+    if (r.h >= body.h * 0.5 && cx < body.x + body.w / 2) left = Math.max(left, r.x + r.w)
+    if (r.h >= body.h * 0.5 && cx > body.x + body.w / 2) right = Math.min(right, r.x)
+    if (r.w >= body.w * 0.3 && r.y < body.y + body.h * 0.3) top = Math.max(top, r.y + r.h)
+    if (r.w >= body.w * 0.3 && r.y + r.h > body.y + body.h * 0.7) bottom = Math.min(bottom, r.y)
+  }
+  if (right - left < 120 || bottom - top < 120) return null
+  return {
+    x: left + 8,
+    y: top + 8,
+    w: Math.max(120, right - left - 16),
+    h: Math.max(120, bottom - top - 16),
+  }
+}
+
+function fitRectInto(rect, safe) {
+  const inside = rect.x >= safe.x - 0.5 && rect.y >= safe.y - 0.5
+    && rect.x + rect.w <= safe.x + safe.w + 0.5 && rect.y + rect.h <= safe.y + safe.h + 0.5
+  if (inside) return rect
+  const scale = Math.min(1, safe.w / rect.w, safe.h / rect.h)
+  const w = rect.w * scale
+  const h = rect.h * scale
+  let x = rect.x + (rect.w - w) / 2
+  let y = rect.y + (rect.h - h) / 2
+  x = Math.max(safe.x, Math.min(x, safe.x + safe.w - w))
+  y = Math.max(safe.y, Math.min(y, safe.y + safe.h - h))
+  return { x, y, w, h }
+}
+
+/**
+ * 把安全区落到具体节点上：
+ * - map 底图 → safeRect，ECharts 用它决定 layoutCenter/layoutSize
+ * - globe / hero 浮层 → 收进安全区，避免被侧栏或底部横带盖住
+ */
+export function applyStageSafeArea(doc, resolved) {
+  if (!doc || doc.layout?.type !== 'stage' || !Array.isArray(resolved)) return
+  if (doc.layout.safeArea === false) return
+  const stage = resolveStage(doc)
+  const explicit = doc.layout.safeArea && typeof doc.layout.safeArea === 'object'
+    ? {
+      x: safeLength(doc.layout.safeArea.x, stage.width),
+      y: safeLength(doc.layout.safeArea.y, stage.height),
+      w: safeLength(doc.layout.safeArea.w, stage.width),
+      h: safeLength(doc.layout.safeArea.h, stage.height),
+    }
+    : null
+  const safe = explicit && [explicit.x, explicit.y, explicit.w, explicit.h].every(Number.isFinite) && explicit.w > 0 && explicit.h > 0
+    ? explicit
+    : stageSafeRect(doc, resolved)
+  if (!safe) return
+  const base = doc.layout.base
+  if (base?.type === 'map') {
+    const baseNode = resolved.find(({ node }) => node.id === base.id)?.node
+    if (baseNode) baseNode.safeRect = safe
+  }
+  // 显式 safeArea 只约束地图；自动安全区才顺带收边 globe / hero 浮层
+  if (explicit) return
+  for (const item of doc.layout.overlay || []) {
+    if (!isStageHero(item)) continue
+    const entry = resolved.find(({ node }) => node === item || (item.id && node.id === item.id))
+    if (entry) entry.rect = fitRectInto(entry.rect, safe)
+  }
+}
+
 function renderStageBody(doc, options = {}) {
   const theme = resolveDocTheme(doc)
   const stage = resolveStage(doc)
-  const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
+  const resolved = resolveLayout(doc.layout, frameForDoc(doc, null, stage).body, stage)
+  applyStageSafeArea(doc, resolved)
   const ctx = {
     theme,
+    stateAxes: stateAxesOf(doc),
     charts: [],
     seq: 0,
     allowHtml: !!options.allowHtml,
@@ -715,7 +1000,7 @@ function renderStaticHtml(spec, options = {}) {
     assetBase,
     tilesEnabled,
   })
-  const rectIssues = checkRects(resolved)
+  const rectIssues = checkRects(resolved, { spec: mergeResult.doc })
   stageNotes(validation, resolved)
   timing?.add('render')
 
@@ -748,6 +1033,9 @@ function renderStaticHtml(spec, options = {}) {
       echartsTag = `<script src="${ECHARTS_CDN}"></script>`
     }
   }
+
+  const hasThree = widgetList.some(w => w.type === 'map' && w.engine === 'three')
+  const threeTag = threeScripts(hasThree, assetMode, assetBase, externalAssets, inlineScript)
 
   // 内联/CDN 模式地图数据仍内联；shared 模式走 assets/china.js，避免每个屏幕各存一份
   const autoProvinces = hasMap ? collectAutoProvinces(mergeResult.doc, []) : []
@@ -785,7 +1073,10 @@ function renderStaticHtml(spec, options = {}) {
     }
   }
   const customKeys = customGeoKeys(widgetList)
-  if (customKeys.length) geoTag += customGeoTag(customKeys)
+  if (customKeys.length) {
+    // 有 ECharts 时沿用 __GEO_CUSTOM__；纯 three 页面改用独立全局，避免触发 registerMap
+    geoTag += charts.length || !hasThree ? customGeoTag(customKeys) : threeCustomGeoTag(customKeys)
+  }
 
   // shared 模式要允许加载同目录脚本（file:// 下 'self' 可能不匹配，补 file:）
   const scriptSrc = assetMode === 'cdn'
@@ -814,17 +1105,17 @@ ${SCREEN_CSS}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(mergeResult.doc, null)}>
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${orbitLinks}
 ${widgetsHtml}
-${renderFooter(mergeResult.doc, footerStats)}
+${stageHasBottomNav(mergeResult.doc, null) ? '' : renderFooter(mergeResult.doc, footerStats)}
 ${renderDrawer()}
 </div></div>
-${echartsTag}
+${threeTag}${echartsTag}
 ${geoTag}
 ${chartsTag}
 ${stageTag}
@@ -837,6 +1128,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
 `
 
   timing?.add('assemble')
+  assertThreeBudget(html, hasThree, assetMode)
 
   return {
     html,
@@ -857,6 +1149,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
     derives: prepared.derived,
     audit,
     hasMap,
+    hasThree,
     provinceGeo,
     externalAssets,
     tileSources,
@@ -1024,6 +1317,7 @@ function renderStatefulHtml(spec, options, state) {
   let baseValidation = null
   let baseStateIds = null
   let baseConnectors = []
+  let baseThree = {}
 
   for (const item of built) {
     // checkState 已单独做过，这里只校验这一份具体 doc；axisByName 供 hero.tabs 校验轴
@@ -1042,9 +1336,10 @@ function renderStatefulHtml(spec, options, state) {
 
     let resolved = null
     try {
-      resolved = resolveLayout(item.doc.layout, frameFor(baseStage).body, baseStage)
+      resolved = resolveLayout(item.doc.layout, frameForDoc(item.doc, null, baseStage).body, baseStage)
+      applyStageSafeArea(item.doc, resolved)
       for (const note of resolved.notes || []) add(warnings, seenWarnings, note)
-      for (const issue of checkRects(resolved)) {
+      for (const issue of checkRects(resolved, { spec: item.doc })) {
         const key = `${issue.id}:${issue.type}:${issue.level}:${issue.message}`
         if (seenRectIssues.has(key)) continue
         seenRectIssues.add(key)
@@ -1076,7 +1371,9 @@ function renderStatefulHtml(spec, options, state) {
     if (!baseStateIds) baseStateIds = stateIds
     const ctx = {
       theme,
+      stateAxes: stateAxesOf(item.doc),
       charts: [],
+      threeMaps: [],
       seq: 0,
       allowHtml,
       motion: item.doc.motion,
@@ -1137,7 +1434,13 @@ function renderStatefulHtml(spec, options, state) {
     }
     stateCharts.set(item.key, charts)
 
+    const threeData = {}
+    for (const entry of ctx.threeMaps || []) threeData[entry.el] = entry.data
+    const hasThreeData = Object.keys(threeData).length > 0
+    if (item.key === defaultKey) baseThree = threeData
+
     const stateEntry = {}
+    if (hasThreeData) stateEntry.three = threeData
     const docDiff = diffSummary(baseSummary, docSummary(item.doc, footerStats))
     if (Object.keys(docDiff).length) stateEntry.doc = docDiff
     if (!deepEqual(theme, baseTheme)) {
@@ -1245,6 +1548,8 @@ function renderStatefulHtml(spec, options, state) {
     states,
     stage: baseStage,
   }
+  // 只有真的存在 three 地图时才追加，避免改变普通有状态屏的字节与黄金哈希
+  if (Object.keys(baseThree).length) payload.threeBase = baseThree
 
   const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
   const hasConnectors = baseConnectors.length > 0
@@ -1268,6 +1573,8 @@ function renderStatefulHtml(spec, options, state) {
       echartsTag = `<script src="${ECHARTS_CDN}"></script>`
     }
   }
+  const hasThree = built.some(item => flattenWidgets(item.doc.layout).some(w => w.type === 'map' && w.engine === 'three'))
+  const threeTag = threeScripts(hasThree, assetMode, assetBase, externalAssets, inlineScript)
 
   let geoTag = ''
   let provinceGeo = null
@@ -1279,6 +1586,7 @@ function renderStatefulHtml(spec, options, state) {
       for (const province of provinceMaps) {
         const entry = provinceEntry(province)
         const json = inlineScript(`provinces/${entry.adcode}.json`)
+        geoTag += `<script src="${assetBase}/province-${entry.adcode}.js"></script>`
         externalAssets.push({
           path: `assets/province-${entry.adcode}.js`,
           content: `window.__GEO_PROVINCES__=window.__GEO_PROVINCES__||{};`
@@ -1301,7 +1609,9 @@ function renderStatefulHtml(spec, options, state) {
     }
   }
   const customKeys = customGeoKeys(built.flatMap(item => flattenWidgets(item.doc.layout)))
-  if (customKeys.length) geoTag += customGeoTag(customKeys)
+  if (customKeys.length) {
+    geoTag += chartEntries.length || !hasThree ? customGeoTag(customKeys) : threeCustomGeoTag(customKeys)
+  }
 
   const scriptSrc = assetMode === 'cdn'
     ? `'unsafe-inline' ${ECHARTS_CDN}`
@@ -1329,7 +1639,7 @@ ${SCREEN_CSS}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-chrome="${baseTheme.chrome || 'classic'}">
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}>
 ${headerHtml}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
@@ -1338,11 +1648,11 @@ ${orbitLinks}
 <div class="screen-widgets" id="screen-widgets">
 ${widgetsHtml}
 </div>
-${footerHtml}
+${stageHasBottomNav(base.doc, state) ? '' : footerHtml}
 ${themePanelHtml}
 ${renderDrawer()}
 </div></div>
-${echartsTag}
+${threeTag}${echartsTag}
 ${geoTag}
 ${chartsTag}
 ${stateTag}
@@ -1366,6 +1676,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
   }
 
   timing?.add('assemble')
+  assertThreeBudget(html, hasThree, assetMode)
 
   return {
     html,
@@ -1386,6 +1697,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
     derives: base.prepared.derived,
     audit,
     hasMap,
+    hasThree,
     externalAssets,
     provinceGeo,
     tileSources,
@@ -1403,16 +1715,19 @@ ${clientLive ? clientLiveTag(spec) : ''}
 
 export function renderVue(spec, options = {}) {
   const result = renderHtml(spec, options)
+  if (result.hasThree) {
+    throw new Error('engine "three" 暂不支持 --vue 产物：请用默认 HTML 输出，或先把 engine 改回 echarts')
+  }
   if (result.stateData) return renderStatefulVue(result)
   const { doc, charts, theme, hasMap, provinceGeo, stage } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${renderHeader(doc)}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderStageHtmlOnly(doc, theme, { allowHtml: options.allowHtml })}
-${renderFooter(doc, result.footerStats)}
+${stageHasBottomNav(doc, null) ? '' : renderFooter(doc, result.footerStats)}
 ${renderDrawer()}
   </div></div>
 </template>`
@@ -1504,7 +1819,7 @@ ${SCREEN_CSS}
 function renderStatefulVue(result) {
   const { doc, theme, hasMap, stage } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}">
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${result.headerHtml}
 <div class="header-band"></div>
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
@@ -1513,7 +1828,7 @@ ${renderOrbitLinks(result.baseConnectors, result.stage)}
 <div class="screen-widgets" id="screen-widgets">
 ${result.baseWidgetsHtml}
 </div>
-${result.footerHtml}
+${stageHasBottomNav(doc, null) ? '' : result.footerHtml}
 ${renderDrawer()}
   </div></div>
 </template>`
@@ -1555,9 +1870,10 @@ ${SCREEN_CSS}
 
 function renderStageHtmlOnly(doc, theme, options = {}) {
   const stage = resolveStage(doc)
-  const resolved = resolveLayout(doc.layout, frameFor(stage).body, stage)
+  const resolved = resolveLayout(doc.layout, frameForDoc(doc, null, stage).body, stage)
   const ctx = {
     theme,
+    stateAxes: stateAxesOf(doc),
     charts: [],
     seq: 0,
     allowHtml: !!options.allowHtml,
@@ -1606,6 +1922,8 @@ function usage() {
   --watch, -w         监听 spec / data / patch 变更并重渲染
   --json              以 JSON 输出结果（便于智能体解析）
   --vue               额外产出 Screen.vue
+  --motion            额外产出动画版 <name>.motion.html（默认 index.motion.html）；
+                      自动播放一次、无控制条，?still / reduced-motion 直接到终态
   --force             忽略 spec 校验错误强行渲染
   -h, --help          显示帮助
 `)
@@ -1635,6 +1953,7 @@ function parseArgs(argv) {
     json: false,
     splitViews: false,
     viewAxis: null,
+    motion: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -1716,6 +2035,9 @@ function parseArgs(argv) {
       case '--vue':
         opts.vue = true
         break
+      case '--motion':
+        opts.motion = true
+        break
       case '--force':
         opts.force = true
         break
@@ -1755,6 +2077,14 @@ function main() {
   const opts = parseArgs(argv)
   if (!opts.input) {
     usage()
+    process.exit(2)
+  }
+  if (opts.motion && opts.vue) {
+    console.error('--motion 只支持 HTML 产物，不能和 --vue 同时使用')
+    process.exit(2)
+  }
+  if (opts.motion && opts.splitViews) {
+    console.error('--motion 暂不支持 --split-views：请对单个视图分别渲染动画版')
     process.exit(2)
   }
 
@@ -2031,6 +2361,20 @@ function main() {
 
   const outputs = [htmlPath]
 
+  // --motion：另写一份动画版，index.html 保持逐字节不变
+  let motionOutput = null
+  let motionBytes = 0
+  if (opts.motion) {
+    const motionRel = motionHtmlName(nameRel.split(path.sep).join('/'))
+    const motionPath = path.resolve(outDir, motionRel)
+    const motion = buildMotionHtml(result.html, { doc: result.doc })
+    fs.mkdirSync(path.dirname(motionPath), { recursive: true })
+    fs.writeFileSync(motionPath, motion.html, 'utf8')
+    outputs.push(motionPath)
+    motionOutput = path.relative(process.cwd(), motionPath)
+    motionBytes = Buffer.byteLength(motion.html, 'utf8')
+  }
+
   // shared：ECharts 与地图写进 <out>/assets，多个屏幕用同一个 --out 即可复用
   if (!opts.vue && result.externalAssets?.length) {
     for (const asset of result.externalAssets) {
@@ -2092,6 +2436,7 @@ function main() {
       media: (result.mediaAssets || []).map(a => path.relative(process.cwd(), path.join(outDir, a.path))),
       tiles: result.tileSources?.length ? path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles')) : null,
       htmlBytes: size,
+      ...(motionOutput ? { motion: motionOutput, motionBytes } : {}),
       applied: result.applied,
       totalWidgets: result.totalWidgets,
       unknownDataIds: result.unknownDataIds,
@@ -2118,6 +2463,7 @@ function main() {
   if (requirements) console.log(`  ${formatRequirementsGate(requirements)}`)
   console.log(`  组件：${flattenWidgets(result.doc.layout).length} 个 · 图表 ${result.charts.length} 个`)
   console.log(`  HTML：${(size / 1024).toFixed(0)} KB${result.hasMap ? '（含中国地图）' : ''}`)
+  if (motionOutput) console.log(`  动画版：${motionOutput}（${(motionBytes / 1024).toFixed(0)} KB，自动播放一次）`)
   if (result.tileSources?.length) console.log(`  瓦片底图：${path.relative(process.cwd(), path.join(outDir, 'assets', 'tiles'))}`)
   if (result.mediaAssets?.length) {
     const total = result.mediaAssets.reduce((sum, item) => sum + item.bytes, 0)

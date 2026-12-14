@@ -27,6 +27,12 @@ const SCRIPTS = {
   lint: 'scripts/lint.mjs',
   edit: 'scripts/edit.mjs',
   diff: 'scripts/diff.mjs',
+  fit: 'scripts/fit.mjs',
+  derive: 'scripts/derive.mjs',
+  regen: 'scripts/regen.mjs',
+  'case-index': 'scripts/case-index.mjs',
+  interact: 'scripts/interact.mjs',
+  scaffold: 'scripts/scaffold.mjs',
   deliver: 'scripts/deliver.mjs',
   dev: 'scripts/dev.mjs',
   brief: 'scripts/brief.mjs',
@@ -53,13 +59,20 @@ function usage() {
   screen-gen lint <screen.json> [--data data.json] [--json]
   screen-gen edit <screen.json> --set <path>=<value> [--unset <path>] [--dry-run]
   screen-gen diff <old.json> <new.json> [--json]
+  screen-gen fit <screen.json> [--out fitted.json] [--write]
+  screen-gen derive <screen.json> --data data.json [--out derive.json] [--apply]
+  screen-gen interact <screen.json> [--out spec.json] [--write]
+  screen-gen scaffold <需求.md> --out screen.json [--page-level N]
+  screen-gen regen <源目录> --out <新目录> [--only id1,id2]   # 批量再生成，不覆盖源目录
+  screen-gen case-index scan <caseRoot> [--json]
+  screen-gen case-index annotate <overview.html> --root <caseRoot> [--write|--check]
   screen-gen deliver <screen.json> --out dist [--data data.json] [--gzip] [--pages] [--zip] [--check] [--json]
   screen-gen dev <screen.json> [--out dist] [--port 8080]
   screen-gen brief brief.json --out screen.json --requirements requirements.json --check
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
   screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
-  screen-gen render <screen.json> [--out dist] [--data data.json] [--requirements requirements.json] [--audit-source data.md] [--vue] [--cdn|--assets shared] [--json]
+  screen-gen render <screen.json> [--out dist] [--data data.json] [--requirements requirements.json] [--audit-source data.md] [--vue] [--motion] [--cdn|--assets shared] [--json]
   screen-gen render --showcase [--out dist/showcase]
   screen-gen showcase [dir] [--out <dir>] [--json]
   screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]

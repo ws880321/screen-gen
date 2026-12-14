@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RECIPE_IDS } from './lib/layout-advisor.mjs'
-import { resolveDocLayout } from './lib/layout.mjs'
+import { flattenWidgets, resolveDocLayout } from './lib/layout.mjs'
 import {
   evaluateRequirements,
   formatRequirementsGate,
@@ -143,6 +143,11 @@ function main() {
           + `${Math.round(rect.w)}×${Math.round(rect.h)} @ ${Math.round(rect.x)},${Math.round(rect.y)}`
           + `${node.title ? `  ${node.title}` : ''}`,
         )
+      }
+      const pageAxis = spec.state?.axes?.page
+      if (pageAxis?.options?.length > 1) {
+        const counts = pageAxis.options.map(opt => `${opt.label || opt.value}: ${flattenWidgets(opt.layout || spec.layout).length}`)
+        console.log(`\n页面组件数：${counts.join(' · ')}`)
       }
     }
     catch {

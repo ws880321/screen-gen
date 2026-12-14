@@ -64,6 +64,21 @@
 | `datasets` | 否 | 具名数据集，组件用 `bind` 引用，见 [数据集与绑定](#数据集与绑定) |
 | `derive` | 否 | 从 `records` / 数据集计算派生数据集（分组汇总、比率、取列），见 [派生数据集](#派生数据集-derive) |
 | `motion.countUp` | 否 | KPI 数字滚动，默认开启；`false` 整屏关闭。系统 `prefers-reduced-motion` 下也会自动关闭 |
+| `motion.pen` | 否 | `render --motion` 动画版的画笔光标跟随描边，默认开启 |
+| `motion.penStyle` | 否 | 画笔形态：`brush`（默认）/ `nib` / `marker` / `cursor` / `none`；科技屏可切 `nib` |
+| `motion.trail` | 否 | 画笔尾迹，默认开启；`false` 关闭 |
+| `motion.trailLength` | 否 | 尾迹保留长度 40–160px，默认 100 |
+| `motion.text` | 否 | 标题文字动画：`none`（默认）/ `line` / `word` / `char` / `typewriter`；只作用于主标题、副标题、面板标题 |
+| `motion.textMaxChars` | 否 | 文字拆分最大字数，超过自动降级为 `line`，默认 24 |
+| `motion.textSpeed` | 否 | 文字动画速度倍率 0.25–3，默认 1 |
+| `motion.granularity` | 否 | `coarse` 只动画面板 / `normal` 面板+行 / `fine` 到单元格、单柱、单扇区、单点 |
+| `motion.maxNodes` | 否 | `fine` 粒度节点预算，默认 600，超限自动降级 |
+| `motion.order` | 否 | `reading`（默认）/ `value`（大指标优先）/ `importance`（主视觉优先） |
+| `motion.sequence` | 否 | `reveal`（默认）/ `dashboard`（KPI 先出）/ `brush`（画笔优先） |
+| `motion.rough` | 否 | `render --motion` 动画版的手绘抖动滤镜，默认开启 |
+| `motion.charts` | 否 | `render --motion` 动画版的图表入场（折线绘制 / 柱状生长 / 饼环展开），默认开启 |
+| `motion.map` | 否 | `render --motion` 动画版的地图边界 / 点位 / 飞线入场，默认开启 |
+| `motion.stagger` | 否 | `render --motion` 动画版逐项延迟，0–300ms，默认 70 |
 | `state` | 否 | 系统切换 / 地图下钻等交互状态矩阵，见 [交互状态](#交互状态) |
 | `filters` | 否 | `state.axes` 简写：按 `source` + `field` 自动生成选项，并按状态过滤 datasets/records；`targets` + `drill`/`click` 可自动接地图/排行/表格/图表联动 |
 | `themePanel` | 否 | 快捷键呼出的主题/风格面板，接管一个 `segment` 轴；见 [主题面板](#主题面板themepanel) |
@@ -129,6 +144,21 @@
 - 同一份 spec 加 URL 参数 `?still`（或 `?static`）仍可临时冻结全部装饰动效，不受 `fx` 影响。
 - 描边转速、星点/光晕/外框透明度都由 CSS 变量 `--fx-*` 驱动；图表外发光按档位统一缩放（`intense` 1 / `standard` 0.7 / `calm` 0.45 / `off` 0），不需要逐个组件调。
 - `intense` 且组件超过 18 个时，`check` 会给性能提示；低端设备建议降一档，而不是删数据。
+
+### 动画版（render --motion）
+
+默认仍只产出 `index.html`。需要演示动画时显式加 `--motion`，会额外写出 `<name>.motion.html`（默认 `index.motion.html`）：
+
+```bash
+node scripts/render.mjs screen.json --out dist --motion
+```
+
+- 动画版自动播放一次：外框 / 标题 / 面板边框 / KPI / 排行与列表依次入场，没有播放、暂停、重播、倍速或配置控制条。
+- 画笔光标与手绘抖动默认开启；画笔形态 `motion.penStyle` 可选 `brush`（默认）/ `nib` / `marker` / `cursor` / `none`，关闭写 `motion: { "pen": false, "rough": false }`；`none` 只隐藏笔、保留描边；`motion.trail` / `trailLength` 控制 40–160px 墨迹尾迹。`motion.text` 可让主标题/副标题/面板标题按行、词、字或打字机入场；正文不逐字，超过 `textMaxChars`（默认 24）自动降级为整行。`motion.granularity:"fine"` 会把动画下放到表格单元格、排行序号、指标格和图表系列；`maxNodes` 默认 600，超限自动降级；`order` / `sequence` 控制面板出场顺序（reading / value / importance，reveal / dashboard / brush）。KPI 可写 `linkGroup` 与图表/指标共用联动组，KPI 入场时同组面板轻亮一次。
+- ECharts 折线优先用 zrender 的 `lineDashOffset` 绘制；柱状生长、饼环 scale-in、系列 stagger 与地图边界描边只作用于动画版。
+- `?still` / `?static` 与 `prefers-reduced-motion` 直接进入终态；切换状态、点击下钻或改变 hash 时立即收起动画，不重播。
+- 动画代码只注入 `.motion.html`，静态 `index.html` 的字节不变；`verify`、截图与评分仍只读取 `index.html`。
+- 案例总览可用 `scripts/case-index.mjs` 辅助：存在 `index.motion.html` 的案例会在总览卡片上显示「动画版」入口，不修改案例目录。
 
 ### 视觉语言（theme.chrome）
 
@@ -423,6 +453,7 @@
   ]
   ```
   `value` 可选，控制线宽（1–2.4）。两者同时写时以 `links` 为准；端点解析不到时 `check` 会告警并丢弃该条。
+- `engine: "three"`: 真 3D 区县挤出（three.js + three-map-3d）。默认 `echarts` 不变；开启后支持 `heightField`（区县高度，可配 `three.heightRange`）/ `colorField` / `colorBy:"delta"` / `three.height|tilt|material|colors|controls`；`points` 渲染为 3D POI（`three.poi`，含 `plane`），`bars` 渲染为 3D 柱图（`three.bar`），`three.effects` 支持 `hexgrid` / `contour` / `outline` / `mirror` / `aura` / `grid`。点击走与 ECharts 地图相同的 `drill` 轴。`pulse` / `heatmap` / `links` / `callout` / `metrics` / `pieces` / `topChange` / 瓦片底图会告警忽略；`--assets inline` 单文件增加约 945 KB（上限 5 MB，超出用 shared；`deliver --assets shared` 可把 HTML 降到几百 KB），`--assets cdn` 与 `--vue` 明确报错。
 - `pieces`: 分段视觉映射（ECharts `pieces`），图例从连续条改为区间块。
 - `metrics`: 地图头部指标切换，形如 `[{ "field": "naturalGrowthRate", "label": "自然增长率", "unit": "‰", "pieces": [...] }]`；`regions[].fields` 提供候选值，点击只更新地图，不重建页面/不改变状态。
 - `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
@@ -1053,16 +1084,24 @@
   "header": {
     "layout": "left",
     "titleMaxWidth": 640,
-    "tabs": "inline",
+    "tabs": { "position": "auto", "style": "underline", "max": 6, "overflow": "more" },
     "chips": [{ "label": "生产", "tone": "ok" }, { "label": "告警 3", "tone": "bad" }]
   }
 }
 ```
 
-- `layout: "left"`：标题/副标题左对齐，隐藏左侧 HUD 的日期/位置；视图轴配 `nav: "center"` 后形成“标题左 / 页签中 / 时钟右”。
+- `layout: "left"`：标题/副标题左对齐，隐藏左侧 HUD 的日期/位置；视图轴配 `nav: "center"` 后形成“标题左 / 页签右 / 时钟右”。
 - `layout` 默认 `center`，保持原来的居中标题。
 - `titleMaxWidth` 控制左标题最大宽度，默认 640。
-- `tabs: "inline"`：与左对齐标题同一行放置中间页签（需要 `layout: "left"`）；默认 `below`，页签在标题下方。
+- `tabs` 支持对象写法（v6 推荐）：`position` 取 `auto` / `below-title` / `right-of-title` / `split` / `bottom-bar` / `header-right` / `none`；`style` 取 `pill` / `bevel` / `underline` / `chip`；`max` 限制单轴选项数（默认 6）；`overflow` 取 `more` / `none`。
+- 兼容旧字符串：`"inline"` → `right-of-title`（仅左标题）、`"below"` → `below-title`、`"split"` → `split`、`"bottom"` → `bottom-bar`、`"auto"` 自动决策。
+- 自动决策：左标题优先 `right-of-title`，标题 + 页签 + 右侧 HUD 放不下时降到 `below-title`；居中标题只有标题两侧宽度足够才 `split`，否则 `below-title`。`below-title` 会把内容区整体下移 26px，避免页签压副标题。
+- 头部最多保留一组主页面 tab + 一组次筛选 tab；三组及以上会给出 warning，建议把筛选下沉到面板（v6 A7/A8）。
+- `tabs: "bottom"` 或轴 `nav: "bottom"`：页签下沉到底部导航带，舞台自动隐藏页脚；适合中央全屏地图/地球，不压主视觉。
+- `tabsStyle`：`pill` 胶囊（默认）/ `bevel` 斜切 banner / `underline` 极简下划线 / `chip` 紧凑方块（below-title 默认）；轴级同名字段可覆盖。
+- 轴选项 `icon`：给页签加内置线性图标（`chart` / `alert` / `paw` / `truck` / `finance` 等）。
+- `meta: "split"`：天气在左、日期在右、标题居中（灰绿极简风）；默认日期左、天气右。左标题布局会忽略该值，避免信息压到标题。
+- `actions: ["home"]`：右上角 home 按钮；`clock: false` 关闭时钟；`compact: true` 收紧标题和副标题。
 - `chips`：右上角状态胶囊，最多 4 个；`tone` 取 `accent` / `ok` / `warn` / `bad`。适合生产/预发、告警数、数据版本。
 
 ### 数据版本与口径（dataStatus）

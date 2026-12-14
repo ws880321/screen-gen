@@ -326,6 +326,14 @@ function collectRefs(ast, out = new Set()) {
   return out
 }
 
+function containsDivision(ast) {
+  if (!ast || typeof ast !== 'object') return false
+  if (ast.kind === 'bin' && (ast.op === '/' || ast.op === '%')) return true
+  if (ast.kind === 'bin' || ast.kind === 'neg') return containsDivision(ast.left) || containsDivision(ast.right) || containsDivision(ast.value)
+  if (ast.kind === 'call') return (ast.args || []).some(containsDivision)
+  return false
+}
+
 function evaluate(ast, row) {
   switch (ast.kind) {
     case 'num': return ast.value
@@ -611,9 +619,13 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
 
   // 整列都算成 null 几乎一定是字段名写错或源数据缺失：提示出来，别让屏幕静默变成 0 / 空
   if (computed.length) {
-    for (const [field] of computeEntries) {
-      if (computed.every(pair => pair.out[field] === null || pair.out[field] === undefined)) {
+    for (const [field, ast] of computeEntries) {
+      const nulls = computed.filter(pair => pair.out[field] === null || pair.out[field] === undefined).length
+      if (nulls === computed.length) {
         warnings.push(`derive.${name}.compute.${field}: 所有行的结果都是 null，检查字段名或源数据`)
+      }
+      else if (nulls > 0 && containsDivision(ast)) {
+        warnings.push(`derive.${name}.compute.${field}: ${nulls}/${computed.length} 行为 null，可能是分母为 0；请补零分母兜底或确认口径`)
       }
     }
   }

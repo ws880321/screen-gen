@@ -30,6 +30,8 @@ const COMPONENT_INFO = {
   status: '对象状态墙',
   list: '逐条告警',
   flow: '分步流转',
+  scene: '中心平台 + 节点连线',
+  figure: '人物轮廓 + 周边指标',
   hero: '中心视觉锚点',
   text: '说明与结论',
   custom: '自定义 SVG',
@@ -51,6 +53,38 @@ export function showcaseTypes() {
 
 function canvasNode(type) {
   switch (type) {
+    case 'globe':
+      return { type, id: type, title: '地球 Globe', points: [{ name: '北京', value: [116.4, 39.9, 80] }, { name: '上海', value: [121.47, 31.23, 72] }, { name: '深圳', value: [114.06, 22.55, 66] }], arcs: [{ from: [116.4, 39.9], to: [121.47, 31.23], value: 1 }] }
+    case 'media':
+      return { type, id: type, title: '通知 Media', text: '11 月 5 日召开警示教育大会，深入推进全面从严治党。', meta: '2026-12-10 · 通知公告' }
+    case 'scene':
+      return {
+        type, id: type, title: '生态场景 Scene',
+        center: { title: '数据中台', subtitle: 'DATA PLATFORM', icon: 'cube' },
+        nodes: [
+          { id: 'a', label: '采集', icon: 'data' },
+          { id: 'b', label: '清洗', icon: 'search' },
+          { id: 'c', label: '存储', icon: 'box' },
+          { id: 'd', label: '分析', icon: 'chart' },
+          { id: 'e', label: '应用', icon: 'bolt' },
+          { id: 'f', label: '可视', icon: 'globe' },
+        ],
+        links: [['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'e'], ['e', 'f']],
+      }
+    case 'figure':
+      return {
+        type, id: type, title: '人物画像 Figure',
+        points: [
+          { label: '男性', value: 45, unit: '%' },
+          { label: '女性', value: 55, unit: '%' },
+          { label: '20–30 岁', value: 32, unit: '%' },
+          { label: '30–40 岁', value: 28, unit: '%' },
+        ],
+      }
+    case 'dock':
+      return { type, id: type, items: [{ label: '总览', icon: '总', active: true }, { label: '监控', icon: '监' }, { label: '调度', icon: '调' }, { label: '分析', icon: '析' }] }
+    case 'selector':
+      return { type, id: type, items: [{ label: '今日', value: 186, active: true }, { label: '本周', value: 860 }, { label: '本月', value: 2860 }] }
     case 'kpi':
       return { type, id: type, title: '关键指标 KPI', value: 1286, unit: '台', delta: 6.4, deltaLabel: '较昨日', tone: 'success' }
     case 'chart':
@@ -162,7 +196,7 @@ function canvasNode(type) {
 export function componentSpec() {
   const types = showcaseTypes()
   // 固定排布，保证类型齐全时布局稳定；缺类型时自动补空位
-  const order = ['kpi', 'chart', 'map', 'rank', 'table', 'metrics', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'image']
+  const order = ['kpi', 'chart', 'map', 'globe', 'rank', 'table', 'metrics', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'image', 'media', 'dock', 'selector']
   const present = order.map(type => (types.includes(type) ? type : null)).filter(Boolean)
   const extra = types.filter(type => !order.includes(type))
   const all = [...present, ...extra]
@@ -185,9 +219,15 @@ export function componentSpec() {
     title: '组件目录',
     subtitle: 'COMPONENT CATALOG',
     theme: 'deep-space',
+    fx: 'standard',
     layout: complete
       ? { type: 'grid', gap: 14, columns: [1, 1, 1, 1], rows: '1fr 1fr 1fr 1fr', areas, children }
-      : { type: 'col', gap: 14, children: [{ type: 'row', gap: 14, children }] },
+      : {
+          type: 'col', gap: 14,
+          children: Array.from({ length: Math.ceil(children.length / 6) }, (_, i) => ({
+            type: 'row', gap: 14, children: children.slice(i * 6, i * 6 + 6),
+          })),
+        },
   }
 }
 

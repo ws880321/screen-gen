@@ -8,6 +8,8 @@
  * 组件：    { type: 'kpi' | 'chart' | ..., weight? }
  */
 
+import { headerFrameOffsets } from './header.mjs'
+
 export const STAGE = { width: 1920, height: 1080, outputWidth: 1920, outputHeight: 1080, scale: 1, density: 'comfortable' }
 
 function stagePair(value, fallback) {
@@ -55,12 +57,21 @@ export function resolveStage(spec = {}) {
   }
 }
 
-export function frameFor(stage = STAGE) {
+export function frameFor(stage = STAGE, options = {}) {
   const padding = 24
+  // v6 A3：below-title 页签需要额外一行，内容区整体下移，避免压住标题/副标题。
+  const headerExtra = Math.max(0, Number(options.headerExtra) || 0)
+  // v6 A6：底部导航独立预留带，内容区缩短，导航不再贴舞台底。
+  const bottomExtra = Math.max(0, Number(options.bottomExtra) || 0)
   return {
     padding,
-    header: { x: padding, y: 16, w: stage.width - padding * 2, h: 78 },
-    body: { x: padding, y: 104, w: stage.width - padding * 2, h: stage.height - 142 },
+    header: { x: padding, y: 16, w: stage.width - padding * 2, h: 78 + headerExtra },
+    body: {
+      x: padding,
+      y: 104 + headerExtra,
+      w: stage.width - padding * 2,
+      h: stage.height - 142 - headerExtra - bottomExtra,
+    },
     footer: { x: padding, y: stage.height - 28, w: stage.width - padding * 2, h: 16 },
   }
 }
@@ -71,20 +82,28 @@ export function stageCssVars(stage = STAGE) {
 
 export const FRAME = frameFor(STAGE)
 
-export function resolveDocLayout(doc) {
+/** 按文档头部模式取帧：below-title 下移内容区，底部导航缩短内容区 */
+export function frameForDoc(doc, state = null, stage = null) {
+  const resolvedStage = stage || resolveStage(doc)
+  const { headerExtra, bottomExtra } = headerFrameOffsets(doc, state, { stage: resolvedStage })
+  return frameFor(resolvedStage, { headerExtra, bottomExtra })
+}
+
+export function resolveDocLayout(doc, state = null) {
   const stage = resolveStage(doc)
-  return resolveLayout(doc.layout, frameFor(stage).body, stage)
+  const frame = frameForDoc(doc, state, stage)
+  return resolveLayout(doc.layout, frame.body, stage)
 }
 
 export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails', 'rail'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
-export const GRID_MAX_CHILDREN = 16
+export const GRID_MAX_CHILDREN = 32
 export const ORBIT_RING_MAX = 8
 
 // 中心占短边的比例；环绕项按尺寸比例收缩，直到不重叠
-const ORBIT_CENTER_RATIO = 0.44
+const ORBIT_CENTER_RATIO = 0.50
 const ORBIT_MIN_SIZE = [140, 90]
 const ORBIT_SCALES = [1, 0.88, 0.76, 0.64]
 
@@ -311,8 +330,8 @@ function orbitCandidate(rect, count, startAngle, scale) {
   const centerRect = { x: rect.x + (rect.w - cw) / 2, y: rect.y + (rect.h - ch) / 2, w: cw, h: ch }
   if (!count) return { centerRect, items: [], ok: true }
 
-  const iw = Math.min(rect.w * 0.30, Math.max(ORBIT_MIN_SIZE[0], short * 0.30)) * scale
-  const ih = Math.min(rect.h * 0.26, Math.max(ORBIT_MIN_SIZE[1], short * 0.20)) * scale
+  const iw = Math.min(rect.w * 0.34, Math.max(ORBIT_MIN_SIZE[0], short * 0.34)) * scale
+  const ih = Math.min(rect.h * 0.30, Math.max(ORBIT_MIN_SIZE[1], short * 0.24)) * scale
   const rx = Math.max(0, (rect.w - iw) / 2)
   const ry = Math.max(0, (rect.h - ih) / 2)
   const cx = rect.x + rect.w / 2
@@ -542,10 +561,10 @@ function walkStage(node, rect, out, depth, meta) {
   if (!node.base) throw new Error(`stage "${node.id || '未命名'}" 缺少 base（底图组件）`)
   walk(node.base, rect, out, depth + 1, meta)
   const overlays = Array.isArray(node.overlay) ? node.overlay.filter(Boolean) : []
-  for (const item of overlays) {
+  const stage = meta.stage || STAGE
+  const parsed = overlays.map(item => {
     const spec = item.rect
     if (!spec) throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 缺少 rect`)
-    const stage = meta.stage || STAGE
     const x = stageLength(spec.x, stage.width)
     const y = stageLength(spec.y, stage.height)
     const w = stageLength(spec.w, stage.width)
@@ -553,10 +572,35 @@ function walkStage(node, rect, out, depth, meta) {
     if ([x, y, w, h].some(value => !Number.isFinite(value))) {
       throw new Error(`stage 浮层 "${item.id || item.type || '未命名'}" 的 rect 含非法数值`)
     }
-    if (x < 0 || y < 0 || x + w > stage.width || y + h > stage.height) {
+    return { item, rect: { x, y, w, h } }
+  })
+  // 左右侧栏自动补齐到内容区上下沿：组件少时不会被压成半截，
+  // 下方留出的大块空白也会被分摊到卡片高度里。只在同一 x 带没有其它浮层时生效。
+  for (const entry of parsed) {
+    if (entry.item.type !== 'col') continue
+    const r = entry.rect
+    if (r.w > rect.w * 0.45) continue
+    const alignedLeft = Math.abs(r.x - rect.x) <= 2
+    const alignedRight = Math.abs(r.x + r.w - (rect.x + rect.w)) <= 2
+    if (!alignedLeft && !alignedRight) continue
+    const sharesBand = other => other !== entry
+      && other.rect.x < r.x + r.w - 1
+      && other.rect.x + other.rect.w > r.x + 1
+    const below = parsed.some(other => sharesBand(other) && other.rect.y >= r.y + r.h - 1)
+    const above = parsed.some(other => sharesBand(other) && other.rect.y + other.rect.h <= r.y + 1)
+    const bottom = rect.y + rect.h
+    const top = rect.y
+    if (!below && bottom - (r.y + r.h) > 8) r.h = bottom - r.y
+    if (!above && r.y - top > 8) {
+      r.h += r.y - top
+      r.y = top
+    }
+  }
+  for (const { item, rect: r } of parsed) {
+    if (r.x < 0 || r.y < 0 || r.x + r.w > stage.width || r.y + r.h > stage.height) {
       meta.notes.push(`stage 浮层 "${item.id || item.type || '未命名'}" 超出 ${stage.width}×${stage.height} 舞台`)
     }
-    walk(item, { x, y, w, h }, out, depth + 1, meta)
+    walk(item, r, out, depth + 1, meta)
   }
 }
 
@@ -588,6 +632,9 @@ export function flattenWidgets(node, out = []) {
     if (center) flattenWidgets(center, out)
     for (const child of ring) flattenWidgets(child, out)
     return out
+  }
+  if (node.type === 'rail') {
+    for (const item of node.rail || []) flattenWidgets(item, out)
   }
   if (isContainer(node)) {
     for (const child of node.children || []) flattenWidgets(child, out)
@@ -635,7 +682,23 @@ export function assignIds(spec) {
 
 /** 按 stage.profile 选择 layouts 中的布局树；未配置时沿用 layout。 */
 export function applyLayoutProfile(spec) {
-  const profile = spec?.stage?.profile
+  let profile = spec?.stage?.profile
+  // 未显式指定 profile 时，按 stage 宽高比自动选择 layouts 里的异形布局
+  if ((!profile || profile === 'default') && spec?.layouts && spec?.stage) {
+    const stage = resolveStage(spec)
+    const ratio = stage.width / Math.max(1, stage.height)
+    const keys = Object.keys(spec.layouts)
+    const candidates = ratio >= 3.2
+      ? ['32:9', 'ultrawide', '24:9', 'wide', 'short']
+      : ratio >= 2.3
+        ? ['24:9', 'ultrawide', 'wide', 'short']
+        : ratio >= 2.2
+          ? ['ultrawide', '24:9', 'wide', 'short']
+          : ratio >= 1.9
+            ? ['short', 'wide']
+            : ratio <= 1.3 ? ['tall', 'portrait'] : []
+    profile = candidates.find(key => keys.includes(key)) || profile
+  }
   if (!profile || profile === 'default') return spec
   const tree = spec?.layouts?.[profile]
   if (!tree) return spec

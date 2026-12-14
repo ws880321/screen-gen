@@ -1,13 +1,17 @@
 import { numberItem } from '../collect-shared.mjs'
 import { int } from '../demo-shared.mjs'
 import { isNumericLike } from '../numbers.mjs'
+import { iconSvg } from '../icons.mjs'
 import { attr, esc, panel } from './shared.mjs'
 
 const DEFAULT_LABELS = ['今日处理', '平均时长', '完成率', '异常数', '在线率', '满意度']
 
 function Metrics(node, rect, ctx) {
   const items = node.items || []
-  const columns = Math.max(1, Math.min(6, node.columns || (items.length > 6 ? 3 : 2)))
+  const strip = node.layout === 'strip'
+  const icon = node.variant === 'icon'
+  const hex = node.variant === 'hex'
+  const columns = Math.max(1, Math.min(8, strip ? items.length || 1 : (node.columns || (items.length > 6 ? 3 : 2))))
   const cells = items.map(item => {
     const empty = item.value === null || item.value === undefined
       || (typeof item.value === 'string' && item.value.trim() === '')
@@ -21,12 +25,23 @@ function Metrics(node, rect, ctx) {
         ? ''
         : `<div class="metric-delta is-${tone}">${arrow}${Math.abs(delta)}${esc(item.deltaUnit || '%')}</div>`
     const linkKey = item.label ?? item.name ?? ''
-    return `<div class="metric-cell${empty ? ' is-empty' : ''}"${node.linkGroup ? ` data-link-key="${attr(linkKey)}"` : ''}>`
-      + `<div class="metric-label">${esc(item.label ?? item.name ?? '')}</div>`
+    const iconHtml = icon
+      ? `<span class="metric-icon">${iconSvg(item.icon || node.icon || 'chart', 'metric-icon-svg')}</span>`
+      : ''
+    const main = `<div class="metric-label">${esc(item.label ?? item.name ?? '')}</div>`
       + `<div class="metric-value">${empty ? '--' : esc(item.value)}<small>${empty ? '' : esc(item.unit || '')}</small></div>`
-      + `${deltaHtml}</div>`
+      + deltaHtml
+    return `<div class="metric-cell${empty ? ' is-empty' : ''}"${node.linkGroup ? ` data-link-key="${attr(linkKey)}"` : ''}>`
+      + (icon ? `${iconHtml}<div class="metric-main">${main}</div>` : main)
+      + '</div>'
   }).join('')
-  return panel(node, rect, `<div class="metrics" style="--metric-columns:${columns}">${cells}</div>`, ctx, { className: 'w-metrics', linkGroup: node.linkGroup })
+  const sparse = !strip && items.length > 0 && items.length <= 3
+  const cls = ['metrics', icon && 'is-icon', hex && 'is-hex', strip && 'is-strip', sparse && 'is-sparse'].filter(Boolean).join(' ')
+  return panel(node, rect, `<div class="${cls}" style="--metric-columns:${columns}">${cells}</div>`, ctx, {
+    className: 'w-metrics',
+    linkGroup: node.linkGroup,
+    bare: strip ? true : undefined,
+  })
 }
 
 export default {

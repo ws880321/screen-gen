@@ -234,7 +234,7 @@ node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --des
 
 表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 
-地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。GIS 增强：`roam` 缩放平移（右下角自动出控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 伪 3D 拉伸（纯 2D，静态，roam 会被忽略）；已有 records 时用 `source` 直接映射 `lng/lat/name/value/category` 成点位或热力；本地 XYZ 瓦片写 `basemap: "tiles"` + `tiles: "相对目录"`，`render` 用 `--assets shared`、`deliver` 自动打包，单文件会降级 vector；满屏叠层见 `examples/stage-command.json`。
+地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。GIS 增强：`roam` 缩放平移（右下角自动出控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 伪 3D 拉伸（纯 2D，静态，roam 会被忽略）；需要真 3D 时写 `engine: "three"`（`regions` 着色 + `heightField`/`heightRange`、`points`→3D POI、`bars`→3D 柱图、`three.effects` 的 `hexgrid`/`contour` 等；`--assets cdn` / `--vue` 不支持，单文件约 +945 KB，`render` / `deliver --assets shared` 可分摊体积）；已有 records 时用 `source` 直接映射 `lng/lat/name/value/category` 成点位或热力；本地 XYZ 瓦片写 `basemap: "tiles"` + `tiles: "相对目录"`，`render` 用 `--assets shared`、`deliver` 自动打包，单文件会降级 vector；满屏叠层见 `examples/stage-command.json`。
 
 柱 + 折线这类多轴图用 `kind: "combo"`，每个系列写 `type: "bar" | "line" | "area"` 和 `axis: 0 | 1`，`stack` 同名即堆叠，`axisName: ["左轴", "右轴"]` 写轴标题。KPI 数字默认滚动，需要静止时写 `countUp: false`。
 
@@ -284,6 +284,7 @@ node bin/screen-gen.mjs verify screen.json --data data.json --screenshot   # 额
 ```bash
 node bin/screen-gen.mjs deliver screen.json --data data.json --out dist --gzip
 node bin/screen-gen.mjs deliver screen.json --out dist --pages --zip --check
+node bin/screen-gen.mjs deliver screen.json --out dist --assets shared   # 资源放 assets/，HTML 更小
 node bin/screen-gen.mjs deliver --check --out dist     # 复核已有交付包
 ```
 
@@ -318,6 +319,7 @@ node bin/screen-gen.mjs render screen.json --patch patch.json --out dist
 | `--data data.json` | 按组件 id 覆盖数据（也支持 `datasets` / `records`） |
 | `--showcase` | 不读 spec，生成组件 / 主题预览目录（`render --showcase --out dist/showcase`） |
 | `--vue` | 额外产出 `Screen.vue` + `china.json` |
+| `--motion` | 额外产出动画版 `index.motion.html`（自动播放一次、无控制条；`?still` 直接终态） |
 | `--cdn` | ECharts 走 CDN，HTML 变小但需要联网 |
 | `--assets shared` | ECharts/地图放到 `<out>/assets` 共用（`--vue` 自动回退内联） |
 | `--no-demo` | 不补演示数据，缺数据的组件显示「暂无数据」 |
@@ -407,7 +409,10 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 视频监控面板用 `stage.base` 的 `media:"video"` + `poster`，标题/状态/指标走 `text` / `status` / `metrics` 浮层；参考 `templates/video-panel.json`，没有 `src` 时自动降级为封面。
 - 地图常驻标注用 `map.calloutStyle:"card"` + `tone`（ok/warn/bad/info），不要手写 HTML 卡片；标注自动避让。地图外环用 `map.ring`（可带 value/unit/label），参考 `references/widgets.md#map`。顶部“标题左/页签中/时钟右”用 `header.layout:"left"` + 轴 `nav:"center"`。
 - KPI 在 120px 高度即可显示 sparkline（compact 18px）。
-- 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时，显式写 `stage.safeArea` 才启用遮挡校验，覆盖会直接报错；不写则不校验（opt-in）。`hero-rails` 结构自带安全区，无需配置。
+- 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时，渲染器会按左右侧栏、上下横带自动算安全区，底图只画在空闲矩形里；`globe` / `hero` 浮层也会被收进安全区。显式写 `stage.safeArea`（对象）可自定义地图区域并启用覆盖报错；写 `false` 关闭自动收边。`hero-rails` 结构自带安全区，无需配置。
+- 地图格子长宽比保持 1.2–1.6（跨两行或收窄所在列）；`checkRects` 对 >2.2 的横条/竖条地图格子告警，避免地图按短边缩成一小块、两边全空。左右 `col` 浮层会自动补齐到内容区上下沿。
+- 头部增强：`header.tabs:{position:"auto"|"below-title"|"right-of-title"|"split"|"bottom-bar", style:"bevel"|"underline"|"chip", max:6, overflow:"more"}` 让渲染器按标题/HUD 宽度自动选页签位置；兼容旧字符串 `inline`/`below`/`split`/`bottom`/`auto`。`below-title` 会自动下移内容区 26px；一屏最多一组主 tab + 一组次筛选。轴 `nav:"bottom"` 下沉到底部导航带；轴选项 `icon` 加内置线性图标；`header.meta:"split"` 天气左/日期右，`actions:["home"]`、`clock:false`、`compact:true` 按需组合。
+- 新增 `scene`（中心平台 + 节点连线）和 `figure`（人物轮廓 + 周边指标）；`media.items` 做 2×2 视频墙；`metrics.variant:"icon"` / `layout:"strip"`、`rank.groups` 双列、`kpi.variant:"cylinder"`、`chart.labelMode:"callout"|"outside"`、`chart.bubble`、`map.rail` / `map.popovers`、`table.captionStat` / `tone:"risk"` 都是可选项，不写保持旧行为。
 - `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。
 
 ## 设计默认值（照做就不难看）

@@ -15,6 +15,7 @@ function Status(node, rect, ctx) {
   const cols = Math.max(1, Math.min(6, node.columns || (rect.w > 520 ? 3 : 2)))
   const rows = Math.max(1, Math.floor((rect.h - 50) / 64))
   const items = (node.items || []).slice(0, cols * rows)
+  const sparse = items.length > 0 && items.length <= 3
   const cards = items.map((item) => {
     const status = item.status || 'idle'
     const label = STATUS_TEXT[status] || status
@@ -24,7 +25,7 @@ function Status(node, rect, ctx) {
       + `<div class="status-detail">${esc(item.detail || label)}</div>`
       + '</div>'
   }).join('')
-  return panel(node, rect, `<div class="status-grid" style="--cols:${cols}">${cards}</div>`, ctx, { className: 'w-status' })
+  return panel(node, rect, `<div class="status-grid${sparse ? ' is-sparse' : ''}" style="--cols:${cols}">${cards}</div>`, ctx, { className: 'w-status' })
 }
 
 export default {

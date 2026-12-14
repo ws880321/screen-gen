@@ -7,11 +7,14 @@
 | id | 名称 | 模式 | 适合 |
 |----|------|------|------|
 | `deep-space` | 深空科技 | 深色 | 通用大屏、运维、数据中台（默认） |
+| `deep-sea-cyan` | 深海青 | 深色 | 水务、海洋、物流、需要青蓝+橙红告警的科技屏 |
 | `gov-steady` | 政务稳重 | 深色 | 政务、统计、汇报、正式场合 |
 | `industrial-energy` | 工业能源 | 深色 | 制造、能源、设备、夜间监控 |
 | `carbon-green-energy` | 低碳能源绿 | 深色 | 环保、双碳、新能源、生产 |
 | `red-black` | 红黑应急 | 深色 | 应急、军工、告警指挥（红只做强调） |
 | `violet` | 紫曜科技 | 深色 | 发布会、科技产品、品牌总览 |
+| `graphite-green` | 石墨灰绿 | 深色 | 极简科技、设计系统、低装饰多面板 |
+| `deep-blue-gold` | 深蓝鎏金 | 深色 | 行业套屏、金色选中态、模块导航 |
 | `light-business` | 浅色商务 | 浅色 | 白天会议室、政务、汇报投屏 |
 
 选择原则：
@@ -47,7 +50,7 @@
 | `emerald` | `carbon-green-energy` |
 | `light` | `light-business` |
 
-新写的 spec 直接用上表的 7 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
+新写的 spec 直接用上表的 9 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
 
 ## 自定义主题
 
