@@ -9,6 +9,7 @@
  */
 
 import { headerFrameOffsets } from './header.mjs'
+import { shellOffsets } from './shell.mjs'
 
 export const STAGE = { width: 1920, height: 1080, outputWidth: 1920, outputHeight: 1080, scale: 1, density: 'comfortable' }
 
@@ -63,13 +64,15 @@ export function frameFor(stage = STAGE, options = {}) {
   const headerExtra = Math.max(0, Number(options.headerExtra) || 0)
   // v6 A6：底部导航独立预留带，内容区缩短，导航不再贴舞台底。
   const bottomExtra = Math.max(0, Number(options.bottomExtra) || 0)
+  // v7 Phase 2：多页 Shell 左侧导航 / 底部信息栏预留空间
+  const leftExtra = Math.max(0, Number(options.leftExtra) || 0)
   return {
     padding,
     header: { x: padding, y: 16, w: stage.width - padding * 2, h: 78 + headerExtra },
     body: {
-      x: padding,
+      x: padding + leftExtra,
       y: 104 + headerExtra,
-      w: stage.width - padding * 2,
+      w: stage.width - padding * 2 - leftExtra,
       h: stage.height - 142 - headerExtra - bottomExtra,
     },
     footer: { x: padding, y: stage.height - 28, w: stage.width - padding * 2, h: 16 },
@@ -86,7 +89,12 @@ export const FRAME = frameFor(STAGE)
 export function frameForDoc(doc, state = null, stage = null) {
   const resolvedStage = stage || resolveStage(doc)
   const { headerExtra, bottomExtra } = headerFrameOffsets(doc, state, { stage: resolvedStage })
-  return frameFor(resolvedStage, { headerExtra, bottomExtra })
+  const shell = shellOffsets(doc)
+  return frameFor(resolvedStage, {
+    headerExtra,
+    bottomExtra: bottomExtra + shell.bottom,
+    leftExtra: shell.left,
+  })
 }
 
 export function resolveDocLayout(doc, state = null) {

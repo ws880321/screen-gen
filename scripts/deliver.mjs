@@ -64,6 +64,7 @@ function usage() {
   --no-demo              不补演示数据
   --layout <id>          强制自动布局配方（${RECIPE_IDS.join(' | ')}）
   --split-views          分视图构建：每个视图独立 HTML + 入口 index.html
+  --require-license      要求本地图片/视频都有授权（<file>.license.json 或 assets/licenses.json）
   --view-axis <name>     指定分视图使用的 state 轴
   --force                门禁/校验失败时也继续（不建议）
   --json                 JSON 输出
@@ -90,6 +91,7 @@ function parseArgs(argv) {
     force: false,
     splitViews: false,
     viewAxis: null,
+    requireLicense: false,
   }
   let i = 0
   const value = flag => {
@@ -128,6 +130,7 @@ function parseArgs(argv) {
       case '--check': opts.check = true; break
       case '--no-demo': opts.demo = false; break
       case '--split-views': opts.splitViews = true; break
+      case '--require-license': opts.requireLicense = true; break
       case '--view-axis': opts.viewAxis = value('--view-axis'); break
       case '--layout': {
         const id = value('--layout')
@@ -282,7 +285,11 @@ export function checkDelivery(outDir) {
       expectedSha256: artifact.sha256,
     })
   }
-  const manifestOk = artifacts.every(item => item.ok)
+  const manifestIssues = []
+  if (manifest.assetManifest && !fs.existsSync(path.join(outDir, manifest.assetManifest))) {
+    manifestIssues.push(`E_MANIFEST: 缺少 ${manifest.assetManifest}`)
+  }
+  const manifestOk = artifacts.every(item => item.ok) && manifestIssues.length === 0
   let liveClient = false
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(outDir, 'screen.json'), 'utf8'))
@@ -316,6 +323,7 @@ export function checkDelivery(outDir) {
   }
   const issues = [
     ...artifacts.filter(item => !item.ok).map(item => `E_MANIFEST: ${item.path} ${item.issue || '哈希/字节不一致'}`),
+    ...manifestIssues,
     ...security.issues,
     ...checkMedia(outDir),
   ]
@@ -384,6 +392,7 @@ function writeReadme(outDir, manifest, artifactNames) {
     '打开 index.html 即可离线查看（ECharts 与地图数据已内联）。',
     ...(manifest.tiles ? [`本地瓦片底图：${manifest.tiles}（XYZ 目录）`] : []),
     ...(manifest.media?.length ? [`本地图片/视频：${manifest.media.length} 个（assets/media）`] : []),
+    ...(manifest.assetManifest ? [`资产清单：${manifest.assetManifest}（授权 ${manifest.assetLicenses?.licensed || 0}/${manifest.assetLicenses?.media || 0}）`] : []),
     ...(manifest.splitViews ? [`分视图：${manifest.splitViews.axis} → ${manifest.splitViews.views.map(view => `${view.label}（${view.file}）`).join('、')}`] : []),
     'manifest.json 记录每个产物的 sha256 与字节数。',
     '',
@@ -552,6 +561,8 @@ function main() {
   const htmlPath = path.join(outDir, 'index.html')
   const splitFiles = []
   const mediaNames = []
+  const mediaAssetMap = new Map()
+  const licenseMissing = new Set()
   const externalPaths = new Set()
   const tileSeen = new Set()
   try {
@@ -560,6 +571,10 @@ function main() {
         const result = renderScreen(view.spec, renderOptions)
         if (result.mediaMissing?.length && !opts.force) {
           fail(`E_MEDIA: 视图「${view.label}」本地媒体不存在：${result.mediaMissing.map(item => item.value).join('、')}`)
+        }
+        for (const value of result.licenseMissing || []) licenseMissing.add(value)
+        if (opts.requireLicense && (result.licenseMissing || []).length) {
+          fail(`E_LICENSE: 视图「${view.label}」本地媒体缺少授权：${result.licenseMissing.join('、')}`)
         }
         writeExternalAssets(outDir, result, externalPaths)
         const file = view.file
@@ -571,6 +586,7 @@ function main() {
           fs.mkdirSync(path.dirname(target), { recursive: true })
           fs.copyFileSync(asset.from, target)
           if (!mediaNames.includes(asset.path)) mediaNames.push(asset.path)
+          mediaAssetMap.set(asset.path, asset)
         }
         for (const source of result.tileSources || []) {
           if (tileSeen.has(source.from)) continue
@@ -590,6 +606,10 @@ function main() {
       if (renderResult.mediaMissing?.length && !opts.force) {
         fail(`E_MEDIA: 本地媒体不存在：${renderResult.mediaMissing.map(item => item.value).join('、')}`)
       }
+      for (const value of renderResult.licenseMissing || []) licenseMissing.add(value)
+      if (opts.requireLicense && (renderResult.licenseMissing || []).length) {
+        fail(`E_LICENSE: 本地媒体缺少授权：${renderResult.licenseMissing.join('、')}`)
+      }
       fs.writeFileSync(htmlPath, renderResult.html, 'utf8')
       writeExternalAssets(outDir, renderResult, externalPaths)
       if ((opts.assetMode || 'inline') !== 'shared' && renderResult.hasThree) {
@@ -606,12 +626,53 @@ function main() {
         fs.mkdirSync(path.dirname(target), { recursive: true })
         fs.copyFileSync(asset.from, target)
         mediaNames.push(asset.path)
+        mediaAssetMap.set(asset.path, asset)
       }
     }
   }
   catch (e) {
     fail(e.message)
   }
+  // 离线资产清单：本地媒体授权、瓦片与三维 vendor 一起固化，便于交付审计
+  const mediaManifest = [...mediaAssetMap.values()].map(asset => {
+    const file = path.join(outDir, asset.path)
+    return {
+      path: asset.path,
+      bytes: fs.existsSync(file) ? fs.statSync(file).size : asset.bytes,
+      sha256: fs.existsSync(file) ? sha256File(file) : null,
+      license: asset.license || null,
+    }
+  }).sort((a, b) => a.path.localeCompare(b.path))
+  const vendorManifest = [...externalPaths]
+    .filter(name => name.startsWith('assets/vendor/'))
+    .sort()
+    .map(name => {
+      const file = path.join(outDir, name)
+      return {
+        path: name,
+        bytes: fs.existsSync(file) ? fs.statSync(file).size : null,
+        sha256: fs.existsSync(file) ? sha256File(file) : null,
+        license: '见 THIRD_PARTY_NOTICES.md 与 assets/vendor/*.LICENSE',
+      }
+    })
+  const tileManifest = renderResult?.tileSources?.length
+    ? [{ path: 'assets/tiles', files: 'XYZ 瓦片目录（随交付包离线打包）' }]
+    : []
+  let assetManifestFile = null
+  if (mediaManifest.length || vendorManifest.length || tileManifest.length) {
+    assetManifestFile = 'assets/asset-manifest.json'
+    const payload = {
+      version: '1.0',
+      generatedAt: new Date().toISOString(),
+      media: mediaManifest,
+      vendor: vendorManifest,
+      ...(tileManifest.length ? { tiles: tileManifest } : {}),
+      unlicensed: mediaManifest.filter(item => !item.license).map(item => item.path),
+    }
+    fs.mkdirSync(path.dirname(path.join(outDir, assetManifestFile)), { recursive: true })
+    fs.writeFileSync(path.join(outDir, assetManifestFile), `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
+  }
+
   const deliveredSpec = !splitPlan && renderResult?.doc
     ? renderResult.doc
     : (specPatch ? applySpecPatch(spec, specPatch).doc : spec)
@@ -659,6 +720,12 @@ function main() {
     dataProvenance: provenanceOf(renderResult),
     ...(renderResult.tileSources?.length ? { tiles: 'assets/tiles' } : {}),
     ...(mediaNames.length ? { media: mediaNames } : {}),
+    ...(assetManifestFile ? { assetManifest: assetManifestFile } : {}),
+    assetLicenses: {
+      media: mediaManifest.length,
+      licensed: mediaManifest.filter(item => item.license).length,
+      missing: mediaManifest.filter(item => !item.license).length,
+    },
     ...(splitPlan ? {
       splitViews: {
         axis: splitPlan.axis.name,
@@ -670,7 +737,7 @@ function main() {
   }
 
   const assetNames = [...externalPaths]
-  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...splitFiles, ...pageFiles, ...mediaNames, ...assetNames]
+  const artifactNames = ['index.html', 'screen.json', 'audit.json', 'README.txt', ...(assetManifestFile ? [assetManifestFile] : []), ...splitFiles, ...pageFiles, ...mediaNames, ...assetNames]
   if (requirements) artifactNames.push('coverage.json', 'report.md')
   if (opts.gzip) artifactNames.push('index.html.gz')
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {

@@ -16,6 +16,7 @@ import selector from './selector.mjs'
 import flow from './flow.mjs'
 import hero from './hero.mjs'
 import image from './image.mjs'
+import insight from './insight.mjs'
 import kpi from './kpi.mjs'
 import list from './list.mjs'
 import map from './map.mjs'
@@ -33,7 +34,7 @@ import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, image, media, dock, selector]
+const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, image, media, dock, selector, insight]
 
 const BY_TYPE = new Map()
 const TYPES = []

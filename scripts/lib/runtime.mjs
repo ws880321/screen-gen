@@ -1096,6 +1096,10 @@ function bootScreen(options) {
 
     setText('screen-title', mergedDoc.title);
     setText('screen-subtitle', mergedDoc.subtitle);
+    var crumb = mergedDoc.breadcrumb;
+    if (Array.isArray(crumb)) crumb = crumb.join(' / ');
+    var crumbEl = doc.getElementById('header-breadcrumb');
+    if (crumbEl) { crumbEl.textContent = crumb || ''; crumbEl.hidden = !crumb; }
     setText('hud-left', mergedDoc.hud && mergedDoc.hud.left);
     setText('hud-location', mergedDoc.hud && mergedDoc.hud.location);
     setText('hud-right', mergedDoc.hud && mergedDoc.hud.right);
@@ -1406,7 +1410,7 @@ function bootScreen(options) {
       skinClose();
       return;
     }
-    var seg = target.closest('.seg-btn, .skin-swatch, .w-panel-tab, .w-title-action');
+    var seg = target.closest('.seg-btn, .skin-swatch, .w-panel-tab, .w-title-action, .hero-overlay, .shell-nav-btn');
     if (seg) {
       var axis = seg.getAttribute('data-axis');
       var value = seg.getAttribute('data-value');

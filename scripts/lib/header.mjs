@@ -17,6 +17,22 @@ export const HEADER_TAB_POSITIONS = [
 export const HEADER_TAB_STYLES = ['pill', 'bevel', 'underline', 'chip']
 export const HEADER_TAB_OVERFLOW = ['more', 'none']
 
+import { TITLE_BAR_STYLES, resolveTheme } from './themes.mjs'
+
+/** 标题栏风格包：header.style > titleStyle(风格包值) > 主题 titleBar 默认 */
+export function resolveHeaderStyle(spec, theme) {
+  const header = isPlainObject(spec?.header) ? spec.header : {}
+  if (header.style && header.style !== 'auto' && TITLE_BAR_STYLES.includes(header.style)) return header.style
+  if (TITLE_BAR_STYLES.includes(spec?.titleStyle)) return spec.titleStyle
+  let resolved = theme
+  if (!resolved) {
+    try { resolved = resolveTheme(spec?.theme) }
+    catch { resolved = null }
+  }
+  if (TITLE_BAR_STYLES.includes(resolved?.titleBar)) return resolved.titleBar
+  return 'line-glow'
+}
+
 const CONTAINER_EXTRA = 26 // below-title 额外占用的头部高度（px）
 const BOTTOM_BAR_EXTRA = 52 // A6：底部导航独立预留带（px）
 
@@ -261,6 +277,7 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
     tabs,
     position,
     style,
+    titleBarStyle: resolveHeaderStyle(spec, options.theme),
     primary: { axes: primaryAxes, width: primaryWidth, position, style },
     secondary: { axes: secondaryAxes, width: secondaryWidth, position: secondaryPosition },
     filters: { axes: filterAxes, folded: foldFilters },

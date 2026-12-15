@@ -103,7 +103,7 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
 
-# 组件 / 主题目录（选型参考）：15 类组件 + 7 套主题预览，全部离线
+# 组件 / 主题目录（选型参考）：23 类组件 + 12 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
 
@@ -160,6 +160,9 @@ node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --des
 | 内容 / 行业线索 | 主题 |
 |------|------|
 | 政务、统计、汇报、正式场合 | `gov-steady`（会议室投屏可用 `light-business`） |
+| 水务、海洋、清新浅色 | `light-ocean` |
+| 汇报、编辑风、结论优先 | `light-paper` |
+| 工业、制造、设备、浅色监控 | `light-industrial` |
 | 生产、制造、能源、环保、双碳 | `carbon-green-energy` |
 | 装备、工业、设备巡检、夜间监控 | `industrial-energy` |
 | 应急、安全、告警指挥 | `deep-space`，红色只做点缀；需要更强压迫感用 `red-black` |
@@ -172,7 +175,7 @@ node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --des
 
 ### 2. 选布局
 
-打开 [references/layouts.md](references/layouts.md)，从 7 个配方里选一个：
+打开 [references/layouts.md](references/layouts.md)，从 12 个配方里选一个：
 
 - 告警/应急/运维 → 运维指挥中心
 - 经营/汇报 → 经营总览
@@ -414,6 +417,13 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 头部增强：`header.tabs:{position:"auto"|"below-title"|"right-of-title"|"split"|"bottom-bar", style:"bevel"|"underline"|"chip", max:6, overflow:"more"}` 让渲染器按标题/HUD 宽度自动选页签位置；兼容旧字符串 `inline`/`below`/`split`/`bottom`/`auto`。`below-title` 会自动下移内容区 26px；一屏最多一组主 tab + 一组次筛选。轴 `nav:"bottom"` 下沉到底部导航带；轴选项 `icon` 加内置线性图标；`header.meta:"split"` 天气左/日期右，`actions:["home"]`、`clock:false`、`compact:true` 按需组合。
 - 新增 `scene`（中心平台 + 节点连线）和 `figure`（人物轮廓 + 周边指标）；`media.items` 做 2×2 视频墙；`metrics.variant:"icon"` / `layout:"strip"`、`rank.groups` 双列、`kpi.variant:"cylinder"`、`chart.labelMode:"callout"|"outside"`、`chart.bubble`、`map.rail` / `map.popovers`、`table.captionStat` / `tone:"risk"` 都是可选项，不写保持旧行为。
 - `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。
+- 多页 Shell：`shell:{nav:"left", width:154, bottom:{left,right,items}}` 固定左侧页面导航 + 底部口径/事件 ticker，内容区自动让位；配合 `state.axes.page` 选项里的 `subtitle` / `breadcrumb` / `layout` 做逐页标题、面包屑与独立布局。
+- 影像/视频 Hero：`image` 支持 `scrim:"left"|"right"|"bottom"|"top"|"full"` 遮罩和 `overlays:[{kind:"hotspot"|"alert"|"label"|"card"|"progress", x, y, label, value, unit, tone, text, fields, axis, axisValue}]` 透明 HUD 叠层；写 `axis`+`axisValue` 的点位可点击联动状态轴。
+- 数据叙事：`insight` 组件写 `items:[{label,text,value,unit,tone,icon}]` 做结论条 / 风险提示；`chart.annotations:[{type:"peak"|"valley"|"target"|"threshold"|"anomaly",series?,value?,label?,tone?,direction?}]` 自动画峰值/谷值/目标线/阈值线/异常点。
+- 动效预设：`motion.preset:"auto"|"brush"|"scan"|"fade"`；`auto` 跟随主题（浅色→fade、全息/孪生/深海→scan、其余→brush）。只影响 `--motion` 动画版，静态 HTML 字节不变；推荐标题写 `motion.text:"word"|"char"`、图表写 `granularity:"fine"`。
+- 三维地图（opt-in）：`map.engine:"three"` 复用 `mapSkin` 的色带/材质/边界/悬停色，支持 `three.ambientLight / directionalLight / shadow / background / pixelRatio / maxFps / borderColor / hoverColor`、`pedestal` 基座、`ring` 外环、POI/柱点击下钻与 `linkGroup` 悬停联动；只做 `mapHero` 或明确 `engine:"three"` 时加载，不写则零额外字节。
+- 实景/视频 Hero：`image` + `scrim` 遮罩 + `overlays`（hotspot/alert/label/card/progress，可带 `axis+axisValue` 联动）；本地图片/视频用相对路径或边车 `<file>.license.json` / `assets/licenses.json` 登记授权。
+- 资产交付：`deliver --require-license` 拦截缺授权媒体，`assets/asset-manifest.json` 固化媒体/瓦片/vendor 的 sha256 与授权；完整规范见 [references/3d-assets.md](references/3d-assets.md)。
 
 ## 设计默认值（照做就不难看）
 
@@ -439,11 +449,12 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 | 文件 | 内容 |
 |------|------|
 | [references/spec.md](references/spec.md) | 完整字段规范 |
-| [references/layouts.md](references/layouts.md) | 7 个布局配方 + 自动布局 + 环绕（orbit）容器 |
+| [references/layouts.md](references/layouts.md) | 12 个布局配方 + 自动布局 + 环绕（orbit）容器 |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
-| [references/themes.md](references/themes.md) | 7 个主题预设与自定义 |
+| [references/themes.md](references/themes.md) | 13 个主题预设（含 4 套浅色 / mapSkin / 标题栏风格）与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
+| [references/3d-assets.md](references/3d-assets.md) | 三维 / 实景 Hero / GLB 预留规范与资产授权、离线打包 |
 | [schemas/screen.schema.json](schemas/screen.schema.json) | JSON Schema，编辑器补全用 |
 | `templates/` | 布局模板：`operations` / `comparison` / `detail` |
 

@@ -33,8 +33,10 @@ import {
   readJson,
   requireRequirement,
   saveBench,
+  specMetrics,
   summarizeBench,
   summarizePatterns,
+  summarizeProbes,
   usageFromMeta,
 } from './lib/bench-store.mjs'
 import { renderBenchSite } from './lib/bench-site.mjs'
@@ -43,6 +45,7 @@ import { runAnovEvaluator } from './lib/anov-score.mjs'
 import { DSL_VERSION } from './lib/schema.mjs'
 import { resolveRequest, sendFile } from './lib/static.mjs'
 import { takeScreenshot } from './verify.mjs'
+import { probeFile } from './lib/probe.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_BENCH_ROOT = path.join(ROOT, 'benchmarks')
@@ -167,6 +170,7 @@ function sealArtifacts(dir, skillOverride = {}) {
     anovReport: 'score-anov/evaluation-report.json',
     anovHtml: 'score-anov/evaluation-report.html',
     anovSummary: 'score-anov/summary.json',
+    probe: 'probe.json',
   }
   const artifacts = {}
   for (const [key, rel] of Object.entries(files)) {
@@ -461,14 +465,83 @@ function doFinish(opts) {
   }
   const metaFile = path.join(dir, 'meta.json')
   const meta = readJson(metaFile) || {}
+  const specJson = readJson(spec) || {}
   const finishedAt = new Date().toISOString()
   const startedAt = meta.startedAt || finishedAt
   const usage = usageFromMeta(meta, finishedAt)
-  let tokens = usage
+  let tokens = usage && Number(usage.turns) > 0
+    ? { ...usage }
+    : (meta.tokens && typeof meta.tokens === 'object' ? { ...meta.tokens } : (usage ? { ...usage } : null))
+  const costOverride = opts.costUsd !== undefined && opts.costUsd !== true ? (Number(opts.costUsd) || 0) : null
+  if (tokens && tokens.costUsd == null && meta.tokens?.costUsd != null) tokens.costUsd = meta.tokens.costUsd
+  if (tokens && costOverride !== null) tokens.costUsd = costOverride
   if (opts.tokensTotal) {
-    tokens = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0, total: Number(opts.tokensTotal), turns: 0, models: usage?.models || [] }
+    tokens = {
+      ...(tokens || {}),
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheCreate: 0,
+      total: Number(opts.tokensTotal),
+      turns: 0,
+      models: tokens?.models || usage?.models || [],
+    }
   }
   const screenshotInfo = importScreenshot(root, item, opts, meta)
+  const warnings = [...new Set([...(meta.warnings || []), ...(meta.check?.warnings || [])])]
+  let visual = meta.visual || null
+  if (screenshotInfo.screenshot) {
+    try {
+      const probe = probeFile(screenshotInfo.screenshot)
+      fs.writeFileSync(path.join(dir, 'probe.json'), `${JSON.stringify(probe, null, 2)}\n`, 'utf8')
+      visual = {
+        mode: probe.input?.mode || null,
+        detected: probe.summary?.detectedChecks || [],
+        p0: probe.p0 || [],
+        candidateCodes: probe.candidateCodes || [],
+      }
+    }
+    catch (e) {
+      warnings.push(`视觉探针失败：${e.message}`)
+    }
+  }
+  // 多页：逐页截图（page 轴），用于逐页覆盖统计与人工复核
+  const pageAxis = specJson.state?.axes?.page
+  const pageOptions = Array.isArray(pageAxis?.options) && pageAxis.options.length > 1 ? pageAxis.options : []
+  const pageScreenshots = []
+  if (opts.pages && pageOptions.length && fs.existsSync(path.join(dir, 'dist', 'index.html'))) {
+    const output = specJson.stage?.output || specJson.stage?.design
+    const size = Array.isArray(output)
+      ? { width: Number(output[0]) || 1920, height: Number(output[1]) || 1080 }
+      : (output && typeof output === 'object'
+        ? { width: Number(output.width) || 1920, height: Number(output.height) || 1080 }
+        : null)
+    pageOptions.forEach((option, index) => {
+      const file = path.join(dir, `screenshot-p${index + 1}.png`)
+      const shot = takeScreenshot(
+        path.join(dir, 'dist', 'index.html'),
+        file,
+        size,
+        `${encodeURIComponent('page')}=${encodeURIComponent(option.value)}`,
+      )
+      if (shot.ok) {
+        let pageProbe = null
+        try {
+          const result = probeFile(file)
+          pageProbe = { detected: result.summary?.detectedChecks || [], p0: (result.p0 || []).map(item => item.code) }
+        }
+        catch { /* 探针失败不阻断逐页截图 */ }
+        pageScreenshots.push({
+          page: index + 1,
+          value: option.value,
+          label: option.label || String(option.value),
+          file: `screenshot-p${index + 1}.png`,
+          ...(pageProbe ? { probe: pageProbe } : {}),
+        })
+      }
+      else warnings.push(`页面截图失败（${option.label || option.value}）：${shot.error}`)
+    })
+  }
   const nextMeta = {
     ...meta,
     id: item.id,
@@ -482,8 +555,12 @@ function doFinish(opts) {
     model: opts.model || meta.model || (tokens?.models || []).join(', ') || '',
     commit: meta.commit || gitCommit(),
     tokens,
+    costUsd: tokens?.costUsd ?? costOverride ?? meta.costUsd ?? null,
     screenshot: screenshotInfo.screenshot ? 'screenshot.png' : null,
     thumb: screenshotInfo.thumb ? 'thumb.png' : null,
+    ...(visual ? { visual } : {}),
+    ...(pageScreenshots.length ? { pageScreenshots } : {}),
+    warnings,
     sample: false,
   }
   fs.writeFileSync(metaFile, `${JSON.stringify(nextMeta, null, 2)}\n`, 'utf8')
@@ -525,6 +602,7 @@ function doFinish(opts) {
   item.status = 'done'
   item.completedAt = finishedAt
   const score = scores.screen
+  const specInfo = specMetrics(JSON.stringify(specJson))
   item.summary = {
     score: score?.score ?? null,
     grade: score?.grade ?? '',
@@ -544,6 +622,18 @@ function doFinish(opts) {
     } : null,
     durationMs: nextMeta.durationMs,
     tokens: tokens?.total ?? null,
+    tokenDetail: tokens || null,
+    costUsd: nextMeta.costUsd ?? null,
+    attempts: Array.isArray(nextMeta.attempts) ? nextMeta.attempts.length : null,
+    repairRounds: Array.isArray(nextMeta.repair?.rounds) ? nextMeta.repair.rounds.length : 0,
+    warningCount: warnings.length,
+    warnings: warnings.slice(0, 12),
+    visual: visual ? { detected: visual.detected || [], p0: (visual.p0 || []).map(entry => entry.code || entry) } : null,
+    theme: specInfo.themeId,
+    titleStyle: specInfo.titleStyle,
+    pages: specInfo.pages,
+    pageScreenshots: pageScreenshots.length,
+    components: specInfo.components,
     sample: false,
     patterns: item.patterns || meta.patterns || [],
   }
@@ -786,7 +876,8 @@ function doBuild(opts) {
   const entries = collectEntries(root, bench)
   const summary = summarizeBench(bench)
   const patterns = summarizePatterns(entries)
-  const html = renderBenchSite({ root, bench, entries, summary, patterns })
+  const probeSummary = summarizeProbes(entries)
+  const html = renderBenchSite({ root, bench, entries, summary, patterns, probeSummary })
   fs.mkdirSync(root, { recursive: true })
   fs.writeFileSync(benchPaths(root).site, html, 'utf8')
   if (opts.quiet) return

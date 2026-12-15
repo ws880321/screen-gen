@@ -16,6 +16,8 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { flattenWidgets } from './layout.mjs'
+import { TITLE_BAR_STYLES, resolveTheme } from './themes.mjs'
 
 export const BENCH_VERSION = '1.0'
 
@@ -238,6 +240,70 @@ export function summarizePatterns(entries) {
     .sort((a, b) => b.count - a.count || String(a.pattern).localeCompare(String(b.pattern)))
 }
 
+export const PROBE_CODES = ['SC-CLIP', 'SC-OVERLAY', 'SC-BLANK-PANEL', 'SC-CONTRAST', 'SC-NO-CONTAINER']
+
+/** 分布统计：中位数 / P90 / 最大值 / 平均（空列表返回 null） */
+export function distribution(values) {
+  const list = values.map(Number).filter(Number.isFinite).sort((a, b) => a - b)
+  if (!list.length) return { median: null, p90: null, max: null, avg: null, count: 0 }
+  const at = q => list[Math.min(list.length - 1, Math.max(0, Math.ceil(q * list.length) - 1))]
+  return {
+    median: at(0.5),
+    p90: at(0.9),
+    max: list[list.length - 1],
+    avg: Math.round((list.reduce((sum, value) => sum + value, 0) / list.length) * 10) / 10,
+    count: list.length,
+  }
+}
+
+export function specMetrics(specText) {
+  let spec = null
+  try { spec = JSON.parse(specText) } catch { /* ignore */ }
+  if (!spec || typeof spec !== 'object') return { themeId: '', themeLabel: '', themeFamily: '', titleStyle: '', pages: 1, components: 0 }
+  let theme = null
+  try { theme = resolveTheme(spec.theme) } catch { theme = resolveTheme('deep-space') }
+  const pageAxis = spec.state?.axes?.page
+  const pages = Array.isArray(pageAxis?.options) && pageAxis.options.length > 1 ? pageAxis.options.length : 1
+  const headerStyle = spec.header && spec.header.style && spec.header.style !== 'auto' ? spec.header.style : null
+  const titleStyle = headerStyle
+    || (TITLE_BAR_STYLES.includes(spec.titleStyle) ? spec.titleStyle : null)
+    || theme.titleBar
+    || ''
+  let components = 0
+  try {
+    components = flattenWidgets(spec.layout).length
+    if (pages > 1) {
+      for (const option of pageAxis.options) {
+        if (option && option.layout) components = Math.max(components, flattenWidgets(option.layout).length)
+      }
+    }
+  }
+  catch { /* 状态页布局可能不存在 */ }
+  return {
+    themeId: theme.id,
+    themeLabel: theme.label,
+    themeFamily: theme.family || (theme.mode === 'light' ? 'light-editorial' : 'dark-command'),
+    titleStyle,
+    pages,
+    components,
+  }
+}
+
+export function summarizeProbes(entries) {
+  return PROBE_CODES.map(code => {
+    const matched = entries.filter(entry => {
+      const detected = entry.probe?.detected || []
+      return detected.includes(code)
+    })
+    return {
+      code,
+      count: matched.length,
+      rate: entries.length ? Math.round((matched.length / entries.length) * 1000) / 10 : 0,
+      top: matched.slice(0, 8).map(entry => ({ id: entry.id, title: entry.title })),
+    }
+  })
+}
+
 export function summarizeBench(bench) {
   const total = bench.requirements.length
   const done = bench.requirements.filter(item => item.status === 'done').length
@@ -248,6 +314,30 @@ export function summarizeBench(bench) {
     ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
     : null)
   const pass = scored.filter(item => item.summary?.decision === 'pass').length
+  const tokensStats = distribution(withMetrics.map(item => item.summary.tokens))
+  const durationStats = distribution(withMetrics.map(item => item.summary.durationMs))
+  const costValues = withMetrics
+    .map(item => item.summary.costUsd ?? item.summary.tokenDetail?.costUsd ?? item.summary.tokensDetail?.costUsd)
+    .filter(Number.isFinite)
+  const totalCostUsd = costValues.length ? Math.round(costValues.reduce((sum, value) => sum + value, 0) * 10000) / 10000 : null
+  const anovModes = { heuristic: 0, agent: 0, other: 0 }
+  for (const item of bench.requirements) {
+    if (!item.summary?.anovScore) continue
+    const mode = item.summary.anovScore.mode || 'heuristic'
+    if (mode === 'heuristic' || mode === 'agent') anovModes[mode] += 1
+    else anovModes.other += 1
+  }
+  const timestamps = bench.requirements
+    .map(item => ({
+      start: Date.parse(item.startedAt || item.createdAt || ''),
+      end: Date.parse(item.completedAt || item.summary?.finishedAt || ''),
+    }))
+    .filter(item => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end >= item.start)
+  const wallClockMs = timestamps.length
+    ? Math.max(...timestamps.map(item => item.end)) - Math.min(...timestamps.map(item => item.start))
+    : null
+  const pageCases = withMetrics.filter(item => (Number(item.summary.pages) || 1) > 1)
+  const multiPageCaptured = pageCases.filter(item => Number(item.summary.pageScreenshots) >= Number(item.summary.pages)).length
   return {
     target: bench.target,
     registered: total,
@@ -257,16 +347,64 @@ export function summarizeBench(bench) {
     avgScore: avg(scored.map(item => item.summary.score)),
     anovScored: anovScored.length,
     avgAnovScore: avg(anovScored.map(item => item.summary.anovScore.score)),
+    anovModes,
     passRate: scored.length ? Math.round((pass / scored.length) * 1000) / 10 : null,
     blocking: bench.requirements.filter(item => (item.summary?.blockingCodes || []).length).length,
     avgDurationMs: avg(withMetrics.map(item => item.summary.durationMs).filter(Number.isFinite)),
     avgTokens: avg(withMetrics.map(item => item.summary.tokens).filter(Number.isFinite)),
     totalTokens: withMetrics.reduce((sum, item) => sum + (Number(item.summary.tokens) || 0), 0),
     totalDurationMs: withMetrics.reduce((sum, item) => sum + (Number(item.summary.durationMs) || 0), 0),
+    medianTokens: tokensStats.median,
+    p90Tokens: tokensStats.p90,
+    maxTokens: tokensStats.max,
+    medianDurationMs: durationStats.median,
+    p90DurationMs: durationStats.p90,
+    maxDurationMs: durationStats.max,
+    totalCostUsd,
+    avgCostUsd: costValues.length ? Math.round((totalCostUsd / costValues.length) * 10000) / 10000 : null,
+    costCases: costValues.length,
+    wallClockMs,
+    repairCases: withMetrics.filter(item => Number(item.summary.repairRounds) > 0 || Number(item.summary.repair) > 0).length,
+    warningCases: withMetrics.filter(item => Number(item.summary.warningCount) > 0).length,
+    multiPageCases: pageCases.length,
+    multiPageCaptured,
   }
 }
 
 /** 给页面用：读取每条需求的项目文件与评分。 */
+function normalizeProbe(probeJson, gate, meta) {
+  if (probeJson && probeJson.summary) {
+    const detected = probeJson.summary.detectedChecks || []
+    return {
+      source: 'probe.json',
+      detected,
+      p0: probeJson.p0 || [],
+      candidateCodes: probeJson.candidateCodes || probeJson.summary.candidateCodes || [],
+      mode: probeJson.input?.mode || null,
+    }
+  }
+  if (meta?.visual) {
+    return {
+      source: 'meta.visual',
+      detected: meta.visual.detected || [],
+      p0: meta.visual.p0 || [],
+      candidateCodes: meta.visual.candidateCodes || [],
+      mode: meta.visual.mode || null,
+    }
+  }
+  const gateProbe = gate?.receipt?.screenshotProbe
+  if (gateProbe) {
+    return {
+      source: 'gate.json',
+      detected: gateProbe.detectedChecks || [],
+      p0: [],
+      candidateCodes: gateProbe.candidateCodes || [],
+      mode: null,
+    }
+  }
+  return null
+}
+
 export function collectEntries(root, bench) {
   return bench.requirements.map(item => {
     const dir = projectDir(root, item.id)
@@ -275,6 +413,7 @@ export function collectEntries(root, bench) {
     const anovSummary = readJson(path.join(dir, 'score-anov', 'summary.json')) || null
     const anovReport = readJson(path.join(dir, 'score-anov', 'evaluation-report.json')) || null
     const revision = readJson(path.join(dir, 'revision', 'revision.json')) || null
+    const probeJson = readJson(path.join(dir, 'probe.json'))
     const readText = (file, limit = 240_000) => {
       try {
         return fs.readFileSync(path.join(dir, file), 'utf8').slice(0, limit)
@@ -295,6 +434,29 @@ export function collectEntries(root, bench) {
     const score = gate?.score ?? item.summary?.score ?? null
     const anov = anovSummary || anovReport
     const anovScore = anov?.score?.total ?? item.summary?.anovScore?.score ?? null
+    const spec = specMetrics(specText)
+    const pageAxis = (() => { try { return JSON.parse(specText)?.state?.axes?.page } catch { return null } })()
+    const pageOptions = Array.isArray(pageAxis?.options) ? pageAxis.options : []
+    const pageShots = fs.existsSync(dir)
+      ? fs.readdirSync(dir)
+        .map(name => name.match(/^screenshot-p(\d+)\.png$/))
+        .filter(Boolean)
+        .map(match => ({
+          page: Number(match[1]),
+          file: rel(`screenshot-p${match[1]}.png`),
+          label: pageOptions[Number(match[1]) - 1]?.label || pageOptions[Number(match[1]) - 1]?.value || `第 ${match[1]} 页`,
+        }))
+        .sort((a, b) => a.page - b.page)
+      : []
+    const probe = normalizeProbe(probeJson, gate, meta)
+    const warnings = Array.isArray(meta.warnings) && meta.warnings.length
+      ? meta.warnings
+      : (meta.check?.warnings || item.summary?.warnings || [])
+    const tokenDetail = meta.tokens || null
+    const costUsd = tokenDetail?.costUsd ?? meta.costUsd ?? item.summary?.costUsd ?? null
+    const attempts = Array.isArray(meta.attempts) ? meta.attempts.length : (item.summary?.attempts ?? null)
+    const repair = meta.repair || item.summary?.repair || null
+    const repairRounds = Array.isArray(repair?.rounds) ? repair.rounds.length : (Number(item.summary?.repairRounds) || 0)
     return {
       id: item.id,
       title: item.title,
@@ -323,7 +485,21 @@ export function collectEntries(root, bench) {
       revisionText,
       durationMs: meta.durationMs ?? item.summary?.durationMs ?? null,
       tokens: meta.tokens?.total ?? item.summary?.tokens ?? null,
-      tokenDetail: meta.tokens || null,
+      tokenDetail,
+      costUsd: Number.isFinite(Number(costUsd)) ? Number(costUsd) : null,
+      attempts,
+      repair,
+      repairRounds,
+      warnings,
+      warningCount: warnings.length,
+      probe,
+      theme: spec.themeId,
+      themeLabel: spec.themeLabel,
+      themeFamily: spec.themeFamily,
+      titleStyle: spec.titleStyle,
+      pages: spec.pages,
+      pageShots,
+      components: spec.components,
       model: meta.model || (meta.tokens?.models || []).join(', '),
       commit: meta.commit || '',
       renderMs: meta.renderMs ?? null,
@@ -341,8 +517,10 @@ export function collectEntries(root, bench) {
         meta: rel('meta.json'),
         spec: rel('screen.json'),
         dist: rel('dist', 'index.html'),
+        probe: rel('probe.json'),
         screenshot: rel('screenshot.png'),
         thumb: rel('thumb.png'),
+        ...Object.fromEntries(pageShots.map(shot => [`screenshotP${shot.page}`, shot.file])),
         gate: rel('score', 'gate.json'),
         report: rel('score', 'report.md'),
         scoreInput: rel('score', 'scores.json'),

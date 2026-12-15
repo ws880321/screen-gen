@@ -7,31 +7,19 @@
 
 const CORNERS = '<i class="w-corner tl"></i><i class="w-corner tr"></i><i class="w-corner bl"></i><i class="w-corner br"></i>'
 
-/** 面板标题图标：静态 SVG，不接受用户 HTML；名称进 schema 枚举 */
-const ICONS = {
-  alert: '<path d="M12 3 22 20H2L12 3Z"/><path d="M12 9v5"/><path d="M12 17.2v.1"/>',
-  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
-  server: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.1M7 17h.1"/>',
-  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/>',
-  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.5a3 3 0 0 1 0 5.8M18 20c0-2.8-1-5-2.5-6"/>',
-  database: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-  cpu: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3"/>',
-  network: '<circle cx="12" cy="5" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/><path d="m10.8 7.2-4 9.6M13.2 7.2l4 9.6M7.4 19h9.2"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
-  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
-  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4.5-5"/><circle cx="12" cy="17" r="1.2"/>',
-}
+import { ICON_NAMES as ALL_ICON_NAMES, iconSvg, isKnownIcon as isKnownBaseIcon } from '../icons.mjs'
 
-export const ICON_NAMES = Object.keys(ICONS)
+/** 面板标题图标：静态 SVG，不接受用户 HTML；名称进 schema 枚举 */
+export const ICON_NAMES = ALL_ICON_NAMES
 
 export function isKnownIcon(name) {
-  return Object.prototype.hasOwnProperty.call(ICONS, name)
+  return isKnownBaseIcon(name)
 }
 
-function iconPlate(name) {
+function iconPlate(name, variant = 'linear') {
   if (!isKnownIcon(name)) return ''
-  return `<i class="w-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg></i>`
+  const icon = iconSvg(name, 'ui-icon', { variant, strokeWidth: 1.6 })
+  return `<i class="w-ic${variant === 'duotone' ? ' is-duotone' : ''}" aria-hidden="true">${icon}</i>`
 }
 
 const CHIP_TONES = new Set(['accent', 'ok', 'warn', 'bad'])
@@ -161,6 +149,9 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const chip = hasTitle && node.chip
     ? `<em class="w-chip is-${CHIP_TONES.has(node.chipTone) ? node.chipTone : 'accent'}">${esc(node.chip)}</em>`
     : ''
+  const atomBadge = hasTitle && node.badge
+    ? `<em class="atom-badge is-${['ok', 'warn', 'bad', 'info'].includes(node.badgeTone) ? (node.badgeTone === 'info' ? 'accent' : node.badgeTone) : 'accent'}">${esc(node.badge)}</em>`
+    : ''
   const tools = trend || chip ? `<span class="w-tools">${trend}${chip}</span>` : ''
   const controls = hasTitle ? panelControls(node, ctx) : ''
   const titleEn = hasTitle && node.titleEn ? `<small class="w-title-en">${esc(node.titleEn)}</small>` : ''
@@ -175,7 +166,7 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const linkGroup = opts.linkGroup ? ` data-link-group="${attr(opts.linkGroup)}"` : ''
   return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
-    + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn ? ' has-tools' : ''}">${badge}${iconPlate(node.icon)}<span>${esc(node.title)}</span>${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
+    + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(node.icon, node.iconVariant === 'duotone' ? 'duotone' : 'linear')}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
     + `<div class="w-body">${body}</div>`
     + '</section>'
 }

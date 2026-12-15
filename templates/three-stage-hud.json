@@ -1,0 +1,366 @@
+{
+  "version": "1.0",
+  "title": "区域三维数字孪生",
+  "subtitle": "3D DIGITAL TWIN · STAGE HUD",
+  "theme": {
+    "preset": "deep-sea-cyan",
+    "chrome": "hud"
+  },
+  "header": {
+    "style": "bevel-ribbon",
+    "brand": "SCREEN-GEN v7",
+    "titleEn": "3D TWIN"
+  },
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "map",
+      "id": "map-3d",
+      "title": "北京区县三维态势",
+      "engine": "three",
+      "mapSkin": "hologram",
+      "mapHero": true,
+      "scope": "province",
+      "province": "北京",
+      "heightField": "value",
+      "pedestal": {
+        "rings": 3,
+        "tone": "accent",
+        "reflection": true
+      },
+      "ring": {
+        "value": 88.6,
+        "unit": "分",
+        "label": "综合指数",
+        "tone": "ok"
+      },
+      "regions": [
+        {
+          "name": "东城区",
+          "value": 68
+        },
+        {
+          "name": "西城区",
+          "value": 64
+        },
+        {
+          "name": "朝阳区",
+          "value": 88
+        },
+        {
+          "name": "丰台区",
+          "value": 72
+        },
+        {
+          "name": "石景山区",
+          "value": 52
+        },
+        {
+          "name": "海淀区",
+          "value": 84
+        },
+        {
+          "name": "门头沟区",
+          "value": 41
+        },
+        {
+          "name": "房山区",
+          "value": 58
+        },
+        {
+          "name": "通州区",
+          "value": 76
+        },
+        {
+          "name": "顺义区",
+          "value": 81
+        },
+        {
+          "name": "昌平区",
+          "value": 66
+        },
+        {
+          "name": "大兴区",
+          "value": 74
+        },
+        {
+          "name": "怀柔区",
+          "value": 38
+        },
+        {
+          "name": "平谷区",
+          "value": 44
+        },
+        {
+          "name": "密云区",
+          "value": 35
+        },
+        {
+          "name": "延庆区",
+          "value": 31
+        }
+      ],
+      "points": [
+        {
+          "name": "北京",
+          "value": 92
+        },
+        {
+          "name": "朝阳",
+          "value": 81
+        },
+        {
+          "name": "海淀",
+          "value": 76
+        }
+      ],
+      "bars": [
+        {
+          "name": "朝阳",
+          "value": 88
+        },
+        {
+          "name": "海淀",
+          "value": 84
+        },
+        {
+          "name": "丰台",
+          "value": 72
+        }
+      ],
+      "three": {
+        "height": 4,
+        "tilt": 54,
+        "heightRange": [
+          2,
+          9
+        ],
+        "legendTitle": "区域指数",
+        "ambientLight": 1.2,
+        "directionalLight": 1.7,
+        "effects": {
+          "contour": {
+            "color": "#4ade80",
+            "width": 0.004,
+            "glow": 2.5,
+            "dots": {
+              "width": 0.028,
+              "size": 0.0024
+            }
+          }
+        },
+        "poi": {
+          "shape": "ring",
+          "plane": "ground",
+          "size": 16,
+          "label": {
+            "text": "{name}",
+            "position": "top",
+            "fontSize": 14
+          }
+        },
+        "bar": {
+          "heightField": "value",
+          "heightRange": [
+            3,
+            13
+          ],
+          "shape": "box",
+          "width": 1.4,
+          "color": "#38bdf8",
+          "topColor": "#a5f3fc"
+        }
+      },
+      "linkGroup": "district"
+    },
+    "overlay": [
+      {
+        "type": "col",
+        "rect": {
+          "x": 24,
+          "y": 108,
+          "w": 350,
+          "h": 720
+        },
+        "gap": 10,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "k1",
+            "title": "监测总量",
+            "value": 1286,
+            "unit": "点",
+            "delta": 4.2,
+            "deltaLabel": "较昨日",
+            "panel": "translucent",
+            "weight": 0.2
+          },
+          {
+            "type": "kpi",
+            "id": "k2",
+            "title": "异常区域",
+            "value": 3,
+            "unit": "个",
+            "tone": "warning",
+            "panel": "translucent",
+            "weight": 0.2
+          },
+          {
+            "type": "chart",
+            "id": "chart-trend",
+            "title": "24 小时指数趋势",
+            "kind": "line",
+            "panel": "translucent",
+            "weight": 0.36,
+            "categories": [
+              "00:00",
+              "04:00",
+              "08:00",
+              "12:00",
+              "16:00",
+              "20:00",
+              "24:00"
+            ],
+            "series": [
+              {
+                "name": "指数",
+                "data": [
+                  42,
+                  48,
+                  61,
+                  72,
+                  68,
+                  58,
+                  54
+                ]
+              }
+            ]
+          },
+          {
+            "type": "insight",
+            "id": "ins-left",
+            "variant": "strip",
+            "panel": "translucent",
+            "weight": 0.24,
+            "items": [
+              {
+                "label": "核心结论",
+                "text": "朝阳、海淀指数领先，北部区县偏低",
+                "value": 88,
+                "unit": "分",
+                "tone": "ok",
+                "icon": "map"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "col",
+        "rect": {
+          "x": 1546,
+          "y": 108,
+          "w": 350,
+          "h": 720
+        },
+        "gap": 10,
+        "children": [
+          {
+            "type": "rank",
+            "id": "rank-district",
+            "title": "区域指数 TOP 6",
+            "panel": "translucent",
+            "weight": 0.36,
+            "items": [
+              {
+                "name": "朝阳区",
+                "value": 88
+              },
+              {
+                "name": "海淀区",
+                "value": 84
+              },
+              {
+                "name": "顺义区",
+                "value": 81
+              },
+              {
+                "name": "通州区",
+                "value": 76
+              },
+              {
+                "name": "大兴区",
+                "value": 74
+              },
+              {
+                "name": "丰台区",
+                "value": 72
+              }
+            ]
+          },
+          {
+            "type": "metrics",
+            "id": "metrics-link",
+            "title": "重点区域（悬停联动地图）",
+            "columns": 2,
+            "linkGroup": "district",
+            "panel": "translucent",
+            "weight": 0.34,
+            "items": [
+              {
+                "label": "朝阳区",
+                "value": 88,
+                "unit": "分",
+                "delta": 2.1
+              },
+              {
+                "label": "海淀区",
+                "value": 84,
+                "unit": "分",
+                "delta": 1.6
+              },
+              {
+                "label": "顺义区",
+                "value": 81,
+                "unit": "分",
+                "delta": -0.8
+              },
+              {
+                "label": "通州区",
+                "value": 76,
+                "unit": "分",
+                "delta": 3.2
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "id": "list-actions",
+            "title": "处置建议",
+            "panel": "translucent",
+            "weight": 0.3,
+            "items": [
+              {
+                "text": "顺义区排放连续 3 日高于阈值",
+                "time": "10:42",
+                "level": "major"
+              },
+              {
+                "text": "通州站数据延迟 12 分钟",
+                "time": "10:39",
+                "level": "minor"
+              },
+              {
+                "text": "大兴区离线点位已恢复",
+                "time": "10:31",
+                "level": "info"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "footer": "监测点位 1,286 · 三维渲染 60 fps · three engine opt-in",
+  "footerRight": "DATA SOURCE · 区域能源与碳排放平台"
+}

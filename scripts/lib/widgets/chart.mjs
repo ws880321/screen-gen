@@ -504,6 +504,18 @@ export default {
         warn(`${label}: stackedHorizontalBar 只有一条系列，堆叠不会产生对比效果`)
       }
     }
+    if (node.annotations !== undefined) {
+      if (!Array.isArray(node.annotations)) warn(`${label}: annotations 必须是数组，标注会被忽略`)
+      else node.annotations.forEach((item, i) => {
+        if (!item || typeof item !== 'object') { warn(`${label}: annotations[${i}] 必须是对象`); return }
+        if (!['peak', 'valley', 'target', 'threshold', 'anomaly'].includes(item.type)) {
+          warn(`${label}: annotations[${i}].type 只能是 peak / valley / target / threshold / anomaly`)
+        }
+        if (['target', 'threshold', 'anomaly'].includes(item.type) && !isNumericLike(item.value)) {
+          warn(`${label}: annotations[${i}].value 必须是数字`)
+        }
+      })
+    }
     if (kind === 'combo') {
       if (node.axisName !== undefined) {
         if (!Array.isArray(node.axisName) || node.axisName.length > 2) {

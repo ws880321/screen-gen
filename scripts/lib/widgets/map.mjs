@@ -8,6 +8,7 @@ import { PROVINCE_FULL_NAMES, cityShortName, normalizeProvince } from '../map-na
 import { SCOPE_VALUES, inferMapScope } from '../map-scope.mjs'
 import { isNumericLike } from '../numbers.mjs'
 import { iconSvg } from '../icons.mjs'
+import { MAP_SKINS, isKnownMapSkin, resolveMapSkin } from '../map-skins.mjs'
 import { attr, chartEl, esc, panel } from './shared.mjs'
 
 let regionNamesCache = null
@@ -101,7 +102,7 @@ function threePointData(list, coord) {
 }
 
 /** three 引擎的组件载荷：只带区县数值与外观配置，渲染在浏览器端完成。 */
-function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }) {
+function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }, skin = null) {
   const regions = (node.regions || [])
     .filter(region => region && region.name !== undefined && region.name !== null)
     .map((region) => {
@@ -156,6 +157,17 @@ function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }) {
       effects: subOption(cfg.effects),
       poi: subOption(cfg.poi),
       bar: subOption(cfg.bar),
+      // Phase 3：光照/背景/阴影/边框/悬停与运行参数（three-map-3d 原生支持）
+      ...(typeof cfg.background === 'string' ? { background: cfg.background } : {}),
+      ...(Number.isFinite(Number(cfg.ambientLight)) ? { ambientLight: Number(cfg.ambientLight) } : {}),
+      ...(Number.isFinite(Number(cfg.directionalLight)) ? { directionalLight: Number(cfg.directionalLight) } : {}),
+      ...(cfg.shadow === true ? { shadow: true } : {}),
+      ...(Number.isFinite(Number(cfg.pixelRatio)) ? { pixelRatio: Number(cfg.pixelRatio) } : {}),
+      ...(Number.isFinite(Number(cfg.maxFps)) ? { maxFps: Number(cfg.maxFps) } : {}),
+      borderColor: typeof cfg.borderColor === 'string' ? cfg.borderColor : (skin?.threeBorder || '#7fd4ff'),
+      borderOpacity: Number.isFinite(Number(cfg.borderOpacity)) ? Number(cfg.borderOpacity) : 0.55,
+      hoverColor: typeof cfg.hoverColor === 'string' ? cfg.hoverColor : (skin?.threeHover || '#7dd3fc'),
+      skin: skin?.id || null,
     },
   }
 }
@@ -171,7 +183,10 @@ function ThreeMapWidget(node, rect, ctx, opts) {
     title = title.replace(/全国省?分?/, normalizeProvince(opts.scopeProvince))
   }
   const view = title === node.title ? node : { ...node, title }
-  const payload = threeMapPayload(node, opts)
+  const skin = resolveMapSkin(view, ctx.theme)
+  const payload = threeMapPayload(node, opts, skin)
+  if (!Array.isArray(node.three?.colors) || node.three.colors.length < 2) payload.three.colors = skin.threeColors.slice()
+  if (typeof node.three?.material !== 'string') payload.three.material = skin.threeMaterial || 'metal'
   const el = `chart-${node.id}`
   const container = `<div class="echart three-map" id="${attr(el)}" role="img"`
     + ` aria-label="${attr(node.title || '三维地图')}"></div>`
@@ -180,10 +195,19 @@ function ThreeMapWidget(node, rect, ctx, opts) {
   if (ctx.threeMaps) ctx.threeMaps.push({ el, data: payload })
   else body += `<script type="application/json" class="three-data">${jsonForHtml(payload)}</script>`
   const stageBase = !!ctx.stageBaseId && node.id === ctx.stageBaseId
-  return panel(view, rect, ringMarkup(view, ctx.theme) + body, ctx, {
-    className: opts.rootAxis ? 'w-map is-three is-drillable' : 'w-map is-three',
+  const hero = view.bleed || stageBase || view.panel === 'none' || view.mapHero === true
+  return panel(view, rect, mapSkinMarkup(skin, hero) + ringMarkup(view, ctx.theme) + pedestalMarkup(view) + body, ctx, {
+    className: `${opts.rootAxis ? 'w-map is-three is-drillable' : 'w-map is-three'} is-skin-${skin.id}${hero ? ' is-map-hero' : ''}`,
+    bare: hero ? true : undefined,
+    linkGroup: view.linkGroup,
     title: (view.bleed || stageBase) ? view.titleBar === true : undefined,
   })
+}
+
+/** 地图皮肤程序化材质层：顶面高光 / 侧壁暗角 / 地面网格 / 云雾，全部 CSS 渐变 */
+function mapSkinMarkup(skin, hero) {
+  return `<div class="map-skin-fx is-${skin.id}${hero ? ' is-hero' : ''}" data-map-skin="${attr(skin.id)}" aria-hidden="true">`
+    + '<i class="ms-ground"></i><i class="ms-side"></i><i class="ms-top"></i><i class="ms-cloud"></i></div>'
 }
 
 function pedestalMarkup(node) {
@@ -395,8 +419,12 @@ function MapWidget(node, rect, ctx) {
     return `<div class="map-popover" style="left:${x};top:${y};--pop-delay:${index * 0.15}s">`
       + `<div class="map-popover-title">${esc(item.title)}</div>${fields}</div>`
   }).join('')
-  return panel(view, rect, ringMarkup(view, ctx.theme) + pedestalMarkup(view) + chartEl(view, rect, ctx, option, meta) + metricScript + controls + railHtml + popoverHtml, ctx, {
-    className: rootAxis ? 'w-map is-drillable' : 'w-map',
+  const skin = resolveMapSkin(view, ctx.theme)
+  const hero = view.bleed || stageBase || view.panel === 'none' || view.mapHero === true
+  return panel(view, rect, mapSkinMarkup(skin, hero) + ringMarkup(view, ctx.theme) + pedestalMarkup(view) + chartEl(view, rect, ctx, option, meta) + metricScript + controls + railHtml + popoverHtml, ctx, {
+    className: `w-map is-skin-${skin.id}${rootAxis ? ' is-drillable' : ''}${hero ? ' is-map-hero' : ''}`,
+    bare: hero ? true : undefined,
+    linkGroup: view.linkGroup,
     actions: metricActions || undefined,
     title: (view.bleed || stageBase) ? view.titleBar === true : undefined,
   })
@@ -579,6 +607,9 @@ export default {
         }
       }
     }
+    if (node.mapSkin !== undefined && !isKnownMapSkin(node.mapSkin)) {
+      warn(`${label}: mapSkin 只能是 ${MAP_SKINS.join(' / ')}，当前 ${JSON.stringify(node.mapSkin)}`)
+    }
     if (node.map3d !== undefined) {
       if (node.map3d !== 'extrude') warn(`${label}: map3d 目前只支持 "extrude"`)
       if (node.roam) warn(`${label}: map3d "extrude" 为静态伪 3D，roam 会被忽略`)
@@ -612,6 +643,15 @@ export default {
       }
       if (node.three?.height !== undefined && (!Number.isFinite(Number(node.three.height)) || Number(node.three.height) <= 0)) {
         warn(`${label}: three.height 必须是正数`)
+      }
+      for (const [field, min, max] of [['ambientLight', 0, 4], ['directionalLight', 0, 4], ['borderOpacity', 0, 1], ['pixelRatio', 1, 3], ['maxFps', 10, 120]]) {
+        const value = node.three?.[field]
+        if (value !== undefined && (!Number.isFinite(Number(value)) || Number(value) < min || Number(value) > max)) {
+          warn(`${label}: three.${field} 建议在 ${min}–${max}`)
+        }
+      }
+      if (node.three?.shadow !== undefined && typeof node.three.shadow !== 'boolean') {
+        warn(`${label}: three.shadow 必须是布尔值`)
       }
       if (node.three?.colors !== undefined && (!Array.isArray(node.three.colors) || node.three.colors.length < 2)) {
         warn(`${label}: three.colors 至少需要 2 个颜色`)

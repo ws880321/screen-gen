@@ -14,9 +14,10 @@ import { FX_LABELS, FX_LEVELS, resolveFx } from './effects.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { CONTAINER_KEYS, DSL_VERSION, SPEC_KEYS, WIDGET_KEYS, WIDGET_KEYS_BY_TYPE, nearestField } from './schema.mjs'
 import { CONTAINER_TYPES, MAX_DEPTH, applyLayoutProfile, analyzeGrid, analyzeOrbit, flattenWidgets, frameForDoc, isContainer, resolveStage } from './layout.mjs'
+import { findRangeIssues } from './range-check.mjs'
 import { HEADER_TAB_OVERFLOW, HEADER_TAB_POSITIONS, HEADER_TAB_STYLES, resolveHeaderLayout } from './header.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
-import { CHROME_MODES, THEME_ID_ALIASES, isKnownTheme, resolveTheme } from './themes.mjs'
+import { CHROME_MODES, THEME_ID_ALIASES, TITLE_BAR_STYLES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
 import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
 
@@ -84,10 +85,18 @@ export function validateSpec(spec, options = {}) {
   if (!spec.title || typeof spec.title !== 'string') err('缺少 title（大屏标题）')
   else if (spec.title.length > 30) warn(`title 过长（${spec.title.length} 字），建议不超过 16 字`)
 
-  if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule'].includes(spec.titleStyle)) {
-    err(`titleStyle 只能是 tick / underline / capsule，当前 "${spec.titleStyle}"`)
+  if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule', ...TITLE_BAR_STYLES].includes(spec.titleStyle)) {
+    err(`titleStyle 只能是 tick / underline / capsule 或标题栏风格包 ${TITLE_BAR_STYLES.join(' / ')}，当前 "${spec.titleStyle}"`)
   }
   if (spec.header && typeof spec.header === 'object') {
+    if (spec.header.style !== undefined && spec.header.style !== 'auto' && !TITLE_BAR_STYLES.includes(spec.header.style)) {
+      err(`header.style 只能是 auto / ${TITLE_BAR_STYLES.join(' / ')}，当前 "${spec.header.style}"`)
+    }
+    if (spec.header.brand !== undefined && typeof spec.header.brand !== 'string') err('header.brand 必须是字符串')
+    else if (typeof spec.header.brand === 'string' && spec.header.brand.length > 24) warn(`header.brand 过长（${spec.header.brand.length} 字）`)
+    if (spec.header.logo !== undefined && typeof spec.header.logo !== 'string') err('header.logo 必须是字符串')
+    if (spec.header.titleEn !== undefined && typeof spec.header.titleEn !== 'string') err('header.titleEn 必须是字符串')
+    else if (typeof spec.header.titleEn === 'string' && spec.header.titleEn.length > 48) warn(`header.titleEn 过长（${spec.header.titleEn.length} 字）`)
     if (spec.header.tabs === 'inline' && spec.header.layout !== 'left') {
       warn('header.tabs:"inline" 需要配合 header.layout:"left"；当前会按标题下方页签渲染')
     }
@@ -124,6 +133,37 @@ export function validateSpec(spec, options = {}) {
     const panelAxis = spec.themePanel && spec.themePanel.axis
     const headerModel = resolveHeaderLayout(spec, null, panelAxis ? [panelAxis] : [], { stage: resolveStage(spec) })
     for (const message of headerModel.warnings) warn(message)
+  }
+  if (spec.shell !== undefined) {
+    const shell = spec.shell
+    if (!shell || typeof shell !== 'object' || Array.isArray(shell)) {
+      err('shell 必须是对象：{ nav, width?, bottom? }')
+    }
+    else {
+      if (shell.nav !== undefined && !['left', 'none'].includes(shell.nav)) {
+        err(`shell.nav 只能是 left / none，当前 "${shell.nav}"`)
+      }
+      if (shell.width !== undefined && (!Number.isFinite(Number(shell.width)) || shell.width < 110 || shell.width > 260)) {
+        warn('shell.width 建议在 110–260')
+      }
+      if (shell.bottom !== undefined && typeof shell.bottom !== 'boolean'
+        && (!shell.bottom || typeof shell.bottom !== 'object' || Array.isArray(shell.bottom))) {
+        err('shell.bottom 必须是布尔值或 { left?, right?, height?, items? }')
+      }
+      if (shell.bottom && typeof shell.bottom === 'object' && shell.bottom.items !== undefined) {
+        if (!Array.isArray(shell.bottom.items)) err('shell.bottom.items 必须是数组')
+        else shell.bottom.items.forEach((item, i) => {
+          if (!item || typeof item.text !== 'string' || !item.text.trim()) err(`shell.bottom.items[${i}] 缺少 text`)
+          if (item?.tone !== undefined && !['accent', 'ok', 'warn', 'bad', 'info'].includes(item.tone)) {
+            err(`shell.bottom.items[${i}].tone 只能是 accent / ok / warn / bad / info`)
+          }
+        })
+      }
+      const pageAxis = spec.state?.axes?.page
+      if (shell.nav === 'left' && (!pageAxis || (pageAxis.control || 'segment') !== 'segment')) {
+        warn('shell.nav:"left" 需要 state.axes.page 分段轴才能生成左侧导航')
+      }
+    }
   }
   if (!spec.state?.axes) {
     const panelWidgets = flattenWidgets(spec.layout)
@@ -556,6 +596,19 @@ export function validateSpec(spec, options = {}) {
       if (typeof node.chip !== 'string' || !node.chip.trim()) err(`${label}: chip 必须是非空字符串`)
       else if (node.chip.length > 12) warn(`${label}: chip 过长（${node.chip.length} 字），标题栏会挤`)
     }
+    if (node.badge !== undefined) {
+      if (typeof node.badge !== 'string' || !node.badge.trim()) err(`${label}: badge 必须是非空字符串`)
+      else if (node.badge.length > 10) warn(`${label}: badge 过长（${node.badge.length} 字）`)
+    }
+    if (node.badgeTone !== undefined && !['accent', 'ok', 'warn', 'bad', 'info'].includes(node.badgeTone)) {
+      err(`${label}: badgeTone 只能是 accent / ok / warn / bad / info，当前 "${node.badgeTone}"`)
+    }
+    if (node.iconVariant !== undefined && !['linear', 'duotone'].includes(node.iconVariant)) {
+      err(`${label}: iconVariant 只能是 linear / duotone，当前 "${node.iconVariant}"`)
+    }
+    if (node.mapHero !== undefined && typeof node.mapHero !== 'boolean') {
+      err(`${label}: mapHero 必须是布尔值`)
+    }
     if (node.density !== undefined && !['comfortable', 'compact'].includes(node.density)) {
       err(`${label}: density 只能是 comfortable / compact，当前 "${node.density}"`)
     }
@@ -592,6 +645,11 @@ export function validateSpec(spec, options = {}) {
 
   walk(doc.layout, 'layout', 1)
 
+  // 数值范围：datasets / derive 输出里的占比类百分比统一限制 0–100
+  if (doc.datasets && typeof doc.datasets === 'object') {
+    for (const line of findRangeIssues(doc.datasets, 'datasets')) warn(line)
+  }
+
   // 主题校验放在组件遍历之后：知道实际用了几个系列色，色盲/对比度提示才不会指向没上屏的颜色
   if (themeValid) {
     try {
@@ -621,9 +679,16 @@ export function validateSpec(spec, options = {}) {
     }
   }
 
-  if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，大屏建议 8–20 个`)
+  const heroFirstLayout = ['stage', 'hero-rails', 'orbit'].includes(spec.layout?.type)
+  if (heroFirstLayout) {
+    // hero-first：主视觉 + 少量大面板，不再要求堆到 18–28 个等权组件
+    if (widgetCount > 12) warn(`主视觉布局组件 ${widgetCount} 个，hero-first 建议保留 6–12 个可见面板（其余下沉到详情/分页）`)
+    else if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，主视觉布局也至少建议 4 个（主视觉 + 2–3 个数据面板）`)
+    else infos.push(`hero-first 布局：${widgetCount} 个组件，主视觉 + 少量大面板`)
+  }
+  else if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，大屏建议 8–20 个`)
   else if (widgetCount > 26) warn(`组件数量 ${widgetCount} 个，可能过密（建议 ≤ 20）`)
-  else if (widgetCount < 6 || widgetCount > 24) infos.push(`组件数量 ${widgetCount}，常见区间 8–20`)
+  else if (widgetCount < 6 || widgetCount > 24) infos.push(`组件数量 ${widgetCount}，常见区间 8–20`);
 
   // 效果档位是性能旋钮：intense 下每个面板都有描边流光+扫光，面板太多会明显掉帧
   let effectiveFx = spec.fx
@@ -638,7 +703,7 @@ export function validateSpec(spec, options = {}) {
   const widgets = flattenWidgets(doc.layout)
   const types = new Set(widgets.map(w => w.type))
   if (!types.has('kpi') && !types.has('stat')) warn('没有 KPI 指标卡，大屏通常需要一个数字概览区')
-  if (!types.has('chart') && !types.has('map')) warn('没有图表或地图，信息密度可能不足')
+  if (!types.has('chart') && !types.has('map') && !types.has('globe') && !types.has('scene') && !types.has('figure') && !types.has('hero')) warn('没有图表或地图，信息密度可能不足')
   if (widgets.length > 3 && types.size === 1) warn('所有组件类型相同，视觉层次会偏平')
 
   // 同一份数据被不同组件筛选成不同维度时提示一下：常见于“总览 + 排行 + 明细”混用不同口径
@@ -754,11 +819,18 @@ export function checkRects(resolved, chrome = null) {
   if (areas.length >= 4 && areas[1].area > 0) {
     const ratio = areas[0].area / areas[1].area
     if (ratio < 1.5) {
+      const byId = new Map(resolved.map(({ node, rect }) => [node.id || node.type, rect]))
+      const largest = byId.get(areas[0].id)
+      const second = byId.get(areas[1].id)
+      const sizeText = largest && second
+        ? `最大「${areas[0].id}」${Math.round(largest.w)}×${Math.round(largest.h)} vs 次大「${areas[1].id}」${Math.round(second.w)}×${Math.round(second.h)}`
+        : ''
       issues.push({
         id: areas[0].id,
         type: 'layout',
         level: 'warn',
-        message: `主次面板面积比仅 ${ratio.toFixed(2)}（建议 ≥1.5），画面容易缺少视觉锚点`,
+        message: `主次面板面积比仅 ${ratio.toFixed(2)}（建议 ≥1.5），画面容易缺少视觉锚点`
+          + `${sizeText ? `（${sizeText}）` : ''}；建议把主面板权重提高到 1.8–2.2，或收窄/合并次大面板`,
       })
     }
   }

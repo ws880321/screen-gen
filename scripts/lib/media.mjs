@@ -52,6 +52,67 @@ function mediaUrl(assetBase, name) {
   return `${prefix}media/${name}`
 }
 
+function normalizeLicense(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const out = {}
+  for (const key of ['source', 'license', 'author', 'credit', 'url']) {
+    if (typeof value[key] === 'string' && value[key].trim()) out[key] = value[key].trim()
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/** 读取项目 assets/licenses.json（支持对象映射或数组 [{file, ...}]），按文件第一次解析后缓存 */
+function loadLicenseRegistry(baseDir) {
+  const file = path.join(baseDir, 'assets', 'licenses.json')
+  if (!fs.existsSync(file)) return { map: new Map(), error: null }
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const map = new Map()
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue
+        const key = item.file || item.path
+        const license = normalizeLicense(item)
+        if (key && license) map.set(String(key).replace(/^\.\//, ''), license)
+      }
+    }
+    else if (raw && typeof raw === 'object') {
+      for (const [key, value] of Object.entries(raw)) {
+        const license = normalizeLicense(value)
+        if (license) map.set(String(key).replace(/^\.\//, ''), license)
+      }
+    }
+    return { map, error: null }
+  }
+  catch (e) {
+    return { map: new Map(), error: `assets/licenses.json 解析失败：${e.message}` }
+  }
+}
+
+/** 本地媒体授权：优先 <file>.license.json 边车，其次 assets/licenses.json */
+export function licenseForMedia(file, value, baseDir, registry = null) {
+  const sidecar = `${file}.license.json`
+  if (fs.existsSync(sidecar)) {
+    try {
+      const parsed = normalizeLicense(JSON.parse(fs.readFileSync(sidecar, 'utf8')))
+      if (parsed) return parsed
+    }
+    catch { /* 授权文件格式错误时继续找注册表 */ }
+  }
+  if (!registry) return null
+  const relative = path.relative(baseDir, file).split(path.sep).join('/').replace(/^\.\//, '')
+  const keys = [
+    String(value).replace(/^\.\//, ''),
+    relative,
+    path.posix.basename(relative),
+    path.basename(file),
+  ]
+  for (const key of keys) {
+    if (registry.has(key)) return registry.get(key)
+  }
+  return null
+}
+
 /** 遍历 image 组件，收集本地 src / poster 引用 */
 export function collectLocalMedia(doc) {
   const refs = []
@@ -91,6 +152,9 @@ export function resolveMediaAssets(doc, options = {}) {
   const missing = []
   const warnings = []
   const byFile = new Map()
+  const licenseRegistry = loadLicenseRegistry(baseDir)
+  if (licenseRegistry.error) warnings.push(licenseRegistry.error)
+  const licenseMissingSet = new Set()
   let inline = 0
 
   for (const ref of collectLocalMedia(doc)) {
@@ -114,10 +178,12 @@ export function resolveMediaAssets(doc, options = {}) {
       }
       const ext = path.extname(from).toLowerCase()
       const isImage = IMAGE_EXT.has(ext)
+      const license = licenseForMedia(from, value, baseDir, licenseRegistry.map)
       if (assetMode === 'inline' && isImage && bytes.length <= inlineLimit) {
         entry = {
           url: `data:${MIME[ext] || 'application/octet-stream'};base64,${bytes.toString('base64')}`,
           inline: true,
+          license,
         }
         inline += 1
       }
@@ -129,13 +195,17 @@ export function resolveMediaAssets(doc, options = {}) {
           url: mediaUrl(assetBase, name),
           bytes: bytes.length,
           inline: false,
+          license,
         }
         assets.push(entry)
       }
       byFile.set(from, entry)
     }
-    if (entry) target[field] = entry.url
+    if (entry) {
+      target[field] = entry.url
+      if (!entry.license) licenseMissingSet.add(value)
+    }
   }
 
-  return { assets, inline, missing, warnings }
+  return { assets, inline, missing, warnings, licenseMissing: [...licenseMissingSet] }
 }

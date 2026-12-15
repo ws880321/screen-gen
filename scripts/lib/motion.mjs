@@ -11,6 +11,8 @@
  *   ECharts 自带入场动画；柱状 / 饼环走 setOption 重新入场。
  */
 
+import { resolveTheme } from './themes.mjs'
+
 export const PEN_STYLES = ['brush', 'nib', 'marker', 'cursor', 'none']
 export const TEXT_MODES = ['none', 'line', 'word', 'char', 'typewriter']
 export const GRANULARITIES = ['coarse', 'normal', 'fine']
@@ -18,6 +20,7 @@ export const MOTION_ORDERS = ['reading', 'value', 'importance']
 export const MOTION_SEQUENCES = ['reveal', 'dashboard', 'brush']
 
 export const MOTION_DEFAULTS = {
+  preset: 'brush',
   pen: true,
   penStyle: 'brush',
   trail: true,
@@ -33,6 +36,46 @@ export const MOTION_DEFAULTS = {
   charts: true,
   map: true,
   stagger: 70,
+}
+
+/** 主题动效预设：笔触 brush / 科技扫描 scan / 轻淡入 fade；只影响 --motion 动画版 */
+export const MOTION_PRESETS = {
+  brush: {},
+  scan: {
+    penStyle: 'nib',
+    trail: true,
+    trailLength: 64,
+    rough: false,
+    charts: true,
+    map: true,
+    sequence: 'dashboard',
+    stagger: 55,
+  },
+  fade: {
+    pen: false,
+    trail: false,
+    rough: false,
+    charts: true,
+    map: true,
+    sequence: 'reveal',
+    stagger: 90,
+  },
+}
+export const MOTION_PRESET_NAMES = Object.keys(MOTION_PRESETS)
+
+/** 主题默认动效预设：浅色/克制 → fade；全息/孪生/深海 → scan；其余 → brush */
+export function presetForTheme(doc) {
+  const value = doc?.theme
+  if (!value) return 'brush'
+  let theme = null
+  try {
+    const preset = typeof value === 'string' ? value : (value.preset || value.id || 'deep-space')
+    theme = resolveTheme(preset)
+  }
+  catch { return 'brush' }
+  if (theme.mode === 'light' || theme.motion === 'calm') return 'fade'
+  if (theme.family === 'digital-twin' || theme.mapSkin === 'hologram' || theme.id === 'deep-sea-cyan') return 'scan'
+  return 'brush'
 }
 
 function boolValue(value, fallback) {
@@ -60,22 +103,28 @@ export function resolveMotionConfig(doc) {
   const raw = doc && doc.motion && typeof doc.motion === 'object' && !Array.isArray(doc.motion)
     ? doc.motion
     : {}
+  const themePreset = presetForTheme(doc)
+  const preset = raw.preset === 'auto' || raw.preset === undefined
+    ? themePreset
+    : (MOTION_PRESET_NAMES.includes(raw.preset) ? raw.preset : themePreset)
+  const base = { ...MOTION_DEFAULTS, ...(MOTION_PRESETS[preset] || {}) }
   return {
-    pen: boolValue(raw.pen, MOTION_DEFAULTS.pen),
-    penStyle: PEN_STYLES.includes(raw.penStyle) ? raw.penStyle : MOTION_DEFAULTS.penStyle,
-    trail: boolValue(raw.trail, MOTION_DEFAULTS.trail),
-    trailLength: intValue(raw.trailLength, MOTION_DEFAULTS.trailLength, 40, 160),
-    text: TEXT_MODES.includes(raw.text) ? raw.text : MOTION_DEFAULTS.text,
-    textMaxChars: intValue(raw.textMaxChars, MOTION_DEFAULTS.textMaxChars, 4, 80),
-    textSpeed: textSpeedValue(raw.textSpeed, MOTION_DEFAULTS.textSpeed),
-    granularity: GRANULARITIES.includes(raw.granularity) ? raw.granularity : MOTION_DEFAULTS.granularity,
-    maxNodes: intValue(raw.maxNodes, MOTION_DEFAULTS.maxNodes, 50, 5000),
-    order: MOTION_ORDERS.includes(raw.order) ? raw.order : MOTION_DEFAULTS.order,
-    sequence: MOTION_SEQUENCES.includes(raw.sequence) ? raw.sequence : MOTION_DEFAULTS.sequence,
-    rough: boolValue(raw.rough, MOTION_DEFAULTS.rough),
-    charts: boolValue(raw.charts, MOTION_DEFAULTS.charts),
-    map: boolValue(raw.map, MOTION_DEFAULTS.map),
-    stagger: intValue(raw.stagger, MOTION_DEFAULTS.stagger, 0, 300),
+    preset,
+    pen: boolValue(raw.pen, base.pen),
+    penStyle: PEN_STYLES.includes(raw.penStyle) ? raw.penStyle : base.penStyle,
+    trail: boolValue(raw.trail, base.trail),
+    trailLength: intValue(raw.trailLength, base.trailLength, 40, 160),
+    text: TEXT_MODES.includes(raw.text) ? raw.text : base.text,
+    textMaxChars: intValue(raw.textMaxChars, base.textMaxChars, 4, 80),
+    textSpeed: textSpeedValue(raw.textSpeed, base.textSpeed),
+    granularity: GRANULARITIES.includes(raw.granularity) ? raw.granularity : base.granularity,
+    maxNodes: intValue(raw.maxNodes, base.maxNodes, 50, 5000),
+    order: MOTION_ORDERS.includes(raw.order) ? raw.order : base.order,
+    sequence: MOTION_SEQUENCES.includes(raw.sequence) ? raw.sequence : base.sequence,
+    rough: boolValue(raw.rough, base.rough),
+    charts: boolValue(raw.charts, base.charts),
+    map: boolValue(raw.map, base.map),
+    stagger: intValue(raw.stagger, base.stagger, 0, 300),
   }
 }
 

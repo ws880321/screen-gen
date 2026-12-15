@@ -30,6 +30,12 @@ export const FX_DEFAULTS = {
   'violet': 'intense',
   'gov-steady': 'calm',
   'light-business': 'calm',
+  'light-ocean': 'calm',
+  'light-paper': 'calm',
+  'light-industrial': 'calm',
+  'deep-sea-cyan': 'intense',
+  'graphite-green': 'standard',
+  'deep-blue-gold': 'intense',
 }
 
 export function resolveFx(doc, theme) {

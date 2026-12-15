@@ -42,6 +42,7 @@ const SCRIPTS = {
   check: 'scripts/check.mjs',
   audit: 'scripts/audit.mjs',
   verify: 'scripts/verify.mjs',
+  probe: 'scripts/probe.mjs',
   serve: 'scripts/serve.mjs',
   live: 'scripts/live.mjs',
 }
@@ -76,6 +77,7 @@ function usage() {
   screen-gen render --showcase [--out dist/showcase]
   screen-gen showcase [dir] [--out <dir>] [--json]
   screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]
+  screen-gen probe --screenshot <shot.png> [--out probe.json] [--json] [--p0]
   screen-gen serve <dir> [--port 8080]
   screen-gen serve <screen.json> --out dist --live [--source <url|file|api>] [--interval 60]
   screen-gen live <screen.json> [--out dist] [--source <url|file|api>] [--interval 60] [--port 8080] [--once]

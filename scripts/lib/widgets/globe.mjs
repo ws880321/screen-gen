@@ -42,8 +42,11 @@ function Globe(node, rect, ctx) {
     return `<path d="M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}" fill="none" stroke="${a.color || color}" stroke-width="${1 + Math.min(1.4, Number(a.value) || 0)}" stroke-opacity=".62" class="globe-arc" style="animation-delay:${i * 0.2}s"/>`
   }).join('')
   const rotate = node.autoRotate === false ? '' : ' globe-rotate'
+  const light = ctx.theme?.mode === 'light'
+  const sphereMid = light ? '#f8fbff' : '#03111f'
+  const sphereEdge = light ? '#d7e6f5' : '#010610'
   const svg = `<svg class="globe-svg${rotate}" viewBox="0 0 1000 1000" role="img" aria-label="${esc(node.title || '地球')}">`
-    + `<defs><radialGradient id="globe-sphere-${esc(node.id || 'g')}" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="${color2}" stop-opacity=".26"/><stop offset=".55" stop-color="#03111f" stop-opacity=".94"/><stop offset="1" stop-color="#010610"/></radialGradient><radialGradient id="globe-rim-${esc(node.id || 'g')}"><stop offset=".76" stop-color="${color}" stop-opacity="0"/><stop offset=".94" stop-color="${color}" stop-opacity=".65"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient><filter id="globe-glow-${esc(node.id || 'g')}"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + `<defs><radialGradient id="globe-sphere-${esc(node.id || 'g')}" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="${color2}" stop-opacity=".26"/><stop offset=".55" stop-color="${sphereMid}" stop-opacity="${light ? '.96' : '.94'}"/><stop offset="1" stop-color="${sphereEdge}"/></radialGradient><radialGradient id="globe-rim-${esc(node.id || 'g')}"><stop offset=".76" stop-color="${color}" stop-opacity="0"/><stop offset=".94" stop-color="${color}" stop-opacity=".65"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient><filter id="globe-glow-${esc(node.id || 'g')}"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
     + `<circle cx="500" cy="500" r="392" fill="url(#globe-rim-${esc(node.id || 'g')})"/>`
     + `<circle cx="500" cy="500" r="360" fill="url(#globe-sphere-${esc(node.id || 'g')})" stroke="${color}" stroke-opacity=".55"/>`
     + `<g class="globe-grid">${dots.join('')}</g>${arcSvg}${pointSvg}</svg>`

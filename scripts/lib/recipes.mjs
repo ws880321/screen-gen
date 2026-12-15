@@ -12,6 +12,11 @@ export const RECIPE_IDS = [
   'monitor-wall',
   'chart-matrix',
   'map-center',
+  'map-hero',
+  'globe-hero',
+  'image-hero',
+  'isometric',
+  'editorial-split',
   'business-overview',
   'hero-orbit',
 ]
@@ -107,6 +112,126 @@ function shiftHeroChart(buckets) {
     if (index >= 0) return buckets.trend.splice(index, 1)[0]
   }
   return shift(buckets.trend) || shift(buckets.smallChart)
+}
+
+/** 从 decor 桶里按类型取一个组件（globe / image / media / scene / figure / text） */
+function shiftType(buckets, types) {
+  const list = Array.isArray(types) ? types : [types]
+  for (const type of list) {
+    const index = buckets.decor.findIndex(widget => widget?.type === type)
+    if (index >= 0) return buckets.decor.splice(index, 1)[0]
+  }
+  return null
+}
+
+/** 把剩余组件尽量收进 2–4 个侧栏 HUD，避免 hero 布局被底部补充区拉变形 */
+function takeSideWidgets(buckets, limit = 4) {
+  const out = []
+  const pools = [buckets.rank, buckets.list, buckets.status, buckets.trend, buckets.smallChart, buckets.table, buckets.flow, buckets.progress, buckets.timeline, buckets.decor]
+  let progressed = true
+  while (out.length < limit && progressed) {
+    progressed = false
+    for (const pool of pools) {
+      if (out.length >= limit) break
+      const item = shift(pool)
+      if (item) {
+        out.push(item)
+        progressed = true
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * 通用舞台主视觉：hero 铺满 stage，顶部放 KPI 带，左右各留 1–2 个 HUD 卡片。
+ * 只改 hero 自身字段（保持对象引用，layout-advisor 才能识别已消费组件）。
+ */
+function buildStageHero(hero, buckets, options = {}) {
+  if (!hero) return kpiBand(buckets)
+  hero.panel = 'none'
+  hero.bleed = true
+  if (options.mapHero) {
+    hero.mapHero = true
+    if (options.extrude && !hero.map3d && hero.engine !== 'three') hero.map3d = 'extrude'
+  }
+  const kpis = take(buckets.kpi, 4)
+  const side = takeSideWidgets(buckets, 4)
+  const left = side.filter((_, i) => i % 2 === 0)
+  const right = side.filter((_, i) => i % 2 === 1)
+  const overlay = []
+  if (kpis.length) {
+    overlay.push({ type: 'row', gap: 10, rect: { x: '24%', y: '11.5%', w: '52%', h: '11.5%' }, children: kpis })
+  }
+  if (left.length) {
+    overlay.push({ type: 'col', gap: 12, rect: { x: '2%', y: '26%', w: '20.5%', h: '46%' }, children: left })
+  }
+  if (right.length) {
+    overlay.push({ type: 'col', gap: 12, rect: { x: '77.5%', y: '26%', w: '20.5%', h: '46%' }, children: right })
+  }
+  return { type: 'stage', base: hero, overlay }
+}
+
+function buildMapHero(signals, b) {
+  const map = shift(b.map) || shiftHeroChart(b)
+  return buildStageHero(map, b, { mapHero: true, extrude: true })
+}
+
+function buildGlobeHero(signals, b) {
+  const globe = shiftType(b, 'globe')
+  return buildStageHero(globe, b)
+}
+
+function buildImageHero(signals, b) {
+  const image = shiftType(b, ['image', 'media'])
+  return buildStageHero(image, b)
+}
+
+function buildIsometric(signals, b) {
+  const hero = shiftType(b, ['scene', 'figure']) || shift(b.hero) || shiftHeroChart(b)
+  if (!hero) return buildHeroOrbit(signals, b)
+  const kpis = take(b.kpi, 4)
+  const side = takeSideWidgets(b, 4)
+  const left = side.filter((_, i) => i % 2 === 0)
+  const right = side.filter((_, i) => i % 2 === 1)
+  const node = { type: 'hero-rails', hero }
+  if (kpis.length) {
+    node.top = kpis
+    node.topHeight = 0.15
+  }
+  if (left.length) {
+    node.left = left
+    node.leftWidth = 0.19
+  }
+  if (right.length) {
+    node.right = right
+    node.rightWidth = 0.19
+  }
+  return node
+}
+
+function buildEditorialSplit(signals, b) {
+  const main = shift(b.map) || shiftHeroChart(b) || shift(b.table) || shift(b.trend)
+  const leftItems = [
+    ...take(b.decor.filter(widget => widget?.type === 'text' || widget?.type === 'custom'), 2),
+    ...take(b.kpi, 3),
+    ...take(b.progress, 1),
+    ...take(b.rank, 1),
+  ]
+  // 剩余的 text/custom 也从 decor 里移除，避免重复进入补充区
+  b.decor = b.decor.filter(widget => widget?.type !== 'text' && widget?.type !== 'custom')
+  const rightSub = [
+    ...take(b.smallChart, 1),
+    ...take(b.status, 1),
+    ...take(b.list, 1),
+    ...take(b.trend, 2),
+  ]
+  const left = stack(leftItems)
+  const right = stack([
+    weigh(main, 1.5),
+    rightSub.length ? weigh(row(rightSub, 0.9), 1) : null,
+  ])
+  return row([weigh(left, 0.78), weigh(right, 1.55)])
 }
 
 /* ---------------- 配方 ---------------- */
@@ -328,6 +453,35 @@ function scoreHero(signals) {
   return score
 }
 
+function scoreMapHero(signals) {
+  if (!signals.hasMap) return 0
+  // 显式 mapHero/bleed 一定命中；少量组件的地图屏默认走 hero-first
+  if (signals.hasMapHero) return signals.total <= 12 ? 9.5 : 8.5
+  if (signals.total <= 8 && signals.mapCount === 1) return 7.2
+  return 0
+}
+
+function scoreGlobeHero(signals) {
+  return signals.globeCount > 0 ? 9 : 0
+}
+
+function scoreImageHero(signals) {
+  return signals.imageCount > 0 ? 8.8 : 0
+}
+
+function scoreIsometric(signals) {
+  return signals.sceneCount + signals.figureCount > 0 ? 8.6 : 0
+}
+
+function scoreEditorialSplit(signals) {
+  if (!signals.hasText || !(signals.hasChart || signals.hasMap)) return 0
+  if (signals.total > 10 || signals.chartCount > 4) return 0
+  let score = 6.2
+  if (signals.kpiCount >= 2) score += 0.5
+  if (signals.hasMap) score += 0.3
+  return score
+}
+
 export const RECIPES = [
   {
     id: 'ops-command',
@@ -363,6 +517,41 @@ export const RECIPES = [
     description: '地图 hero + 两侧列表/排行 + 底部图',
     when: scoreMapCenter,
     build: buildMapCenter,
+  },
+  {
+    id: 'map-hero',
+    label: '地图主视觉',
+    description: '满屏舞台地图（默认 2.5D 挤出）+ KPI 带 + 2–4 个侧栏 HUD',
+    when: scoreMapHero,
+    build: buildMapHero,
+  },
+  {
+    id: 'globe-hero',
+    label: '地球主视觉',
+    description: '地球铺满舞台 + 顶部 KPI 带 + 两侧 HUD',
+    when: scoreGlobeHero,
+    build: buildGlobeHero,
+  },
+  {
+    id: 'image-hero',
+    label: '影像主视觉',
+    description: '本地图片/视频铺满舞台 + 透明悬浮卡片',
+    when: scoreImageHero,
+    build: buildImageHero,
+  },
+  {
+    id: 'isometric',
+    label: '场景主视觉',
+    description: 'scene / figure 中心件 + 顶部 KPI + 左右轨',
+    when: scoreIsometric,
+    build: buildIsometric,
+  },
+  {
+    id: 'editorial-split',
+    label: '编辑分栏',
+    description: '左侧结论/大 KPI + 右侧主图 + 少量数据卡',
+    when: scoreEditorialSplit,
+    build: buildEditorialSplit,
   },
   {
     id: 'business-overview',
@@ -428,8 +617,14 @@ export function extractSignals(spec, widgets) {
     progressCount: buckets.progress.length,
     heroCount: buckets.hero.length,
     decorCount: buckets.decor.length,
+    globeCount: widgets.filter(w => w?.type === 'globe').length,
+    imageCount: widgets.filter(w => w?.type === 'image' || w?.type === 'media').length,
+    sceneCount: widgets.filter(w => w?.type === 'scene').length,
+    figureCount: widgets.filter(w => w?.type === 'figure').length,
+    textCount: widgets.filter(w => w?.type === 'text').length,
     hasHero: buckets.hero.length > 0,
     hasMap: buckets.map.length > 0,
+    hasMapHero: buckets.map.some(w => w && (w.mapHero === true || w.bleed === true || w.panel === 'none')),
     hasChart: chartCount > 0,
     hasKpi: buckets.kpi.length > 0,
     hasTable: buckets.table.length > 0,
@@ -438,6 +633,7 @@ export function extractSignals(spec, widgets) {
     hasTimeline: buckets.timeline.length > 0,
     hasStatus: buckets.status.length > 0,
     hasFlow: buckets.flow.length > 0,
+    hasText: widgets.some(w => w?.type === 'text'),
     hasPie: buckets.smallChart.some(w => ['pie', 'donut', 'funnel'].includes(kindOf(w))),
     hasStacked: buckets.trend.some(w => STACKED_KINDS.has(kindOf(w))),
     hasDrill: drillAxes > 0 || widgets.some(w => w && (w.drill || w.stateAxis)),

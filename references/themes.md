@@ -16,6 +16,9 @@
 | `graphite-green` | 石墨灰绿 | 深色 | 极简科技、设计系统、低装饰多面板 |
 | `deep-blue-gold` | 深蓝鎏金 | 深色 | 行业套屏、金色选中态、模块导航 |
 | `light-business` | 浅色商务 | 浅色 | 白天会议室、政务、汇报投屏 |
+| `light-ocean` | 浅海蓝 | 浅色 | 水务、海洋、物流、清新浅蓝大屏 |
+| `light-paper` | 纸感编辑 | 浅色 | 汇报、编辑风、结论优先的浅色屏 |
+| `light-industrial` | 浅灰工业 | 浅色 | 工业、制造、设备、浅色监控 |
 
 选择原则：
 
@@ -50,7 +53,21 @@
 | `emerald` | `carbon-green-energy` |
 | `light` | `light-business` |
 
-新写的 spec 直接用上表的 9 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
+新写的 spec 直接用上表的 13 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
+
+## 主题 token 2.0
+
+v7 起每套预设都带成套视觉 token：
+
+- 图表色板 10 色（`colors`），语义色 `ok / bad / warn / info / neutral` 独立于系列色。
+- `family`：`dark-command` / `light-editorial` / `digital-twin`。
+- `mapSkin`：默认地图皮肤（`neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert`）。
+- `titleBar`：默认标题栏风格（`banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay`）；组件可写 `header.style`（或 `titleStyle` 写风格包值）覆盖。
+- `panelFrame`：`glass` / `hud` / `minimal` / `print` / `industrial`，写入舞台 `data-panel-frame`。
+- `iconColors`：`primary` / `secondary` / `warn` / `muted`，供图标与图标底座消费。
+- `motion`：`calm` / `standard` / `intense`，对应 `--motion-level`。
+
+地图组件可用 `mapSkin` 单独换肤；标题栏可加 `header.brand` / `header.logo` / `header.titleEn` 做品牌分层。
 
 ## 自定义主题
 

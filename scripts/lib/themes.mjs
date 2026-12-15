@@ -28,20 +28,47 @@ export const THEME_ART = {
   'violet': { art: 'violet', radius: 14, blur: 18, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
   'graphite-green': { art: 'minimal', radius: 2, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .10, kpiSize: 40 },
   'deep-blue-gold': { art: 'banner', radius: 6, blur: 12, titleFont: 'display', titleSize: 42, titleSpacing: 6, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'light-ocean': { art: 'print', radius: 10, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .06, panelGlow: .08, kpiSize: 38 },
+  'light-paper': { art: 'print', radius: 4, blur: 2, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
+  'light-industrial': { art: 'industrial', radius: 4, blur: 2, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
 }
+
+/** 地图皮肤 / 标题栏风格 / 面板框：主题 2.0 的成套视觉 token */
+export const MAP_SKINS = ['neon', 'terrain', 'glass', 'light', 'paper', 'industrial', 'hologram', 'alert']
+export const TITLE_BAR_STYLES = ['banner-wing', 'bevel-ribbon', 'line-glow', 'metal', 'light-clean', 'twin-overlay']
+export const PANEL_FRAMES = ['glass', 'hud', 'minimal', 'print', 'industrial']
+export const THEME_FAMILIES = ['dark-command', 'light-editorial', 'digital-twin']
+export const MOTION_LEVELS = ['calm', 'standard', 'intense']
 
 // 语义色：涨跌、异常、警告。深色底用亮色，浅色底用压深的同色相。
 const DARK_SEMANTICS = { ok: '#34e5b0', bad: '#ff7a86', warn: '#ffc14d' }
 const LIGHT_SEMANTICS = { ok: '#047857', bad: '#dc2626', warn: '#b45309' }
 
-function pack(id, label, mode, colors) {
-  return {
+function pack(id, label, mode, colors, meta = {}) {
+  const base = {
     id,
     label,
     mode,
     font: FONT,
     ...(mode === 'light' ? LIGHT_SEMANTICS : DARK_SEMANTICS),
     ...colors,
+  }
+  return {
+    ...base,
+    family: meta.family || (mode === 'light' ? 'light-editorial' : 'dark-command'),
+    mapSkin: meta.mapSkin || (mode === 'light' ? 'light' : 'neon'),
+    titleBar: meta.titleBar || (mode === 'light' ? 'light-clean' : 'line-glow'),
+    panelFrame: meta.panelFrame || (mode === 'light' ? 'print' : 'glass'),
+    motion: meta.motion || (mode === 'light' ? 'calm' : 'standard'),
+    info: meta.info || base.accent2,
+    neutral: meta.neutral || base.text2,
+    iconColors: {
+      primary: base.accent,
+      secondary: base.accent2,
+      warn: base.warn,
+      muted: base.muted,
+      ...(meta.iconColors || {}),
+    },
   }
 }
 
@@ -59,8 +86,11 @@ export const THEMES = {
     text: '#eaf3ff',
     text2: '#93aecb',
     muted: '#7b99bb',
-    colors: ['#4fd8ff', '#9b8cff', '#3cf2c8', '#ffb45c', '#7aa2ff', '#ff7a9c'],
-  }),
+    colors: [
+      '#4fd8ff', '#9b8cff', '#3cf2c8', '#ffb45c', '#7aa2ff', '#ff7a9c',
+      '#c084fc', '#f472b6', '#a3e635', '#facc15',
+    ],
+  }, { family: 'dark-command', mapSkin: 'neon', titleBar: 'line-glow', panelFrame: 'glass', motion: 'intense' }),
 
   'deep-sea-cyan': pack('deep-sea-cyan', '深海青', 'dark', {
     bg: '#020b1a',
@@ -78,8 +108,11 @@ export const THEMES = {
     text: '#e8f7ff',
     text2: '#8fb8d9',
     muted: '#6e91b3',
-    colors: ['#00aeff', '#00f6ff', '#00db8d', '#ffbb00', '#ff7676', '#5c8cff'],
-  }),
+    colors: [
+      '#00aeff', '#00f6ff', '#00db8d', '#ffbb00', '#ff7676', '#5c8cff',
+      '#a78bfa', '#ff8fd0', '#a3e635', '#fde68a',
+    ],
+  }, { family: 'dark-command', mapSkin: 'hologram', titleBar: 'bevel-ribbon', panelFrame: 'hud', motion: 'intense' }),
 
   'gov-steady': pack('gov-steady', '政务稳重', 'dark', {
     bg: '#04081a',
@@ -94,8 +127,11 @@ export const THEMES = {
     text: '#f3f6ff',
     text2: '#b6c4dd',
     muted: '#8498bb',
-    colors: ['#e6c15a', '#7fb2ff', '#5fd0c0', '#f0a35e', '#d98aa8', '#9b8cff'],
-  }),
+    colors: [
+      '#e6c15a', '#7fb2ff', '#5fd0c0', '#f0a35e', '#d98aa8', '#9b8cff',
+      '#6ee7ff', '#a3e635', '#ff9fb0', '#c9b8ff',
+    ],
+  }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'banner-wing', panelFrame: 'hud', motion: 'calm' }),
 
   'light-business': pack('light-business', '浅色商务', 'light', {
     bg: '#eef3f9',
@@ -110,8 +146,68 @@ export const THEMES = {
     text: '#0f172a',
     text2: '#475569',
     muted: '#64748b',
-    colors: ['#2563eb', '#0369a1', '#0f766e', '#b45309', '#dc2626', '#6d28d9'],
-  }),
+    colors: [
+      '#2563eb', '#0369a1', '#0f766e', '#b45309', '#dc2626', '#6d28d9',
+      '#15803d', '#be185d', '#475569', '#92400e',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'light', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
+
+  'light-ocean': pack('light-ocean', '浅海蓝', 'light', {
+    bg: '#f2f8fd',
+    bg2: '#ffffff',
+    glow: 'rgba(14, 116, 144, 0.10)',
+    grid: 'rgba(14, 116, 144, 0.05)',
+    panel: 'rgba(255, 255, 255, 0.94)',
+    panel2: 'rgba(240, 249, 255, 0.78)',
+    border: 'rgba(2, 132, 199, 0.22)',
+    accent: '#0369a1',
+    accent2: '#0e7490',
+    text: '#0c1a2b',
+    text2: '#3b556b',
+    muted: '#526b80',
+    colors: [
+      '#0369a1', '#0e7490', '#0f766e', '#b45309', '#be123c', '#5b21b6',
+      '#1d4ed8', '#15803d', '#9d174d', '#475569',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'glass', titleBar: 'light-clean', panelFrame: 'glass', motion: 'calm' }),
+
+  'light-paper': pack('light-paper', '纸感编辑', 'light', {
+    bg: '#f5f1e8',
+    bg2: '#fffefb',
+    glow: 'rgba(146, 64, 14, 0.08)',
+    grid: 'rgba(120, 53, 15, 0.05)',
+    panel: 'rgba(255, 253, 247, 0.94)',
+    panel2: 'rgba(248, 245, 240, 0.78)',
+    border: 'rgba(120, 53, 15, 0.20)',
+    accent: '#92400e',
+    accent2: '#1e40af',
+    text: '#1c1917',
+    text2: '#57534e',
+    muted: '#6b6257',
+    colors: [
+      '#92400e', '#1e40af', '#0f766e', '#b91c1c', '#6d28d9', '#a16207',
+      '#166534', '#9d174d', '#475569', '#7c2d12',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'paper', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
+
+  'light-industrial': pack('light-industrial', '浅灰工业', 'light', {
+    bg: '#f0f2f5',
+    bg2: '#ffffff',
+    glow: 'rgba(71, 85, 105, 0.10)',
+    grid: 'rgba(71, 85, 105, 0.05)',
+    panel: 'rgba(255, 255, 255, 0.94)',
+    panel2: 'rgba(243, 245, 248, 0.78)',
+    border: 'rgba(71, 85, 105, 0.22)',
+    accent: '#334155',
+    accent2: '#b45309',
+    text: '#111827',
+    text2: '#475569',
+    muted: '#5b6472',
+    colors: [
+      '#334155', '#b45309', '#0369a1', '#15803d', '#b91c1c', '#6d28d9',
+      '#0f766e', '#9a3412', '#7c3aed', '#1d4ed8',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'light', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
 
   'industrial-energy': pack('industrial-energy', '工业能源', 'dark', {
     bg: '#0b0903',
@@ -126,8 +222,11 @@ export const THEMES = {
     text: '#fff6e5',
     text2: '#d0b483',
     muted: '#a38a5c',
-    colors: ['#f5b544', '#ff9f43', '#7bd389', '#4fd8ff', '#f472b6', '#c09bff'],
-  }),
+    colors: [
+      '#f5b544', '#ff9f43', '#7bd389', '#4fd8ff', '#f472b6', '#c09bff',
+      '#ef4444', '#8be9fd', '#facc15', '#a3e635',
+    ],
+  }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'hud', motion: 'intense' }),
 
   'carbon-green-energy': pack('carbon-green-energy', '低碳能源绿', 'dark', {
     bg: '#03110d',
@@ -142,8 +241,11 @@ export const THEMES = {
     text: '#e6fff7',
     text2: '#95c9b8',
     muted: '#619c89',
-    colors: ['#3ddc97', '#2dd4bf', '#4fd8ff', '#a3e635', '#ffc14d', '#ff7a9c'],
-  }),
+    colors: [
+      '#3ddc97', '#2dd4bf', '#4fd8ff', '#a3e635', '#ffc14d', '#ff7a9c',
+      '#22d3ee', '#f472b6', '#facc15', '#93c5fd',
+    ],
+  }, { family: 'dark-command', mapSkin: 'terrain', titleBar: 'line-glow', panelFrame: 'glass', motion: 'standard' }),
 
   'red-black': pack('red-black', '红黑应急', 'dark', {
     bg: '#070203',
@@ -158,8 +260,11 @@ export const THEMES = {
     text: '#ffeef0',
     text2: '#e0b3ba',
     muted: '#c98f98',
-    colors: ['#ff4d5e', '#ffb347', '#ff8fa3', '#f5d76e', '#ff7a45', '#ffd8dd'],
-  }),
+    colors: [
+      '#ff4d5e', '#ffb347', '#ff8fa3', '#f5d76e', '#ff7a45', '#ffd8dd',
+      '#f472b6', '#facc15', '#a3e635', '#fb923c',
+    ],
+  }, { family: 'dark-command', mapSkin: 'alert', titleBar: 'bevel-ribbon', panelFrame: 'hud', motion: 'intense' }),
 
   'violet': pack('violet', '紫曜科技', 'dark', {
     bg: '#080513',
@@ -174,8 +279,11 @@ export const THEMES = {
     text: '#f4eeff',
     text2: '#c9b8e8',
     muted: '#a793c9',
-    colors: ['#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e', '#8ef0a0'],
-  }),
+    colors: [
+      '#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e', '#8ef0a0',
+      '#60a5fa', '#34d399', '#fb7185', '#e879f9',
+    ],
+  }, { family: 'dark-command', mapSkin: 'neon', titleBar: 'banner-wing', panelFrame: 'glass', motion: 'intense' }),
 
   'graphite-green': pack('graphite-green', '石墨灰绿', 'dark', {
     bg: '#070a09',
@@ -190,8 +298,11 @@ export const THEMES = {
     text: '#e8f2ec',
     text2: '#9fb5a9',
     muted: '#6f887b',
-    colors: ['#00ff99', '#00bbff', '#ff8800', '#a4aab4', '#ffffff', '#5ee0b0'],
-  }),
+    colors: [
+      '#00ff99', '#00bbff', '#ff8800', '#a4aab4', '#ffffff', '#5ee0b0',
+      '#7dd3fc', '#facc15', '#fb7185', '#c084fc',
+    ],
+  }, { family: 'dark-command', mapSkin: 'hologram', titleBar: 'line-glow', panelFrame: 'minimal', motion: 'standard' }),
 
   'deep-blue-gold': pack('deep-blue-gold', '深蓝鎏金', 'dark', {
     bg: '#030b18',
@@ -206,8 +317,11 @@ export const THEMES = {
     text: '#f3f8ff',
     text2: '#a9c2dd',
     muted: '#7492b3',
-    colors: ['#e6c15a', '#4fd8ff', '#3cf2c8', '#ff9f43', '#9b8cff', '#ff7a9c'],
-  }),
+    colors: [
+      '#e6c15a', '#4fd8ff', '#3cf2c8', '#ff9f43', '#9b8cff', '#ff7a9c',
+      '#5eead4', '#a3e635', '#ffd166', '#e879f9',
+    ],
+  }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'hud', motion: 'intense' }),
 }
 
 /** 旧 id → 新 id。只解析，不产出。 */
@@ -258,7 +372,29 @@ export function resolveTheme(value) {
     const inferred = !value.preset && !value.mode && value.bg ? (isLightColor(value.bg) ? 'light' : 'dark') : null
     const mode = value.mode === 'light' || value.mode === 'dark' ? value.mode : (inferred || base.mode)
     const chrome = CHROME_MODES.includes(value.chrome) ? value.chrome : 'classic'
-    const resolved = { ...base, ...value, id: value.id || base.id, label: value.label || base.label, mode, chrome }
+    const resolved = {
+      ...base,
+      ...value,
+      id: value.id || base.id,
+      label: value.label || base.label,
+      mode,
+      chrome,
+      family: value.family || base.family || (mode === 'light' ? 'light-editorial' : 'dark-command'),
+      mapSkin: value.mapSkin || (mode === 'light' ? 'light' : base.mapSkin || 'neon'),
+      titleBar: value.titleBar || (mode === 'light' ? 'light-clean' : base.titleBar || 'line-glow'),
+      panelFrame: value.panelFrame || (mode === 'light' ? 'print' : base.panelFrame || 'glass'),
+      motion: value.motion || (mode === 'light' ? 'calm' : base.motion || 'standard'),
+    }
+    resolved.info = value.info || base.info || resolved.accent2
+    resolved.neutral = value.neutral || base.neutral || resolved.text2
+    resolved.iconColors = {
+      primary: resolved.accent,
+      secondary: resolved.accent2,
+      warn: resolved.warn,
+      muted: resolved.muted,
+      ...(base.iconColors || {}),
+      ...(value.iconColors || {}),
+    }
     // 只改背景、没写语义色时，继承来的默认色可能和新底色不匹配
     const defaults = mode === 'light' ? LIGHT_SEMANTICS : DARK_SEMANTICS
     for (const key of Object.keys(DARK_SEMANTICS)) {
@@ -288,8 +424,18 @@ export function themeCssVars(t) {
     '--ok': t.ok || DARK_SEMANTICS.ok,
     '--bad': t.bad || DARK_SEMANTICS.bad,
     '--warn': t.warn || DARK_SEMANTICS.warn,
+    '--info': t.info || t.accent2 || '#4fd8ff',
+    '--neutral': t.neutral || t.text2 || '#93aecb',
     '--bad-soft': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.08),
     '--bad-glow': withAlpha(t.bad || DARK_SEMANTICS.bad, 0.7),
+    '--map-skin': t.mapSkin || 'neon',
+    '--title-bar-style': t.titleBar || 'line-glow',
+    '--panel-frame': t.panelFrame || 'glass',
+    '--motion-level': t.motion || (light ? 'calm' : 'standard'),
+    '--icon-primary': t.iconColors?.primary || t.accent,
+    '--icon-secondary': t.iconColors?.secondary || t.accent2,
+    '--icon-warn': t.iconColors?.warn || t.warn || DARK_SEMANTICS.warn,
+    '--icon-muted': t.iconColors?.muted || t.muted,
     // 强调色渐变上的文字色：亮强调色配深字，深强调色配白字
     '--on-accent': onAccentColor(t.accent),
     '--font': t.font,

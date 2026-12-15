@@ -97,6 +97,46 @@ export const THREE_RUNTIME_FN = `(function () {
     }
   }
 
+  /** 联动同 linkGroup 的面板条目（与 2D 地图/图表悬停联动一致） */
+  function linkPanel(host, name, on) {
+    var owner = host && host.closest ? host.closest('[data-link-group]') : null;
+    if (!owner) return;
+    var group = owner.getAttribute('data-link-group');
+    if (!group) return;
+    var short = shortName(name);
+    var cells = document.querySelectorAll('[data-link-key]');
+    for (var i = 0; i < cells.length; i += 1) {
+      var cell = cells[i];
+      var parent = cell.closest('[data-link-group]');
+      if (!parent || parent.getAttribute('data-link-group') !== group) continue;
+      var key = String(cell.getAttribute('data-link-key') || '');
+      var hit = !!short && (key === String(name) || shortName(key) === short);
+      cell.classList.toggle('is-linked', on && hit);
+    }
+  }
+
+  function hoverLink(host, name) {
+    highlight(name);
+    linkPanel(host, name, !!name);
+  }
+
+  function bindThreeLinks(host, inst) {
+    if (!inst || inst.__linkBound) return;
+    inst.__linkBound = true;
+    if (typeof inst.on !== 'function') return;
+    var eventName = function (ev) {
+      return ev && ((ev.properties && ev.properties.name) || ev.id || ev.name) || '';
+    };
+    inst.on('hover', function (ev) { hoverLink(host, eventName(ev)); });
+    inst.on('mouseleave', function () { hoverLink(host, ''); });
+    inst.on('poiHover', function (ev) { hoverLink(host, eventName(ev)); });
+    inst.on('poiLeave', function () { hoverLink(host, ''); });
+    inst.on('poiClick', function (ev) {
+      var name = eventName(ev);
+      if (name) handleClick(host, name);
+    });
+  }
+
   function parseHash() {
     var out = {};
     var raw = String(location.hash || '').slice(1);
@@ -359,11 +399,11 @@ export const THREE_RUNTIME_FN = `(function () {
       geoJson: geoJson,
       height: cfg.height,
       material: cfg.material === 'standard' ? false : { preset: cfg.material },
-      borderColor: '#7fd4ff',
-      borderOpacity: 0.55,
+      borderColor: cfg.borderColor || '#7fd4ff',
+      borderOpacity: Number.isFinite(Number(cfg.borderOpacity)) ? Number(cfg.borderOpacity) : 0.55,
       camera: camera,
       controls: controls,
-      hover: { color: '#7dd3fc', heightScale: 1.6 },
+      hover: { color: cfg.hoverColor || '#7dd3fc', heightScale: 1.6 },
       tooltip: {
         enabled: true,
         formatter: function (event) { return tooltipHtml(mapData[host.id], event); },
@@ -381,12 +421,27 @@ export const THREE_RUNTIME_FN = `(function () {
     var poi = poiOption(data);
     var bar = barOption(data);
     if (poi) option.poi = poi;
-    if (bar) option.bar = bar;
+    if (bar) {
+      option.bar = bar;
+      if (typeof bar === 'object' && !bar.onClick) {
+        bar.onClick = function (ev) {
+          var name = ev && ((ev.properties && ev.properties.name) || ev.id || ev.name) || '';
+          if (name) handleClick(host, name);
+        };
+      }
+    }
     if (cfg.effects) option.effects = cfg.effects;
+    if (typeof cfg.background === 'string' && cfg.background && cfg.background !== 'transparent') option.background = cfg.background;
+    if (Number.isFinite(Number(cfg.ambientLight))) option.ambientLight = Number(cfg.ambientLight);
+    if (Number.isFinite(Number(cfg.directionalLight))) option.directionalLight = Number(cfg.directionalLight);
+    if (cfg.shadow === true) option.shadow = true;
+    if (Number.isFinite(Number(cfg.pixelRatio))) option.pixelRatio = Number(cfg.pixelRatio);
+    if (Number.isFinite(Number(cfg.maxFps))) option.maxFps = Number(cfg.maxFps);
     mapData[host.id] = data;
     try {
       instances[host.id] = window.ThreeMap3D.createMap(host, option);
       applyHeights(instances[host.id], data, cfg);
+      bindThreeLinks(host, instances[host.id]);
       host.setAttribute('data-three-ready', '1');
       window.__SCREEN_THREE_READY__ = Math.round(performance.now());
       return instances[host.id];

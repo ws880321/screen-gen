@@ -30,7 +30,7 @@ const AXIS_KEYS = new Set([
 ])
 const OVERRIDE_KEYS = new Set([
   'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
-  'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'icon', 'id', 'when',
+  'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'icon', 'id', 'when', 'breadcrumb',
 ])
 const MAX_STATES = 2048
 const WARN_STATES = 400
@@ -147,6 +147,11 @@ function checkOverrideShape(override, label, ids, errors) {
   }
   if (override.dataStatus !== undefined && !isPlainObject(override.dataStatus)) {
     errors.push(`${label}.dataStatus 必须是对象（{ asOf, version, versionLabel, sources }）`)
+  }
+  if (override.breadcrumb !== undefined
+    && typeof override.breadcrumb !== 'string'
+    && !(Array.isArray(override.breadcrumb) && override.breadcrumb.every(item => typeof item === 'string'))) {
+    errors.push(`${label}.breadcrumb 必须是字符串或字符串数组`)
   }
   checkWidgetOverrides(override.widgets, ids, label, errors)
   if (override.focus !== undefined) {
@@ -718,7 +723,7 @@ function matchScene(when, values) {
 }
 
 function applyOverride(doc, override, label) {
-  for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
+  for (const key of ['title', 'subtitle', 'footer', 'footerRight', 'breadcrumb']) {
     if (override[key] !== undefined) doc[key] = override[key]
   }
   // chrome 是整屏的视觉语言，按状态只换配色时不应退回 classic
@@ -803,6 +808,8 @@ function interpolateStateText(doc, analysis, values) {
       if (doc.hud[key] !== undefined) doc.hud[key] = replace(doc.hud[key])
     }
   }
+  if (typeof doc.breadcrumb === 'string') doc.breadcrumb = replace(doc.breadcrumb)
+  else if (Array.isArray(doc.breadcrumb)) doc.breadcrumb = doc.breadcrumb.map(item => replace(item))
 }
 
 export function resolveStateDoc(spec, analysis, values) {

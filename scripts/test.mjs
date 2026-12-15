@@ -34,7 +34,8 @@ import { applyDerives } from './lib/derive.mjs'
 import { allProvinces, citiesOf, fullCityName, isCityOf, mapNameFor, provinceEntry, shortCityName } from './lib/geo-index.mjs'
 import { expandRecords, ingestText, listFields, parseMarkdownTables } from './lib/ingest.mjs'
 import { FRAME, applyLayoutProfile, flattenWidgets, frameForDoc, resolveLayout, resolveStage } from './lib/layout.mjs'
-import { resolveHeaderLayout } from './lib/header.mjs'
+import { resolveShell, shellOffsets, shellRects } from './lib/shell.mjs'
+import { resolveHeaderLayout, resolveHeaderStyle } from './lib/header.mjs'
 import { fitDensity } from './lib/density-fit.mjs'
 import { expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
@@ -43,17 +44,23 @@ import { buildDesignDocPlan, buildPlan, formatPlan } from './plan.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
-import { parseUsage, summarizeBench, summarizePatterns } from './lib/bench-store.mjs'
+import { distribution, parseUsage, summarizeBench, summarizePatterns, summarizeProbes } from './lib/bench-store.mjs'
 import { applyProfile, collectSpecFacts, heuristicDimensions, summarizeAnov } from './lib/anov-score.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
-import { THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, resolveTheme, themeCssVars } from './lib/themes.mjs'
+import { MAP_SKINS, THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, TITLE_BAR_STYLES, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec as validateSpecRaw } from './lib/validate.mjs'
 import { DSL_VERSION, WIDGET_KEYS_BY_TYPE } from './lib/schema.mjs'
 import { WIDGET_TYPES } from './lib/widgets/index.mjs'
 import { renderHtml as renderHtmlRaw, renderVue as renderVueRaw } from './render.mjs'
-import { MOTION_DEFAULTS, MOTION_SCRIPT, buildMotionHtml, motionHtmlName, resolveMotionConfig } from './lib/motion.mjs'
+import { MOTION_DEFAULTS, MOTION_PRESETS, MOTION_SCRIPT, buildMotionHtml, motionHtmlName, presetForTheme, resolveMotionConfig } from './lib/motion.mjs'
 import { scanCases } from './lib/case-index.mjs'
+import { findRangeIssues, isBoundedPercentKey, scanSpecRanges } from './lib/range-check.mjs'
+import { isMainVisual, pageQualityIssues } from './lib/page-quality.mjs'
+import { PROBE_THRESHOLDS, p0Checks, probeImage } from './lib/probe.mjs'
+import { MAP_SKIN_DEFS, resolveMapSkin } from './lib/map-skins.mjs'
+import { ICON_PACKS, iconPlateHtml, iconSvg } from './lib/icons.mjs'
+import { buildRepairPrompt, budgetReasons, evaluateCase, mergeUsage, usageOf } from '../benchmarks/lib/worker-core.mjs'
 
 // 测试里大量内联 spec 省略了 version；统一在测试入口补成当前 DSL 版本，
 // 版本严格性由专门的用例直接调用 validateSpecRaw 覆盖。
@@ -65,7 +72,7 @@ const withVersion = spec => (
 const validateSpec = spec => validateSpecRaw(withVersion(spec))
 const renderHtml = (spec, options) => renderHtmlRaw(withVersion(spec), options)
 const renderVue = (spec, options) => renderVueRaw(withVersion(spec), options)
-import { componentSpec, generateShowcase, showcaseTypes, themeSpec } from './showcase.mjs'
+import { lightSuiteSpec, componentSpec, generateShowcase, shellPageSpec, showcaseTypes, themeSpec } from './showcase.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const examplesDir = path.join(ROOT, 'examples')
@@ -431,15 +438,18 @@ test('图表轴标题字段误用给出警告（不静默忽略）', () => {
 })
 
 test('主题色板不足时提示溢出的系列颜色会复用', () => {
-  const series = Array.from({ length: 7 }, (_, i) => ({ name: `S${i}`, data: [i] }))
+  const paletteSize = resolveTheme('deep-space').colors.length
+  assert.ok(paletteSize >= 10, '主题 2.0 色板应至少 10 色')
+  const series = Array.from({ length: paletteSize + 1 }, (_, i) => ({ name: `S${i}`, data: [i] }))
   const spec = extra => ({
     title: 't',
     layout: { type: 'row', children: [{ type: 'chart', id: 'c-pal', title: 't', kind: 'line', categories: ['A'], series, ...extra }] },
   })
   const warnOut = validateSpec(spec({}))
-  assert.ok(warnOut.warnings.some(w => w.includes('超过主题色板')), '7 条系列超过 6 色应提示')
+  assert.ok(warnOut.warnings.some(w => w.includes('超过主题色板')), `${paletteSize + 1} 条系列超过 ${paletteSize} 色应提示`)
   // 显式给每条系列指定 color 后不再提示
-  const colored = series.map((s, i) => ({ ...s, color: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6'][i] }))
+  const colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#84cc16', '#06b6d4', '#a855f7']
+  const colored = series.map((s, i) => ({ ...s, color: colors[i % colors.length] }))
   const quiet = validateSpec(spec({ series: colored }))
   assert.ok(!quiet.warnings.some(w => w.includes('超过主题色板')), '系列自带 color 时不该提示色板溢出')
 })
@@ -4670,7 +4680,7 @@ test('motion.countUp=false 关闭整屏数字滚动', () => {
 test('motion 配置：动画版字段默认值与显式关闭', () => {
   assert.deepEqual(resolveMotionConfig({}), MOTION_DEFAULTS)
   assert.deepEqual(resolveMotionConfig({ motion: { pen: false, penStyle: 'marker', rough: false, charts: false, map: false, stagger: 12 } }), {
-    pen: false, penStyle: 'marker', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: false, map: false, stagger: 12,
+    preset: 'brush', pen: false, penStyle: 'marker', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: false, map: false, stagger: 12,
   })
   assert.equal(resolveMotionConfig({ motion: { trail: false } }).trail, false)
   assert.equal(resolveMotionConfig({ motion: { trailLength: 999 } }).trailLength, 160)
@@ -4699,7 +4709,7 @@ test('buildMotionHtml 只注入动画版，静态产物不受影响', () => {
   }
   const base = renderHtml(spec)
   const motion = buildMotionHtml(base.html, { doc: base.doc })
-  assert.deepEqual(motion.config, { pen: false, penStyle: 'brush', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: true, map: true, stagger: MOTION_DEFAULTS.stagger })
+  assert.deepEqual(motion.config, { preset: 'brush', pen: false, penStyle: 'brush', trail: true, trailLength: 100, text: 'none', textMaxChars: 24, textSpeed: 1, granularity: 'normal', maxNodes: 600, order: 'reading', sequence: 'reveal', rough: false, charts: true, map: true, stagger: MOTION_DEFAULTS.stagger })
   assert.ok(base.html.includes('<html lang="zh-CN">'), '静态 HTML 不应带 motion 类')
   assert.ok(!base.html.includes('screen-motion-runtime'), '静态 HTML 不应注入动画运行时')
   assert.ok(motion.html.includes('class="motion-armed"'), '动画版应预置 motion-armed')
@@ -7650,7 +7660,18 @@ test('generateShowcase 写出目录页、组件页与全部主题预览', () => 
   assert.ok(files.includes('index.html'), '缺少 index.html')
   assert.ok(files.includes('components.html'), '缺少 components.html')
   for (const id of THEME_IDS) assert.ok(files.includes(`theme-${id}.html`), `缺少 theme-${id}.html`)
-  assert.equal(result.files.length, THEME_IDS.length + 2)
+  assert.ok(files.includes('map-skins.html'), '缺少 map-skins.html')
+  assert.ok(files.includes('atoms.html'), '缺少 atoms.html')
+  assert.ok(files.includes('multi-page-shell.html'), '缺少 multi-page-shell.html')
+  for (const id of THEME_IDS.filter(themeId => resolveTheme(themeId).mode === 'light')) {
+    assert.ok(files.includes(`light-suite-${id}.html`), `缺少 light-suite-${id}.html`)
+  }
+  for (const style of TITLE_BAR_STYLES) assert.ok(files.includes(`header-${style}.html`), `缺少 header-${style}.html`)
+  for (const id of ['map-hero', 'globe-hero', 'image-hero', 'isometric', 'editorial-split']) {
+    assert.ok(files.includes(`recipe-${id}.html`), `缺少 recipe-${id}.html`)
+  }
+  const lightCount = THEME_IDS.filter(themeId => resolveTheme(themeId).mode === 'light').length
+  assert.equal(result.files.length, THEME_IDS.length + 16 + lightCount)
   for (const file of result.files) {
     assert.ok(fs.statSync(file).size > 0, `${path.basename(file)} 为空`)
   }
@@ -8420,6 +8441,718 @@ await asyncTest('live 网关：校验错误不覆盖 last-good', async () => {
   finally {
     if (live) live.stop()
     fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+
+console.log('\nv7 Day 1：质量门禁与校验增强')
+test('逐页检查：每页组件数 / KPI / 主视觉分别诊断', () => {
+  const page = (value, label, children) => ({ value, label, layout: { type: 'row', children } })
+  const spec = {
+    version: '1.0',
+    title: '多页检查',
+    state: { axes: { page: { control: 'segment', default: 'p1', options: [
+      page('p1', '总览', [
+        { type: 'kpi', id: 'p1-k', title: '指标', value: 1 },
+        { type: 'chart', id: 'p1-c', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: '值', data: [1] }] },
+        { type: 'rank', id: 'p1-r', title: '排行', items: [{ name: '甲', value: 1 }] },
+        { type: 'list', id: 'p1-l', title: '列表', items: [{ text: '正常' }] },
+      ]),
+      page('p2', '明细', [
+        { type: 'chart', id: 'p2-c', title: '占比', kind: 'donut', items: [{ name: '甲', value: 1 }] },
+        { type: 'text', id: 'p2-t', title: '说明', content: '只有两条' },
+      ]),
+    ] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'base-k', title: '指标', value: 1 }] },
+  }
+  const checked = prepareForCheck(spec, null, { demo: true })
+  const pageWarnings = checked.warnings.filter(line => line.startsWith('state.axes.page['))
+  assert.ok(pageWarnings.some(line => line.includes('["总览"]')) === false, '合格页面不应有逐页告警：' + pageWarnings.join('; '))
+  assert.ok(pageWarnings.some(line => line.includes('["明细"]') && line.includes('仅 2 个组件')), pageWarnings.join('; '))
+  assert.ok(pageWarnings.some(line => line.includes('["明细"]') && line.includes('缺少 KPI')), pageWarnings.join('; '))
+  assert.ok(pageWarnings.some(line => line.includes('["明细"]') && line.includes('缺少主视觉')), pageWarnings.join('; '))
+  assert.equal(isMainVisual({ type: 'chart', kind: 'line' }), true)
+  assert.equal(isMainVisual({ type: 'chart', kind: 'donut' }), false)
+  assert.equal(isMainVisual({ type: 'globe' }), true)
+})
+
+test('数值范围：datasets / 状态补丁 / derive 输出都检查百分比', () => {
+  assert.equal(isBoundedPercentKey('完成率'), true)
+  assert.equal(isBoundedPercentKey('同比增长率'), false)
+  const ds = validateSpec({
+    title: '数据范围',
+    datasets: { rates: [{ name: '完成率', value: 128 }] },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  })
+  assert.ok(ds.warnings.some(line => line.includes('datasets.rates[0].value') && line.includes('超出 0–100')), ds.warnings.join('; '))
+  assert.ok(findRangeIssues({ '完成率': 120 }, 'x').some(line => line.includes('x.完成率')))
+  assert.deepEqual(findRangeIssues({ '增长率': 260 }, 'x'), [], '增长类百分比不限制 0–100')
+
+  const stateful = {
+    version: '1.0', title: '状态范围',
+    state: { axes: { period: { control: 'segment', default: 'q1', options: [
+      { value: 'q1', label: 'Q1' },
+      {
+        value: 'q2', label: 'Q2',
+        datasets: { rates: [{ name: '完成率', value: 120 }] },
+        widgets: { k: { value: 150, unit: '%' } },
+      },
+    ] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '完成率', value: 90, unit: '%' }] },
+  }
+  const stateWarnings = prepareForCheck(stateful, null, { demo: true }).warnings
+  assert.ok(stateWarnings.some(line => line.includes('state.axes.period["Q2"].datasets.rates[0].value')), stateWarnings.join('; '))
+  assert.ok(stateWarnings.some(line => line.includes('超出 0–100')))
+
+  const derived = validateSpec({
+    title: '派生范围',
+    datasets: { records: [{ 出勤: 60 }] },
+    derive: { out: { source: 'records', compute: { 出勤率: '{出勤}*2' } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k2', title: '指标', value: 1 }] },
+  })
+  assert.ok(derived.warnings.some(line => line.includes('datasets.out[0].出勤率') && line.includes('超出 0–100')), derived.warnings.join('; '))
+  assert.ok(scanSpecRanges(stateful).some(line => line.includes('state.axes.period["Q2"]')))
+})
+
+test('A01 主次面板面积比给出可执行修复建议', () => {
+  const issues = checkRects([
+    { node: { id: 'main', type: 'chart' }, rect: { x: 0, y: 0, w: 520, h: 400 } },
+    { node: { id: 'second', type: 'chart' }, rect: { x: 0, y: 0, w: 500, h: 400 } },
+    { node: { id: 'third', type: 'chart' }, rect: { x: 0, y: 0, w: 300, h: 200 } },
+    { node: { id: 'fourth', type: 'chart' }, rect: { x: 0, y: 0, w: 280, h: 200 } },
+  ])
+  const issue = issues.find(item => item.type === 'layout' && item.message.includes('主次面板面积比'))
+  assert.ok(issue, JSON.stringify(issues))
+  assert.ok(issue.message.includes('520×400') && issue.message.includes('500×400'), issue.message)
+  assert.ok(issue.message.includes('建议把主面板权重提高到'), issue.message)
+})
+
+console.log('\nv7 Day 1：视觉探针与 worker 门禁')
+function probeImageFrom(w, h, pixel) {
+  const data = Buffer.alloc(w * h * 4)
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const v = pixel(x, y)
+      const i = (y * w + x) * 4
+      data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255
+    }
+  }
+  return { width: w, height: h, data }
+}
+
+test('视觉探针：SC-CLIP / SC-BLANK-PANEL / SC-CONTRAST / SC-OVERLAY / SC-NO-CONTAINER 可检出', () => {
+  // 空面板：大片低方差面板底色（宽 ≥ 520）
+  const blank = probeImage(probeImageFrom(700, 500, (x, y) => (x >= 30 && x < 630 && y >= 80 && y < 400 ? 40 : 8)))
+  assert.equal(blank.checks['SC-BLANK-PANEL'].detected, true)
+  assert.ok(blank.p0.some(item => item.code === 'SC-BLANK-PANEL'))
+
+  // 裁切：末行文字贴近底边（距底边 ≤ 8px）
+  const clipImg = probeImage(probeImageFrom(400, 300, (x, y) => (y >= 282 && y <= 292 && x >= 40 && x <= 300 ? 255 : 8)))
+  assert.equal(clipImg.checks['SC-CLIP'].detected, true)
+  assert.ok(clipImg.p0.some(item => item.code === 'SC-CLIP'))
+
+  // 低对比：文字 150 / 底色约 50，且背景带条纹避免被判空面板
+  const contrastImg = probeImage(probeImageFrom(400, 300, (x, y) => {
+    const isText = y >= 100 && y <= 110 && x >= 20 && x <= 219
+    if (isText) return 150
+    return x % 2 ? 46 : 54
+  }))
+  assert.equal(contrastImg.checks['SC-CONTRAST'].detected, true)
+  assert.ok(contrastImg.p0.some(item => item.code === 'SC-CONTRAST'))
+
+  // 浮层残留：4 个高置信平行边框小框（去重后仍 ≥4）
+  const boxes = [30, 170, 310, 450]
+  const overlayImg = probeImage(probeImageFrom(600, 300, (x, y) => {
+    const box = boxes.find(bx => x >= bx && x <= bx + 80)
+    if (box !== undefined) {
+      if (y === 100 || y === 124) return 80
+      if (y > 100 && y < 124) {
+        if (y >= 110 && y <= 116 && x >= box + 15 && x <= box + 65) return 200
+        return 110
+      }
+    }
+    return 20
+  }))
+  assert.equal(overlayImg.checks['SC-OVERLAY'].detected, true)
+  assert.ok(overlayImg.p0.some(item => item.code === 'SC-OVERLAY'))
+
+  // 无容器：3 段文字带周围是画布底色，与面板底色存在明显落差
+  const noContainerImg = probeImage(probeImageFrom(700, 400, (x, y) => {
+    const strips = [[120, 132], [200, 212], [280, 292]]
+    for (const [y0, y1] of strips) {
+      if (y >= y0 && y <= y1 && x >= 100 && x <= 450) return 200
+      if (y >= y0 - 20 && y <= y1 + 12 && x >= 100 && x <= 450) return 5
+    }
+    return 40
+  }))
+  assert.equal(noContainerImg.checks['SC-NO-CONTAINER'].detected, true)
+  assert.ok(noContainerImg.p0.some(item => item.code === 'SC-NO-CONTAINER'))
+
+  // 阈值可调：把 maxRegions 放宽后不再触发 P0
+  const relaxed = { ...PROBE_THRESHOLDS, 'SC-BLANK-PANEL': { ...PROBE_THRESHOLDS['SC-BLANK-PANEL'], maxRegions: 5 } }
+  const result = { checks: blank.checks }
+  assert.equal(p0Checks(result, relaxed).some(item => item.code === 'SC-BLANK-PANEL'), false, '放宽阈值后不应再触发 P0')
+  assert.ok(p0Checks(result, PROBE_THRESHOLDS).some(item => item.code === 'SC-BLANK-PANEL'), '默认阈值应命中')
+})
+
+test('v7 worker 门禁：0 warning + 视觉 P0 触发 repair，预算可收口', () => {
+  const okCheck = { ok: true, warnings: [], errors: [] }
+  const okRender = { ok: true }
+  assert.equal(evaluateCase({ check: okCheck, render: okRender }).ok, true)
+  const warned = evaluateCase({ check: { ok: true, warnings: ['组件数量只有 3 个'], errors: [] }, render: okRender })
+  assert.equal(warned.ok, false)
+  assert.equal(warned.gateOk, false)
+  assert.ok(warned.reasons.some(line => line.includes('warning')), warned.reasons.join(';'))
+  const visualBad = evaluateCase({ check: okCheck, render: okRender, probe: { p0: [{ code: 'SC-CLIP', candidateCode: 'V03', reason: '裁切' }] } })
+  assert.equal(visualBad.ok, false)
+  assert.equal(visualBad.gateOk, true)
+  assert.ok(visualBad.reasons.some(line => line.includes('SC-CLIP')))
+  const prompt = buildRepairPrompt({ id: 'T001', evaluation: warned, round: 1 })
+  assert.ok(prompt.includes('T001') && prompt.includes('0 warning'))
+  assert.deepEqual(budgetReasons({ tokens: 100, durationMs: 10 }, { tokenBudget: 100, timeBudgetMs: 1000 }).length, 1)
+  assert.deepEqual(budgetReasons({ tokens: 50, durationMs: 10 }, { tokenBudget: 100, timeBudgetMs: 1000 }), [])
+  const merged = mergeUsage(usageOf({ usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 }, total_cost_usd: 0.5 }), usageOf({ usage: { input_tokens: 5 }, total_cost_usd: 0.25 }))
+  assert.equal(merged.total, 15)
+  assert.equal(merged.costUsd, 0.75)
+})
+
+console.log('\nv7 Day 1：视觉语言 P0')
+test('主题 token 2.0：12 套主题、10 色色板、成套视觉字段', () => {
+  assert.ok(THEME_IDS.includes('light-ocean') && THEME_IDS.includes('light-paper'))
+  for (const id of THEME_IDS) {
+    const theme = resolveTheme(id)
+    assert.ok(theme.colors.length >= 10, `${id} 色板不足 10 色`)
+    assert.ok(theme.mapSkin && theme.titleBar && theme.panelFrame && theme.motion, `${id} 缺少主题 2.0 token`)
+    assert.ok(theme.iconColors?.primary && theme.iconColors?.secondary, `${id} 缺少图标色`)
+    assert.ok(MAP_SKINS.includes(theme.mapSkin), `${id} mapSkin 非法`)
+    assert.ok(TITLE_BAR_STYLES.includes(theme.titleBar), `${id} titleBar 非法`)
+  }
+  assert.equal(resolveTheme('light-ocean').mode, 'light')
+  assert.equal(resolveTheme('light-paper').mode, 'light')
+  const vars = themeCssVars(resolveTheme('light-ocean'))
+  for (const key of ['--map-skin', '--title-bar-style', '--panel-frame', '--icon-primary', '--info']) {
+    assert.ok(vars.includes(`${key}:`), `缺少 CSS 变量 ${key}`)
+  }
+})
+
+test('标题栏风格包 / brand / titleEn 进入头部渲染', () => {
+  const spec = style => ({
+    version: '1.0', title: '城市运行指挥中心', subtitle: 'URBAN COMMAND',
+    theme: 'deep-space',
+    header: { style, brand: 'SCREEN-GEN', titleEn: 'COMMAND CENTER' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+  })
+  for (const style of TITLE_BAR_STYLES) {
+    const result = renderHtml(spec(style))
+    assert.ok(result.html.includes(`data-header-style="${style}"`), `${style} 未进入头部`)
+    assert.ok(result.html.includes('header-brand') && result.html.includes('title-en'))
+  }
+  // titleStyle 也能写风格包
+  const viaTitleStyle = renderHtml({ ...spec().header ? { ...spec(), header: { brand: 'B' }, titleStyle: 'metal' } : {} })
+  assert.ok(viaTitleStyle.html.includes('data-header-style="metal"'))
+  assert.equal(resolveHeaderStyle({ titleStyle: 'bevel-ribbon' }), 'bevel-ribbon')
+  assert.equal(resolveHeaderStyle({ theme: 'light-ocean' }), 'light-clean')
+  assert.ok(validateSpec({ ...spec('bogus') }).errors.some(e => e.includes('header.style')))
+})
+
+test('mapSkin：皮肤进入地图 option 与组件标记', () => {
+  const base = { type: 'map', id: 'ms', title: '地图', regions: [{ name: '广东', value: 80 }], map3d: 'extrude' }
+  const theme = resolveTheme('deep-space')
+  const neon = buildMapOption({ ...base, mapSkin: 'neon' }, theme)
+  const alert = buildMapOption({ ...base, mapSkin: 'alert' }, theme)
+  assert.notDeepEqual(neon.visualMap.inRange.color, alert.visualMap.inRange.color, '不同皮肤色阶应不同')
+  assert.equal(resolveMapSkin({ mapSkin: 'paper' }, theme).id, 'paper')
+  const html = renderHtml({
+    title: '地图皮肤', theme: 'deep-space',
+    layout: { type: 'row', children: [{ ...base, mapSkin: 'alert', mapHero: true }] },
+  }).html
+  assert.ok(html.includes('data-map-skin="alert"') && html.includes('is-skin-alert'), '缺少地图皮肤标记')
+  assert.ok(html.includes('is-map-hero'), '缺少地图 hero 标记')
+  assert.ok(Object.keys(MAP_SKIN_DEFS).length === MAP_SKINS.length)
+})
+
+test('hero-first 配方：map-hero / globe-hero / image-hero / isometric / editorial-split', () => {
+  const run = widgets => {
+    const spec = { version: '1.0', title: '配方', layout: 'auto', widgets }
+    const plan = expandAutoLayout(spec)
+    return { spec, plan }
+  }
+  const mapHero = run([{ type: 'map', id: 'm', mapHero: true, regions: [{ name: '广东', value: 1 }] }, { type: 'kpi', id: 'k', value: 1 }, { type: 'rank', id: 'r', items: [{ name: '甲', value: 1 }] }])
+  assert.equal(mapHero.plan.recipe, 'map-hero')
+  assert.equal(mapHero.spec.layout.type, 'stage')
+  assert.ok(mapHero.spec.layout.base.bleed && mapHero.spec.layout.base.mapHero)
+  assert.ok(Array.isArray(mapHero.spec.layout.overlay) && mapHero.spec.layout.overlay.length >= 1)
+  assert.equal(flattenWidgets(mapHero.spec.layout).length, 3)
+
+  const globeHero = run([{ type: 'globe', id: 'g', points: [{ name: '北京', value: [116.4, 39.9, 80] }] }, { type: 'kpi', id: 'k', value: 1 }])
+  assert.equal(globeHero.plan.recipe, 'globe-hero')
+  assert.equal(globeHero.spec.layout.type, 'stage')
+
+  const imageHero = run([{ type: 'image', id: 'i', src: './a.png' }, { type: 'kpi', id: 'k', value: 1 }])
+  assert.equal(imageHero.plan.recipe, 'image-hero')
+  assert.equal(imageHero.spec.layout.type, 'stage')
+
+  const iso = run([{ type: 'scene', id: 's', center: { title: '平台' }, nodes: [], links: [] }, { type: 'kpi', id: 'k', value: 1 }, { type: 'chart', id: 'c', kind: 'bar', categories: ['A'], series: [{ name: 'x', data: [1] }] }])
+  assert.equal(iso.plan.recipe, 'isometric')
+  assert.equal(iso.spec.layout.type, 'hero-rails')
+
+  const editorial = run([
+    { type: 'text', id: 't', content: '结论' },
+    { type: 'kpi', id: 'k', title: '指标', value: 1 },
+    { type: 'kpi', id: 'k2', title: '指标2', value: 2 },
+    { type: 'chart', id: 'c', kind: 'line', categories: ['A'], series: [{ name: 'x', data: [1] }] },
+    { type: 'chart', id: 'd', kind: 'donut', items: [{ name: '甲', value: 1 }] },
+  ])
+  assert.equal(editorial.plan.recipe, 'editorial-split')
+  assert.equal(editorial.spec.layout.type, 'row')
+})
+
+test('图标体系：行业包 / 双色 / 图标底座 / 面板徽章', () => {
+  for (const pack of ['water', 'transport', 'energy', 'security', 'gov', 'park', 'medical', 'weather']) {
+    assert.ok(Array.isArray(ICON_PACKS[pack]) && ICON_PACKS[pack].length >= 4, `${pack} 图标包不足`)
+  }
+  assert.ok(iconSvg('drop', 'x', { duotone: true }).includes('is-duotone'))
+  assert.ok(iconPlateHtml('shield', { variant: 'duotone' }).includes('is-duotone'))
+  const html = renderHtml({
+    title: '徽章', layout: { type: 'row', children: [{ type: 'chart', id: 'c', title: '趋势', badge: '实时', badgeTone: 'ok', icon: 'drop', iconVariant: 'duotone', kind: 'bar', categories: ['A'], series: [{ name: '值', data: [1] }] }] },
+  }).html
+  assert.ok(html.includes('atom-badge') && html.includes('is-duotone'))
+})
+
+console.log('\nv7 Day 1：评分与报告')
+test('bench 统计：中位数 / P90 / 最大 / 并行墙钟 / Anov 口径 / 成本', () => {
+  const bench = {
+    target: 10,
+    requirements: [
+      {
+        id: 'T1', status: 'done', startedAt: '2026-12-10T00:00:00Z', completedAt: '2026-12-10T00:10:00Z', createdAt: '2026-12-10T00:00:00Z',
+        summary: {
+          score: 90, decision: 'pass', durationMs: 600000, tokens: 100, costUsd: 0.5,
+          anovScore: { score: 80, mode: 'heuristic' }, pages: 2, pageScreenshots: 2,
+          repairRounds: 0, warningCount: 0, blockingCodes: [],
+        },
+      },
+      {
+        id: 'T2', status: 'done', startedAt: '2026-12-10T00:05:00Z', completedAt: '2026-12-10T00:20:00Z', createdAt: '2026-12-10T00:05:00Z',
+        summary: {
+          score: 80, decision: 'pass', durationMs: 900000, tokens: 300, costUsd: 1.5,
+          anovScore: { score: 70, mode: 'agent' }, pages: 1, pageScreenshots: 0,
+          repairRounds: 1, warningCount: 2, blockingCodes: [],
+        },
+      },
+    ],
+  }
+  const summary = summarizeBench(bench)
+  assert.equal(summary.medianTokens, 100)
+  assert.equal(summary.p90Tokens, 300)
+  assert.equal(summary.maxTokens, 300)
+  assert.equal(summary.medianDurationMs, 600000)
+  assert.equal(summary.maxDurationMs, 900000)
+  assert.equal(summary.wallClockMs, 20 * 60 * 1000)
+  assert.equal(summary.totalCostUsd, 2)
+  assert.equal(summary.avgCostUsd, 1)
+  assert.deepEqual(summary.anovModes, { heuristic: 1, agent: 1, other: 0 })
+  assert.equal(summary.repairCases, 1)
+  assert.equal(summary.warningCases, 1)
+  assert.equal(summary.multiPageCases, 1)
+  assert.equal(summary.multiPageCaptured, 1)
+  assert.equal(distribution([3, 1, 2]).median, 2)
+  assert.equal(distribution([]).median, null)
+
+  const probes = summarizeProbes([
+    { id: 'T1', title: '一', probe: { detected: ['SC-CLIP', 'SC-OVERLAY'], p0: [] } },
+    { id: 'T2', title: '二', probe: { detected: ['SC-CLIP'], p0: [] } },
+    { id: 'T3', title: '三', probe: null },
+  ])
+  assert.equal(probes.find(item => item.code === 'SC-CLIP').count, 2)
+  assert.equal(probes.find(item => item.code === 'SC-CLIP').rate, 66.7)
+  assert.equal(probes.find(item => item.code === 'SC-BLANK-PANEL').count, 0)
+})
+
+
+console.log('\nv7 Phase 2：浅色主题 / 影像 Hero / 多页 Shell / 动效 / 数据叙事')
+test('浅色主题全集：light-industrial 加入并完成组件适配', () => {
+  assert.ok(THEME_IDS.includes('light-industrial'))
+  const theme = resolveTheme('light-industrial')
+  assert.equal(theme.mode, 'light')
+  assert.ok(theme.colors.length >= 10)
+  const lightIds = THEME_IDS.filter(id => resolveTheme(id).mode === 'light')
+  assert.deepEqual(lightIds, ['light-business', 'light-ocean', 'light-paper', 'light-industrial'])
+  for (const id of lightIds) {
+    const spec = lightSuiteSpec(id)
+    assert.ok(spec, `${id} 缺少浅色组件全景`)
+    const checked = validateSpec(spec)
+    assert.deepEqual(checked.errors, [], `${id}: ${checked.errors.join('; ')}`)
+    assert.deepEqual(checked.warnings, [], `${id}: ${checked.warnings.join('; ')}`)
+    const rendered = renderHtml(spec)
+    assert.ok(rendered.html.includes(`data-theme="${id}"`))
+    assert.ok(rendered.extraCss.includes('.scene-node'), `${id} 缺少浅色组件适配样式`)
+  }
+  const globeLight = renderHtml({
+    title: '浅色地球', theme: 'light-ocean',
+    layout: { type: 'row', children: [{ type: 'globe', id: 'g', points: [{ name: '北京', value: [116.4, 39.9, 80] }] }] },
+  }).html
+  assert.ok(globeLight.includes('#f8fbff'), '浅色主题地球底色应改为浅色渐变')
+  assert.ok(globeLight.includes('rgba(255,255,255,.86)') || globeLight.includes('.scene-node'), '浅色覆盖样式应内联')
+})
+
+test('影像 / 视频 Hero：scrim 遮罩 + 点位/告警/标签/卡片/进度叠层', () => {
+  const spec = {
+    version: '1.0', title: '园区实景',
+    layout: {
+      type: 'row',
+      children: [{
+        type: 'image', id: 'hero-img', src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',
+        fit: 'cover', scrim: 'full', scrimOpacity: 0.42,
+        overlays: [
+          { kind: 'hotspot', x: 30, y: 40, label: 'A 区厂房', value: 1286, unit: 'kW', tone: 'accent', axis: 'view', axisValue: 'b' },
+          { kind: 'alert', x: '65%', y: '30%', label: '配电告警', value: 86, unit: '℃', text: '超过阈值', tone: 'bad' },
+          { kind: 'label', x: 24, y: 70, label: '冷站', value: '运行', tone: 'ok' },
+          { kind: 'card', x: 50, y: 82, label: '光伏', value: '4.6 MW', fields: [{ label: '辐照', value: '良好' }] },
+          { kind: 'progress', x: 78, y: 70, label: '储能剩余', progress: 72, tone: 'warn' },
+        ],
+      }],
+    },
+  }
+  const checked = validateSpec(spec)
+  assert.deepEqual(checked.errors, [], checked.errors.join('; '))
+  assert.deepEqual(checked.warnings.filter(line => /scrim|overlays/.test(line)), [], checked.warnings.join('; '))
+  const result = renderHtml(spec)
+  const html = result.html
+  for (const cls of ['image-scrim is-full', 'hero-overlays', 'hero-hotspot', 'hero-alert', 'hero-label', 'hero-card', 'hero-progress']) {
+    assert.ok(html.includes(cls), `缺少 ${cls}`)
+  }
+  assert.ok(html.includes('--scrim-opacity:0.42'))
+  assert.ok(html.includes('data-axis="view" data-value="b"'), '点位应可联动状态轴')
+  assert.ok(html.includes('hero-card-fields'), '卡片字段未渲染')
+  assert.ok(result.extraCss.includes('.hero-hotspot'), '缺少影像叠层样式')
+  const invalid = validateSpec({
+    version: '1.0', title: '坏叠层',
+    layout: { type: 'row', children: [{
+      type: 'image', id: 'bad-img', src: 'data:image/svg+xml,%3Csvg/%3E', scrim: 'bogus',
+      overlays: [{ kind: 'wat', x: 'abc', y: 20, progress: 150, axis: 'view' }],
+    }] },
+  })
+  assert.ok(invalid.warnings.some(line => line.includes('scrim 只能是')))
+  assert.ok(invalid.warnings.some(line => line.includes('overlays[0].kind')))
+  assert.ok(invalid.warnings.some(line => line.includes('overlays[0].x')))
+  assert.ok(invalid.warnings.some(line => line.includes('progress 应在 0–100')))
+  assert.ok(invalid.warnings.some(line => line.includes('缺少 axisValue')))
+})
+
+test('多页 Shell：左侧固定导航、底部 ticker、逐页面包屑与内容区让位', () => {
+  const spec = shellPageSpec()
+  const shell = resolveShell(spec)
+  assert.equal(shell.nav, 'left')
+  assert.equal(shell.width, 154)
+  assert.equal(shell.bottom.items.length, 3)
+  const offsets = shellOffsets(spec)
+  assert.equal(offsets.left, 168)
+  assert.equal(offsets.bottom, 48)
+  const frame = frameForDoc(spec)
+  assert.equal(frame.body.x, 24 + 168)
+  assert.equal(frame.body.w, 1920 - 48 - 168)
+  assert.equal(frame.body.h, 1080 - 142 - 48)
+  const rects = shellRects(spec, frame)
+  assert.equal(rects.nav.x, 24)
+  assert.equal(rects.nav.y, frame.body.y)
+  assert.equal(rects.bottom.y, frame.body.y + frame.body.h + 10)
+
+  const checked = validateSpec(spec)
+  assert.deepEqual(checked.errors, [], checked.errors.join('; '))
+  assert.deepEqual(checked.warnings.filter(line => /scrim|overlays/.test(line)), [], checked.warnings.join('; '))
+  const result = renderHtml(spec)
+  const html = result.html
+  assert.ok(html.includes('screen-shell-nav'))
+  assert.ok(html.includes('screen-shell-bottom'))
+  assert.ok(html.includes('shell-nav-btn') && html.includes('data-axis="page" data-value="dispatch"'))
+  assert.ok(html.includes('header-breadcrumb'))
+  assert.ok(html.includes('园区运营'))
+  // 页面轴已下沉到左侧导航，不再在头部重复显示
+  const headerHtml = result.headerHtml
+  assert.ok(!headerHtml.includes('data-axis="page"'), 'Shell 导航接管后头部不应重复 page 页签')
+  const dispatchKey = result.stateData.axes.find(axis => axis.name === 'page')
+    ? Object.keys(result.stateData.states).find(key => key.includes('page=dispatch'))
+    : null
+  assert.ok(dispatchKey, '缺少 dispatch 状态')
+  assert.deepEqual(result.stateData.states[dispatchKey].doc.breadcrumb, ['园区运营', '能源调度'])
+  assert.equal(result.stateData.states[dispatchKey].doc.subtitle, '能源调度 · 今日')
+  assert.ok(result.extraCss.includes('.screen-shell-nav'), '缺少 Shell 样式')
+  assert.ok(html.includes('shell-bottom-track'))
+
+  const bad = validateSpec({
+    version: '1.0', title: '坏 Shell', shell: { nav: 'right', width: 999, bottom: { items: [{ tone: 'x' }] } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  })
+  assert.ok(bad.errors.some(line => line.includes('shell.nav')))
+  assert.ok(bad.warnings.some(line => line.includes('shell.width')))
+  assert.ok(bad.errors.some(line => line.includes('shell.bottom.items[0]')))
+  const noPage = validateSpec({
+    version: '1.0', title: '无页面轴', shell: { nav: 'left' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  })
+  assert.ok(noPage.warnings.some(line => line.includes('state.axes.page')))
+})
+
+test('逐页评分证据：pages 数组包含 KPI / 主视觉 / 组件 id', () => {
+  const spec = {
+    version: '1.0', title: '逐页证据',
+    state: { axes: { page: { control: 'segment', default: 'p1', options: [
+      { value: 'p1', label: '总览' },
+      { value: 'p2', label: '明细', layout: { type: 'row', children: [
+        { type: 'kpi', id: 'p2-k', title: '指标', value: 1 },
+        { type: 'chart', id: 'p2-c', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: '值', data: [1] }] },
+      ] } },
+    ] } } },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'p1-k', title: '指标', value: 1 },
+      { type: 'map', id: 'p1-m', title: '地图', regions: [{ name: '广东', value: 1 }] },
+    ] },
+  }
+  const result = buildScoreResult(spec)
+  assert.equal(result.pages.length, 2)
+  assert.equal(result.pages[0].kpiCount, 1)
+  assert.equal(result.pages[0].mainVisual.type, 'map')
+  assert.ok(result.pages[0].components.includes('p1-m'))
+  assert.equal(result.pages[1].kpiCount, 1)
+  assert.equal(result.pages[1].mainVisual.type, 'chart')
+  assert.deepEqual(result.pages[1].components, ['p2-k', 'p2-c'])
+})
+
+test('数据叙事：insight 组件与图表 annotations 标注', () => {
+  const spec = {
+    version: '1.0', title: '结论条',
+    layout: {
+      type: 'col', gap: 12,
+      children: [
+        {
+          type: 'insight', id: 'ins', variant: 'strip',
+          items: [
+            { label: '核心结论', text: '华东增速领先', value: 8.6, unit: '%', tone: 'ok', icon: 'chart' },
+            { label: '风险提示', text: '配电房温度超阈值', value: 86, unit: '℃', tone: 'bad' },
+          ],
+        },
+        { type: 'chart', id: 'ch', title: '趋势', kind: 'line', categories: ['Q1', 'Q2', 'Q3'], series: [{ name: '指数', data: [10, 30, 20] }] },
+      ],
+    },
+  }
+  const checked = validateSpec(spec)
+  assert.deepEqual(checked.errors, [], checked.errors.join('; '))
+  const rendered = renderHtml(spec)
+  assert.ok(rendered.html.includes('insight-item is-ok') && rendered.html.includes('insight-value'))
+  assert.ok(rendered.html.includes('8.6') && rendered.html.includes('℃'))
+  assert.ok(rendered.extraCss.includes('.insight-item'), '缺少 insight 样式')
+  const demo = renderHtml({ title: '默认结论', layout: { type: 'row', children: [{ type: 'insight', id: 'i2' }] } })
+  assert.ok(demo.html.includes('insight-item'), 'insight 缺少演示数据回退')
+  const badInsight = validateSpec({
+    title: '坏结论', layout: { type: 'row', children: [{ type: 'insight', id: 'bi', variant: 'weird', items: [{ text: 'x', tone: 'nope' }] }] },
+  })
+  assert.ok(badInsight.warnings.some(line => line.includes('variant 只能是')))
+  assert.ok(badInsight.warnings.some(line => line.includes('tone 只能是')))
+
+  const theme = resolveTheme('deep-space')
+  const option = buildChartOption({
+    type: 'chart', id: 'ann', title: '趋势', kind: 'line',
+    categories: ['Q1', 'Q2', 'Q3'], series: [{ name: '指数', data: [10, 30, 20] }],
+    annotations: [
+      { type: 'peak' }, { type: 'valley', label: '低点' },
+      { type: 'target', value: 25, label: '目标' }, { type: 'threshold', value: 15 },
+      { type: 'anomaly', value: 30, label: '异常' },
+    ],
+  }, theme)
+  const series = option.series[0]
+  const pointNames = (series.markPoint?.data || []).map(item => item.name)
+  assert.ok(pointNames.includes('峰值') && pointNames.includes('低点') && pointNames.includes('异常'), pointNames.join(','))
+  const peak = (series.markPoint.data || []).find(item => item.name === '峰值')
+  assert.deepEqual(peak.coord, ['Q2', 30])
+  const valley = (series.markPoint.data || []).find(item => item.name === '低点')
+  assert.deepEqual(valley.coord, ['Q1', 10])
+  const lineNames = (series.markLine?.data || []).map(item => item.name)
+  assert.ok(lineNames.includes('目标') && lineNames.includes('阈值'), lineNames.join(','))
+  assert.ok((series.markLine.data || []).some(item => item.yAxis === 25))
+  assert.ok((series.markLine.data || []).some(item => item.yAxis === 15 && item.lineStyle.type === 'dashed'))
+  const badAnn = validateSpec({
+    title: '坏标注', layout: { type: 'row', children: [{
+      type: 'chart', id: 'ba', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: '值', data: [1] }],
+      annotations: [{ type: 'weird' }, { type: 'target' }],
+    }] },
+  })
+  assert.ok(badAnn.warnings.some(line => line.includes('annotations[0].type')))
+  assert.ok(badAnn.warnings.some(line => line.includes('annotations[1].value 必须是数字')))
+})
+
+test('motion 主题预设：brush / scan / fade 与显式覆盖', () => {
+  assert.deepEqual(Object.keys(MOTION_PRESETS).sort(), ['brush', 'fade', 'scan'])
+  assert.equal(presetForTheme({ theme: 'deep-space' }), 'brush')
+  assert.equal(presetForTheme({ theme: 'light-ocean' }), 'fade')
+  assert.equal(presetForTheme({ theme: 'light-paper' }), 'fade')
+  assert.equal(presetForTheme({ theme: 'deep-sea-cyan' }), 'scan')
+  assert.equal(resolveMotionConfig({ theme: 'light-ocean' }).preset, 'fade')
+  assert.equal(resolveMotionConfig({ theme: 'light-ocean' }).pen, false)
+  assert.equal(resolveMotionConfig({ theme: 'deep-sea-cyan' }).penStyle, 'nib')
+  assert.equal(resolveMotionConfig({ theme: 'deep-sea-cyan' }).sequence, 'dashboard')
+  const explicit = resolveMotionConfig({ theme: 'light-ocean', motion: { preset: 'brush' } })
+  assert.equal(explicit.preset, 'brush')
+  assert.equal(explicit.pen, true)
+  const override = resolveMotionConfig({ theme: 'light-ocean', motion: { pen: true, stagger: 20 } })
+  assert.equal(override.pen, true)
+  assert.equal(override.stagger, 20)
+  assert.equal(resolveMotionConfig({ theme: 'light-ocean', motion: { preset: 'auto' } }).preset, 'fade')
+  assert.equal(resolveMotionConfig({ theme: 'deep-space', motion: { preset: 'bad' } }).preset, 'brush')
+  const base = renderHtml({
+    title: '预设动效', theme: 'deep-sea-cyan',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+  })
+  const motion = buildMotionHtml(base.html, { doc: base.doc })
+  assert.equal(motion.config.preset, 'scan')
+  assert.ok(motion.html.includes('"preset":"scan"'))
+  assert.ok(!base.html.includes('screen-motion-runtime'), '静态产物不应包含动效预设')
+})
+
+
+console.log('\nv7 Phase 3：数字孪生 / 3D / 资产授权与离线打包')
+test('three 地图：mapSkin / 光照 / 背景 / 阴影 / 基座 / 外环 / 联动运行时', () => {
+  const baseMap = extra => ({
+    type: 'map', id: 'm3d', title: '三维', engine: 'three', scope: 'province', province: '北京',
+    heightField: 'value', linkGroup: 'district',
+    regions: [{ name: '朝阳区', value: 88 }, { name: '海淀区', value: 84 }],
+    points: [{ name: '北京', value: 92 }],
+    bars: [{ name: '海淀', value: 55 }],
+    ...extra,
+  })
+  const spec = {
+    version: '1.0', title: '3D 孪生', theme: 'deep-sea-cyan',
+    layout: { type: 'row', children: [
+      baseMap({
+        mapSkin: 'alert', mapHero: true,
+        pedestal: { rings: 3, tone: 'accent', reflection: true },
+        ring: { value: 88.6, unit: '分', label: '综合指数', tone: 'ok' },
+        three: {
+          height: 4, tilt: 54, background: '#020b18',
+          ambientLight: 1.2, directionalLight: 1.7, shadow: true,
+          pixelRatio: 1.5, maxFps: 45,
+          borderColor: '#ff6b6b', borderOpacity: 0.8, hoverColor: '#ff4d5e',
+          effects: { hexgrid: { size: 0.03 } }, poi: { shape: 'ring' }, bar: { shape: 'box' },
+        },
+      }),
+      { type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '个' },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: '值', data: [1] }] },
+      { type: 'insight', id: 'i1', items: [{ label: '结论', text: '正常', tone: 'ok' }] },
+    ] },
+  }
+  const checked = validateSpec(spec)
+  assert.deepEqual(checked.errors, [], checked.errors.join('; '))
+  assert.deepEqual(checked.warnings.filter(line => /three/.test(line)), [], checked.warnings.join('; '))
+  const result = renderHtml(spec)
+  const html = result.html
+  const match = html.match(/<script type="application\/json" class="three-data">([\s\S]*?)<\/script>/)
+  assert.ok(match, '缺少 three-data')
+  const payload = JSON.parse(match[1])
+  assert.deepEqual(payload.three.colors, MAP_SKIN_DEFS.alert.threeColors, '未显式 colors 时使用 mapSkin 色带')
+  assert.equal(payload.three.material, 'gloss', '未显式 material 时使用 mapSkin 材质')
+  assert.equal(payload.three.background, '#020b18')
+  assert.equal(payload.three.ambientLight, 1.2)
+  assert.equal(payload.three.directionalLight, 1.7)
+  assert.equal(payload.three.shadow, true)
+  assert.equal(payload.three.pixelRatio, 1.5)
+  assert.equal(payload.three.maxFps, 45)
+  assert.equal(payload.three.borderColor, '#ff6b6b')
+  assert.equal(payload.three.borderOpacity, 0.8)
+  assert.equal(payload.three.hoverColor, '#ff4d5e')
+  assert.equal(payload.three.skin, 'alert')
+  for (const cls of ['map-pedestal', 'map-ring', 'map-skin-fx', 'is-skin-alert', 'is-map-hero', 'is-three']) {
+    assert.ok(html.includes(cls), `缺少 ${cls}`)
+  }
+  assert.ok(html.includes('bindThreeLinks') && html.includes('poiHover') && html.includes('linkPanel'), '缺少 three 联动运行时')
+  assert.ok(html.includes('data-link-group="district"'), '地图 linkGroup 未输出到面板')
+  // 主题默认皮肤：deep-space → neon
+  const neon = renderHtml({
+    title: '默认皮肤', theme: 'deep-space',
+    layout: { type: 'row', children: [baseMap({})] },
+  })
+  const neonPayload = JSON.parse(neon.html.match(/<script type="application\/json" class="three-data">([\s\S]*?)<\/script>/)[1])
+  assert.deepEqual(neonPayload.three.colors, MAP_SKIN_DEFS.neon.threeColors)
+  assert.equal(neonPayload.three.material, 'metal')
+  assert.equal(neonPayload.three.borderColor, MAP_SKIN_DEFS.neon.threeBorder)
+  // 校验范围
+  const bad = validateSpec({
+    title: '坏参数', layout: { type: 'row', children: [baseMap({
+      three: { ambientLight: 9, directionalLight: -1, pixelRatio: 9, maxFps: 5, borderOpacity: 2, shadow: 'yes' },
+    })] },
+  })
+  assert.ok(bad.warnings.some(line => line.includes('three.ambientLight')))
+  assert.ok(bad.warnings.some(line => line.includes('three.directionalLight')))
+  assert.ok(bad.warnings.some(line => line.includes('three.pixelRatio')))
+  assert.ok(bad.warnings.some(line => line.includes('three.maxFps')))
+  assert.ok(bad.warnings.some(line => line.includes('three.borderOpacity')))
+  assert.ok(bad.warnings.some(line => line.includes('three.shadow')))
+})
+
+test('资产授权：边车 / 注册表 / 缺失清单 / deliver --require-license 与 asset-manifest', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-license-'))
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    fs.writeFileSync(path.join(tmp, 'hero.png'), png)
+    const spec = {
+      version: '1.0', title: '授权测试', theme: 'deep-space',
+      layout: { type: 'row', children: [{ type: 'image', id: 'pic', src: './hero.png', fit: 'cover' }] },
+    }
+    // 无授权
+    let res = renderHtml(spec, { baseDir: tmp, assetMode: 'shared', assetBase: 'assets' })
+    assert.equal(res.mediaAssets.length, 1)
+    assert.equal(res.mediaAssets[0].license, null)
+    assert.deepEqual(res.licenseMissing, ['./hero.png'])
+    // 边车授权
+    fs.writeFileSync(path.join(tmp, 'hero.png.license.json'), JSON.stringify({
+      source: '内部素材库', license: 'CC-BY-4.0', author: '测试组', credit: '署名测试组',
+    }))
+    res = renderHtml(spec, { baseDir: tmp, assetMode: 'shared', assetBase: 'assets' })
+    assert.equal(res.mediaAssets[0].license.license, 'CC-BY-4.0')
+    assert.equal(res.mediaAssets[0].license.source, '内部素材库')
+    assert.deepEqual(res.licenseMissing, [])
+    // 注册表授权（删除边车）
+    fs.rmSync(path.join(tmp, 'hero.png.license.json'))
+    fs.mkdirSync(path.join(tmp, 'assets'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'assets', 'licenses.json'), JSON.stringify({
+      'hero.png': { source: '统一登记', license: 'MIT' },
+    }))
+    res = renderHtml(spec, { baseDir: tmp, assetMode: 'shared', assetBase: 'assets' })
+    assert.equal(res.mediaAssets[0].license.license, 'MIT')
+    assert.deepEqual(res.licenseMissing, [])
+    // deliver --require-license：缺授权失败
+    fs.rmSync(path.join(tmp, 'assets', 'licenses.json'))
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify(spec, null, 2))
+    const failRun = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'deliver.mjs'), specPath, '--out', path.join(tmp, 'fail-out'),
+      '--assets', 'shared', '--require-license', '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(failRun.status, 1, failRun.stdout + failRun.stderr)
+    assert.ok(JSON.parse(failRun.stdout).errors.some(item => item.code === 'E_LICENSE'), failRun.stdout)
+    // 有授权：通过并写出 asset-manifest
+    fs.writeFileSync(path.join(tmp, 'hero.png.license.json'), JSON.stringify({
+      source: '内部素材库', license: 'CC-BY-4.0',
+    }))
+    const outDir = path.join(tmp, 'ok-dist')
+    const okRun = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'deliver.mjs'), specPath, '--out', outDir,
+      '--assets', 'shared', '--require-license', '--check', '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(okRun.status, 0, okRun.stdout + okRun.stderr)
+    const payload = JSON.parse(okRun.stdout)
+    assert.equal(payload.manifest.assetManifest, 'assets/asset-manifest.json')
+    assert.equal(payload.manifest.assetLicenses.media, 1)
+    assert.equal(payload.manifest.assetLicenses.licensed, 1)
+    const manifestFile = path.join(outDir, 'assets', 'asset-manifest.json')
+    assert.ok(fs.existsSync(manifestFile), '缺少 assets/asset-manifest.json')
+    const assetManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+    assert.equal(assetManifest.media.length, 1)
+    assert.equal(assetManifest.media[0].license.license, 'CC-BY-4.0')
+    assert.equal(assetManifest.media[0].sha256.length, 64)
+    assert.equal(checkDelivery(outDir).ok, true)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
 

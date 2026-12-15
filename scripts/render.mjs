@@ -38,16 +38,18 @@ import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
 import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
-import { SCREEN_CSS } from './lib/styles.mjs'
-import { resolveTheme, themeCssVars } from './lib/themes.mjs'
+import { SCREEN_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
+import { resolveTheme, themeCssVars, TITLE_BAR_STYLES } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
 import { resolveMediaAssets } from './lib/media.mjs'
 import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
+import { safeImageUrl } from './lib/sanitize.mjs'
 import { iconSvg } from './lib/icons.mjs'
 import { buildMotionHtml, motionHtmlName } from './lib/motion.mjs'
+import { resolveShell, shellRects } from './lib/shell.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -477,12 +479,25 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     : ''
   const titleLen = [...String(spec.title || '')].length
   const titleClass = titleLen > 16 ? ' class="is-long"' : ''
+  const headerCfg = spec.header && typeof spec.header === 'object' ? spec.header : {}
+  const brandLabel = typeof headerCfg.brand === 'string' ? headerCfg.brand.trim() : ''
+  const logoUrl = typeof headerCfg.logo === 'string' && headerCfg.logo.trim() ? safeImageUrl(headerCfg.logo.trim()) : ''
+  const brandHtml = brandLabel || logoUrl
+    ? `<span class="header-brand">${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" aria-hidden="true"/>` : ''}<span>${escapeHtml(brandLabel)}</span></span>`
+    : ''
+  const titleEn = typeof headerCfg.titleEn === 'string' && headerCfg.titleEn.trim()
+    ? `<small class="title-en">${escapeHtml(headerCfg.titleEn.trim())}</small>`
+    : ''
 
   const stage = resolveStage(spec)
-  const model = resolveHeaderLayout(spec, state, hiddenAxes, { stage })
+  const shellConfig = resolveShell(spec)
+  const effectiveHidden = shellConfig.nav === 'left' ? [...new Set([...hiddenAxes, 'page'])] : hiddenAxes
+  const model = resolveHeaderLayout(spec, state, effectiveHidden, { stage })
   const slots = state
-    ? renderStateSlots(state, hiddenAxes, model)
+    ? renderStateSlots(state, effectiveHidden, model)
     : { primary: '', splitLeft: '', splitRight: '', secondary: '', filters: '', bottom: '' }
+  const crumb = Array.isArray(spec.breadcrumb) ? spec.breadcrumb.filter(Boolean).join(' / ') : (spec.breadcrumb || '')
+  const crumbHtml = `<div class="header-breadcrumb" id="header-breadcrumb"${crumb ? '' : ' hidden'}>${escapeHtml(crumb)}</div>`
   const primaryHtml = model.position === 'none'
     ? ''
     : model.position === 'split'
@@ -505,15 +520,92 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     .filter(Boolean)
     .join(' ')
   return `<header class="${headerClasses}" data-header-layout="${headerLayout ? 'left' : 'center'}"`
+    + ` data-header-style="${escapeHtml(model.titleBarStyle)}"`
     + ` data-tabs-pos="${model.position}" data-tabs-style="${model.style}" style="${model.styleVars}">`
     + `<div class="hud hud-left header-slot slot-left-meta">${leftHud}</div>`
-    + `<div class="title-wrap header-slot slot-title"${titleStyle}><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${subtitle}</div>`
+    + `<div class="title-wrap header-slot slot-title"${titleStyle}>${crumbHtml}${brandHtml}<div class="title-heading"><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${titleEn}</div>${subtitle}</div>`
     + `<div class="hud hud-right header-slot slot-actions">${rightHud}</div>`
     + filterHtml
     + secondaryHtml
     + primarySlot
     + bottomHtml
     + '</header>'
+}
+
+function extraScreenCss(docs = []) {
+  let light = false
+  let shell = false
+  let insight = false
+  let imageOverlay = false
+  for (const doc of docs) {
+    if (!doc) continue
+    try { if (resolveDocTheme(doc).mode === 'light') light = true } catch { /* ignore */ }
+    if (!shell) {
+      const cfg = resolveShell(doc)
+      if (cfg.nav === 'left' || cfg.bottom) shell = true
+    }
+    for (const widget of flattenWidgets(doc.layout)) {
+      if (!widget) continue
+      if (widget.type === 'insight') insight = true
+      if (widget.type === 'image' && ((widget.scrim && widget.scrim !== 'none') || (Array.isArray(widget.overlays) && widget.overlays.length))) {
+        imageOverlay = true
+      }
+    }
+  }
+  return `${light ? LIGHT_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}`
+}
+
+function shellNavModel(doc, state = null) {
+  const axes = state?.axes?.length
+    ? state.axes
+    : Object.entries(doc?.state?.axes || {}).map(([name, axis]) => ({ name, ...axis }))
+  const axis = axes.find(item => item && item.name === 'page' && (item.control || 'segment') === 'segment')
+  if (!axis) return null
+  const options = (Array.isArray(axis.options) ? axis.options : []).map(option => (
+    option && typeof option === 'object' ? option : { value: option, label: String(option) }
+  ))
+  const active = state?.defaults?.page ?? axis.default ?? options[0]?.value
+  return { name: 'page', label: axis.label || '页面', options, active }
+}
+
+/** 多页 Shell：左侧固定导航 + 底部 ticker/口径栏；只渲染外框，页面内容仍由 state.axes.page 切换 */
+function renderShell(doc, state = null) {
+  const shell = resolveShell(doc)
+  if (shell.nav !== 'left' && !shell.bottom) return ''
+  const stage = resolveStage(doc)
+  const frame = frameForDoc(doc, state, stage)
+  const rects = shellRects(doc, frame)
+  let navHtml = ''
+  if (rects.nav) {
+    const axis = shellNavModel(doc, state)
+    if (axis) {
+      const buttons = axis.options.map((option, index) => {
+        const active = String(option.value) === String(axis.active)
+        const icon = option.icon ? iconSvg(option.icon) : ''
+        return `<button type="button" class="shell-nav-btn${active ? ' is-active' : ''}" data-axis="${escapeHtml(axis.name)}" data-value="${escapeHtml(option.value)}" aria-pressed="${active}">`
+          + `${icon}<span>${escapeHtml(option.label ?? option.value)}</span><em>${String(index + 1).padStart(2, '0')}</em></button>`
+      }).join('')
+      navHtml = `<nav class="screen-shell-nav" aria-label="${escapeHtml(axis.label)}" style="left:${rects.nav.x}px;top:${rects.nav.y}px;width:${rects.nav.w}px;height:${rects.nav.h}px">`
+        + `<div class="shell-nav-head">${escapeHtml(axis.label)}</div>${buttons}</nav>`
+    }
+  }
+  let bottomHtml = ''
+  if (rects.bottom && shell.bottom) {
+    const bottom = shell.bottom
+    const rows = bottom.items.map(item => {
+      const tone = ['accent', 'ok', 'warn', 'bad', 'info'].includes(item.tone) ? ` is-${item.tone}` : ''
+      return `<span class="shell-bottom-item${tone}">${item.time ? `<time>${escapeHtml(item.time)}</time>` : ''}<b>${escapeHtml(item.text)}</b></span>`
+    }).join('')
+    const ticker = rows
+      ? `<div class="shell-bottom-ticker"><div class="shell-bottom-track" style="--shell-speed:${Math.max(18, bottom.items.length * 7)}s">${rows}${rows}</div></div>`
+      : '<span class="shell-bottom-spacer"></span>'
+    bottomHtml = `<div class="screen-shell-bottom" style="left:${rects.bottom.x}px;top:${rects.bottom.y}px;width:${rects.bottom.w}px;height:${rects.bottom.h}px">`
+      + (bottom.left ? `<span class="shell-bottom-left">${escapeHtml(bottom.left)}</span>` : '')
+      + ticker
+      + (bottom.right ? `<span class="shell-bottom-right">${escapeHtml(bottom.right)}</span>` : '')
+      + '</div>'
+  }
+  return navHtml + bottomHtml
 }
 
 function footerText(spec, stats = {}) {
@@ -542,7 +634,7 @@ function footerRightText(spec) {
 }
 
 function stageTitleAttr(doc) {
-  let attrs = doc.titleStyle && doc.titleStyle !== 'tick'
+  let attrs = doc.titleStyle && !['tick', ...TITLE_BAR_STYLES].includes(doc.titleStyle)
     ? ` data-title-style="${escapeHtml(doc.titleStyle)}"`
     : ''
   if (doc.density === 'compact') attrs += ' data-density="compact"'
@@ -823,6 +915,7 @@ function docSummary(doc, footerStats) {
     hud: doc.hud || {},
     footer: doc.footer || footerText(doc, footerStats),
     footerRight: doc.footerRight || footerRightText(doc),
+    breadcrumb: doc.breadcrumb || '',
     dataStatus: doc.dataStatus || null,
   }
 }
@@ -833,8 +926,8 @@ function docSummary(doc, footerStats) {
  */
 function diffSummary(base, next) {
   const out = {}
-  for (const key of ['title', 'subtitle', 'footer', 'footerRight']) {
-    if (!deepEqual(base[key], next[key])) out[key] = next[key]
+  for (const key of ['title', 'subtitle', 'footer', 'footerRight', 'breadcrumb']) {
+    if (!deepEqual(base[key], next[key])) out[key] = next[key] || ''
   }
   // dataStatus 整块覆盖；状态没有口径时写 null，运行时会隐藏胶囊
   if (!deepEqual(base.dataStatus, next.dataStatus)) out.dataStatus = next.dataStatus || null
@@ -1091,6 +1184,7 @@ function renderStaticHtml(spec, options = {}) {
   const connectSrc = clientLive ? "'self'" : "'none'"
   timing?.add('assets')
 
+  const extraCss = extraScreenCss([mergeResult.doc])
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -1101,13 +1195,14 @@ function renderStaticHtml(spec, options = {}) {
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
 :root{${themeCssVars(theme)}${stageCssVars(stage)}}
-${SCREEN_CSS}
+${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(mergeResult.doc, null)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}" data-panel-frame="${escapeHtml(theme.panelFrame || 'glass')}" data-map-skin="${escapeHtml(theme.mapSkin || 'neon')}"${stageNavClass(mergeResult.doc, null)}>
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
+${renderShell(mergeResult.doc, null)}
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${orbitLinks}
@@ -1138,6 +1233,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
     stage,
     validation,
     rectIssues,
+    extraCss,
     applied: mergeResult.applied,
     totalWidgets,
     footerStats,
@@ -1155,6 +1251,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
     tileSources,
     mediaAssets: media.assets,
     mediaMissing: media.missing,
+    licenseMissing: media.licenseMissing || [],
   }
 }
 
@@ -1212,10 +1309,12 @@ function renderStatefulHtml(spec, options, state) {
   const mediaSeen = new Set()
   const mediaWarnings = new Set()
   const mediaMissing = []
+  const licenseMissing = new Set()
   for (const item of built) {
     const media = resolveMediaAssets(item.doc, { baseDir, assetMode, assetBase })
     for (const line of media.warnings) mediaWarnings.add(line)
     for (const missing of media.missing) mediaMissing.push(missing)
+    for (const value of media.licenseMissing || []) licenseMissing.add(value)
     for (const asset of media.assets) {
       if (mediaSeen.has(asset.path)) continue
       mediaSeen.add(asset.path)
@@ -1557,6 +1656,8 @@ function renderStatefulHtml(spec, options, state) {
   const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors, baseStage) : ''
   const themePanelHtml = panelConfig ? renderThemePanel(spec, state, base.doc, baseTheme) : ''
   const headerHtml = renderHeader(base.doc, state, panelConfig ? [panelConfig.axis] : [])
+  const shellHtml = renderShell(base.doc, state)
+  const extraCss = extraScreenCss(built.map(item => item.doc))
   const footerHtml = renderFooter(base.doc, footerStats)
 
   let echartsTag = ''
@@ -1635,13 +1736,14 @@ function renderStatefulHtml(spec, options, state) {
 <title>${escapeHtml(base.doc.title || '数据大屏')}</title>
 <style>
 :root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}}
-${SCREEN_CSS}
+${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
 <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}>
 ${headerHtml}
 <div class="header-band"></div>
+${shellHtml}
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${orbitLinks}
@@ -1686,6 +1788,7 @@ ${clientLive ? clientLiveTag(spec) : ''}
     stage: baseStage,
     validation,
     rectIssues,
+    extraCss,
     applied: base.patch.applied,
     totalWidgets,
     footerStats,
@@ -1703,8 +1806,10 @@ ${clientLive ? clientLiveTag(spec) : ''}
     tileSources,
     mediaAssets,
     mediaMissing,
+    licenseMissing: [...licenseMissing],
     stateData: payload,
     headerHtml,
+    shellHtml,
     baseWidgetsHtml: widgetsHtml,
     baseConnectors,
     footerHtml,
@@ -1724,6 +1829,7 @@ export function renderVue(spec, options = {}) {
   <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${renderHeader(doc)}
 <div class="header-band"></div>
+${renderShell(doc, null)}
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderStageHtmlOnly(doc, theme, { allowHtml: options.allowHtml })}
@@ -1809,7 +1915,7 @@ onBeforeUnmount(() => {
 
   const style = `<style>
 :root{${themeCssVars(theme)}${stageCssVars(stage)}}
-${SCREEN_CSS}
+${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
   return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }
@@ -1822,6 +1928,7 @@ function renderStatefulVue(result) {
   <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${result.headerHtml}
 <div class="header-band"></div>
+${result.shellHtml || ''}
 <div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderOrbitLinks(result.baseConnectors, result.stage)}
@@ -1862,7 +1969,7 @@ onBeforeUnmount(() => {
 
   const style = `<style>
 :root{${themeCssVars(theme)}${stageCssVars(stage)}}
-${SCREEN_CSS}
+${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
   return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }

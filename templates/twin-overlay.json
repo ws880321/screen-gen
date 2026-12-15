@@ -1,0 +1,66 @@
+{
+  "version": "1.0",
+  "title": "园区数字孪生 · 实景叠层",
+  "subtitle": "DIGITAL TWIN · IMAGE HERO OVERLAY",
+  "theme": "light-ocean",
+  "header": { "style": "light-clean", "brand": "SCREEN-GEN v7", "titleEn": "PARK TWIN" },
+  "layout": {
+    "type": "stage",
+    "base": {
+      "type": "image",
+      "id": "hero-bg",
+      "title": "园区实景",
+      "src": "./assets/hero-stage.svg",
+      "fit": "cover",
+      "scrim": "full",
+      "scrimOpacity": 0.42,
+      "overlays": [
+        { "kind": "hotspot", "x": 34, "y": 46, "label": "A 区主厂房", "value": 1286, "unit": "kW", "tone": "accent" },
+        { "kind": "alert", "x": 62, "y": 32, "label": "B 区配电告警", "value": 86, "unit": "℃", "text": "温度超过阈值 80℃", "tone": "bad" },
+        { "kind": "label", "x": 27, "y": 72, "label": "C 区冷站", "value": "运行中", "tone": "ok" },
+        { "kind": "progress", "x": 66, "y": 70, "label": "储能剩余", "progress": 72, "tone": "warn" },
+        {
+          "kind": "card", "x": 47, "y": 84, "label": "D 区光伏", "value": "4.6 MW",
+          "text": "今日发电 18.2 MWh", "tone": "accent",
+          "fields": [{ "label": "辐照", "value": "良好" }, { "label": "效率", "value": "96.4%" }]
+        }
+      ]
+    },
+    "overlay": [
+      {
+        "type": "kpi", "id": "k1", "title": "今日能耗", "value": 12860, "unit": "kWh", "delta": -4.2, "deltaGood": true, "deltaLabel": "较昨日",
+        "panel": "translucent", "rect": { "x": 24, "y": 118, "w": 330, "h": 118 }
+      },
+      {
+        "type": "kpi", "id": "k2", "title": "在线设备", "value": 99.2, "unit": "%", "delta": 0.4, "deltaLabel": "较昨日",
+        "panel": "translucent", "rect": { "x": 24, "y": 246, "w": 330, "h": 118 }
+      },
+      {
+        "type": "insight", "id": "ins", "variant": "strip", "panel": "translucent",
+        "items": [
+          { "label": "核心结论", "text": "A 区负荷平稳，储能调度余量 72%", "value": 72, "unit": "%", "tone": "ok", "icon": "chart" },
+          { "label": "风险提示", "text": "B 区配电房温度超过阈值", "value": 86, "unit": "℃", "tone": "bad", "icon": "alert" }
+        ],
+        "rect": { "x": 24, "y": 820, "w": 720, "h": 104 }
+      },
+      {
+        "type": "chart", "id": "trend", "title": "近 6 小时负荷", "kind": "area", "panel": "translucent",
+        "categories": ["08", "10", "12", "14", "16", "18"],
+        "series": [{ "name": "负荷", "data": [42, 58, 66, 72, 64, 56] }],
+        "rect": { "x": 1220, "y": 820, "w": 676, "h": 160 }
+      },
+      {
+        "type": "metrics", "id": "m1", "title": "点位运行指标", "columns": 2, "panel": "translucent",
+        "items": [
+          { "label": "A 区主厂房", "value": 1286, "unit": "kW", "delta": 2.4 },
+          { "label": "B 区配电", "value": 86, "unit": "℃", "delta": 4.1, "deltaGood": false },
+          { "label": "C 区冷站", "value": 94.2, "unit": "%", "delta": 0.6 },
+          { "label": "D 区光伏", "value": 4.6, "unit": "MW", "delta": 6.8 }
+        ],
+        "rect": { "x": 1546, "y": 118, "w": 350, "h": 260 }
+      }
+    ]
+  },
+  "footer": "演示数据 · 可用本地实景图片/视频替换 src，叠层位置按 x/y 百分比调整",
+  "footerRight": "SCREEN-GEN · IMAGE HERO"
+}

@@ -127,14 +127,22 @@ export function buildScoreResult(spec, data = null) {
     components.push(componentOf(node, rect, ext))
   }
   const pageAxis = spec.state?.axes?.page
+  const smallKinds = new Set(['pie', 'donut', 'funnel', 'radar', 'gauge', 'ring'])
+  const mainVisualTypes = new Set(['map', 'globe', 'hero', 'scene', 'figure'])
   const pages = Array.isArray(pageAxis?.options) && pageAxis.options.length > 1
     ? pageAxis.options.map(option => {
       const list = flattenWidgets(option.layout || doc.layout)
+      const kpiCount = list.filter(item => item.type === 'kpi' || item.type === 'metrics').length
+      const mainVisual = list.find(item => mainVisualTypes.has(item.type)
+        || (item.type === 'chart' && !smallKinds.has(item.kind || 'line'))) || null
       return {
         value: option.value,
         label: option.label || String(option.value),
         componentCount: list.length,
         types: [...new Set(list.map(item => item.type))],
+        kpiCount,
+        mainVisual: mainVisual ? { id: mainVisual.id || null, type: mainVisual.type, kind: mainVisual.kind || null } : null,
+        components: list.map(item => item.id).filter(Boolean),
       }
     })
     : null

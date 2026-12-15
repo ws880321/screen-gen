@@ -9,6 +9,7 @@ import { findCityPoint } from './city-points.mjs'
 import { toGcj02 } from './coord.mjs'
 import { fxGlowScale } from './effects.mjs'
 import { normalizeProvince } from './map-names.mjs'
+import { resolveMapSkin } from './map-skins.mjs'
 import { parseNumber } from './numbers.mjs'
 import { mixColor, onAccentColor, withAlpha } from './themes.mjs'
 
@@ -829,7 +830,7 @@ function comboOption(widget, theme, size = {}) {
     }
     return item
   })
-  applyMarks(series, widget)
+  applyMarks(series, widget, theme, categories)
   let autoRight = false
   if (!series.some(item => item.yAxisIndex === 1) && series.length > 1) {
     const maxOf = item => Math.max(...(item.data || []).map(v => Math.abs(Number(v))).filter(Number.isFinite), 0)
@@ -926,7 +927,109 @@ function applyAxisRange(axis, widget, minKey, maxKey) {
   return axis
 }
 
-function applyMarks(series, widget) {
+function mergeMark(seriesItem, key, markData) {
+  if (!markData.length) return
+  const existing = seriesItem[key] && typeof seriesItem[key] === 'object' ? seriesItem[key] : {}
+  const data = Array.isArray(existing.data) ? existing.data.slice() : []
+  seriesItem[key] = { ...existing, data: [...data, ...markData] }
+}
+
+/** 数据叙事标注：peak / valley / target / threshold / anomaly → markPoint / markLine */
+function applyAnnotations(series, widget, theme, categories = []) {
+  const list = Array.isArray(widget.annotations) ? widget.annotations : []
+  if (!list.length) return
+  const toneColor = (tone, fallback) => {
+    if (tone === 'ok') return theme.ok
+    if (tone === 'warn') return theme.warn
+    if (tone === 'bad') return theme.bad
+    if (tone === 'info') return theme.info || theme.accent2
+    if (tone === 'accent') return theme.accent
+    return fallback
+  }
+  for (const annotation of list.slice(0, 8)) {
+    if (!annotation || typeof annotation !== 'object') continue
+    const index = Number.isInteger(annotation.series) ? annotation.series : 0
+    const item = series[index]
+    if (!item) continue
+    const data = Array.isArray(item.data) ? item.data : []
+    const valueAt = i => {
+      const raw = data[i]
+      const value = raw && typeof raw === 'object' ? raw.value : raw
+      return Number(value)
+    }
+    const coordOf = i => [categories[i] ?? String(i), valueAt(i)]
+    const type = annotation.type
+    if (type === 'peak' || type === 'valley') {
+      let best = -1
+      let bestValue = type === 'peak' ? -Infinity : Infinity
+      for (let i = 0; i < data.length; i += 1) {
+        const value = valueAt(i)
+        if (!Number.isFinite(value)) continue
+        if ((type === 'peak' && value > bestValue) || (type === 'valley' && value < bestValue)) {
+          best = i
+          bestValue = value
+        }
+      }
+      if (best < 0) continue
+      const color = annotation.color || toneColor(annotation.tone, type === 'peak' ? theme.accent2 : theme.ok)
+      mergeMark(item, 'markPoint', [{
+        coord: coordOf(best),
+        name: annotation.label || (type === 'peak' ? '峰值' : '谷值'),
+        value: bestValue,
+        symbolSize: 9,
+        itemStyle: { color },
+        label: {
+          show: true,
+          position: type === 'peak' ? 'top' : 'bottom',
+          formatter: `${annotation.label || (type === 'peak' ? '峰值' : '谷值')} {c}${annotation.tone ? '' : ''}`,
+          color: theme.text,
+          fontSize: 10,
+        },
+      }])
+      continue
+    }
+    if (type === 'anomaly') {
+      const threshold = Number(annotation.value)
+      if (!Number.isFinite(threshold)) continue
+      const below = annotation.direction === 'below'
+      const color = annotation.color || toneColor(annotation.tone, theme.bad)
+      const points = []
+      for (let i = 0; i < data.length && points.length < 4; i += 1) {
+        const value = valueAt(i)
+        if (!Number.isFinite(value)) continue
+        if (below ? value <= threshold : value >= threshold) {
+          points.push({
+            coord: coordOf(i),
+            name: annotation.label || '异常',
+            value,
+            symbolSize: 9,
+            itemStyle: { color, shadowBlur: 12, shadowColor: withAlpha(color, 0.6) },
+            label: { show: true, position: 'top', formatter: `${annotation.label || '异常'} {c}`, color, fontSize: 10 },
+          })
+        }
+      }
+      mergeMark(item, 'markPoint', points)
+      continue
+    }
+    if (type === 'target' || type === 'threshold') {
+      const value = Number(annotation.value)
+      if (!Number.isFinite(value)) continue
+      const color = annotation.color || toneColor(annotation.tone, type === 'target' ? theme.ok : theme.warn)
+      const axisKey = annotation.xAxis !== undefined ? 'xAxis' : 'yAxis'
+      const axisValue = annotation.xAxis !== undefined ? annotation.xAxis : value
+      const name = annotation.label || (type === 'target' ? '目标' : '阈值')
+      mergeMark(item, 'markLine', [{
+        [axisKey]: axisValue,
+        name,
+        symbol: 'none',
+        lineStyle: { color, width: 1.2, type: type === 'threshold' ? 'dashed' : 'solid' },
+        label: { show: true, formatter: `${name} ${axisValue}`, color, fontSize: 10, position: 'insideEndTop' },
+      }])
+    }
+  }
+}
+
+function applyMarks(series, widget, theme = null, categories = []) {
   const apply = (conf, key) => {
     const list = Array.isArray(conf) ? conf : (conf ? [conf] : [])
     for (const item of list) {
@@ -945,6 +1048,7 @@ function applyMarks(series, widget) {
     data.push({ xAxis: String(widget.selectedYear) })
     line.data = data
   }
+  if (theme) applyAnnotations(series, widget, theme, categories)
   return series
 }
 
@@ -969,7 +1073,7 @@ function lineOption(widget, theme, area) {
     }
   })
   const showLegend = widget.legend !== false && series.length > 1
-  applyMarks(series, widget)
+  applyMarks(series, widget, theme, categories)
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
@@ -1010,7 +1114,7 @@ function barOption(widget, theme, stacked) {
     data: s.data || [],
   }))
   const showLegend = widget.legend !== false && series.length > 1
-  applyMarks(series, widget)
+  applyMarks(series, widget, theme, categories)
   return {
     animationDuration: 900,
     tooltip: { ...tooltip(theme), trigger: 'axis' },
@@ -1864,16 +1968,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
   const accent = theme.accent
   const accent2 = theme.accent2
   const isLight = theme.mode === 'light'
-  // 浅色主题也从主色派生色阶，换主题时地图不会永远是蓝色
-  const mapBase = isLight ? mixColor(accent, '#ffffff', 0.88) : withAlpha(accent, 0.14)
-  const mapBorder = isLight ? mixColor(accent, '#ffffff', 0.5) : withAlpha(accent, 0.72)
+  const skin = resolveMapSkin(widget, theme)
+  // 地图皮肤：主题只给默认皮肤，组件可用 mapSkin 切换整套材质与色阶
+  const mapBase = skin.base
+  const mapBorder = skin.border
   const mapRange = useDelta
     ? (widget.deltaGood
         ? [theme.bad, withAlpha(theme.text2, 0.18), theme.ok]
         : [theme.ok, withAlpha(theme.text2, 0.18), theme.bad])
-    : (isLight
-        ? [mixColor(accent, '#ffffff', 0.82), mixColor(accent, '#ffffff', 0.6), mixColor(accent, '#ffffff', 0.34), accent]
-        : [withAlpha(accent, 0.1), withAlpha(accent, 0.38), withAlpha(accent2, 0.72), accent2])
+    : skin.range.slice()
   // 变化幅度最大的前 N 个区域加一圈描边，配合发散色阶形成“重点变化”层
   const topChange = Number.isInteger(widget.topChange) ? Math.max(0, Math.min(20, widget.topChange)) : 0
   if (useDelta && topChange > 0) {
@@ -2091,18 +2194,18 @@ function buildMapOptionBase(widget, theme, options = {}) {
             borderColor: mapBorder,
             borderWidth: 1.1,
             shadowBlur: 7,
-            shadowColor: withAlpha(accent, 0.18),
+            shadowColor: withAlpha(skin.glow, 0.24),
           },
       emphasis: aggregateOnly
         ? { disabled: true }
         : {
             label: { show: true, color: theme.text, fontSize: 11 },
             itemStyle: {
-              areaColor: withAlpha(accent, 0.5),
-              borderColor: accent2,
+              areaColor: withAlpha(skin.border, 0.5),
+              borderColor: skin.border,
               borderWidth: 1.4,
               shadowBlur: 22,
-              shadowColor: withAlpha(accent2, 0.65),
+              shadowColor: withAlpha(skin.glow, 0.65),
             },
           },
       select: { disabled: true },
@@ -2335,14 +2438,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
         : {}),
       itemStyle: {
         areaColor: 'transparent',
-        borderColor: withAlpha(accent, 0.42),
+        borderColor: withAlpha(skin.border, 0.54),
         shadowBlur: widget.shadow === false ? 0 : 6,
-        shadowColor: widget.shadow === false ? 'transparent' : withAlpha(accent, 0.22),
+        shadowColor: widget.shadow === false ? 'transparent' : withAlpha(skin.glow, 0.22),
       },
       emphasis: { disabled: true },
     }
     if (extrude) {
       // 越往下的层越暗、偏移越大，形成类似拉伸厚度的侧壁
+      // 侧壁颜色由皮肤决定：从顶面亮色逐层压暗，形成受光厚度
       const layers = Array.from({ length: 12 }, (_, i) => i + 1).map(depth => ({
         ...mainGeo,
         zlevel: -1,
@@ -2351,8 +2455,8 @@ function buildMapOptionBase(widget, theme, options = {}) {
         silent: true,
         layoutCenter: ['50%', `${50 + depth * 0.30}%`],
         itemStyle: {
-          areaColor: mixColor(theme.panel, theme.bg, Math.min(0.9, depth * 0.26)),
-          borderColor: depth <= 3 ? withAlpha(accent2, 0.14) : 'transparent',
+          areaColor: mixColor(skin.sideTop, skin.sideBottom, Math.min(0.9, depth * 0.075)),
+          borderColor: depth <= 3 ? withAlpha(skin.border, 0.18) : 'transparent',
           borderWidth: depth <= 3 ? 0.5 : 0,
           shadowBlur: 0,
           shadowColor: 'transparent',
@@ -2362,19 +2466,19 @@ function buildMapOptionBase(widget, theme, options = {}) {
       if (series[0]?.type === 'map') {
         series[0].itemStyle = {
           ...(series[0].itemStyle || {}),
-          borderColor: withAlpha(accent2, 0.86),
+          borderColor: withAlpha(skin.border, 0.92),
           borderWidth: 1,
           shadowBlur: widget.shadow === false ? 0 : 10,
-          shadowColor: widget.shadow === false ? 'transparent' : withAlpha(accent2, 0.36),
+          shadowColor: widget.shadow === false ? 'transparent' : withAlpha(skin.glow, 0.4),
         }
         series[0].emphasis = {
           ...(series[0].emphasis || {}),
           itemStyle: {
-            areaColor: withAlpha(accent2, 0.4),
-            borderColor: accent2,
+            areaColor: withAlpha(skin.border, 0.4),
+            borderColor: skin.border,
             borderWidth: 1.4,
             shadowBlur: 18,
-            shadowColor: withAlpha(accent2, 0.55),
+            shadowColor: withAlpha(skin.glow, 0.55),
           },
         }
         mainGeo.itemStyle = {

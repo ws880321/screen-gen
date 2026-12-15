@@ -18,7 +18,10 @@ benchmarks/
 ├── index.html                 统一验证页（由 bench build 生成）
 ├── projects/<id>/
 │   ├── requirement.md         原始需求（入账时复制/写入）
-│   ├── meta.json              时间、token、模型、commit、渲染耗时
+│   ├── meta.json              时间、token/costUsd、attempts/repair、模型、commit、渲染耗时
+│   ├── probe.json             轻量视觉探针结果（v7）
+│   ├── screenshot-p1.png...   多页案例逐页截图（finish --pages）
+│   ├── pageScreenshots        逐页覆盖元数据
 │   ├── screen.json            screen-gen 输入
 │   ├── dist/                  生成产物快照（本地保留，不入库）
 │   ├── screenshot.png         全尺寸截图（评分探针用，本地保留）

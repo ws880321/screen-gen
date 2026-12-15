@@ -10,6 +10,8 @@ import { fillDemo } from './demo.mjs'
 import { applyLayoutProfile, assignIds, resolveDocLayout } from './layout.mjs'
 import { expandAutoLayout } from './layout-advisor.mjs'
 import { applySpecPatch } from './spec-patch.mjs'
+import { pageQualityIssues } from './page-quality.mjs'
+import { scanSpecRanges } from './range-check.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
 import { checkRects, validateSpec } from './validate.mjs'
 
@@ -126,6 +128,16 @@ export function prepareForCheck(spec, data, options = {}) {
     result.warnings.push(...state.warnings)
     const seenErrors = new Set(result.errors)
     const seenWarnings = new Set(result.warnings)
+    for (const line of scanSpecRanges(spec)) {
+      if (seenWarnings.has(line)) continue
+      seenWarnings.add(line)
+      result.warnings.push(line)
+    }
+    for (const line of pageQualityIssues(spec, state)) {
+      if (seenWarnings.has(line)) continue
+      seenWarnings.add(line)
+      result.warnings.push(line)
+    }
     const seenInfos = new Set()
     const seenRects = new Set()
     const pushError = (line) => {
@@ -193,7 +205,8 @@ export function prepareForCheck(spec, data, options = {}) {
   }
   result.validation = validateSpec(result.layoutDoc, { resolve: false })
   result.infos = result.validation.infos
-  result.warnings = [...prepared.warnings, ...result.validation.warnings]
+  const rangeWarnings = scanSpecRanges(result.layoutDoc)
+  result.warnings = [...new Set([...prepared.warnings, ...result.validation.warnings, ...rangeWarnings])]
   result.errors = [...prepared.errors, ...result.validation.errors, ...dataErrors]
   result.derived = prepared.derived?.names || []
   try {

@@ -26,12 +26,18 @@
 | `monitor-wall` | 无地图、状态墙/列表/流程 ≥ 3 | 三列分组状态 + 顶部 KPI |
 | `chart-matrix` | 无地图、图表 ≥ 3、其它组件少 | 均分图表网格，不强行造 hero |
 | `map-center` | 有地图、组件总数不多 | 地图 hero + 两侧列表/排行 + 底部图 |
+| `map-hero` | 地图 `mapHero:true` / `bleed:true`，或 ≤8 个组件的地图屏 | 满屏 stage 地图（默认 2.5D 挤出）+ 顶部 KPI 带 + 2–4 个侧栏 HUD |
+| `globe-hero` | 有 `globe` 组件 | 地球铺满舞台 + KPI 带 + 两侧 HUD |
+| `image-hero` | 有 `image` / `media` 组件 | 本地图片/视频铺满舞台 + 透明悬浮卡片 |
+| `isometric` | 有 `scene` / `figure` 组件 | 场景/画像中心件 + KPI 带 + 左右轨 |
+| `editorial-split` | 有 `text` + 图表/地图，组件不多 | 左侧结论/大 KPI + 右侧主图 + 少量数据卡 |
 | `business-overview` | 有图表 + 多个 KPI（不要地图/flow） | KPI 条 + 主趋势 hero + 次图 + 明细 |
 | `hero-orbit` | 显式 `hero` 组件，或 4–12 个组件且无明确主导 | 中心 hero/最大图 + 环绕小卡 + 底部补充 |
 
 - 选型结果可解释：`check` / `render` / `verify` 加 `--json` 输出 `layoutRecipe`（配方 id）和 `layoutPlan`（分数、信号、警告）；人类可读输出会打印「布局自动选型：检测到 … → map-center（地图中心）」。
 - 主槽位放不下的组件不会被丢弃，统一收进底部补充区并给出警告；尺寸不足的组件会被移出主槽位再拟合一版。
-- 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 7 个。
+- Hero-first 密度：`stage` / `hero-rails` / `orbit` 布局建议保留 6–12 个可见面板（主视觉 + 少量大面板），超过 12 个会给出 warning；不再要求堆到 18–28 个等权组件。
+- 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 12 个。
 - 显式写出 `layout` 对象时完全不介入，自动选型只在 `"auto"` 或省略 `layout` + 顶层 `widgets` 时生效。
 - 完整示例见 `examples/auto-layout.json`。
 
