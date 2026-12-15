@@ -14,6 +14,8 @@ import { pageQualityIssues } from './page-quality.mjs'
 import { scanSpecRanges } from './range-check.mjs'
 import { analyzeState, resolveStateDoc, stateKey } from './state.mjs'
 import { checkRects, validateSpec } from './validate.mjs'
+import { applyPacks, sceneRecipes } from './packs.mjs'
+import { applyImmersion } from './immersion.mjs'
 
 /** 默认组合排第一（它同时充当图表与组件池的基线），其余按笛卡尔积顺序 */
 export function orderedCombos(state) {
@@ -82,11 +84,14 @@ export function buildStateDocs(spec, state, data, options = {}) {
  */
 export function prepareForCheck(spec, data, options = {}) {
   // 先落到实际布局：check 与 render 必须看到同一套组件 id（stage.profile 会换 layout）
-  spec = applyLayoutProfile(JSON.parse(JSON.stringify(spec)))
+  spec = JSON.parse(JSON.stringify(spec))
+  applyPacks(spec)
+  applyImmersion(spec)
+  spec = applyLayoutProfile(spec)
   const demo = options.demo !== false
   let autoLayout = null
   try {
-    autoLayout = expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe })
+    autoLayout = expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe, preferredRecipes: sceneRecipes(spec) })
   }
   catch (e) {
     return {

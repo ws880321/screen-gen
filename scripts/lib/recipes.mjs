@@ -19,6 +19,7 @@ export const RECIPE_IDS = [
   'editorial-split',
   'business-overview',
   'hero-orbit',
+  'bento',
 ]
 
 const KPI_TYPES = new Set(['kpi', 'metrics'])
@@ -212,14 +213,15 @@ function buildIsometric(signals, b) {
 
 function buildEditorialSplit(signals, b) {
   const main = shift(b.map) || shiftHeroChart(b) || shift(b.table) || shift(b.trend)
+  const editorialDecor = b.decor.filter(widget => widget && ['text', 'custom', 'insight'].includes(widget.type))
   const leftItems = [
-    ...take(b.decor.filter(widget => widget?.type === 'text' || widget?.type === 'custom'), 2),
+    ...take(editorialDecor, 2),
     ...take(b.kpi, 3),
     ...take(b.progress, 1),
     ...take(b.rank, 1),
   ]
-  // 剩余的 text/custom 也从 decor 里移除，避免重复进入补充区
-  b.decor = b.decor.filter(widget => widget?.type !== 'text' && widget?.type !== 'custom')
+  // 剩余的 text/custom/insight 也从 decor 里移除，避免重复进入补充区
+  b.decor = b.decor.filter(widget => !widget || !['text', 'custom', 'insight'].includes(widget.type))
   const rightSub = [
     ...take(b.smallChart, 1),
     ...take(b.status, 1),
@@ -228,10 +230,10 @@ function buildEditorialSplit(signals, b) {
   ]
   const left = stack(leftItems)
   const right = stack([
-    weigh(main, 1.5),
-    rightSub.length ? weigh(row(rightSub, 0.9), 1) : null,
+    weigh(main, 1.8),
+    rightSub.length ? weigh(row(rightSub, 0.88), 1) : null,
   ])
-  return row([weigh(left, 0.78), weigh(right, 1.55)])
+  return row([weigh(left, 0.72), weigh(right, 1.62)])
 }
 
 /* ---------------- 配方 ---------------- */
@@ -372,6 +374,105 @@ function buildHeroOrbit(signals, b) {
   return col([kpi, main, bottom].filter(Boolean))
 }
 
+/** 从多个桶轮流取组件，最多 max 个 */
+function takeFromPools(buckets, pools, max) {
+  const out = []
+  let progressed = true
+  while (out.length < max && progressed) {
+    progressed = false
+    for (const key of pools) {
+      const bucket = buckets[key]
+      if (!Array.isArray(bucket)) continue
+      const item = shift(bucket)
+      if (item) { out.push(item); progressed = true }
+      if (out.length >= max) break
+    }
+  }
+  return out
+}
+
+/** 递归收集当前布局树里已使用的 id，避免自动配方补 id 时撞名 */
+function collectIds(value, set = new Set()) {
+  if (!value || typeof value !== 'object') return set
+  if (Array.isArray(value)) { for (const item of value) collectIds(item, set); return set }
+  if (value.id) set.add(String(value.id))
+  for (const child of value.children || []) collectIds(child, set)
+  return set
+}
+
+function ensureIds(nodes, used) {
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object' || node.id) continue
+    let n = 1
+    let id = `bento-${n}`
+    while (used.has(id)) { n += 1; id = `bento-${n}` }
+    node.id = id
+    used.add(id)
+  }
+  return nodes
+}
+
+/** Bento：非对称网格主视觉（主图跨 2×2）+ 左侧纵向卡 + 右侧叠卡 + 底部细节带 */
+function buildBento(signals, b) {
+  const kpi = kpiBand(b, 0.5)
+  const allWidgets = Object.values(b).flat().filter(Boolean)
+  const used = collectIds(allWidgets)
+  const heroPick = () => shift(b.map) || shift(b.hero) || shiftHeroChart(b) || shift(b.table)
+  const hero = heroPick()
+  const sideItems = takeFromPools(b, ['rank', 'list', 'status', 'progress', 'timeline', 'flow'], 2)
+  const rightItems = takeFromPools(b, ['smallChart', 'trend', 'status', 'progress', 'flow', 'list'], 2)
+  const bottomItems = takeFromPools(b, ['trend', 'smallChart', 'table', 'rank', 'list', 'status', 'progress', 'flow', 'timeline'], 2)
+  const blocks = []
+  if (kpi) blocks.push(kpi)
+  if (hero && sideItems.length && rightItems.length && bottomItems.length >= 2) {
+    ensureIds([hero, ...sideItems, ...rightItems, ...bottomItems], used)
+    const sideNode = { type: 'col', id: 'bento-side', gap: 14, children: sideItems }
+    const rightNode = { type: 'col', id: 'bento-right', gap: 14, children: rightItems }
+    // 容器 id 也避让组件 id
+    for (const node of [sideNode, rightNode]) {
+      let n = 1
+      while (used.has(node.id)) { node.id = `${node.id}-${n}`; n += 1 }
+      used.add(node.id)
+    }
+    const areas = [
+      `bento-side ${hero.id} ${hero.id} bento-right`,
+      `bento-side ${bottomItems[0].id} ${bottomItems[1].id} bento-right`,
+    ]
+    // 容器 id 若被避让，areas 也要跟着改
+    const sideId = sideNode.id
+    const rightId = rightNode.id
+    const grid = {
+      type: 'grid',
+      id: 'bento-grid',
+      weight: 2.25,
+      gap: 14,
+      columns: '0.82fr 1.18fr 1.18fr 0.88fr',
+      rows: '1.06fr 1fr',
+      areas: [
+        `${sideId} ${hero.id} ${hero.id} ${rightId}`,
+        `${sideId} ${bottomItems[0].id} ${bottomItems[1].id} ${rightId}`,
+      ],
+      children: [sideNode, hero, bottomItems[0], bottomItems[1], rightNode],
+    }
+    blocks.push(grid)
+  }
+  else {
+    const sideStack = weigh(stack(sideItems), 0.85)
+    const rightStack = weigh(stack(rightItems), 0.9)
+    const main = row([sideStack, weigh(hero, 1.9), rightStack].filter(Boolean), 1.9)
+    if (main) blocks.push(main)
+    if (bottomItems.length) blocks.push(row(bottomItems, 0.95))
+  }
+  const rest = [
+    ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
+    ...b.hero.splice(0), ...b.table.splice(0), ...b.rank.splice(0),
+    ...b.list.splice(0), ...b.timeline.splice(0), ...b.status.splice(0),
+    ...b.flow.splice(0), ...b.progress.splice(0), ...b.decor.splice(0),
+  ].filter(Boolean)
+  if (rest.length) blocks.push(row(rest, 0.85))
+  return col(blocks)
+}
+
 /* ---------------- 打分 ---------------- */
 
 function scoreOps(signals) {
@@ -442,8 +543,8 @@ function scoreBusiness(signals) {
 function scoreHero(signals) {
   // 显式 hero 组件是最强信号，直接压过地图/图表矩阵配方
   if (signals.hasHero) {
-    let score = 9
-    if (signals.total >= 4 && signals.total <= 12) score += 1
+    let score = 10.5
+    if (signals.total >= 4 && signals.total <= 12) score += 0.8
     return score
   }
   if (signals.total < 4 || !signals.heroCandidate) return 0
@@ -456,21 +557,21 @@ function scoreHero(signals) {
 function scoreMapHero(signals) {
   if (!signals.hasMap) return 0
   // 显式 mapHero/bleed 一定命中；少量组件的地图屏默认走 hero-first
-  if (signals.hasMapHero) return signals.total <= 12 ? 9.5 : 8.5
-  if (signals.total <= 8 && signals.mapCount === 1) return 7.2
+  if (signals.hasMapHero) return signals.total <= 12 ? 10.4 : 9.2
+  if (signals.total <= 8 && signals.mapCount === 1) return 8.2
   return 0
 }
 
 function scoreGlobeHero(signals) {
-  return signals.globeCount > 0 ? 9 : 0
+  return signals.globeCount > 0 ? 10.2 : 0
 }
 
 function scoreImageHero(signals) {
-  return signals.imageCount > 0 ? 8.8 : 0
+  return signals.imageCount > 0 ? 10 : 0
 }
 
 function scoreIsometric(signals) {
-  return signals.sceneCount + signals.figureCount > 0 ? 8.6 : 0
+  return signals.sceneCount + signals.figureCount > 0 ? 9.8 : 0
 }
 
 function scoreEditorialSplit(signals) {
@@ -479,6 +580,21 @@ function scoreEditorialSplit(signals) {
   let score = 6.2
   if (signals.kpiCount >= 2) score += 0.5
   if (signals.hasMap) score += 0.3
+  return score
+}
+
+function scoreBento(signals) {
+  // 复杂的非地图 / 非 hero 屏优先 bento；保留既有小组合的选型结果避免回归
+  if (signals.hasMapHero || signals.hasHero || signals.globeCount || signals.imageCount || signals.sceneCount || signals.figureCount) return 0
+  if (signals.total < 10 || !signals.hasChart) return 0
+  if (!(signals.hasTable || signals.hasRank)) return 0
+  if (signals.chartCount < 2) return 0
+  const activity = signals.statusCount + signals.listCount + signals.timelineCount + signals.flowCount + signals.rankCount
+  if (activity < 2) return 0
+  let score = 6.6
+  if (signals.chartCount >= 3) score += 0.5
+  if (signals.hasMap) score += 0.3
+  if (signals.kpiCount >= 3) score += 0.4
   return score
 }
 
@@ -548,8 +664,8 @@ export const RECIPES = [
   },
   {
     id: 'editorial-split',
-    label: '编辑分栏',
-    description: '左侧结论/大 KPI + 右侧主图 + 少量数据卡',
+    label: '编辑风分栏',
+    description: '左侧大结论/指标 + 右侧主图放大（1.8 倍层级）+ 少量数据卡',
     when: scoreEditorialSplit,
     build: buildEditorialSplit,
   },
@@ -567,10 +683,17 @@ export const RECIPES = [
     when: scoreHero,
     build: buildHeroOrbit,
   },
+  {
+    id: 'bento',
+    label: 'Bento 便当格',
+    description: '主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细带',
+    when: scoreBento,
+    build: buildBento,
+  },
 ]
 
 /** 选出得分最高的配方；同分按 RECIPES 顺序裁决。forced 用于 --layout。 */
-export function pickRecipe(signals, forcedId) {
+export function pickRecipe(signals, forcedId, preferredRecipes = []) {
   if (forcedId) {
     const recipe = RECIPES.find(item => item.id === forcedId)
     if (!recipe) {
@@ -584,16 +707,24 @@ export function pickRecipe(signals, forcedId) {
     return { recipe, score: recipe.when(signals), forced: true }
   }
 
+  const preferred = Array.isArray(preferredRecipes) ? preferredRecipes : []
+  const bonusFor = id => {
+    const idx = preferred.indexOf(id)
+    return idx >= 0 ? 2.4 - idx * 0.15 : 0
+  }
   let best = null
   for (const recipe of RECIPES) {
-    const score = recipe.when(signals)
-    if (!best || score > best.score) best = { recipe, score }
+    const base = recipe.when(signals)
+    const score = base > 0 ? base + bonusFor(recipe.id) : base
+    if (!best || score > best.score) best = { recipe, score, base }
   }
   if (!best || best.score <= 0) {
+    const preferredRecipe = preferred.map(id => RECIPES.find(item => item.id === id)).find(Boolean)
+    if (preferredRecipe) return { recipe: preferredRecipe, score: 0, forced: false, preferred: true }
     const fallback = RECIPES.find(item => item.id === 'business-overview')
     return { recipe: fallback, score: 0, forced: false, fallback: true }
   }
-  return { ...best, forced: false }
+  return { ...best, forced: false, preferred: preferred.includes(best.recipe.id) }
 }
 
 /** 从组件集合提取选型信号（不消费组件）。 */

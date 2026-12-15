@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "2ab82f2dee9e7ac56a8ef11fa0af6bd8987e846e35d5c158107fb43529edb71c",
+  "schemaSha256": "0153121b0a7929b7c62b12c2c64d645285bdd929a425182ce7d38c3a79f23150",
   "theme": {
     "canonical": [
       "deep-space",
@@ -168,6 +168,7 @@
       ],
       "fields": [
         "annotations",
+        "autoAnnotate",
         "axisName",
         "badge",
         "badgeTone",
@@ -263,6 +264,7 @@
       ],
       "fields": [
         "atmosphere",
+        "autoFocus",
         "badge",
         "badgeTone",
         "bare",

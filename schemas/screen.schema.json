@@ -851,6 +851,112 @@
         }
       ],
       "description": "页面面包屑/上下文小字；可在 state.axes.page 选项里按页面覆盖"
+    },
+    "stylePack": {
+      "type": "string",
+      "enum": [
+        "hologram-command",
+        "orbit-core",
+        "industrial-twin",
+        "city-one-map",
+        "launch-stage",
+        "editorial-paper"
+      ],
+      "description": "风格包：一次选择主题/材质/标题栏/装饰/动效档位（映射现有字段，显式字段优先）"
+    },
+    "scene": {
+      "type": "string",
+      "enum": [
+        "city-command-hero",
+        "regional-command",
+        "executive-bento",
+        "editorial-report",
+        "digital-twin-stage",
+        "globe-stage",
+        "image-stage",
+        "launch-reveal",
+        "chart-briefing"
+      ],
+      "description": "场景包：按业务场景优先选择自动布局配方与头部对齐方式"
+    },
+    "director": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "导演/巡演配置：按 state 轴或 beats 编排演示节奏；?tour / --reel 触发，?still 与 reduced-motion 下关闭",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "未写 beats 时按主 state 轴自动生成节拍，默认 true"
+        },
+        "autoStart": {
+          "type": "boolean",
+          "description": "打开页面即自动开始巡演（默认由 ?tour / --reel 触发）"
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "循环播放，默认 true"
+        },
+        "dwell": {
+          "type": "integer",
+          "minimum": 800,
+          "maximum": 30000,
+          "description": "默认节拍停留毫秒数，默认 3600"
+        },
+        "beats": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                }
+              },
+              "caption": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "dwell": {
+                "type": "integer",
+                "minimum": 800,
+                "maximum": 30000
+              },
+              "highlight": {
+                "type": "string",
+                "description": "需要高亮的组件 id"
+              },
+              "focus": {
+                "type": "string",
+                "description": "highlight 的别名"
+              }
+            }
+          }
+        }
+      }
+    },
+    "immersion": {
+      "type": "string",
+      "enum": [
+        "2d",
+        "2.5d",
+        "3d"
+      ],
+      "description": "主视觉/地图沉浸度旋钮：2d 平面 / 2.5d 伪三维挤出 / 3d three 引擎（只补地图默认值，显式字段优先）"
     }
   },
   "additionalProperties": false,
@@ -2217,6 +2323,7 @@
             "kind": {
               "type": "string",
               "enum": [
+                "auto",
                 "line",
                 "area",
                 "bar",
@@ -2491,6 +2598,10 @@
             },
             "tabs": {
               "$ref": "#/$defs/panelTabList"
+            },
+            "autoAnnotate": {
+              "type": "boolean",
+              "description": "大面板单序列趋势图自动补峰值/谷值标注；显式 annotations 或 false 时关闭"
             },
             "annotations": {
               "type": "array",
@@ -3303,6 +3414,10 @@
             "linkGroup": {
               "type": "string",
               "description": "联动分组：地图悬停/POI 悬停时高亮同 linkGroup 面板里的 data-link-key 条目"
+            },
+            "autoFocus": {
+              "type": "boolean",
+              "description": "满屏/主视觉地图在数据只覆盖部分省份时自动聚焦数据范围（默认 true）"
             }
           },
           "required": [

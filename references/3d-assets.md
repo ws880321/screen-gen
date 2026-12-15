@@ -93,3 +93,15 @@
   - `deliver --require-license`：缺授权直接失败并返回 `E_LICENSE`；
   - `deliver --check` 同时校验 `assets/asset-manifest.json` 是否存在与所有产物哈希。
 - **第三方库**：ECharts（Apache-2.0）、three（MIT）、three-map-3d（MIT）许可见 `THIRD_PARTY_NOTICES.md` 与 `assets/vendor/*.LICENSE`；新增 vendor 必须同时补许可证文件。
+
+
+## immersion 沉浸度旋钮（v8）
+
+```json
+{ "immersion": "2.5d" }
+```
+
+- `2d`：强制地图保持平面，移除 `map3d` / `engine:"three"`。
+- `2.5d`：地图自动补 `map3d:"extrude"`（无 engine、无显式 map3d、非 tiles 时）。
+- `3d`：地图自动补 `engine:"three"`（显式 engine 优先）；仍受 3D 体积/性能约束，`--assets shared` 可分摊 vendor。
+- 显式组件字段始终优先：需要更细的光照/性能参数可继续在 map 组件上覆盖。

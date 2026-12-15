@@ -14,6 +14,7 @@ import { parseNumber } from './numbers.mjs'
 import { mixColor, onAccentColor, withAlpha } from './themes.mjs'
 
 export const CHART_KINDS = [
+  'auto',
   'line',
   'area',
   'bar',
@@ -54,6 +55,62 @@ export function isAxisChart(kind) {
   return AXIS_KINDS.has(kind)
 }
 
+/** 判断类目是否按时间/阶段排列（用于自动推荐趋势类图表） */
+function looksLikeTimeCategories(categories) {
+  const list = (Array.isArray(categories) ? categories : []).map(value => String(value ?? '').trim()).filter(Boolean)
+  if (list.length < 3) return false
+  let hits = 0
+  for (const text of list) {
+    if (/^(\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}年(?:\d{1,2}月)?|\d{1,2}月(?:\d{1,2}日)?|\d{1,2}日|\d{1,2}时|\d{1,2}:\d{2}|Q[1-4]|第?[一二三四1-4]季度|周[一二三四五六日]|星期[一二三四五六日天]|[上下]半年|\d{1,2}周)$/.test(text)
+      || /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(text)) hits += 1
+  }
+  return hits >= Math.ceil(list.length * 0.6)
+}
+
+/**
+ * 按数据形状推荐图表类型（供 kind:"auto" 或缺少 kind 时使用）。
+ * 只做保守判断：有明确结构字段用结构图，否则按时间/分类与系列数选趋势/对比图。
+ */
+export function recommendChartKind(widget = {}) {
+  const series = Array.isArray(widget.series) ? widget.series.filter(s => s && typeof s === 'object') : []
+  if (Array.isArray(widget.indicators) && widget.indicators.length) return 'radar'
+  if (Array.isArray(widget.nodes) && widget.nodes.length && Array.isArray(widget.links) && widget.links.length) return 'sankey'
+  if (Array.isArray(widget.nodes) && widget.nodes.length) return 'graph'
+  if (Array.isArray(widget.hierarchy) && widget.hierarchy.length) return 'sunburst'
+  if (!series.length) {
+    if (Array.isArray(widget.items) && widget.items.length) {
+      if (widget.value !== undefined && widget.max !== undefined) return 'gauge'
+      return widget.items.length > 8 ? 'horizontalBar' : 'donut'
+    }
+    if (widget.value !== undefined) return 'gauge'
+    return 'line'
+  }
+  if (series.some(item => Array.isArray(item.data) && item.data.some(point => Array.isArray(point)))) return 'scatter'
+  const categories = Array.isArray(widget.categories) ? widget.categories : []
+  const time = looksLikeTimeCategories(categories)
+  if (time) return series.length === 1 ? 'area' : 'line'
+  if (categories.length > 8 && series.length === 1) return 'horizontalBar'
+  if (widget.percent === true && series.length > 1) return 'stackedHorizontalBar'
+  return 'bar'
+}
+
+/** 解析图表类型：显式类型优先，kind:"auto" 走推荐，缺省时仅对非轴图数据结构做保守推断 */
+export function resolveChartKind(node = {}) {
+  const raw = typeof node.kind === 'string' ? node.kind.trim() : ''
+  if (raw && raw !== 'auto') return raw
+  if (raw === 'auto') return recommendChartKind(node)
+  const hasSeries = Array.isArray(node.series) && node.series.length > 0
+  const hasCategories = Array.isArray(node.categories) && node.categories.length > 0
+  if (!hasSeries && !hasCategories) {
+    if (Array.isArray(node.nodes) && node.nodes.length) return Array.isArray(node.links) && node.links.length ? 'sankey' : 'graph'
+    if (Array.isArray(node.hierarchy) && node.hierarchy.length) return 'sunburst'
+    if (Array.isArray(node.indicators) && node.indicators.length) return 'radar'
+    if (Array.isArray(node.items) && node.items.length) return node.items.length > 8 ? 'horizontalBar' : 'donut'
+    if (node.value !== undefined) return 'gauge'
+  }
+  return 'line'
+}
+
 function palette(theme, i) {
   const colors = theme.colors || []
   return colors[i % Math.max(1, colors.length)] || theme.accent
@@ -61,6 +118,19 @@ function palette(theme, i) {
 
 function baseText(theme) {
   return { color: theme.text2, fontSize: 11, fontFamily: theme.font }
+}
+
+/** 主题艺术指导对应的图表皮肤参数：让不同主题的图表气质拉开差异 */
+export function chartProfile(theme = {}) {
+  const skin = theme.chartSkin || 'tech'
+  const profiles = {
+    tech: { glow: 1, barRadius: 5, lineWidth: 2.2, areaScale: 1, curve: 0.36, legendIcon: 'circle', gridType: 'dashed', gridOpacity: 0.075, tooltipRadius: 10, pointerWidth: 1.2 },
+    editorial: { glow: 0.35, barRadius: 2, lineWidth: 2, areaScale: 0.65, curve: 0.28, legendIcon: 'circle', gridType: 'solid', gridOpacity: 0.085, tooltipRadius: 4, pointerWidth: 1 },
+    industrial: { glow: 1.1, barRadius: 2, lineWidth: 2.3, areaScale: 0.82, curve: 0.22, legendIcon: 'rect', gridType: 'solid', gridOpacity: 0.11, tooltipRadius: 3, pointerWidth: 1.4 },
+    organic: { glow: 0.85, barRadius: 7, lineWidth: 2.4, areaScale: 1.08, curve: 0.46, legendIcon: 'circle', gridType: 'dashed', gridOpacity: 0.07, tooltipRadius: 12, pointerWidth: 1.1 },
+    minimal: { glow: 0, barRadius: 1, lineWidth: 1.7, areaScale: 0.42, curve: 0.16, legendIcon: 'rect', gridType: 'solid', gridOpacity: 0.06, tooltipRadius: 2, pointerWidth: 1 },
+  }
+  return profiles[skin] || profiles.tech
 }
 
 /** 环形图中心总计：比空心的圆环更有信息密度 */
@@ -81,28 +151,55 @@ function withThemeFont(option, theme) {
 
 /** 玻璃卡 tooltip：半透明面板 + 细描边 + 投影，深浅主题都成立 */
 function tooltip(theme) {
-  const shadow = theme.mode === 'light' ? 'rgba(15,23,42,.18)' : 'rgba(0,0,0,.42)'
+  const shadow = theme.mode === 'light' ? 'rgba(15,23,42,.16)' : 'rgba(0,0,0,.48)'
   return {
     show: true,
-    backgroundColor: withAlpha(theme.bg, 0.92),
-    borderColor: theme.border,
+    confine: true,
+    backgroundColor: withAlpha(theme.mode === 'light' ? '#ffffff' : theme.bg, 0.94),
+    borderColor: withAlpha(theme.accent || theme.border, 0.38),
     borderWidth: 1,
-    padding: [7, 11],
-    textStyle: { color: theme.text, fontSize: 12, fontFamily: theme.font },
-    extraCssText: `border-radius:8px;box-shadow:0 12px 32px ${shadow};-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);`,
+    padding: [8, 12],
+    textStyle: { color: theme.text, fontSize: 12, lineHeight: 18, fontFamily: theme.font },
+    extraCssText: `border-radius:${chartProfile(theme).tooltipRadius}px;box-shadow:0 14px 36px ${shadow};-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);`,
+  }
+}
+
+/** 轴图 tooltip：带主题色虚线指示线，悬停时更容易定位当前类目 */
+function axisTooltip(theme) {
+  return {
+    ...tooltip(theme),
+    trigger: 'axis',
+    axisPointer: {
+      type: 'line',
+      snap: true,
+      lineStyle: { color: withAlpha(theme.accent || theme.text, 0.34), width: chartProfile(theme).pointerWidth, type: chartProfile(theme).gridType === 'dashed' ? 'dashed' : 'solid' },
+      label: {
+        backgroundColor: theme.mode === 'light' ? theme.text : withAlpha(theme.accent, 0.9),
+        color: theme.mode === 'light' ? '#ffffff' : onAccentColor(theme.accent),
+        fontSize: 10,
+        fontFamily: theme.font,
+        padding: [3, 6],
+      },
+    },
   }
 }
 
 function legend(theme, show) {
   return {
     show: show !== false,
+    type: 'scroll',
     top: 0,
     right: 4,
-    icon: 'roundRect',
-    itemWidth: 9,
-    itemHeight: 9,
-    itemGap: 14,
-    textStyle: { color: theme.text2, fontSize: 11, fontFamily: theme.font },
+    icon: chartProfile(theme).legendIcon,
+    itemWidth: 8,
+    itemHeight: 8,
+    itemGap: 16,
+    pageIconSize: 9,
+    pageIconColor: theme.accent,
+    pageIconInactiveColor: withAlpha(theme.muted || theme.text2, 0.35),
+    pageTextStyle: { color: theme.text2, fontSize: 10, fontFamily: theme.font },
+    inactiveColor: withAlpha(theme.muted || theme.text2, 0.45),
+    textStyle: { color: theme.text2, fontSize: 10.5, fontFamily: theme.font },
   }
 }
 
@@ -112,10 +209,10 @@ function legendFor(theme, series, show) {
 
 function axisCommon(theme) {
   return {
-    axisLabel: { ...baseText(theme), hideOverlap: true },
-    axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.18) } },
+    axisLabel: { ...baseText(theme), hideOverlap: true, margin: 10 },
+    axisLine: { lineStyle: { color: withAlpha(theme.accent, 0.16) } },
     axisTick: { show: false },
-    splitLine: { lineStyle: { color: withAlpha(theme.accent, 0.06) } },
+    splitLine: { lineStyle: { color: withAlpha(theme.accent, chartProfile(theme).gridOpacity), type: chartProfile(theme).gridType === 'dashed' ? [3, 5] : 'solid' } },
   }
 }
 
@@ -135,15 +232,23 @@ function barGradient(color, horizontal = false) {
     x2: horizontal ? 1 : 0,
     y2: horizontal ? 0 : 1,
     colorStops: [
-      { offset: 0, color: withAlpha(color, 0.95) },
-      { offset: 1, color: withAlpha(color, 0.3) },
+      { offset: 0, color: withAlpha(color, 0.98) },
+      { offset: 0.62, color: withAlpha(color, 0.72) },
+      { offset: 1, color: withAlpha(color, 0.26) },
     ],
   }
 }
 
 /** 折线外发光；细线在深底上更容易看清 */
-function lineGlow(color) {
-  return { width: 2.2, color, shadowBlur: 12, shadowColor: withAlpha(color, 0.6), shadowOffsetY: 2 }
+function lineGlow(color, theme) {
+  const profile = chartProfile(theme)
+  return {
+    width: profile.lineWidth,
+    color,
+    shadowBlur: profile.glow ? 12 * profile.glow : 0,
+    shadowColor: profile.glow ? withAlpha(color, 0.6) : 'transparent',
+    shadowOffsetY: profile.glow ? 2 : 0,
+  }
 }
 
 function textWidth(value) {
@@ -182,10 +287,10 @@ function categoryAxisLabelPlain(theme, categories) {
 }
 
 function grid(withLegend) {
-  return { left: 8, right: 14, top: withLegend ? 32 : 14, bottom: 6, containLabel: true }
+  return { left: 10, right: 16, top: withLegend ? 36 : 16, bottom: 8, containLabel: true }
 }
 
-function areaGradient(color) {
+function areaGradient(color, strength = 0.28) {
   return {
     type: 'linear',
     x: 0,
@@ -193,20 +298,30 @@ function areaGradient(color) {
     x2: 0,
     y2: 1,
     colorStops: [
-      { offset: 0, color: withAlpha(color, 0.26) },
-      { offset: 0.6, color: withAlpha(color, 0.08) },
+      { offset: 0, color: withAlpha(color, strength) },
+      { offset: 0.62, color: withAlpha(color, strength * 0.3) },
       { offset: 1, color: withAlpha(color, 0) },
     ],
   }
 }
 
 export function buildChartOption(widget, theme, size = {}) {
-  return withThemeFont(buildChartOptionBody(widget, theme, size), theme)
+  const kind = resolveChartKind(widget)
+  const view = widget.kind === kind ? widget : { ...widget, kind }
+  return withThemeFont(buildChartOptionBody(view, theme, size), theme)
 }
 
 
-/** 词云：用 graphic 文本做确定性螺旋布局，不引入外部 wordcloud 插件。 */
-function wordcloudOption(widget, theme) {
+/** 词云：确定性螺旋 + 碰撞检测 + 边界收边，避免词语重叠或被面板裁切。 */
+function wordTextWidth(text, fontSize) {
+  let width = 0
+  for (const ch of String(text)) {
+    width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? fontSize : fontSize * 0.56
+  }
+  return width
+}
+
+function wordcloudOption(widget, theme, size = {}) {
   const items = (widget.items || []).map((item, index) => ({
     name: item?.name ?? item?.word ?? `词${index + 1}`,
     value: Number(item?.value ?? item?.mentions ?? 0),
@@ -215,26 +330,57 @@ function wordcloudOption(widget, theme) {
   const max = Math.max(1, ...sorted.map(item => item.value))
   const min = Math.min(...sorted.map(item => item.value), 0)
   const colors = theme.colors || []
-  const golden = Math.PI * (3 - Math.sqrt(5))
   const n = sorted.length
   const bubble = widget.bubble === true
-  const graphic = sorted.map((item, index) => {
+  // buildChartOption 传入的是面板外框尺寸；扣除 padding/标题栏后才是实际画布
+  const W = Math.max(160, (Number(size.w) || 460) - 26)
+  const H = Math.max(96, (Number(size.h) || 300) - 66)
+  const pad = 6
+  const gap = 4
+  const boxes = []
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  const graphic = []
+  for (let index = 0; index < n; index += 1) {
+    const item = sorted[index]
     const ratio = n <= 1 ? 1 : 1 - index / (n - 1)
     const weight = max === min ? 1 : (item.value - min) / (max - min)
-    const fontSize = Math.round(12 + (32 - 12) * Math.max(weight, ratio * 0.55))
-    const radius = 5 + 27 * Math.sqrt((index + 1) / Math.max(1, n))
-    const angle = index * golden
-    const x = Math.max(8, Math.min(92, 50 + radius * 1.35 * Math.cos(angle)))
-    const y = Math.max(12, Math.min(88, 50 + radius * 0.95 * Math.sin(angle)))
+    const baseFont = Math.round(12 + (32 - 12) * Math.max(weight, ratio * 0.55))
+    let placed = null
+    // 放不下时逐级缩小字号，仍放不下则跳过，宁缺不叠不裁
+    for (const scale of [1, 0.86, 0.74, 0.64]) {
+      const fontSize = Math.max(10, Math.round(baseFont * scale))
+      const textW = wordTextWidth(item.name, fontSize)
+      const boxW = textW + (bubble ? fontSize * 1.1 : 6)
+      const boxH = fontSize * (bubble ? 1.95 : 1.35) + (bubble ? 2 : 2)
+      if (boxW > W - pad * 2 || boxH > H - pad * 2) continue
+      const rx = Math.max(0, W / 2 - pad - boxW / 2)
+      const ry = Math.max(0, H / 2 - pad - boxH / 2)
+      const attempts = 260
+      for (let k = 0; k < attempts; k += 1) {
+        const angle = k * golden
+        const frac = Math.sqrt((k + 0.5) / attempts)
+        const cx = W / 2 + Math.cos(angle) * rx * frac
+        const cy = H / 2 + Math.sin(angle) * ry * frac
+        const box = { x: cx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH }
+        const hit = boxes.some(other => (
+          box.x < other.x + other.w + gap && box.x + box.w + gap > other.x
+          && box.y < other.y + other.h + gap && box.y + box.h + gap > other.y
+        ))
+        if (!hit) { placed = { ...box, cx, cy, fontSize }; break }
+      }
+      if (placed) break
+    }
+    if (!placed) continue
+    boxes.push(placed)
     const color = colors[index % Math.max(1, colors.length)] || theme.accent
-    return {
+    graphic.push({
       type: 'text',
-      left: `${x.toFixed(2)}%`,
-      top: `${y.toFixed(2)}%`,
+      left: `${((placed.cx / W) * 100).toFixed(2)}%`,
+      top: `${((placed.cy / H) * 100).toFixed(2)}%`,
       style: {
         text: String(item.name),
         fill: color,
-        font: `600 ${fontSize}px ${theme.font}`,
+        font: `600 ${placed.fontSize}px ${theme.font}`,
         textAlign: 'center',
         textVerticalAlign: 'middle',
         shadowBlur: theme.fx === 'off' ? 0 : 8,
@@ -245,11 +391,11 @@ function wordcloudOption(widget, theme) {
           borderColor: withAlpha(color, 0.4),
           borderWidth: 1,
           borderRadius: 999,
-          padding: [Math.round(fontSize * 0.42), Math.round(fontSize * 0.64)],
+          padding: [Math.round(placed.fontSize * 0.42), Math.round(placed.fontSize * 0.64)],
         } : {}),
       },
-    }
-  })
+    })
+  }
   return {
     animation: theme.fx === 'off' ? false : true,
     tooltip: { ...tooltip(theme), show: false },
@@ -275,8 +421,9 @@ function enhanceChartOption(option, theme = {}) {
   option.animationEasing = option.animationEasing || 'cubicOut'
   option.animationDurationUpdate = Math.max(Number(option.animationDurationUpdate) || 0, 800)
   option.animationEasingUpdate = 'cubicInOut'
-  const glow = withAlpha(theme.accent || '#4fd8ff', 0.3)
-  const glow2 = withAlpha(theme.accent2 || theme.accent || '#3cf2c8', 0.42)
+  const profile = chartProfile(theme)
+  const glow = withAlpha(theme.accent || '#4fd8ff', 0.3 * profile.glow)
+  const glow2 = withAlpha(theme.accent2 || theme.accent || '#3cf2c8', 0.42 * profile.glow)
   if (Array.isArray(option.series)) {
     option.series = option.series.map(series => {
       if (!series) return series
@@ -284,16 +431,26 @@ function enhanceChartOption(option, theme = {}) {
       if (!NO_MORPH.has(series.type)) {
         out = { ...out, universalTransition: { enabled: true, divideShape: 'clone' } }
       }
-      // 数据类系列统一加外发光，深底上更有霓虹感
-      if (series.type === 'bar' && series.itemStyle) {
-        out = { ...out, itemStyle: { ...out.itemStyle, shadowBlur: 14, shadowColor: glow, shadowOffsetY: 3 } }
+      if (series.type === 'bar') {
+        const itemStyle = { ...(out.itemStyle || {}) }
+        const radius = itemStyle.borderRadius
+        if (typeof radius === 'number' && radius > 0) itemStyle.borderRadius = profile.barRadius
+        else if (Array.isArray(radius)) itemStyle.borderRadius = radius.map(v => (v > 0 ? profile.barRadius : 0))
+        if (profile.glow) Object.assign(itemStyle, { shadowBlur: 14 * profile.glow, shadowColor: glow, shadowOffsetY: 3 })
+        else Object.assign(itemStyle, { shadowBlur: 0, shadowColor: 'transparent' })
+        out = { ...out, itemStyle }
       } else if (series.type === 'pie' || series.type === 'funnel') {
-        out = { ...out, itemStyle: { ...(out.itemStyle || {}), shadowBlur: 18, shadowColor: glow2 } }
+        out = { ...out, itemStyle: { ...(out.itemStyle || {}), shadowBlur: profile.glow ? 18 * profile.glow : 0, shadowColor: profile.glow ? glow2 : 'transparent' } }
       } else if (series.type === 'radar') {
-        out = { ...out, lineStyle: { ...(out.lineStyle || {}), shadowBlur: 12, shadowColor: glow2 } }
+        out = { ...out, lineStyle: { ...(out.lineStyle || {}), shadowBlur: profile.glow ? 12 * profile.glow : 0, shadowColor: profile.glow ? glow2 : 'transparent' } }
       }
       return out
     })
+  }
+  const legendOpt = option.legend
+  if (legendOpt && typeof legendOpt === 'object') {
+    if (Array.isArray(legendOpt)) legendOpt.forEach(item => { if (item && typeof item === 'object') item.icon = profile.legendIcon })
+    else legendOpt.icon = profile.legendIcon
   }
   // fx 档位统一缩放所有外发光（含地图/飞线），off 档连图表补间一起停掉
   if (theme.fx === 'off') {
@@ -328,13 +485,13 @@ function buildChartOptionByKind(widget, theme, size = {}) {
   switch (kind) {
     case 'line':
     case 'area':
-      return lineOption(widget, theme, kind === 'area')
+      return lineOption(widget, theme, kind === 'area', size)
     case 'bar':
-      return barOption(widget, theme, false)
+      return barOption(widget, theme, false, size)
     case 'bar3d':
       return bar3dOption(widget, theme)
     case 'stackedBar':
-      return barOption(widget, theme, true)
+      return barOption(widget, theme, true, size)
     case 'horizontalBar':
       return horizontalBarOption(widget, theme)
     case 'stackedHorizontalBar':
@@ -359,7 +516,7 @@ function buildChartOptionByKind(widget, theme, size = {}) {
     case 'heatmap':
       return heatmapOption(widget, theme)
     case 'wordcloud':
-      return wordcloudOption(widget, theme)
+      return wordcloudOption(widget, theme, size)
     case 'sankey':
       return sankeyOption(widget, theme, size)
     case 'tree':
@@ -649,7 +806,7 @@ function themeRiverOption(widget, theme) {
   })
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, series.length > 1),
     singleAxis: {
       top: 34,
@@ -693,7 +850,7 @@ function candlestickOption(widget, theme) {
   }))
   return {
     animationDuration: 700,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, series.length > 1),
     grid: grid(series.length > 1),
     xAxis: {
@@ -742,7 +899,7 @@ function bulletOption(widget, theme) {
   }))
   return {
     animationDuration: 700,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     grid: { ...grid(false), left: 78, right: 24 },
     xAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false } },
     yAxis: {
@@ -811,26 +968,28 @@ function comboOption(widget, theme, size = {}) {
     }
     if (s.stack) item.stack = String(s.stack)
     if (type === 'line') {
-      item.smooth = s.smooth === true
+      item.smooth = s.smooth === true ? true : (s.smooth === false ? false : chartProfile(theme).curve)
       item.showSymbol = false
       item.symbol = 'circle'
-      item.symbolSize = 5
-      item.lineStyle = lineGlow(color)
-      item.itemStyle = { color }
+      item.symbolSize = 6
+      item.lineStyle = lineGlow(color, theme)
+      item.itemStyle = { color, borderColor: theme.bg, borderWidth: 1 }
+      item.emphasis = { focus: 'series', scale: 1.25 }
       if (s.type === 'area') item.areaStyle = { color: areaGradient(color) }
     }
     else {
       item.barMaxWidth = 18
+      item.barCategoryGap = '38%'
       item.itemStyle = {
-        borderRadius: item.stack ? 2 : [3, 3, 0, 0],
+        borderRadius: item.stack ? 2 : [5, 5, 0, 0],
         color: barGradient(color),
         ...(item.stack ? { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 1 } : {}),
       }
-      item.emphasis = { focus: 'series' }
+      item.emphasis = { focus: 'series', itemStyle: { shadowBlur: 20, shadowColor: withAlpha(color, 0.45) } }
     }
     return item
   })
-  applyMarks(series, widget, theme, categories)
+  applyMarks(series, widget, theme, categories, size)
   let autoRight = false
   if (!series.some(item => item.yAxisIndex === 1) && series.length > 1) {
     const maxOf = item => Math.max(...(item.data || []).map(v => Math.abs(Number(v))).filter(Number.isFinite), 0)
@@ -903,7 +1062,7 @@ function comboOption(widget, theme, size = {}) {
   }
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendOption,
     grid: { ...grid(showLegend), top: gridTop },
     xAxis: {
@@ -1029,7 +1188,47 @@ function applyAnnotations(series, widget, theme, categories = []) {
   }
 }
 
-function applyMarks(series, widget, theme = null, categories = []) {
+/**
+ * 自动标注：大面板里的单序列趋势图，如果没有手写 annotations，
+ * 自动补峰值 / 谷值两个叙事点；数据过于平坦时不标注，避免视觉噪声。
+ */
+function applyAutoAnnotations(series, widget, theme, categories = [], size = {}) {
+  if (widget.autoAnnotate === false) return
+  if (Array.isArray(widget.annotations)) return
+  const kind = widget.kind || 'line'
+  if (!['line', 'area', 'bar', 'combo'].includes(kind)) return
+  const width = Number(size.w) || 0
+  const height = Number(size.h) || 0
+  if (width && width < 380) return
+  if (height && height < 180) return
+  const dataSeries = series.filter(item => item && ['line', 'bar'].includes(item.type) && Array.isArray(item.data) && item.data.length >= 5)
+  if (dataSeries.length !== 1) return
+  const item = dataSeries[0]
+  const seriesIndex = series.indexOf(item)
+  const values = []
+  for (let i = 0; i < item.data.length; i += 1) {
+    const raw = item.data[i]
+    const value = Number(raw && typeof raw === 'object' ? raw.value : raw)
+    if (Number.isFinite(value)) values.push({ i, value })
+  }
+  if (values.length < 5) return
+  let max = values[0]
+  let min = values[0]
+  for (const entry of values) {
+    if (entry.value > max.value) max = entry
+    if (entry.value < min.value) min = entry
+  }
+  const range = max.value - min.value
+  if (range <= Math.max(1e-9, Math.max(Math.abs(max.value), Math.abs(min.value)) * 0.035)) return
+  if (max.i === min.i) return
+  const annotations = [
+    { type: 'peak', series: seriesIndex, label: '峰值', tone: 'accent' },
+    { type: 'valley', series: seriesIndex, label: '谷值', tone: 'ok' },
+  ]
+  applyAnnotations(series, { ...widget, annotations }, theme, categories)
+}
+
+function applyMarks(series, widget, theme = null, categories = [], size = {}) {
   const apply = (conf, key) => {
     const list = Array.isArray(conf) ? conf : (conf ? [conf] : [])
     for (const item of list) {
@@ -1049,34 +1248,39 @@ function applyMarks(series, widget, theme = null, categories = []) {
     line.data = data
   }
   if (theme) applyAnnotations(series, widget, theme, categories)
+  if (theme) applyAutoAnnotations(series, widget, theme, categories, size)
   return series
 }
 
-function lineOption(widget, theme, area) {
+function lineOption(widget, theme, area, size = {}) {
   const categories = widget.categories || []
+  const total = (widget.series || []).length
   const series = (widget.series || []).map((s, i) => {
     const color = s.color || palette(theme, i)
+    // 单序列折线也铺一层很淡的面积渐变，避免细线悬在空画布里
+    const profile = chartProfile(theme)
+    const fill = area ? areaGradient(color, 0.28 * profile.areaScale) : (total === 1 ? areaGradient(color, 0.1 * profile.areaScale) : undefined)
     return {
       name: s.name || `系列${i + 1}`,
       type: 'line',
-      smooth: widget.smooth !== false,
+      smooth: widget.smooth === false ? false : (widget.smooth === true ? true : chartProfile(theme).curve),
       // null 表示当月缺失：断点，不用直线把缺口连起来
       connectNulls: false,
       showSymbol: false,
       symbol: 'circle',
-      symbolSize: 5,
-      lineStyle: lineGlow(color),
-      itemStyle: { color },
-      emphasis: { focus: 'series' },
-      areaStyle: area ? { color: areaGradient(color) } : undefined,
+      symbolSize: 6,
+      lineStyle: lineGlow(color, theme),
+      itemStyle: { color, borderColor: theme.bg, borderWidth: 1 },
+      emphasis: { focus: 'series', scale: 1.25 },
+      areaStyle: fill ? { color: fill } : undefined,
       data: s.data || [],
     }
   })
   const showLegend = widget.legend !== false && series.length > 1
-  applyMarks(series, widget, theme, categories)
+  applyMarks(series, widget, theme, categories, size)
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, showLegend),
     grid: grid(showLegend),
     xAxis: {
@@ -1098,26 +1302,30 @@ function lineOption(widget, theme, area) {
   }
 }
 
-function barOption(widget, theme, stacked) {
+function barOption(widget, theme, stacked, size = {}) {
   const categories = widget.categories || []
-  const series = (widget.series || []).map((s, i) => ({
-    name: s.name || `系列${i + 1}`,
-    type: 'bar',
-    stack: stacked ? 'total' : undefined,
-    barMaxWidth: 20,
-    itemStyle: {
-      borderRadius: stacked ? 2 : [4, 4, 0, 0],
-      color: barGradient(s.color || palette(theme, i)),
-      ...(stacked ? { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 1 } : {}),
-    },
-    emphasis: { focus: 'series' },
-    data: s.data || [],
-  }))
+  const series = (widget.series || []).map((s, i) => {
+    const color = s.color || palette(theme, i)
+    return {
+      name: s.name || `系列${i + 1}`,
+      type: 'bar',
+      stack: stacked ? 'total' : undefined,
+      barMaxWidth: 18,
+      barCategoryGap: '38%',
+      itemStyle: {
+        borderRadius: stacked ? 2 : [5, 5, 0, 0],
+        color: barGradient(color),
+        ...(stacked ? { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 1 } : {}),
+      },
+      emphasis: { focus: 'series', itemStyle: { shadowBlur: 20, shadowColor: withAlpha(color, 0.45) } },
+      data: s.data || [],
+    }
+  })
   const showLegend = widget.legend !== false && series.length > 1
-  applyMarks(series, widget, theme, categories)
+  applyMarks(series, widget, theme, categories, size)
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, showLegend),
     grid: grid(showLegend),
     xAxis: {
@@ -1195,7 +1403,7 @@ function bar3dOption(widget, theme) {
   })
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     // 图例只列真实系列，顶盖不进去
     legend: { ...legend(theme, widget.legend !== false && specs.length > 1), data: names },
     grid: grid(widget.legend !== false && specs.length > 1),
@@ -1214,20 +1422,24 @@ function bar3dOption(widget, theme) {
 
 function horizontalBarOption(widget, theme) {
   const categories = widget.categories || []
-  const series = (widget.series || []).map((s, i) => ({
-    name: s.name || `系列${i + 1}`,
-    type: 'bar',
-    barMaxWidth: 14,
-    itemStyle: {
-      borderRadius: [0, 4, 4, 0],
-      color: barGradient(s.color || palette(theme, i), true),
-    },
-    emphasis: { focus: 'series' },
-    data: s.data || [],
-  }))
+  const series = (widget.series || []).map((s, i) => {
+    const color = s.color || palette(theme, i)
+    return {
+      name: s.name || `系列${i + 1}`,
+      type: 'bar',
+      barMaxWidth: 14,
+      barCategoryGap: '40%',
+      itemStyle: {
+        borderRadius: [0, 5, 5, 0],
+        color: barGradient(color, true),
+      },
+      emphasis: { focus: 'series', itemStyle: { shadowBlur: 16, shadowColor: withAlpha(color, 0.42) } },
+      data: s.data || [],
+    }
+  })
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, widget.legend !== false && series.length > 1),
     grid: { left: 8, right: 26, top: series.length > 1 ? 32 : 12, bottom: 6, containLabel: true },
     xAxis: { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'x') },
@@ -1295,7 +1507,7 @@ function stackedHorizontalBarOption(widget, theme) {
   const showLegend = widget.legend !== false && series.length > 1
   return {
     animationDuration: 900,
-    tooltip: { ...tooltip(theme), trigger: 'axis' },
+    tooltip: axisTooltip(theme),
     legend: legendFor(theme, series, showLegend),
     grid: { left: 8, right: 26, top: showLegend ? 32 : 12, bottom: 6, containLabel: true },
     xAxis: {
@@ -1558,7 +1770,8 @@ function pieOption(widget, theme, donut, size = {}) {
         radius,
         center: ['50%', '52%'],
         avoidLabelOverlap: true,
-        itemStyle: { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 2 },
+        padAngle: 1.2,
+        itemStyle: { borderColor: withAlpha(theme.bg, 0.9), borderWidth: 1.5, borderRadius: 2 },
         label: callout
           ? { show: true, formatter: '{b}\n{d}%', color: theme.text2, fontSize: 11, lineHeight: 15 }
           : { show: false },
@@ -1566,7 +1779,7 @@ function pieOption(widget, theme, donut, size = {}) {
           ? { show: true, length: 10, length2: 8, lineStyle: { color: theme.muted } }
           : { show: false },
         labelLayout: callout ? { hideOverlap: true } : undefined,
-        emphasis: { scale: true, scaleSize: 4 },
+        emphasis: { scale: true, scaleSize: 5, itemStyle: { shadowBlur: 22, shadowColor: withAlpha(theme.accent, 0.32) } },
         data: items.map((it, i) => ({
           name: it.name,
           value: it.value,
@@ -1585,7 +1798,7 @@ function radarOption(widget, theme) {
       name: s.name || `系列${i + 1}`,
       type: 'radar',
       symbolSize: 4,
-      lineStyle: lineGlow(color),
+      lineStyle: lineGlow(color, theme),
       itemStyle: { color },
       areaStyle: { color: withAlpha(color, 0.18) },
       data: [{ value: s.data || [] }],
@@ -2171,9 +2384,11 @@ function buildMapOptionBase(widget, theme, options = {}) {
       // map series 必须显式绑定 geoIndex，否则会另起一套自己的布局：
       // 彩色区块与 geo 边界错位，geo 缩放时彩色层不跟随。
       ...(useGeo ? { coordinateSystem: 'geo', geoIndex: 0 } : {
-        zoom: widget.zoom ?? 1.04,
-        ...(focus && focus.zoom ? { zoom: focus.zoom } : {}),
-        ...(focus && focus.center ? { center: focus.center } : {}),
+        ...(focus?.bounds ? { boundingCoords: focus.bounds, zoom: 1 } : {
+          zoom: widget.zoom ?? 1.04,
+          ...(focus && focus.zoom ? { zoom: focus.zoom } : {}),
+          ...(focus && focus.center ? { center: focus.center } : {}),
+        }),
         ...mapLayout(widget),
       }),
       label: {
@@ -2418,10 +2633,12 @@ function buildMapOptionBase(widget, theme, options = {}) {
       map: mapName,
       roam: roamMode,
       silent: !roamMode,
-      zoom: focus?.zoom ?? widget.zoom ?? 1.04,
-      center: focus?.center || (Array.isArray(widget.center)
-        ? toGcj02(Number(widget.center[0]), Number(widget.center[1]), widget.coord)
-        : undefined),
+      ...(focus?.bounds ? { boundingCoords: focus.bounds, zoom: 1 } : {
+        zoom: focus?.zoom ?? widget.zoom ?? 1.04,
+        center: focus?.center || (Array.isArray(widget.center)
+          ? toGcj02(Number(widget.center[0]), Number(widget.center[1]), widget.coord)
+          : undefined),
+      }),
       ...(Number.isFinite(widget.minZoom) ? { minZoom: widget.minZoom } : {}),
       ...(Number.isFinite(widget.maxZoom) ? { maxZoom: widget.maxZoom } : {}),
       ...mapLayout(widget),

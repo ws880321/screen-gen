@@ -26,23 +26,27 @@ import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.m
 import { findMissingData, hasWidgetData } from './lib/data.mjs'
 import { fillDemo } from './lib/demo.mjs'
 import { STAGE, applyLayoutProfile, assignIds, flattenWidgets, frameForDoc, resolveDocLayout, resolveLayout, resolveStage, stageCssVars } from './lib/layout.mjs'
-import { normalizeHeaderTabs, resolveHeaderLayout } from './lib/header.mjs'
+import { normalizeHeaderTabs, resolveHeaderLayout, resolveHeaderStyle } from './lib/header.mjs'
 import { clientLiveTag } from './lib/client-live.mjs'
 import { expandAutoLayout, RECIPE_IDS } from './lib/layout-advisor.mjs'
 import { fullCityName, hasProvinceGeo, isCityOf, mapNameFor, provinceEntry, provinceFeatures } from './lib/geo-index.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
-import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN } from './lib/runtime.mjs'
+import { COUNTUP_FN, MAP_TOOLTIP_FN, RUNTIME_FN, runtimeFn } from './lib/runtime.mjs'
 import { THREE_RUNTIME_FN } from './lib/three-runtime.mjs'
 import { evaluateRequirements, formatRequirementsGate, loadRequirements } from './lib/requirements.mjs'
 import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
 import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
-import { SCREEN_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
-import { resolveTheme, themeCssVars, TITLE_BAR_STYLES } from './lib/themes.mjs'
+import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
+import { resolveTheme, themeCssVars, themeMaterial, TITLE_BAR_STYLES } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
 import { resolveMediaAssets } from './lib/media.mjs'
+import { applyPacks, sceneRecipes } from './lib/packs.mjs'
+import { applyImmersion } from './lib/immersion.mjs'
+import { resolveDirector } from './lib/director.mjs'
+import { TOUR_CSS } from './lib/styles.mjs'
 import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
 import { createTiming, timingFrom } from './lib/timing.mjs'
 import { renderWidget } from './lib/widgets.mjs'
@@ -166,7 +170,10 @@ function collectAutoProvinces(doc, out = []) {
   if (!doc?.layout) return out
   const hudLocation = doc.hud?.location
   for (const node of flattenWidgets(doc.layout)) {
-    if (node.type !== 'map' || node.drill) continue
+    if (node.type !== 'map') continue
+    // 下钻地图只有显式 scope:"province" / province 才固定省图；普通省下钻仍从全国图开始
+    const explicitProvince = node.scope === 'province' || !!node.province
+    if (node.drill && !explicitProvince) continue
     const info = inferMapScope(node, { hudLocation })
     if (info.scope !== 'province') continue
     const entry = provinceEntry(info.province)
@@ -314,23 +321,25 @@ function renderStateSlots(state, hiddenAxes = [], model = null) {
   const visible = state.axes.filter(axis => axis.control === 'segment' && !hiddenAxes.includes(axis.name))
   const byName = name => visible.find(axis => axis.name === name)
   const pick = names => (names || []).map(byName).filter(Boolean)
-  const primaryAxes = model?.primary?.axes?.length
-    ? pick(model.primary.axes.map(axis => axis.name))
+  // model 已显式给出各槽位（含空数组）时严格按槽位渲染，避免主筛选轴同时落到 filters 槽位重复一遍
+  const primaryAxes = model?.primary
+    ? pick((model.primary.axes || []).map(axis => axis.name))
     : visible.filter(axis => axis.nav === 'center')
-  const secondaryAxes = model?.secondary?.axes?.length
-    ? pick(model.secondary.axes.map(axis => axis.name))
+  const secondaryAxes = model?.secondary
+    ? pick((model.secondary.axes || []).map(axis => axis.name))
     : visible.filter(axis => axis.nav === 'right')
-  const filterAxes = model?.filters?.axes?.length
-    ? pick(model.filters.axes.map(axis => axis.name))
+  const filterAxes = model?.filters
+    ? pick((model.filters.axes || []).map(axis => axis.name))
     : visible.filter(axis => !axis.nav)
-  const bottomAxes = model?.bottom?.axes?.length
-    ? pick(model.bottom.axes.map(axis => axis.name))
+  const bottomAxes = model?.bottom
+    ? pick((model.bottom.axes || []).map(axis => axis.name))
     : visible.filter(axis => axis.nav === 'bottom')
   const style = model?.style || 'pill'
 
   const filterGroups = filterAxes.map(axis => groupHtml(axis, axis.options, style, model?.filters?.folded ? 0 : limit)).join('')
+  const foldLabel = filterAxes.length === 1 ? (filterAxes[0].label || '筛选') : '筛选'
   const filters = model?.filters?.folded && filterGroups
-    ? `<details class="seg-more is-filter"><summary>筛选</summary><div class="seg-more-menu">${filterGroups}</div></details>`
+    ? `<details class="seg-more is-filter"><summary>${escapeHtml(foldLabel)}</summary><div class="seg-more-menu">${filterGroups}</div></details>`
     : filterGroups
   const secondary = secondaryAxes.map(axis => groupHtml(axis, axis.options, style, limit)).join('')
   const bottom = bottomAxes.map(axis => groupHtml(axis, axis.options, style, limit)).join('')
@@ -469,11 +478,11 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
   const clockHtml = clockOff ? '' : '<b id="clock">--:--:--</b>'
   // 2925 风格：天气在左、日期在右、标题居中
   const leftHud = metaSplit
-    ? `${weatherHtml}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}`
-    : `${date}<span id="hud-left">${escapeHtml(left)}</span>${location}${scope}`
+    ? `${weatherHtml}<span id="hud-left">${escapeHtml(left)}</span>${location}`
+    : `${date}<span id="hud-left">${escapeHtml(left)}</span>${location}`
   const rightHud = metaSplit
-    ? `${actionHtml}${chipsHtml}${right}${date}${clockHtml}`
-    : `${actionHtml}${chipsHtml}${weatherHtml}${right}${clockHtml}`
+    ? `${scope}${actionHtml}${chipsHtml}${right}${date}${clockHtml}`
+    : `${scope}${actionHtml}${chipsHtml}${weatherHtml}${right}${clockHtml}`
   const titleStyle = spec.header && spec.header.titleMaxWidth
     ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
     : ''
@@ -485,8 +494,11 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
   const brandHtml = brandLabel || logoUrl
     ? `<span class="header-brand">${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" aria-hidden="true"/>` : ''}<span>${escapeHtml(brandLabel)}</span></span>`
     : ''
-  const titleEn = typeof headerCfg.titleEn === 'string' && headerCfg.titleEn.trim()
-    ? `<small class="title-en">${escapeHtml(headerCfg.titleEn.trim())}</small>`
+  const rawTitleEn = typeof headerCfg.titleEn === 'string' ? headerCfg.titleEn.trim() : ''
+  const subtitleText = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : ''
+  // 标题英文小字与副标题重复时只保留副标题，避免头部叠两行同样英文
+  const titleEn = rawTitleEn && rawTitleEn.toLowerCase() !== subtitleText.toLowerCase()
+    ? `<small class="title-en">${escapeHtml(rawTitleEn)}</small>`
     : ''
 
   const stage = resolveStage(spec)
@@ -523,7 +535,7 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     + ` data-header-style="${escapeHtml(model.titleBarStyle)}"`
     + ` data-tabs-pos="${model.position}" data-tabs-style="${model.style}" style="${model.styleVars}">`
     + `<div class="hud hud-left header-slot slot-left-meta">${leftHud}</div>`
-    + `<div class="title-wrap header-slot slot-title"${titleStyle}>${crumbHtml}${brandHtml}<div class="title-heading"><h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${titleEn}</div>${subtitle}</div>`
+    + `<div class="title-wrap header-slot slot-title"${titleStyle}>${crumbHtml}<div class="title-heading">${brandHtml}<h1 id="screen-title"${titleClass}>${escapeHtml(spec.title)}</h1>${titleEn}</div>${subtitle}</div>`
     + `<div class="hud hud-right header-slot slot-actions">${rightHud}</div>`
     + filterHtml
     + secondaryHtml
@@ -537,9 +549,36 @@ function extraScreenCss(docs = []) {
   let shell = false
   let insight = false
   let imageOverlay = false
+  let headerStyle = false
+  let stateCss = false
+  let extraWidgetCss = false
+  let tourCss = false
   for (const doc of docs) {
     if (!doc) continue
     try { if (resolveDocTheme(doc).mode === 'light') light = true } catch { /* ignore */ }
+    try { if (resolveHeaderStyle(doc) !== 'classic') headerStyle = true } catch { /* ignore */ }
+    if (doc.director) tourCss = true
+    if (!stateCss || !extraWidgetCss) {
+      const axes = doc.state?.axes
+      const hasAxes = Array.isArray(axes) ? axes.length > 0 : !!(axes && typeof axes === 'object' && Object.keys(axes).length)
+      if (!stateCss) {
+        if (hasAxes || doc.themePanel?.enabled) stateCss = true
+        else {
+          try {
+            stateCss = flattenWidgets(doc.layout).some(node => (
+              (Array.isArray(node?.panelTabs) && node.panelTabs.length > 0)
+              || (node?.panelControl && node.panelControl.axis)
+              || (node?.type === 'hero' && Array.isArray(node.tabs) && node.tabs.length > 0)
+            ))
+          } catch { /* ignore */ }
+        }
+      }
+      if (!extraWidgetCss) {
+        try {
+          extraWidgetCss = flattenWidgets(doc.layout).some(node => node && ['globe', 'media', 'dock', 'hero', 'scene', 'figure'].includes(node.type))
+        } catch { /* ignore */ }
+      }
+    }
     if (!shell) {
       const cfg = resolveShell(doc)
       if (cfg.nav === 'left' || cfg.bottom) shell = true
@@ -552,7 +591,7 @@ function extraScreenCss(docs = []) {
       }
     }
   }
-  return `${light ? LIGHT_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}`
+  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${tourCss ? TOUR_CSS : ''}`
 }
 
 function shellNavModel(doc, state = null) {
@@ -857,6 +896,7 @@ function renderStageBody(doc, options = {}) {
     tilesEnabled: options.tilesEnabled,
     tileBase: options.assetBase,
     focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts),
+    chinaFeatures: () => chinaFeatures(),
     featuresBBox,
     customFeatures: customGeoFeatures,
   }
@@ -946,8 +986,11 @@ function diffSummary(base, next) {
 export function renderHtml(spec, options = {}) {
   const timing = timingFrom(options.timing)
   const renderOptions = timing.enabled ? { ...options, timing } : options
-  const work = applyLayoutProfile(jsonClone(spec))
-  const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe })
+  let work = jsonClone(spec)
+  applyPacks(work)
+  applyImmersion(work)
+  work = applyLayoutProfile(work)
+  const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe, preferredRecipes: sceneRecipes(work) })
   timing.add('layout-plan')
   assignIds(work)
   timing.add('assign-ids')
@@ -1177,6 +1220,8 @@ function renderStaticHtml(spec, options = {}) {
     : assetMode === 'shared' ? `'self' file: 'unsafe-inline'` : `'unsafe-inline'`
 
   const chartsTag = `<script>window.__SCREEN_CHARTS__=${safeJson(charts)};</script>`
+  const staticDirector = resolveDirector(mergeResult.doc, null)
+  const directorTag = staticDirector ? `<script>window.__SCREEN_DIRECTOR__=${safeJson(staticDirector)};</script>` : ''
   const stageTag = `<script>window.__SCREEN_STAGE__=${safeJson({ width: stage.width, height: stage.height, outputWidth: stage.outputWidth, outputHeight: stage.outputHeight, scale: stage.scale })};</script>`
   const fxTag = `<script>window.__SCREEN_FX__=${safeJson(fxConfig(theme.fx))};</script>`
   // client live 模式需要同源 fetch；普通离线产物保持 connect-src 'none'
@@ -1199,11 +1244,11 @@ ${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}" data-panel-frame="${escapeHtml(theme.panelFrame || 'glass')}" data-map-skin="${escapeHtml(theme.mapSkin || 'neon')}"${stageNavClass(mergeResult.doc, null)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-material="${themeMaterial(theme)}" data-art="${escapeHtml(theme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(theme.chartSkin || 'tech')}" data-layout="${escapeHtml(mergeResult.doc.layout?.type || 'col')}" data-chrome="${theme.chrome || 'classic'}" data-panel-frame="${escapeHtml(theme.panelFrame || 'glass')}" data-map-skin="${escapeHtml(theme.mapSkin || 'neon')}"${stageNavClass(mergeResult.doc, null)}>
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
 ${renderShell(mergeResult.doc, null)}
-<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div><i class="stage-grain" aria-hidden="true"></i>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${orbitLinks}
 ${widgetsHtml}
@@ -1213,9 +1258,10 @@ ${renderDrawer()}
 ${threeTag}${echartsTag}
 ${geoTag}
 ${chartsTag}
+${directorTag}
 ${stageTag}
 ${fxTag}
-<script>${RUNTIME_FN}
+<script>${runtimeFn(!!staticDirector)}
 ;bootScreen();</script>
 ${clientLive ? clientLiveTag(spec) : ''}
 </body>
@@ -1486,6 +1532,7 @@ function renderStatefulHtml(spec, options, state) {
       stateFocus: stateFocus(state, item.values),
       focusFor: (value, explicit) => focusForRegion(chinaFeatures(), value, explicit),
       focusFeature: (features, value, explicit, options) => focusForFeature(features, value, explicit, options),
+      chinaFeatures: () => chinaFeatures(),
       featuresBBox,
       customFeatures: customGeoFeatures,
       provinceFeatures,
@@ -1649,6 +1696,8 @@ function renderStatefulHtml(spec, options, state) {
   }
   // 只有真的存在 three 地图时才追加，避免改变普通有状态屏的字节与黄金哈希
   if (Object.keys(baseThree).length) payload.threeBase = baseThree
+  const directorPayload = resolveDirector(spec, state, { hasKey: key => Object.prototype.hasOwnProperty.call(states, key) })
+  if (directorPayload) payload.director = directorPayload
 
   const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
   const hasConnectors = baseConnectors.length > 0
@@ -1740,11 +1789,11 @@ ${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-material="${themeMaterial(baseTheme)}" data-art="${escapeHtml(baseTheme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(baseTheme.chartSkin || 'tech')}" data-layout="${escapeHtml(base.doc.layout?.type || 'col')}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}>
 ${headerHtml}
 <div class="header-band"></div>
 ${shellHtml}
-<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div><i class="stage-grain" aria-hidden="true"></i>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${orbitLinks}
 <div class="screen-widgets" id="screen-widgets">
@@ -1760,7 +1809,7 @@ ${chartsTag}
 ${stateTag}
 ${stageTag}
 ${fxTag}
-<script>${RUNTIME_FN}
+<script>${runtimeFn(!!payload.director)}
 ;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
 ${clientLive ? clientLiveTag(spec) : ''}
 </body>
@@ -1826,11 +1875,11 @@ export function renderVue(spec, options = {}) {
   if (result.stateData) return renderStatefulVue(result)
   const { doc, charts, theme, hasMap, provinceGeo, stage } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-material="${themeMaterial(theme)}" data-art="${escapeHtml(theme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(theme.chartSkin || 'tech')}" data-layout="${escapeHtml(doc.layout?.type || 'col')}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${renderHeader(doc)}
 <div class="header-band"></div>
 ${renderShell(doc, null)}
-<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div><i class="stage-grain" aria-hidden="true"></i>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderStageHtmlOnly(doc, theme, { allowHtml: options.allowHtml })}
 ${stageHasBottomNav(doc, null) ? '' : renderFooter(doc, result.footerStats)}
@@ -1925,11 +1974,11 @@ ${SCREEN_CSS}${result.extraCss || ''}
 function renderStatefulVue(result) {
   const { doc, theme, hasMap, stage } = result
   const template = `<template>
-  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
+  <div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(doc.title || '数据大屏')}"${stageTitleAttr(doc)} data-fx="${theme.fx}" data-material="${themeMaterial(theme)}" data-art="${escapeHtml(theme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(theme.chartSkin || 'tech')}" data-layout="${escapeHtml(doc.layout?.type || 'col')}" data-chrome="${theme.chrome || 'classic'}"${stageNavClass(doc, null)}>
 ${result.headerHtml}
 <div class="header-band"></div>
 ${result.shellHtml || ''}
-<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div>
+<div class="stage-fx" aria-hidden="true"><i class="fx-orb a"></i><i class="fx-orb b"></i></div><i class="stage-grain" aria-hidden="true"></i>
 <div class="stage-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="rail l"></i><i class="rail r"></i></div>
 ${renderOrbitLinks(result.baseConnectors, result.stage)}
 <div class="screen-widgets" id="screen-widgets">
@@ -1949,7 +1998,7 @@ const payload = ${safeJson(result.stateData)}
 const charts = ${safeJson(result.charts)}
 let cleanup = null
 
-${RUNTIME_FN}
+${runtimeFn(false)}
 
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []
@@ -1990,6 +2039,7 @@ function renderStageHtmlOnly(doc, theme, options = {}) {
     hudLocation: doc.hud?.location,
     customFeatures: customGeoFeatures,
     focusFeature: (features, value, explicit, opts) => focusForFeature(features, value, explicit, opts),
+    chinaFeatures: () => chinaFeatures(),
     featuresBBox,
   }
   const links = renderOrbitLinks(resolved.connectors, stage)
@@ -2031,6 +2081,8 @@ function usage() {
   --vue               额外产出 Screen.vue
   --motion            额外产出动画版 <name>.motion.html（默认 index.motion.html）；
                       自动播放一次、无控制条，?still / reduced-motion 直接到终态
+  --reel              额外产出自动巡演版 <name>.reel.html（默认 index.reel.html）；
+                      需 spec.director 配置，?still / reduced-motion 自动关闭
   --force             忽略 spec 校验错误强行渲染
   -h, --help          显示帮助
 `)
@@ -2061,6 +2113,7 @@ function parseArgs(argv) {
     splitViews: false,
     viewAxis: null,
     motion: false,
+    reel: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -2145,6 +2198,9 @@ function parseArgs(argv) {
       case '--motion':
         opts.motion = true
         break
+      case '--reel':
+        opts.reel = true
+        break
       case '--force':
         opts.force = true
         break
@@ -2188,6 +2244,10 @@ function main() {
   }
   if (opts.motion && opts.vue) {
     console.error('--motion 只支持 HTML 产物，不能和 --vue 同时使用')
+    process.exit(2)
+  }
+  if (opts.reel && opts.vue) {
+    console.error('--reel 只支持 HTML 产物，不能和 --vue 同时使用')
     process.exit(2)
   }
   if (opts.motion && opts.splitViews) {
@@ -2480,6 +2540,20 @@ function main() {
     outputs.push(motionPath)
     motionOutput = path.relative(process.cwd(), motionPath)
     motionBytes = Buffer.byteLength(motion.html, 'utf8')
+  }
+
+  // --reel：另写一份自动巡演版，注入自动开始标记；index.html 保持不变
+  let reelOutput = null
+  let reelBytes = 0
+  if (opts.reel) {
+    const reelRel = nameRel.endsWith('.html') ? nameRel.replace(/\.html$/, '.reel.html') : `${nameRel}.reel.html`
+    const reelPath = path.resolve(outDir, reelRel)
+    const reelHtml = result.html.replace(/<head([^>]*)>/i, '<head$1><script>window.__SCREEN_TOUR_AUTO__=true;</script>')
+    fs.mkdirSync(path.dirname(reelPath), { recursive: true })
+    fs.writeFileSync(reelPath, reelHtml, 'utf8')
+    outputs.push(reelPath)
+    reelOutput = path.relative(process.cwd(), reelPath)
+    reelBytes = Buffer.byteLength(reelHtml, 'utf8')
   }
 
   // shared：ECharts 与地图写进 <out>/assets，多个屏幕用同一个 --out 即可复用

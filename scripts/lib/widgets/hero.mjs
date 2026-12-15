@@ -15,8 +15,9 @@ function visualLayers(variant) {
   if (variant === 'pedestal') {
     return '<i class="hv-beam"></i><i class="hv-base"></i><i class="hv-ring-line ped"></i><i class="hv-core"></i>'
   }
-  return '<i class="hv-glow"></i><i class="hv-ring-line l1"></i><i class="hv-ring-line l2"></i>'
-    + '<i class="hv-ring-line l3"></i><i class="hv-sweep"></i><i class="hv-node"></i>'
+  return '<i class="hv-glow"></i><i class="hv-ticks"></i><i class="hv-orbit o1"></i><i class="hv-orbit o2"></i>'
+    + '<i class="hv-ring-line l1"></i><i class="hv-ring-line l2"></i><i class="hv-ring-line l3"></i>'
+    + '<i class="hv-sweep"></i><i class="hv-node"></i><i class="hv-sat s1"></i><i class="hv-sat s2"></i>'
 }
 
 /** 沿下弧（150°→30°，即从左下经正下到右下）摆放 tab */
@@ -82,7 +83,7 @@ function Hero(node, rect, ctx) {
     + '</div>'
     + tabsHtml(tabs, bodyW, bodyH)
     + '</div>'
-  return panel(node, rect, body, ctx, { className: 'w-hero' })
+  return panel(node, rect, body, ctx, { className: 'w-hero', bare: node.bare !== false })
 }
 
 export default {

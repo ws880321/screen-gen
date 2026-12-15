@@ -18,12 +18,17 @@ export const HEADER_TAB_STYLES = ['pill', 'bevel', 'underline', 'chip']
 export const HEADER_TAB_OVERFLOW = ['more', 'none']
 
 import { TITLE_BAR_STYLES, resolveTheme } from './themes.mjs'
+import { resolveShell } from './shell.mjs'
 
-/** 标题栏风格包：header.style > titleStyle(风格包值) > 主题 titleBar 默认 */
+/**
+ * 标题栏风格包：默认使用 v6 经典头部（classic），不自动套主题风格；
+ * 显式 header.style / titleStyle 风格包才启用风格包；header.style:"auto" 时跟随主题 titleBar。
+ */
 export function resolveHeaderStyle(spec, theme) {
   const header = isPlainObject(spec?.header) ? spec.header : {}
   if (header.style && header.style !== 'auto' && TITLE_BAR_STYLES.includes(header.style)) return header.style
   if (TITLE_BAR_STYLES.includes(spec?.titleStyle)) return spec.titleStyle
+  if (header.style !== 'auto') return 'classic'
   let resolved = theme
   if (!resolved) {
     try { resolved = resolveTheme(spec?.theme) }
@@ -144,11 +149,14 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
   const available = Math.max(640, stageWidth - 48)
   const warnings = []
 
+  const shellConfig = resolveShell(spec)
+  const effectiveHidden = new Set(hiddenAxes)
+  if (shellConfig.nav === 'left') effectiveHidden.add('page')
   const axes = normalizeAxes(spec, state)
-    .filter(axis => !hiddenAxes.includes(axis.name))
+    .filter(axis => !effectiveHidden.has(axis.name))
   const primaryAxes = axes.filter(axis => axis.nav === 'center')
   const secondaryAxes = axes.filter(axis => axis.nav === 'right')
-  const filterAxes = axes.filter(axis => !axis.nav)
+  const rawFilterAxes = axes.filter(axis => !axis.nav)
   const bottomAxes = axes.filter(axis => axis.nav === 'bottom')
 
   // header.tabs:"bottom" 或对象 position:"bottom-bar" 时，主页面轴整体下沉
@@ -161,23 +169,37 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
   const titleSpacing = Number(options.titleSpacing) || 5
   const title = String(spec.title || '')
   const subtitle = String(spec.subtitle || '')
-  const baseTitleScale = layout === 'left' ? 0.82 : (primaryAxes.length ? 0.8 : 1)
+  const brandText = typeof header.brand === 'string' ? header.brand.trim() : ''
+  const rawTitleEn = typeof header.titleEn === 'string' ? header.titleEn.trim() : ''
+  const titleEnText = rawTitleEn && rawTitleEn.toLowerCase() !== subtitle.trim().toLowerCase() ? rawTitleEn : ''
+
+  // 没有 nav:"center" 主页面轴时，无 nav 的筛选轴就是主 tab 组，与其他主 tab 一样参与排布（可右置 / 分列标题两侧 / 下移）
+  const filtersMain = !primaryAxes.length && rawFilterAxes.length > 0 && tabs.position !== 'bottom-bar'
+  const mainAxes = primaryAxes.length ? primaryAxes : (filtersMain ? rawFilterAxes : [])
+  const filterAxes = filtersMain ? [] : rawFilterAxes
+
+  const baseTitleScale = layout === 'left' ? 0.78 : (mainAxes.length ? 0.8 : 1)
   const titleWidth = estimateTextWidth(title, titleSize * baseTitleScale, titleSpacing * baseTitleScale)
-  const subtitleWidth = estimateTextWidth(subtitle, 13, layout === 'left' ? 3 : 5)
+  const subtitleWidth = estimateTextWidth(subtitle, 11, layout === 'left' ? 2 : 2.6)
+  const brandWidth = brandText ? estimateTextWidth(brandText, 10, 1.2) + 22 : 0
+  const titleEnWidth = titleEnText ? estimateTextWidth(titleEnText, 10.5, 2) + 12 : 0
+  const titleLineWidth = (brandWidth ? brandWidth + 10 : 0) + titleWidth + titleEnWidth
   const titleMax = Number(header.titleMaxWidth) > 0
     ? Math.max(200, Math.min(900, Number(header.titleMaxWidth)))
-    : (layout === 'left' ? Math.min(640, available * 0.5 - 120) : 920)
-  const titleBlock = Math.max(140, Math.min(Math.max(titleWidth, subtitleWidth) + 30, titleMax))
+    : (layout === 'left' ? Math.min(720, available * 0.5 - 100) : 920)
+  const titleBlock = Math.max(140, Math.min(Math.max(titleLineWidth, subtitleWidth, brandWidth) + 30, titleMax))
   const titleHalf = titleBlock / 2
 
-  const rightHud = Math.min(460, 250
+  const hasDrill = axes.some(axis => axis.control === 'drill')
+  const rightHud = Math.min(480, 250
     + (Array.isArray(header.chips) ? header.chips.length * 62 : 0)
-    + (Array.isArray(header.actions) && header.actions.includes('home') ? 30 : 0))
+    + (Array.isArray(header.actions) && header.actions.includes('home') ? 30 : 0)
+    + (hasDrill ? 96 : 0))
   const leftHud = layout === 'left' ? 0 : 250
 
-  const primaryWidth = axesWidth(primaryAxes, requestedStyle)
+  const mainWidth = axesWidth(mainAxes, requestedStyle)
   const secondaryWidth = axesWidth(secondaryAxes, requestedStyle)
-  const splitWidths = primaryAxes.map(axis => {
+  const splitWidths = mainAxes.map(axis => {
     const parts = splitOptions(axis, axis.tabsStyle || requestedStyle)
     return [groupWidth(parts.left, requestedStyle), groupWidth(parts.right, requestedStyle)]
   })
@@ -185,18 +207,23 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
   const splitRight = splitWidths.reduce((sum, pair) => sum + pair[1], 0)
 
   const canRightOfTitle = layout === 'left'
-    && titleBlock + 20 + primaryWidth + 24 + rightHud <= available - 12
+    && mainAxes.length > 0
+    && titleBlock + 20 + mainWidth + 24 + rightHud <= available - 12
   const canSplit = layout === 'center'
-    && primaryAxes.length > 0
+    && mainAxes.length > 0
     && titleBlock <= available * 0.52
     && leftHud + splitLeft + titleBlock + splitRight + rightHud + 72 <= available
 
   let position = tabs.position
-  if (!primaryAxes.length) {
+  if (!mainAxes.length) {
     position = position === 'bottom-bar' ? 'bottom-bar' : 'none'
   }
   else if (position === 'auto') {
-    position = layout === 'left' ? (canRightOfTitle ? 'right-of-title' : 'below-title') : 'below-title'
+    if (layout === 'left') position = canRightOfTitle ? 'right-of-title' : 'below-title'
+    else position = canSplit ? 'split' : 'below-title'
+  }
+  else if (position === 'bottom-bar') {
+    if (!bottomAxes.length) position = 'none'
   }
   else if (position === 'right-of-title' && layout !== 'left') {
     warnings.push('header.tabs:"right-of-title" 只适用于 header.layout:"left"，已降级为 below-title')
@@ -210,12 +237,28 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
     warnings.push('header.tabs:"split" 只适用于居中标题（header.layout:"center"），已降级为 below-title')
     position = 'below-title'
   }
+  else if (position === 'split' && !mainAxes.length) {
+    warnings.push('header.tabs:"split" 需要 nav:"center" 的主页面轴，已降级为 below-title')
+    position = 'below-title'
+  }
   else if (position === 'split' && !canSplit) {
     warnings.push('居中标题两侧空间不足，split 已降级为 below-title')
     position = 'below-title'
   }
-  else if (position === 'bottom-bar' && !bottomAxes.length) {
-    position = 'none'
+
+  // 左标题 + 主 tab 右置 + 次要筛选：放不下时折成紧凑下拉，不再单开第二行占高度
+  let filtersInline = false
+  let filtersFolded = false
+  if (!filtersMain && filterAxes.length > 0 && mainAxes.length > 0) {
+    if (layout === 'left' && position === 'right-of-title') {
+      const filterLeft = 24 + titleBlock + 20 + mainWidth + 16
+      const fits = filterLeft + axesWidth(filterAxes, requestedStyle) + rightHud + 16 <= available
+      filtersInline = true
+      filtersFolded = tabs.overflow !== 'none' && !fits
+    }
+    else if (tabs.overflow !== 'none') {
+      filtersFolded = true
+    }
   }
 
   // 次要筛选：默认右侧；右侧空间不足时提示后续 A7/A8 下沉到面板
@@ -229,14 +272,14 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
   }
 
   // A4：头部最多一组主 tab + 一组次筛选；第三组自动折叠为「筛选」。
-  const headerGroups = [primaryAxes.length, secondaryAxes.length, filterAxes.length].filter(Boolean).length
-  const foldFilters = headerGroups > 2 && filterAxes.length > 0 && tabs.overflow !== 'none'
+  const headerGroups = [mainAxes.length ? 1 : 0, secondaryAxes.length ? 1 : 0, filterAxes.length ? 1 : 0].filter(Boolean).length
+  const foldFilters = (headerGroups > 2 && filterAxes.length > 0 && tabs.overflow !== 'none') || filtersFolded
   if (headerGroups > 2 && !foldFilters) {
     warnings.push(`头部有 ${headerGroups} 组页签，建议最多保留「主页面 + 次筛选」两组，其余下沉到面板`)
   }
   // A9：超过 max 的选项默认折叠为「更多」；显式 overflow:"none" 时只告警。
   if (tabs.overflow === 'none') {
-    for (const axis of [...primaryAxes, ...secondaryAxes, ...filterAxes]) {
+    for (const axis of [...mainAxes, ...secondaryAxes, ...filterAxes]) {
       if (Array.isArray(axis.options) && axis.options.length > tabs.max) {
         warnings.push(`state.axes.${axis.name} 有 ${axis.options.length} 个选项，超过 ${tabs.max} 个；建议折叠为「更多」或下沉到面板`)
       }
@@ -251,10 +294,14 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
   const titleScale = split ? 0.86 : baseTitleScale
   const headerExtra = below ? CONTAINER_EXTRA : 0
   const bottomExtra = bottomAxes.length ? BOTTOM_BAR_EXTRA : 0
-  const tabsTop = below ? 86 : split ? 18 : rightOfTitle ? 17 : 42
+  // 头部容器高 74：单行内容垂直居中 top=22；下移一行时 top=74（绝对 y=84），内容区再下移 26
+  const tabsTop = below ? 74 : 22
 
   const classes = [
     layout === 'left' ? 'is-left' : '',
+    filtersMain ? 'is-filters-main' : '',
+    filtersInline ? 'is-filters-inline' : '',
+    filtersFolded ? 'is-filters-folded' : '',
     rightOfTitle ? 'is-tabs-right-of-title' : '',
     below ? 'is-tabs-below' : '',
     split ? 'is-tabs-split' : '',
@@ -269,6 +316,7 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
     `--header-hud-right-w:${Math.round(rightHud)}px`,
     `--header-tabs-top:${tabsTop}px`,
     `--header-tabs-left:${Math.round(24 + titleBlock + 20)}px`,
+    `--header-tabs-primary-w:${Math.round(mainWidth)}px`,
     `--header-title-scale:${titleScale}`,
   ].join(';')
 
@@ -278,13 +326,13 @@ export function resolveHeaderLayout(spec = {}, state = null, hiddenAxes = [], op
     position,
     style,
     titleBarStyle: resolveHeaderStyle(spec, options.theme),
-    primary: { axes: primaryAxes, width: primaryWidth, position, style },
+    primary: { axes: mainAxes, width: mainWidth, position, style },
     secondary: { axes: secondaryAxes, width: secondaryWidth, position: secondaryPosition },
-    filters: { axes: filterAxes, folded: foldFilters },
+    filters: { axes: filterAxes, folded: foldFilters, main: filtersMain, inline: filtersInline },
     bottom: { axes: bottomAxes },
     split: { left: splitLeft, right: splitRight, widths: splitWidths },
     title: { width: titleWidth, subtitleWidth, block: titleBlock, half: titleHalf, scale: titleScale, align: layout },
-    widths: { available, leftHud, rightHud, primary: primaryWidth, secondary: secondaryWidth },
+    widths: { available, leftHud, rightHud, primary: mainWidth, secondary: secondaryWidth },
     headerExtra,
     bottomExtra,
     tabsTop,

@@ -62,12 +62,18 @@ v7 起每套预设都带成套视觉 token：
 - 图表色板 10 色（`colors`），语义色 `ok / bad / warn / info / neutral` 独立于系列色。
 - `family`：`dark-command` / `light-editorial` / `digital-twin`。
 - `mapSkin`：默认地图皮肤（`neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert`）。
-- `titleBar`：默认标题栏风格（`banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay`）；组件可写 `header.style`（或 `titleStyle` 写风格包值）覆盖。
+- `titleBar`：该主题推荐的标题栏风格（`banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay`）。默认渲染保持经典头部；写 `header.style:"auto"` 跟随主题推荐，或显式写 `header.style` / `titleStyle` 风格包启用（左标题布局会自动收紧为紧凑块，不抢页签）。
 - `panelFrame`：`glass` / `hud` / `minimal` / `print` / `industrial`，写入舞台 `data-panel-frame`。
 - `iconColors`：`primary` / `secondary` / `warn` / `muted`，供图标与图标底座消费。
 - `motion`：`calm` / `standard` / `intense`，对应 `--motion-level`。
+- `material`：`glass`（玻璃高光）/ `metal`（金属拉丝边）/ `paper`（纸张柔影）/ `organic`（有机径向光）/ `minimal`（极简平面），写入舞台 `data-material` 并生成 CSS 变量 `--mat-bg` / `--mat-edge`。
+- 字体成套：`titleFont` 决定标题/面板标题用宋体或展示体；`numFont` 决定数字字体——`gov-steady` / `light-business` / `light-paper` 用衬线数字（Baskerville / Songti），`graphite-green` 用等宽数字，其余用 DIN 窄体；并统一 `font-variant-numeric: tabular-nums`。
+- 离线材质颗粒：`--grain-image` 内联 SVG 噪点，`--grain-opacity` 按材质取值，`stage-grain` 位于内容下层，不影响文字对比度；`fx:"off"` / `decor:"none"` 自动隐藏。
+- `chartSkin`：由艺术指导派生（`space/ocean/violet`→`tech`，`paper/print`→`editorial`，`industrial/emergency/banner`→`industrial`，`organic`→`organic`，`minimal`→`minimal`），写入舞台 `data-chart-skin`，统一控制图表发光、柱圆角、线宽、面积强度、曲线曲率、网格线型、图例形状与 tooltip 圆角。
+- `data-art`：舞台同时输出 `data-art`（`space/paper/print/industrial/organic/emergency/violet/minimal/banner`），驱动标题字重/序号形状/标题锚点/芯片圆角等版式细节差异。
+- 浅色主题主视觉：`light` / `glass` 地图皮肤加深底色与色阶（`#dce9fa` / `#dbeafe` 起，蓝到橙高对比）；浅色地球使用 `#e6f2ff → #a9c9e8` 球体并加深陆地与城市标签描边；影像 hero 叠层保持深色玻璃卡与暗角，避免白底发灰。
 
-地图组件可用 `mapSkin` 单独换肤；标题栏可加 `header.brand` / `header.logo` / `header.titleEn` 做品牌分层。
+地图组件可用 `mapSkin` 单独换肤；标题栏可加 `header.brand` / `header.logo` / `header.titleEn` 做品牌分层——但只能使用需求原文给出的机构名/品牌名，不要自行虚构。默认保持 `classic` 头部，风格包的背景装饰会自动铺满整条头部宽度。
 
 ## 自定义主题
 

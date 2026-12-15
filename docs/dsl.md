@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`2ab82f2dee9e7ac56a8ef11fa0af6bd8987e846e35d5c158107fb43529edb71c`
+> DSL 版本：`1.0` · schema sha256：`0153121b0a7929b7c62b12c2c64d645285bdd929a425182ce7d38c3a79f23150`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -55,6 +55,10 @@
 | `filters` | 否 | array<`object`> | state.axes 简写：从 datasets/records 字段自动生成 segment 选项；derive.filter 用 {轴名} 消费 |
 | `shell` | 否 | `object` | 多页 Shell：固定左侧页面导航与底部信息栏；页面内容仍由 state.axes.page 切换 |
 | `breadcrumb` | 否 | `string` \| array<`string`> | 页面面包屑/上下文小字；可在 state.axes.page 选项里按页面覆盖 |
+| `stylePack` | 否 | `hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` | 风格包：一次选择主题/材质/标题栏/装饰/动效档位（映射现有字段，显式字段优先） |
+| `scene` | 否 | `city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing` | 场景包：按业务场景优先选择自动布局配方与头部对齐方式 |
+| `director` | 否 | `object` | 导演/巡演配置：按 state 轴或 beats 编排演示节奏；?tour / --reel 触发，?still 与 reduced-motion 下关闭 |
+| `immersion` | 否 | `2d` / `2.5d` / `3d` | 主视觉/地图沉浸度旋钮：2d 平面 / 2.5d 伪三维挤出 / 3d three 引擎（只补地图默认值，显式字段优先） |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 
@@ -171,7 +175,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` / `ringGroup` / `cylinderGroup` |  |
+| `kind` | 否 | `auto` / `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` / `ringGroup` / `cylinderGroup` |  |
 | `labelMode` | 否 | `inside` / `callout` / `outside` | 饼/环图 callout 外置引线标签；漏斗图 outside 外置标签 |
 | `legend` | 否 | `boolean` |  |
 | `bubble` | 否 | `boolean` | 词云气泡模式：每个词后面叠一个半透明圆，适合文旅标签云 |
@@ -206,6 +210,7 @@
 | `hierarchy` | 否 | array<`hierarchyNode`> | tree / sunburst 的层级数据：{ name, value?, color?, children?[] } |
 | `targets` | 否 | array<`number`> | bullet 图每个类目的目标值，按 categories 顺序 |
 | `tabs` | 否 | `panelTabList` |  |
+| `autoAnnotate` | 否 | `boolean` | 大面板单序列趋势图自动补峰值/谷值标注；显式 annotations 或 false 时关闭 |
 | `annotations` | 否 | array<`object`> | 数据叙事标注：自动峰值/谷值、目标线、阈值线、异常点 |
 
 #### chart.nodes
@@ -298,6 +303,7 @@
 | `popovers` | 否 | array<`object`> | 地图浮层卡，x/y 为面板内百分比，适合设备/点位详情 |
 | `pedestal` | 否 | `boolean` \| `object` | 地图基座：椭圆平台 + 多层环 + 底部倒影 |
 | `linkGroup` | 否 | `string` | 联动分组：地图悬停/POI 悬停时高亮同 linkGroup 面板里的 data-link-key 条目 |
+| `autoFocus` | 否 | `boolean` | 满屏/主视觉地图在数据只覆盖部分省份时自动聚焦数据范围（默认 true） |
 
 #### map.three
 
@@ -1173,6 +1179,28 @@
 | `time` | 否 | `string` |  |
 | `text` | 否 | `string` |  |
 | `tone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` |  |
+
+### director
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `enabled` | 否 | `boolean` |  |
+| `auto` | 否 | `boolean` | 未写 beats 时按主 state 轴自动生成节拍，默认 true |
+| `autoStart` | 否 | `boolean` | 打开页面即自动开始巡演（默认由 ?tour / --reel 触发） |
+| `loop` | 否 | `boolean` | 循环播放，默认 true |
+| `dwell` | 否 | `integer` | 默认节拍停留毫秒数，默认 3600 |
+| `beats` | 否 | array<`object`> |  |
+
+#### director.beats
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `state` | 否 | `object` |  |
+| `caption` | 否 | `string` |  |
+| `title` | 否 | `string` |  |
+| `dwell` | 否 | `integer` |  |
+| `highlight` | 否 | `string` | 需要高亮的组件 id |
+| `focus` | 否 | `string` | highlight 的别名 |
 
 ### hud
 

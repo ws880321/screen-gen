@@ -22,6 +22,49 @@ function iconPlate(name, variant = 'linear') {
   return `<i class="w-ic${variant === 'duotone' ? ' is-duotone' : ''}" aria-hidden="true">${icon}</i>`
 }
 
+const TYPE_ICON = {
+  chart: 'chart', map: 'map', globe: 'globe', table: 'data', metrics: 'data',
+  rank: 'chart', list: 'data', status: 'check', timeline: 'clock', ticker: 'bell',
+  flow: 'network', scene: 'network', figure: 'users', insight: 'info', progress: 'target',
+  profile: 'wave', media: 'camera', image: 'camera', dock: 'home', selector: 'list',
+  custom: 'cube', text: 'info', hero: 'target', kpi: 'gauge',
+}
+
+// 标题关键词 → 语义图标：按顺序匹配，首条命中即用，避免同类面板有的有图标有的没有
+const TITLE_ICON_RULES = [
+  [/地图|点位|分布图|空间|GIS|一张图/i, 'map'],
+  [/告警|报警|预警|风险|异常|隐患|故障|应急|事件/, 'alert'],
+  [/管网|管道|管线|供水|水质|漏损|排水|涝/, 'drop'],
+  [/压力|达标率|水位|流量|库容/, 'gauge'],
+  [/温度|冷链|冷库|失温/, 'snow'],
+  [/收费|通行|收费额|堵|拥堵|路段|高速|道路/, 'road'],
+  [/物流|运输|配送|车辆|班次|运单|司机|线路/, 'truck'],
+  [/库存|仓储|仓库|仓位|货架|库容/, 'box'],
+  [/能源|电力|用电|能耗|负荷|煤|发电|充电/, 'bolt'],
+  [/碳|排放|生态|环保|绿色|绿化/, 'leaf'],
+  [/人员|用户|读者|人群|游客|班组|团队|员工|客流/, 'users'],
+  [/设备|机组|风机|泵|阀|传感器|设施/, 'gear'],
+  [/收入|营收|金额|预算|成本|利润|费用|缴费|财务/, 'finance'],
+  [/建筑|场馆|楼宇|园区|图书馆|场馆/, 'building'],
+  [/借阅|书目|检索|热词|词/, 'search'],
+  [/排期|日程|计划|进度|时间|周期|值班|交接/, 'clock'],
+  [/趋势|走势|变化|曲线|对比|构成|结构|占比|排行|排名|TOP|榜/i, 'chart'],
+  [/表格|明细|清单|记录|日志|列表|台账/, 'data'],
+  [/运行|状态|监测|调度/, 'chart'],
+]
+
+/** 面板标题图标：显式 icon 优先，否则按标题关键词 / 组件类型自动补齐 */
+export function inferPanelIcon(node) {
+  if (!node || typeof node !== 'object') return ''
+  if (node.icon && isKnownIcon(node.icon)) return node.icon
+  const title = String(node.title || node.name || '').trim()
+  for (const [pattern, icon] of TITLE_ICON_RULES) {
+    if (pattern.test(title)) return isKnownIcon(icon) ? icon : ''
+  }
+  const fallback = TYPE_ICON[node.type]
+  return fallback && isKnownIcon(fallback) ? fallback : ''
+}
+
 const CHIP_TONES = new Set(['accent', 'ok', 'warn', 'bad'])
 
 /** 标题栏涨跌标：正数 ▲、负数 ▼；good 显式覆盖默认“涨为好” */
@@ -141,6 +184,14 @@ export function panel(node, rect, body, ctx, opts = {}) {
     .filter(Boolean)
     .join(' ')
   const index = ctx.seq += 1
+  // 入场编排：KPI → 主视觉 → 其余面板，避免所有卡片同一节奏出现
+  const isKpi = node.type === 'kpi' || node.type === 'metrics'
+  const isHero = !!(ctx.heroId && node.id === ctx.heroId)
+  const delayMs = isKpi
+    ? Math.min(260, 40 + index * 34)
+    : isHero
+      ? 95
+      : Math.min(620, 135 + index * 30)
   // 编号只发给有标题的面板（KPI 卡没有标题栏），保证第一个编号仍是 01
   const badgeIndex = hasTitle && !bare ? (ctx.badgeSeq = (ctx.badgeSeq || 0) + 1) : 0
   const badge = badgeIndex ? `<em class="w-index">${String(badgeIndex).padStart(2, '0')}</em>` : ''
@@ -164,10 +215,12 @@ export function panel(node, rect, body, ctx, opts = {}) {
     }).join('')}</span>`
     : ''
   const linkGroup = opts.linkGroup ? ` data-link-group="${attr(opts.linkGroup)}"` : ''
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;animation-delay:${index * 30}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${linkGroup}>`
+  const iconName = hasTitle ? (opts.icon || inferPanelIcon(node)) : ''
+  const iconVariant = opts.iconVariant || (node.iconVariant === 'duotone' ? 'duotone' : 'linear')
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
-    + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(node.icon, node.iconVariant === 'duotone' ? 'duotone' : 'linear')}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
-    + `<div class="w-body">${body}</div>`
+    + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(iconName, iconVariant)}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
+    + `<div class="w-body"${opts.bodyStyle ? ` style="${attr(opts.bodyStyle)}"` : ''}>${body}</div>`
     + '</section>'
 }
 

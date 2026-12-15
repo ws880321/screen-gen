@@ -1,4 +1,4 @@
-import { CHART_KINDS, buildChartOption } from '../chart.mjs'
+import { CHART_KINDS, buildChartOption, resolveChartKind } from '../chart.mjs'
 import { checkNumericList } from '../checks-shared.mjs'
 import { numberItem, walkNumbers } from '../collect-shared.mjs'
 import { MONTHS, ZONES, int, seriesValues } from '../demo-shared.mjs'
@@ -6,11 +6,12 @@ import { isBlank, isNumericLike } from '../numbers.mjs'
 import { attr, chartEl, esc, formatNum, panel } from './shared.mjs'
 
 function Chart(node, rect, ctx) {
-  const kind = node.kind || 'line'
-  if (kind === 'pie' || kind === 'donut') return Pie(node, rect, ctx)
-  if (kind === 'ringGroup') return RingGroup(node, rect, ctx)
-  if (kind === 'cylinderGroup') return CylinderGroup(node, rect, ctx)
-  const option = buildChartOption(node, ctx.theme, { w: rect.w, h: rect.h })
+  const kind = resolveChartKind(node)
+  const view = node.kind === kind ? node : { ...node, kind }
+  if (kind === 'pie' || kind === 'donut') return Pie(view, rect, ctx)
+  if (kind === 'ringGroup') return RingGroup(view, rect, ctx)
+  if (kind === 'cylinderGroup') return CylinderGroup(view, rect, ctx)
+  const option = buildChartOption(view, ctx.theme, { w: rect.w, h: rect.h })
   const meta = node.stateAxis ? { stateAxis: node.stateAxis } : undefined
   const note = chartNote(node)
   const body = chartEl(node, rect, ctx, option, meta)
@@ -136,7 +137,7 @@ export default {
   dataWidget: true,
   render: Chart,
   hasData(node) {
-    const kind = node.kind || 'line'
+    const kind = resolveChartKind(node)
     if (kind === 'ringGroup' || kind === 'cylinderGroup') return Array.isArray(node.items) && node.items.length > 0
     if (kind === 'gauge' || kind === 'ring') return isNumericLike(node.value)
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
@@ -162,7 +163,7 @@ export default {
     return Array.isArray(node.categories) && node.categories.length > 0 && hasSeriesData(node.series)
   },
   demo(w, rand) {
-    const kind = w.kind || 'line'
+    const kind = resolveChartKind(w)
     switch (kind) {
       case 'wordcloud':
         if (!w.items?.length) {
@@ -373,9 +374,10 @@ export default {
     }
   },
   validate(node, label, { err, warn, info }) {
-    const kind = node.kind || 'line'
+    const kind = resolveChartKind(node)
+    const rawKind = node.kind
     if (!CHART_KINDS.includes(kind)) {
-      err(`${label}: 未知图表类型 "${kind}"，可用：${CHART_KINDS.join(', ')}`)
+      err(`${label}: 未知图表类型 "${rawKind}"，可用：${CHART_KINDS.join(', ')}`)
       return
     }
     if ((kind === 'ringGroup' || kind === 'cylinderGroup') && (!Array.isArray(node.items) || node.items.length === 0)) {
@@ -551,7 +553,7 @@ export default {
   },
   /** 饼图图例也占地方：放不下时提醒减少类别或加大面板（表格以外最容易踩的容量问题） */
   capacity(node, rect) {
-    const kind = node.kind || 'line'
+    const kind = resolveChartKind(node)
     if (kind !== 'pie' && kind !== 'donut') return null
     const count = node.items?.length || 0
     if (!count) return null

@@ -1077,6 +1077,20 @@ node scripts/render.mjs screen.json --out dist --motion
 完整示例见 [examples/state-operations.json](../examples/state-operations.json)。
 
 
+### 风格包 / 场景包 / 导演（v8）
+
+```json
+{
+  "stylePack": "hologram-command",
+  "scene": "city-command-hero",
+  "director": { "dwell": 3200, "loop": true }
+}
+```
+
+- `stylePack`：`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper`，映射主题、材质、标题栏、装饰与动效档位；显式字段优先。
+- `scene`：`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`，为 `layout:"auto"` 提供优先配方与默认头部对齐。
+- `director`：`beats[{state,caption,highlight,dwell}]` 或省略 `beats` 按主 state 轴自动生成巡演；`render --reel` 产出 `index.reel.html`，`?tour` 启动，`?still` / reduced-motion 关闭。详见 `references/packs.md`。
+
 ### 顶部标题区（header）
 
 ```json
@@ -1095,7 +1109,7 @@ node scripts/render.mjs screen.json --out dist --motion
 - `titleMaxWidth` 控制左标题最大宽度，默认 640。
 - `tabs` 支持对象写法（v6 推荐）：`position` 取 `auto` / `below-title` / `right-of-title` / `split` / `bottom-bar` / `header-right` / `none`；`style` 取 `pill` / `bevel` / `underline` / `chip`；`max` 限制单轴选项数（默认 6）；`overflow` 取 `more` / `none`。
 - 兼容旧字符串：`"inline"` → `right-of-title`（仅左标题）、`"below"` → `below-title`、`"split"` → `split`、`"bottom"` → `bottom-bar`、`"auto"` 自动决策。
-- 自动决策：左标题优先 `right-of-title`，标题 + 页签 + 右侧 HUD 放不下时降到 `below-title`；居中标题只有标题两侧宽度足够才 `split`，否则 `below-title`。`below-title` 会把内容区整体下移 26px，避免页签压副标题。
+- 自动决策：左标题优先 `right-of-title`，标题 + 页签 + 右侧 HUD 放不下时降到 `below-title`；居中标题优先把主 tab 分列 `split` 到标题两侧，两侧宽度足够才 split，否则 `below-title`。`below-title` 会把内容区整体下移 26px，避免页签压副标题。
 - 头部最多保留一组主页面 tab + 一组次筛选 tab；三组及以上会给出 warning，建议把筛选下沉到面板（v6 A7/A8）。
 - `tabs: "bottom"` 或轴 `nav: "bottom"`：页签下沉到底部导航带，舞台自动隐藏页脚；适合中央全屏地图/地球，不压主视觉。
 - `tabsStyle`：`pill` 胶囊（默认）/ `bevel` 斜切 banner / `underline` 极简下划线 / `chip` 紧凑方块（below-title 默认）；轴级同名字段可覆盖。
@@ -1103,6 +1117,16 @@ node scripts/render.mjs screen.json --out dist --motion
 - `meta: "split"`：天气在左、日期在右、标题居中（灰绿极简风）；默认日期左、天气右。左标题布局会忽略该值，避免信息压到标题。
 - `actions: ["home"]`：右上角 home 按钮；`clock: false` 关闭时钟；`compact: true` 收紧标题和副标题。
 - `chips`：右上角状态胶囊，最多 4 个；`tone` 取 `accent` / `ok` / `warn` / `bad`。适合生产/预发、告警数、数据版本。
+- 视觉与排布约定（v7 修正）：
+  - 默认使用经典头部（`data-header-style="classic"`）；`header.style` / `titleStyle` 风格包只在需求明确要品牌视觉时使用，装饰背景自动铺满整条头部宽度，标题容器不再单独套框。
+  - 不要自行编造 `header.brand` / `header.titleEn` / 单位抬头；需求原文没有的机构名、英文名一律不写。
+  - 没有 `nav:"center"` 主页面轴时，无 `nav` 的筛选轴自动成为主 tab 组参与排布：左标题优先右置，居中标题空间足够时 `split` 到标题两侧，放不下才降级 `below-title`。
+  - 一颗主 tab 之外的次要筛选自动折叠为「筛选」下拉（`overflow:"none"` 时才保留原样并告警），避免头部出现多行按钮或铺满一排 tab；单轴选项超过 `max` 默认折叠为「更多」。
+  - 头部高 74px，标题与单行页签在头部内垂直居中；内容区顶部固定从 y=94 开始，`below-title` 时为 y=120，不再额外留空白首行。
+  - 地图下钻的「返回全国/返回上级」按钮位于右上 HUD（`#state-back`，高 30px、可点击区域完整），不会被标题或页签遮挡。
+- KPI 行收紧：`col` 下直接由纯数字 `kpi` 组成的 `row` 自动限制高度（无 sparkline 118px / 带 sparkline 140px / `odometer` 132px），剩余高度按权重分给同级其他行，避免指标卡内部大片留白；`ring` / `cylinder` / `compare` 等特殊变体或混入其他组件的行不受限制。
+- 视觉体系（v7）：有标题面板自动推断图标（显式 `icon` 覆盖）；最大面板自动 spotlight，小面板自动 quiet；图表视觉、字体配对（serif 数字）、主题材质（`data-material` + 离线颗粒层）与交互状态（focus-visible / hover / 状态切换淡入）全部由渲染器生成，spec 无需额外配置。
+- 省域下钻：地图同时写 `scope:"province"`/`province` 与 `drill` 时，初始状态也按省图渲染，内联模式自动包含省界；词云/文本/insight 会自动做碰撞、边界与高度适配。
 
 ### 数据版本与口径（dataStatus）
 

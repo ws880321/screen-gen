@@ -13,24 +13,28 @@ const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans 
 export const FONT_SERIF = '"Songti SC", "Noto Serif SC", "STSong", "SimSun", serif'
 /** 数字用窄体等宽，指标行更紧凑、对齐更稳 */
 export const FONT_NUM = '"DIN Alternate", "Barlow Condensed", "Roboto Condensed", ui-monospace, monospace'
+/** 编辑/纸感主题的衬线数字：与宋体标题成套，适合汇报、文化、政务类大屏 */
+export const FONT_NUM_EDITORIAL = '"Baskerville", "Iowan Old Style", "Songti SC", "STSong", serif'
+/** 极简主题的等宽数字：机械感更强 */
+export const FONT_NUM_MONO = '"SF Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace'
 /** 展示字体：拉丁用窄体，中文回落到系统黑体；离线可用，不依赖网络字体 */
-export const FONT_DISPLAY = '"DIN Alternate", "Avenir Next Condensed", "Bahnschrift", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
+export const FONT_DISPLAY = '"DIN Alternate", "Avenir Next Condensed", "Bahnschrift", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif' 
 
 /** 每套主题的艺术指导：圆角、模糊、标题字体、面板装饰强度，而不是只换色 */
 export const THEME_ART = {
-  'deep-space': { art: 'space', radius: 10, blur: 16, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
-  'deep-sea-cyan': { art: 'ocean', radius: 8, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
-  'gov-steady': { art: 'paper', radius: 4, blur: 5, titleFont: 'serif', titleSize: 40, titleSpacing: 7, panelSheen: .06, panelGlow: .15, kpiSize: 38 },
-  'light-business': { art: 'print', radius: 8, blur: 3, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .05, panelGlow: .10, kpiSize: 38 },
-  'industrial-energy': { art: 'industrial', radius: 6, blur: 10, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
-  'carbon-green-energy': { art: 'organic', radius: 16, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
-  'red-black': { art: 'emergency', radius: 2, blur: 8, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
-  'violet': { art: 'violet', radius: 14, blur: 18, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
-  'graphite-green': { art: 'minimal', radius: 2, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .10, kpiSize: 40 },
-  'deep-blue-gold': { art: 'banner', radius: 6, blur: 12, titleFont: 'display', titleSize: 42, titleSpacing: 6, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
-  'light-ocean': { art: 'print', radius: 10, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .06, panelGlow: .08, kpiSize: 38 },
-  'light-paper': { art: 'print', radius: 4, blur: 2, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
-  'light-industrial': { art: 'industrial', radius: 4, blur: 2, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
+  'deep-space': { art: 'space', material: 'glass', numFont: 'display', radius: 10, blur: 16, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+  'deep-sea-cyan': { art: 'ocean', material: 'glass', numFont: 'display', radius: 8, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
+  'gov-steady': { art: 'paper', material: 'glass', numFont: 'editorial', radius: 4, blur: 5, titleFont: 'serif', titleSize: 40, titleSpacing: 7, panelSheen: .06, panelGlow: .15, kpiSize: 38 },
+  'light-business': { art: 'print', material: 'paper', numFont: 'editorial', radius: 8, blur: 3, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .05, panelGlow: .10, kpiSize: 38 },
+  'industrial-energy': { art: 'industrial', material: 'metal', numFont: 'display', radius: 6, blur: 10, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'carbon-green-energy': { art: 'organic', material: 'organic', numFont: 'display', radius: 16, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'red-black': { art: 'emergency', material: 'metal', numFont: 'display', radius: 2, blur: 8, titleFont: 'display', titleSize: 42, titleSpacing: 4, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
+  'violet': { art: 'violet', material: 'glass', numFont: 'display', radius: 14, blur: 18, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .14, panelGlow: .22, kpiSize: 40 },
+  'graphite-green': { art: 'minimal', material: 'minimal', numFont: 'mono', radius: 2, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .10, kpiSize: 40 },
+  'deep-blue-gold': { art: 'banner', material: 'metal', numFont: 'display', radius: 6, blur: 12, titleFont: 'display', titleSize: 42, titleSpacing: 6, panelSheen: .10, panelGlow: .18, kpiSize: 40 },
+  'light-ocean': { art: 'print', material: 'glass', numFont: 'display', radius: 10, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .06, panelGlow: .08, kpiSize: 38 },
+  'light-paper': { art: 'print', material: 'paper', numFont: 'editorial', radius: 4, blur: 2, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
+  'light-industrial': { art: 'industrial', material: 'minimal', numFont: 'display', radius: 4, blur: 2, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
 }
 
 /** 地图皮肤 / 标题栏风格 / 面板框：主题 2.0 的成套视觉 token */
@@ -359,12 +363,28 @@ export function isLightTheme(theme) {
   return theme?.mode === 'light'
 }
 
+/** 主题对应的艺术指导与图表皮肤 */
+export function themeArt(t) {
+  return THEME_ART[t?.id] || THEME_ART['deep-space']
+}
+
+export function chartSkinFor(t) {
+  const art = themeArt(t)
+  const name = art?.art
+  if (name === 'paper' || name === 'print') return 'editorial'
+  if (name === 'industrial' || name === 'emergency' || name === 'banner') return 'industrial'
+  if (name === 'organic') return 'organic'
+  if (name === 'minimal') return 'minimal'
+  return 'tech'
+}
+
 export function resolveTheme(value) {
   if (!value) return { ...THEMES['deep-space'], chrome: 'classic' }
   if (typeof value === 'string') {
     const preset = presetFor(value)
     if (!preset) throw new Error(`未知主题 "${value}"，可选：${THEME_ID_ALIASES.join(', ')}`)
-    return { ...preset, chrome: 'classic' }
+    const art = themeArt(preset)
+    return { ...preset, chrome: 'classic', art, chartSkin: chartSkinFor(preset) }
   }
   if (typeof value === 'object') {
     const base = presetFor(value.preset) || THEMES['deep-space']
@@ -385,6 +405,8 @@ export function resolveTheme(value) {
       panelFrame: value.panelFrame || (mode === 'light' ? 'print' : base.panelFrame || 'glass'),
       motion: value.motion || (mode === 'light' ? 'calm' : base.motion || 'standard'),
     }
+    resolved.art = themeArt(base)
+    resolved.chartSkin = value.chartSkin || chartSkinFor(base)
     resolved.info = value.info || base.info || resolved.accent2
     resolved.neutral = value.neutral || base.neutral || resolved.text2
     resolved.iconColors = {
@@ -405,9 +427,21 @@ export function resolveTheme(value) {
   throw new Error('theme 必须是主题 id 或对象')
 }
 
+const GRAIN_IMAGE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")`
+
+const MATERIAL_GRAIN = { glass: 0.026, metal: 0.04, paper: 0.05, organic: 0.04, minimal: 0.018 }
+
+export function themeMaterial(t) {
+  const art = t?.art || THEME_ART[t?.id] || THEME_ART['deep-space']
+  if (art.material) return art.material
+  return t?.mode === 'light' ? 'paper' : 'glass'
+}
+
 export function themeCssVars(t) {
   const light = t.mode === 'light'
-  const art = THEME_ART[t.id] || THEME_ART['deep-space']
+  const art = t.art || THEME_ART[t.id] || THEME_ART['deep-space']
+  const material = themeMaterial(t)
+  const numFont = art.numFont === 'editorial' ? FONT_NUM_EDITORIAL : art.numFont === 'mono' ? FONT_NUM_MONO : FONT_NUM
   const vars = {
     '--bg': t.bg,
     '--bg-2': t.bg2,
@@ -439,10 +473,16 @@ export function themeCssVars(t) {
     // 强调色渐变上的文字色：亮强调色配深字，深强调色配白字
     '--on-accent': onAccentColor(t.accent),
     '--font': t.font,
+    '--font-body': t.font,
     '--font-serif': FONT_SERIF,
-    '--font-num': FONT_NUM,
+    '--font-num': numFont,
     '--font-display': FONT_DISPLAY,
     '--font-title': art.titleFont === 'serif' ? FONT_SERIF : FONT_DISPLAY,
+    '--font-panel-title': art.titleFont === 'serif' ? FONT_SERIF : FONT_DISPLAY,
+    '--num-spacing': art.numFont === 'editorial' ? '.3px' : (art.numFont === 'mono' ? '0px' : '.2px'),
+    '--material': material,
+    '--grain-image': GRAIN_IMAGE,
+    '--grain-opacity': String(light ? Math.min(0.075, (MATERIAL_GRAIN[material] || 0.03) * 1.15) : (MATERIAL_GRAIN[material] || 0.03)),
     '--panel-radius': `${art.radius}px`,
     '--panel-blur': `${art.blur}px`,
     '--panel-sheen': art.panelSheen,

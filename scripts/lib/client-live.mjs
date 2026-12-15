@@ -101,6 +101,25 @@ export const CLIENT_LIVE_JS = `
     else if (label) { label.remove(); }
   }
 
+  function liveStill() {
+    if (document.documentElement.classList.contains('is-still')) return true;
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (err) { return false; }
+  }
+  function tweenLiveNumber(el, from, to, finalText) {
+    if (liveStill() || !isFinite(from) || !isFinite(to) || from === to) { el.textContent = finalText; return; }
+    var decimals = String(finalText).indexOf('.') >= 0 ? String(finalText).split('.')[1].length : 0;
+    var start = null;
+    function frame(now) {
+      if (start === null) start = now;
+      var p = Math.min(1, (now - start) / 460);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = (from + (to - from) * eased).toFixed(decimals);
+      if (p < 1) (window.requestAnimationFrame || setTimeout)(frame);
+      else el.textContent = finalText;
+    }
+    (window.requestAnimationFrame || setTimeout)(frame);
+  }
+
   function updateKpi(root, data) {
     if (data.title != null) {
       var label = root.querySelector('.kpi-label');
@@ -113,7 +132,14 @@ export const CLIENT_LIVE_JS = `
       var b = value.querySelector('b');
       if (!b) { b = document.createElement('b'); value.insertBefore(b, value.firstChild); }
       b.removeAttribute('data-countup');
-      b.textContent = empty ? '--' : str(data.value);
+      var finalText = empty ? '--' : str(data.value);
+      var prev = parseFloat(String(b.textContent || '').replace(/,/g, ''));
+      var next = Number(data.value);
+      // live 原地过渡：数字从旧值滚到新值，非数字/静态模式直接替换
+      if (!empty && String(b.textContent) !== '--' && isFinite(prev) && isFinite(next) && b.textContent !== finalText) {
+        tweenLiveNumber(b, prev, next, finalText);
+      }
+      else b.textContent = finalText;
     }
     if (data.unit !== undefined) {
       var unit = value.querySelector('.kpi-unit');

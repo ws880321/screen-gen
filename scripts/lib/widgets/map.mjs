@@ -243,6 +243,11 @@ function MapWidget(node, rect, ctx) {
   let focusProvince = null
   let scopeProvince = null
   const customGeo = node.geo ? `custom-${node.geo}` : null
+  const scopeInfo = inferMapScope(node, { hudLocation: ctx.hudLocation })
+  // 显式 scope:"province" 即使配了 drill 轴也应先画省图（例如江苏地市下钻），
+  // 否则全国图上只有江苏一小块有数据，大片留白。
+  const lockProvince = !!scopeInfo && scopeInfo.scope === 'province'
+    && (node.scope === 'province' || !!node.province)
 
   if (customGeo) {
     // 自定义 GeoJSON：区县名与数据里的简称一一对应，不再走省/市自动选图
@@ -262,7 +267,6 @@ function MapWidget(node, rect, ctx) {
   }
   else if (!rootAxis) {
     // 没有 drill 轴时按数据范围挑底图：只有北京各区/北京一地时直接画北京
-    const scopeInfo = inferMapScope(node, { hudLocation: ctx.hudLocation })
     if (scopeInfo.scope === 'province') {
       mapName = scopeInfo.mapName
       scopeProvince = scopeInfo.province
@@ -275,6 +279,23 @@ function MapWidget(node, rect, ctx) {
           && normalizeProvince(region.name) === target)
         summary = { name: scopeInfo.province, value: aggregate?.value }
       }
+    }
+  }
+  else if (lockProvince) {
+    mapName = scopeInfo.mapName
+    scopeProvince = scopeInfo.province
+    focusProvince = scopeInfo.province
+    nameOf = raw => fullCityName(raw, scopeInfo.province)
+    if (!atNation && provinceValue != null && String(provinceValue) !== String(nationKey)) {
+      focusName = fullCityName(provinceValue, scopeInfo.province)
+      const features = ctx.provinceFeatures ? ctx.provinceFeatures(scopeInfo.province) : []
+      const box = ctx.featuresBBox ? ctx.featuresBBox(features) : null
+      focus = ctx.focusFeature
+        ? ctx.focusFeature(features, focusName, explicit, {
+          nameOf: value => fullCityName(value, scopeInfo.province),
+          baseSpan: box ? [box.spanLng, box.spanLat] : null,
+        })
+        : explicit
     }
   }
   else if (!atNation) {
@@ -315,6 +336,32 @@ function MapWidget(node, rect, ctx) {
       focus = ctx.focusFor ? ctx.focusFor(provinceValue, explicit) : explicit
       focusName = normalizeProvince(provinceValue)
     }
+  }
+
+  // map-hero / 满屏地图：数据只覆盖部分省份时自动聚焦数据范围，避免中国全图里只有一小块有色
+  const heroMap = !!node && (node.mapHero === true || node.bleed === true || node.panel === 'none' || (ctx.stageBaseId && ctx.stageBaseId === node.id))
+  if (!rootAxis && mapName === 'china' && !focus && !scopeProvince && heroMap && node.autoFocus !== false) {
+    try {
+      const feats = ctx.chinaFeatures ? ctx.chinaFeatures() : []
+      const names = new Set((node.regions || []).map(region => normalizeProvince(region?.name)).filter(Boolean))
+      const matched = feats.filter(feature => names.has(feature?.properties?.name))
+      const box = matched.length >= 2 && ctx.featuresBBox ? ctx.featuresBBox(matched) : null
+      if (box && box.spanLng > 0 && box.spanLat > 0) {
+        const frac = Math.max(box.spanLng / 62, box.spanLat / 36)
+        if (frac < 0.82) {
+          // 用 boundingCoords 把数据范围映射进安全区：地图不会因为 zoom 放大溢出到浮层卡片下面
+          const padLng = Math.max(1.5, box.spanLng * 0.16)
+          const padLat = Math.max(1.2, box.spanLat * 0.16)
+          focus = {
+            bounds: [
+              [box.minLng - padLng, box.minLat - padLat],
+              [box.maxLng + padLng, box.maxLat + padLat],
+            ],
+          }
+        }
+      }
+    }
+    catch { /* 自动聚焦失败时保持全图 */ }
   }
 
   if (node.engine === 'three') {

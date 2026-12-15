@@ -17,7 +17,7 @@ function Insight(node, rect, ctx) {
     const tone = TONES.has(item.tone) ? item.tone : 'accent'
     const icon = item.icon ? `<span class="insight-icon">${iconSvg(item.icon, 'ui-icon')}</span>` : ''
     const label = item.label ? `<span class="insight-label">${esc(item.label)}</span>` : ''
-    const text = item.text ? `<p class="insight-text">${esc(item.text)}</p>` : ''
+    const text = item.text ? `<p class="insight-text" title="${esc(item.text)}">${esc(item.text)}</p>` : ''
     const hasValue = item.value !== undefined && item.value !== null && item.value !== ''
     const value = hasValue
       ? `<b class="insight-value">${esc(item.value)}${item.unit ? `<small>${esc(item.unit)}</small>` : ''}</b>`
@@ -25,8 +25,11 @@ function Insight(node, rect, ctx) {
     return `<div class="insight-item is-${tone}" style="--insight-delay:${index * 80}ms">`
       + `${icon}<div class="insight-main">${label}${text}</div>${value}</div>`
   }).join('')
+  const itemCount = items.filter(item => item && typeof item === 'object').length || 1
+  // 面板高度不足以放下一行 ~40px 时切到单行紧凑排布，避免第二条结论被面板裁掉
+  const dense = variant !== 'quote' && rect.h < 18 + itemCount * 42
   const body = rows
-    ? `<div class="insight-list is-${variant}">${rows}</div>`
+    ? `<div class="insight-list is-${variant}${dense ? ' is-dense' : ''}">${rows}</div>`
     : '<div class="placeholder">暂无结论</div>'
   return panel(node, rect, body, ctx, { className: `w-insight is-${variant}`, title: node.titleBar === true })
 }

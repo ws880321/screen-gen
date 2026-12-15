@@ -85,6 +85,97 @@ function candidate(tree, widgets, smallSet, stage) {
  * 展开自动布局。
  * @returns {null | {recipe, label, info, warnings, ...}} 未触发自动布局时返回 null
  */
+/** 自动配方里主视觉的证据权重：地图/场景/趋势图优先作为放大对象 */
+function heroRank(node) {
+  if (!node || typeof node !== 'object') return 0
+  if (node.type === 'map') return 6
+  if (node.type === 'globe' || node.type === 'scene' || node.type === 'figure') return 5
+  if (node.type === 'hero') return 4
+  if (node.type === 'chart') {
+    const kind = node.kind || 'line'
+    return ['line', 'area', 'combo', 'stackedBar', 'bar', 'bar3d', 'scatter'].includes(kind) ? 4 : 2
+  }
+  if (node.type === 'table') return 2
+  return 1
+}
+
+function findNodePath(value, target, trail = []) {
+  if (!value || typeof value !== 'object') return null
+  if (value === target) return trail
+  if (!Array.isArray(value.children)) return null
+  const kids = value.children.filter(Boolean)
+  for (let i = 0; i < kids.length; i += 1) {
+    const found = findNodePath(kids[i], target, [...trail, { parent: value, index: i }])
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * 主视觉自动放大：自动配方求解后，如果最大主视觉面积不足次大面板 1.45 倍，
+ * 逐级调高主视觉在父级 row/col 里的权重，同时保证所有组件不跌破最小尺寸。
+ */
+export function autoEnlargeHero(tree, stage) {
+  let resolved
+  try { resolved = resolveLayout(tree, null, stage) } catch { return { tree, scaled: 0 } }
+  if (!resolved.length) return { tree, scaled: 0 }
+  const areaOf = entry => entry.rect.w * entry.rect.h
+  const candidates = resolved.filter(({ node }) => node && (node.id !== undefined || node.type))
+  const bestRank = Math.max(...candidates.map(({ node }) => heroRank(node)))
+  if (bestRank <= 1) return { tree, scaled: 0 }
+  const heroCandidates = candidates.filter(({ node }) => heroRank(node) === bestRank)
+  const heroEntry = heroCandidates.slice().sort((a, b) => areaOf(b) - areaOf(a))[0]
+  const others = resolved.filter(entry => entry.node !== heroEntry.node)
+  if (!others.length) return { tree, scaled: 0 }
+  const maxOtherArea = Math.max(1, ...others.map(areaOf))
+  const baselineRatio = areaOf(heroEntry) / maxOtherArea
+  if (baselineRatio >= 1.45) return { tree, scaled: 0 }
+  // 原始主视觉至少接近次大面板的一半才值得放大；否则说明该配方本来就不是主视觉构图
+  if (areaOf(heroEntry) < maxOtherArea * 0.5) return { tree, scaled: 0 }
+  const path = findNodePath(tree, heroEntry.node)
+  if (!path || !path.length) return { tree, scaled: 0 }
+  let targetChild = null
+  let parent = null
+  for (let i = path.length - 1; i >= 0; i -= 1) {
+    const step = path[i]
+    if (!step.parent || !['row', 'col'].includes(step.parent.type)) continue
+    if (step.parent.children.filter(Boolean).length < 2) continue
+    parent = step.parent
+    targetChild = step.parent.children.filter(Boolean)[step.index] || null
+    break
+  }
+  if (!parent || !targetChild) return { tree, scaled: 0 }
+  const originalWeight = Number.isFinite(Number(targetChild.weight)) && Number(targetChild.weight) > 0
+    ? Number(targetChild.weight)
+    : 1
+  const originalHadWeight = targetChild.weight !== undefined
+  let bestFactor = 1
+  let bestRatio = baselineRatio
+  let chosenFactor = 1
+  for (const factor of [1.22, 1.42, 1.62, 1.85]) {
+    targetChild.weight = originalWeight * factor
+    try {
+      if (undersized(tree, stage).length) continue
+      const next = resolveLayout(tree, null, stage)
+      const nextHero = next.find(entry => entry.node === heroEntry.node)
+      if (!nextHero) continue
+      const nextOthers = next.filter(entry => entry.node !== heroEntry.node)
+      const ratio = areaOf(nextHero) / Math.max(1, ...nextOthers.map(areaOf))
+      if (ratio > bestRatio * 1.04) {
+        bestRatio = ratio
+        bestFactor = factor
+      }
+      if (ratio >= 1.45) { chosenFactor = factor; bestRatio = ratio; break }
+    }
+    catch { /* 该倍率不合法，尝试下一档 */ }
+  }
+  const useFactor = chosenFactor > 1 ? chosenFactor : bestFactor
+  if (useFactor > 1) targetChild.weight = originalWeight * useFactor
+  else if (originalHadWeight) targetChild.weight = originalWeight
+  else delete targetChild.weight
+  return { tree, scaled: useFactor > 1 ? useFactor : 0, ratio: bestRatio }
+}
+
 export function expandAutoLayout(spec, options = {}) {
   if (!spec || typeof spec !== 'object') return null
   // 显式布局树优先；不介入，也不删除 widgets（冲突留给 validate 报错）
@@ -96,7 +187,7 @@ export function expandAutoLayout(spec, options = {}) {
 
   const stage = resolveStage(spec)
   const signals = extractSignals(spec, widgets)
-  const choice = pickRecipe(signals, options.layoutRecipe)
+  const choice = pickRecipe(signals, options.layoutRecipe, options.preferredRecipes)
   if (!choice.recipe) {
     const err = new Error(choice.error || '未知布局配方')
     err.code = 'E_LAYOUT_RECIPE'
@@ -114,6 +205,7 @@ export function expandAutoLayout(spec, options = {}) {
 
   resetWeights()
   const originalTree = choice.recipe.build(signals, categorize(widgets))
+  const heroScale = autoEnlargeHero(originalTree, stage)
   const originalSmall = new Set(undersized(originalTree, stage))
   let best = candidate(originalTree, widgets, new Set(), stage)
 
@@ -125,6 +217,7 @@ export function expandAutoLayout(spec, options = {}) {
       resetWeights()
       const nextSignals = extractSignals(spec, kept)
       const adjustedTree = choice.recipe.build(nextSignals, categorize(kept))
+      autoEnlargeHero(adjustedTree, stage)
       const adjusted = candidate(adjustedTree, widgets, originalSmall, stage)
       if (adjusted.count < best.count) best = adjusted
     }
@@ -147,11 +240,12 @@ export function expandAutoLayout(spec, options = {}) {
 
   const label = choice.recipe.label
   const detail = `检测到 ${describeSignals(signals)}`
-  const info = choice.forced
+  const baseInfo = choice.forced
     ? `布局强制指定：${choice.recipe.id}（${label}）`
     : choice.fallback
       ? `布局自动选型：${detail}，没有明显偏向，回退 ${choice.recipe.id}（${label}）`
       : `布局自动选型：${detail} → ${choice.recipe.id}（${label}）`
+  const info = heroScale && heroScale.scaled ? `${baseInfo}；主视觉权重放大 ×${heroScale.scaled}` : baseInfo
 
   return {
     recipe: choice.recipe.id,

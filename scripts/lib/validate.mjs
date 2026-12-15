@@ -20,6 +20,8 @@ import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, TITLE_BAR_STYLES, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
 import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
+import { STYLE_PACK_IDS, SCENE_PACK_IDS, applyPacks, isKnownStylePack, isKnownScenePack, sceneRecipes } from './packs.mjs'
+import { IMMERSION_LEVELS, applyImmersion } from './immersion.mjs'
 
 export { isKnownWidgetField } from './schema.mjs'
 
@@ -33,7 +35,66 @@ function usedColorCount(doc) {
   return max || undefined
 }
 
+function validateDirector(spec, err) {
+  const dir = spec.director
+  if (!dir || typeof dir !== 'object' || Array.isArray(dir)) {
+    err('director 必须是对象：{ enabled?, auto?, autoStart?, loop?, dwell?, beats? }')
+    return
+  }
+  const allowed = new Set(['enabled', 'auto', 'autoStart', 'loop', 'dwell', 'beats'])
+  for (const key of Object.keys(dir)) {
+    if (!allowed.has(key)) err(`director: 未知字段 "${key}"（可用：enabled / auto / autoStart / loop / dwell / beats）`)
+  }
+  for (const key of ['enabled', 'auto', 'autoStart', 'loop']) {
+    if (dir[key] !== undefined && typeof dir[key] !== 'boolean') err(`director.${key} 必须是布尔值`)
+  }
+  if (dir.dwell !== undefined && (!Number.isInteger(dir.dwell) || dir.dwell < 800 || dir.dwell > 30000)) {
+    err('director.dwell 必须是 800–30000 的整数（毫秒）')
+  }
+  if (dir.beats === undefined) return
+  if (!Array.isArray(dir.beats)) {
+    err('director.beats 必须是数组')
+    return
+  }
+  if (dir.beats.length > 24) err('director.beats 最多 24 个节拍')
+  const axes = Object.fromEntries(Object.entries(spec.state?.axes || {}).map(([name, axis]) => [name, { name, ...axis }]))
+  dir.beats.forEach((beat, i) => {
+    if (!beat || typeof beat !== 'object' || Array.isArray(beat)) {
+      err(`director.beats[${i}] 必须是对象`)
+      return
+    }
+    for (const key of Object.keys(beat)) {
+      if (!['state', 'caption', 'title', 'dwell', 'highlight', 'focus'].includes(key)) {
+        err(`director.beats[${i}]: 未知字段 "${key}"`)
+      }
+    }
+    if (beat.dwell !== undefined && (!Number.isInteger(beat.dwell) || beat.dwell < 800 || beat.dwell > 30000)) {
+      err(`director.beats[${i}].dwell 必须是 800–30000 的整数`)
+    }
+    for (const key of ['caption', 'title', 'highlight', 'focus']) {
+      if (beat[key] !== undefined && typeof beat[key] !== 'string') err(`director.beats[${i}].${key} 必须是字符串`)
+    }
+    if (beat.state === undefined) return
+    if (!beat.state || typeof beat.state !== 'object' || Array.isArray(beat.state)) {
+      err(`director.beats[${i}].state 必须是 { 轴名: 值 } 对象`)
+      return
+    }
+    if (!Object.keys(axes).length) {
+      err(`director.beats[${i}].state 需要顶层 state 轴`)
+      return
+    }
+    for (const [axisName, value] of Object.entries(beat.state)) {
+      const axis = axes[axisName]
+      if (!axis) { err(`director.beats[${i}].state 未知轴 "${axisName}"`); continue }
+      const ok = (axis.options || []).some(option => String(option?.value ?? option) === String(value))
+      if (!ok) err(`director.beats[${i}].state.${axisName} 的值 "${value}" 不在轴选项中`)
+    }
+  })
+}
+
 export function validateSpec(spec, options = {}) {
+  applyPacks(spec)
+  applyImmersion(spec)
   spec = applyLayoutProfile(spec)
   const resolve = options.resolve !== false
   const errors = []
@@ -52,7 +113,7 @@ export function validateSpec(spec, options = {}) {
 
   // 自动布局先展开，后面的字段与组件校验看到的是真实布局树
   try {
-    expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe })
+    expandAutoLayout(spec, { layoutRecipe: options.layoutRecipe, preferredRecipes: sceneRecipes(spec) })
   }
   catch (e) {
     err(e.message)
@@ -84,6 +145,19 @@ export function validateSpec(spec, options = {}) {
 
   if (!spec.title || typeof spec.title !== 'string') err('缺少 title（大屏标题）')
   else if (spec.title.length > 30) warn(`title 过长（${spec.title.length} 字），建议不超过 16 字`)
+
+  if (spec.stylePack !== undefined && !isKnownStylePack(spec.stylePack)) {
+    const hint = typeof spec.stylePack === 'string' && spec.stylePack ? `，是否想写 "${nearestField(spec.stylePack, STYLE_PACK_IDS)}"` : ''
+    err(`stylePack 未知："${spec.stylePack}"，可选：${STYLE_PACK_IDS.join(', ')}${hint}`)
+  }
+  if (spec.immersion !== undefined && !IMMERSION_LEVELS.includes(spec.immersion)) {
+    err(`immersion 只能是 ${IMMERSION_LEVELS.join(' / ')}，当前 "${spec.immersion}"`)
+  }
+  if (spec.scene !== undefined && !isKnownScenePack(spec.scene)) {
+    const hint = typeof spec.scene === 'string' && spec.scene ? `，是否想写 "${nearestField(spec.scene, SCENE_PACK_IDS)}"` : ''
+    err(`scene 未知："${spec.scene}"，可选：${SCENE_PACK_IDS.join(', ')}${hint}`)
+  }
+  if (spec.director !== undefined) validateDirector(spec, err)
 
   if (spec.titleStyle !== undefined && !['tick', 'underline', 'capsule', ...TITLE_BAR_STYLES].includes(spec.titleStyle)) {
     err(`titleStyle 只能是 tick / underline / capsule 或标题栏风格包 ${TITLE_BAR_STYLES.join(' / ')}，当前 "${spec.titleStyle}"`)
@@ -834,7 +908,44 @@ export function checkRects(resolved, chrome = null) {
       })
     }
   }
-  if (chrome?.spec) issues.push(...checkChromeRects(chrome.spec, resolved))
+  if (chrome?.spec) {
+    issues.push(...checkHeroRects(chrome.spec, resolved))
+    issues.push(...checkChromeRects(chrome.spec, resolved))
+  }
+  return issues
+}
+
+/** 主视觉布局审计：hero-first 布局里主视觉必须足够大，不能被等权卡片淹没 */
+function checkHeroRects(spec, resolved) {
+  const layoutType = spec?.layout?.type
+  if (!['stage', 'hero-rails', 'orbit'].includes(layoutType)) return []
+  const heroTypes = new Set(['map', 'globe', 'image', 'scene', 'figure', 'hero'])
+  const entries = resolved.map(({ node, rect }) => ({ node, rect, area: rect.w * rect.h }))
+  const hero = entries.filter(({ node }) => heroTypes.has(node?.type)).sort((a, b) => b.area - a.area)[0]
+  if (!hero || !hero.area) return []
+  const issues = []
+  const stage = resolveStage(spec)
+  const body = frameForDoc(spec).body
+  const bodyArea = Math.max(1, body.w * body.h)
+  const minShare = layoutType === 'orbit' ? 0.11 : (layoutType === 'hero-rails' ? 0.24 : 0.42)
+  const share = hero.area / bodyArea
+  if (share < minShare) {
+    issues.push({
+      id: hero.node.id || hero.node.type,
+      type: 'layout',
+      level: 'warn',
+      message: `主视觉「${hero.node.id || hero.node.type}」仅占内容区 ${(share * 100).toFixed(0)}%（建议 ≥${Math.round(minShare * 100)}%），会显得主视觉只是普通面板；请加大 hero 权重或减少侧栏宽度`,
+    })
+  }
+  const others = entries.filter(({ node, area }) => node && !heroTypes.has(node.type) && area > 0).sort((a, b) => b.area - a.area)
+  if (others.length && others[0].area > hero.area * 1.25) {
+    issues.push({
+      id: hero.node.id || hero.node.type,
+      type: 'layout',
+      level: 'warn',
+      message: `主视觉「${hero.node.id || hero.node.type}」面积小于次大面板「${others[0].node.id || others[0].node.type}」，视觉中心被抢；请提高 hero 权重到 1.8–2.2`,
+    })
+  }
   return issues
 }
 

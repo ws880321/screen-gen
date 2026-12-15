@@ -68,12 +68,13 @@ export function frameFor(stage = STAGE, options = {}) {
   const leftExtra = Math.max(0, Number(options.leftExtra) || 0)
   return {
     padding,
-    header: { x: padding, y: 16, w: stage.width - padding * 2, h: 78 + headerExtra },
+    // v7：头部 74px 垂直居中 + 内容区从 94px 开始，减少头部下方空白并把空间让给组件
+    header: { x: padding, y: 10, w: stage.width - padding * 2, h: 74 + headerExtra },
     body: {
       x: padding + leftExtra,
-      y: 104 + headerExtra,
+      y: 94 + headerExtra,
       w: stage.width - padding * 2 - leftExtra,
-      h: stage.height - 142 - headerExtra - bottomExtra,
+      h: stage.height - 132 - headerExtra - bottomExtra,
     },
     footer: { x: padding, y: stage.height - 28, w: stage.width - padding * 2, h: 16 },
   }
@@ -485,15 +486,59 @@ function walk(node, rect, out, depth, meta) {
   const available = (horizontal ? rect.w : rect.h) - gap * (children.length - 1)
   if (available <= 0) return
 
+  const sizes = weights.map(w => (available * w) / total)
+  // KPI 指标行默认按内容收紧：权重按比例分配时，纯 KPI 行常被撑到 150px+，
+  // 卡片里出现大块上下留白。这里给纯数字 KPI 行设上限，把多出的高度让给后续内容行。
+  if (!horizontal && children.length > 1) {
+    const caps = children.map(child => kpiRowHeightCap(child))
+    const flexible = children.map((_, i) => i).filter(i => caps[i] == null)
+    if (flexible.length) {
+      let freed = 0
+      for (let i = 0; i < children.length; i += 1) {
+        if (caps[i] != null && sizes[i] > caps[i]) {
+          freed += sizes[i] - caps[i]
+          sizes[i] = caps[i]
+        }
+      }
+      if (freed > 0) {
+        const flexTotal = flexible.reduce((sum, i) => sum + weights[i], 0)
+        if (flexTotal > 0) {
+          for (const i of flexible) sizes[i] += (freed * weights[i]) / flexTotal
+        }
+      }
+    }
+  }
+
   let offset = horizontal ? rect.x : rect.y
   children.forEach((child, i) => {
-    const size = (available * weights[i]) / total
+    const size = sizes[i]
     const childRect = horizontal
       ? { x: offset, y: rect.y, w: size, h: rect.h }
       : { x: rect.x, y: offset, w: rect.w, h: size }
     walk(child, childRect, out, depth + 1, meta)
     offset += size + gap
   })
+}
+
+/**
+ * 纯 KPI 指标行的高度上限；含环/柱/对比等特殊变体、或混入其他组件时返回 null（不限制）。
+ * 依据 KPI 卡片内容高度：标签 17 + 数值 40 + 涨跌 16 + 间距/内边距 ≈ 110，
+ * 带 sparkline 再 +24；留少量呼吸空间。
+ */
+export function kpiRowHeightCap(node) {
+  if (!node || node.type !== 'row') return null
+  const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
+  if (!children.length) return null
+  let cap = 0
+  for (const child of children) {
+    if (!child || child.type !== 'kpi') return null
+    const variant = child.variant || 'number'
+    if (variant !== 'number' && variant !== 'odometer') return null
+    const hasSpark = Array.isArray(child.spark) && child.spark.length > 1
+    const own = variant === 'odometer' ? 132 : (hasSpark ? 140 : 118)
+    cap = Math.max(cap, own)
+  }
+  return cap || null
 }
 
 /** 左/右轨 + 主画布：轨固定宽度，主区放剩余空间。 */

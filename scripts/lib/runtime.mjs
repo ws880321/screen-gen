@@ -146,6 +146,7 @@ function bootScreen(options) {
   var chartDrill = {};
   var chartStateAxis = {};
   var listeners = [];
+  var tourController = null;
 
   function add(target, type, handler) {
     if (!target) return;
@@ -864,12 +865,188 @@ function bootScreen(options) {
     if (closeDrawer()) event.stopImmediatePropagation();
   });
 
+  /* ---------------- Director / 自动巡演 ---------------- */
+
+  function copyValues(source) {
+    var out = {};
+    if (!source) return out;
+    for (var key in source) if (Object.prototype.hasOwnProperty.call(source, key)) out[key] = source[key];
+    return out;
+  }
+
+  function createTour(director, hooks, bindKeys) {
+    if (!director || !Array.isArray(director.beats) || !director.beats.length) return null;
+    if (prefersStill()) return null;
+    var cfg = hooks || {};
+    var search = String(window.location.search || '');
+    var queryStart = /(^|[?&])(tour|reel)(=1|=true)?(&|$)/.test(search);
+    var autoStart = director.autoStart === true || queryStart || window.__SCREEN_TOUR_AUTO__ === true;
+    var beats = director.beats;
+    var dwellDefault = Number(director.dwell) || 3600;
+    var index = 0;
+    var playing = false;
+    var active = false;
+    var timer = null;
+    var bar = doc.createElement('div');
+    bar.className = 'tour-bar';
+    bar.hidden = true;
+    bar.innerHTML = '<button type="button" data-tour-action="prev" aria-label="上一节">‹</button>'
+      + '<button type="button" data-tour-action="play" aria-label="暂停">❚❚</button>'
+      + '<div class="tour-text"><b class="tour-caption"></b><span class="tour-count"></span></div>'
+      + '<button type="button" data-tour-action="next" aria-label="下一节">›</button>'
+      + '<button type="button" data-tour-action="exit" aria-label="退出巡演">退出</button>';
+    if (stage) stage.appendChild(bar);
+    var captionEl = bar.querySelector('.tour-caption');
+    var countEl = bar.querySelector('.tour-count');
+    var playBtn = bar.querySelector('[data-tour-action="play"]');
+
+    function clearTimer() {
+      if (timer) { clearTimeout(timer); timer = null; }
+    }
+    function updatePlay() {
+      if (!playBtn) return;
+      playBtn.textContent = playing ? '❚❚' : '▶';
+      playBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+    }
+    function clearTarget() {
+      if (!stage) return;
+      var marked = stage.querySelectorAll('.is-tour-target');
+      for (var i = 0; i < marked.length; i += 1) marked[i].classList.remove('is-tour-target');
+    }
+    function markTarget(id) {
+      clearTarget();
+      if (!id || !stage) return;
+      var list = stage.querySelectorAll('[data-id]');
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i].getAttribute('data-id') === id) { list[i].classList.add('is-tour-target'); break; }
+      }
+    }
+    function renderBeat(i) {
+      var beat = beats[i] || {};
+      if (typeof cfg.applyBeat === 'function') {
+        try { cfg.applyBeat(beat); } catch (err) { /* 单拍失败不中断巡演 */ }
+      }
+      markTarget(beat.highlight || '');
+      if (captionEl) captionEl.textContent = beat.caption || beat.title || '';
+      if (countEl) countEl.textContent = (i + 1) + ' / ' + beats.length;
+      bar.style.setProperty('--tour-progress', String((i + 1) / beats.length));
+    }
+    function schedule() {
+      clearTimer();
+      if (!playing || !active) return;
+      var beat = beats[index] || {};
+      var dwell = Math.max(800, Number(beat.dwell) || dwellDefault);
+      timer = setTimeout(function () { advance(1); }, dwell);
+    }
+    function advance(dir) {
+      if (!active) return;
+      var next = index + dir;
+      if (next >= beats.length) {
+        if (director.loop === false) {
+          index = beats.length - 1;
+          renderBeat(index);
+          playing = false;
+          updatePlay();
+          return;
+        }
+        next = 0;
+      }
+      if (next < 0) next = beats.length - 1;
+      index = next;
+      renderBeat(index);
+      schedule();
+    }
+    function play() {
+      if (!active) return;
+      playing = true;
+      updatePlay();
+      schedule();
+    }
+    function pause() {
+      playing = false;
+      clearTimer();
+      updatePlay();
+    }
+    function start() {
+      if (active) return;
+      active = true;
+      if (typeof cfg.onStart === 'function') {
+        try { cfg.onStart(); } catch (err) { /* ignore */ }
+      }
+      if (stage) stage.classList.add('is-touring');
+      bar.hidden = false;
+      index = 0;
+      renderBeat(index);
+      play();
+    }
+    function stop() {
+      if (!active) { bar.hidden = true; if (stage) stage.classList.remove('is-touring'); return; }
+      active = false;
+      pause();
+      if (stage) stage.classList.remove('is-touring');
+      clearTarget();
+      bar.hidden = true;
+      if (typeof cfg.onStop === 'function') {
+        try { cfg.onStop(); } catch (err) { /* ignore */ }
+      }
+    }
+    add(bar, 'click', function (event) {
+      var target = event.target;
+      var btn = target && target.closest ? target.closest('[data-tour-action]') : null;
+      if (!btn) return;
+      var action = btn.getAttribute('data-tour-action');
+      event.stopPropagation();
+      if (action === 'prev') { pause(); advance(-1); }
+      else if (action === 'next') { pause(); advance(1); }
+      else if (action === 'play') { if (playing) pause(); else play(); }
+      else if (action === 'exit') { stop(); }
+    });
+    function handleKey(event) {
+      if (!active) return false;
+      var key = event.key;
+      if (key === 'Escape') { event.preventDefault(); stop(); return true; }
+      if (key === 'ArrowRight') { event.preventDefault(); pause(); advance(1); return true; }
+      if (key === 'ArrowLeft') { event.preventDefault(); pause(); advance(-1); return true; }
+      if (key === ' ' || key === 'Spacebar') {
+        var tag = event.target && event.target.tagName ? String(event.target.tagName) : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.closest && event.target.closest('.tour-bar'))) return false;
+        event.preventDefault();
+        if (playing) pause(); else play();
+        return true;
+      }
+      return false;
+    }
+    if (bindKeys || !payload) add(doc, 'keydown', function (event) { handleKey(event); });
+    function destroy() {
+      clearTimer();
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      clearTarget();
+      if (stage) stage.classList.remove('is-touring');
+    }
+    return {
+      autoStart: autoStart,
+      start: start,
+      stop: stop,
+      destroy: destroy,
+      isActive: function () { return active; },
+      handleKey: handleKey
+    };
+  }
+
   /* ---------------- 无状态：直接初始化 ---------------- */
 
   if (!payload) {
     chartList.forEach(function (item) { initChart(item.el); });
     if (stage) animateCounts(stage);
+    var staticDirector = window.__SCREEN_DIRECTOR__ || null;
+    if (staticDirector) {
+      tourController = createTour(staticDirector, {}, true);
+      if (tourController && tourController.autoStart) {
+        setTimeout(function () { if (tourController) tourController.start(); }, 160);
+      }
+    }
     return function cleanup() {
+      if (tourController) { try { tourController.destroy(); } catch (err) { /* ignore */ } tourController = null; }
       listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
       cleanupTasks.forEach(function (fn) { fn(); });
       Object.keys(charts).forEach(function (id) {
@@ -1046,6 +1223,7 @@ function bootScreen(options) {
   var currentKey = null;
   var currentLayout = [];
   var applySeq = 0;
+  var stateSwapTimer = null;
 
   // 整块换布局：组件集合变化时只能重建容器，逐组件 diff 无法删除多出来的节点
   function swapLayout(ids, state) {
@@ -1071,6 +1249,27 @@ function bootScreen(options) {
         : payload.baseWidgets[ids[j]];
     }
     currentLayout = ids.slice();
+  }
+
+  /** 切状态时 KPI 数值从旧值滚到新值；首屏由 animateCounts 统一处理 */
+  function tweenCountEl(el, from, to) {
+    if (!el || !isFinite(from) || !isFinite(to) || from === to) return;
+    if (prefersStill() || (FX && FX.countUp === false)) return;
+    var dec = parseInt(el.getAttribute('data-decimals'), 10) || 0;
+    var prefix = el.getAttribute('data-prefix') || '';
+    var suffix = el.getAttribute('data-suffix') || '';
+    var raf = window.requestAnimationFrame || function (fn) { setTimeout(function () { fn(Date.now()); }, 16); };
+    var duration = 460;
+    var start = null;
+    function frame(now) {
+      if (start === null) start = now;
+      var progress = Math.min(1, (now - start) / duration);
+      var eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = prefix + (from + (to - from) * eased).toFixed(dec) + suffix;
+      if (progress < 1) raf(frame);
+      else el.textContent = prefix + to.toFixed(dec) + suffix;
+    }
+    raf(frame);
   }
 
   function applyState(key, options) {
@@ -1130,6 +1329,8 @@ function bootScreen(options) {
         nodeMap[sections[s].getAttribute('data-id')] = sections[s];
       }
     }
+    var oldCountTargets = {};
+    var changedIds = [];
     for (var w = 0; w < payload.widgetIds.length; w += 1) {
       var id = payload.widgetIds[w];
       var targetIndex = state.widgets && Object.prototype.hasOwnProperty.call(state.widgets, id)
@@ -1138,9 +1339,44 @@ function bootScreen(options) {
       if (targetIndex === undefined || appliedWidgets[id] === targetIndex) continue;
       var node = nodeMap[id];
       if (!node) continue;
+      var oldCount = node.querySelector ? node.querySelector('[data-countup]') : null;
+      if (oldCount) {
+        var oldVal = parseFloat(oldCount.getAttribute('data-countup'));
+        if (isFinite(oldVal)) oldCountTargets[id] = oldVal;
+      }
       disposeChartsIn(node);
       node.outerHTML = payload.widgetPool[targetIndex];
       appliedWidgets[id] = targetIndex;
+      changedIds.push(id);
+    }
+    if (changedIds.length && opts2.initial !== true && !prefersStill()) {
+      setTimeout(function () {
+        var hostNow = doc.getElementById('screen-widgets') || stage;
+        if (!hostNow) return;
+        var current = hostNow.querySelectorAll('[data-id]');
+        for (var c = 0; c < current.length; c += 1) {
+          var cid = current[c].getAttribute('data-id');
+          if (changedIds.indexOf(cid) >= 0) current[c].classList.remove('is-swap-in');
+        }
+      }, 620);
+    }
+    if (changedIds.length && host) {
+      var fresh = host.querySelectorAll('[data-id]');
+      for (var f = 0; f < fresh.length; f += 1) {
+        var fid = fresh[f].getAttribute('data-id');
+        if (changedIds.indexOf(fid) < 0) continue;
+        if (opts2.initial !== true && !prefersStill()) fresh[f].classList.add('is-swap-in');
+        if (Object.prototype.hasOwnProperty.call(oldCountTargets, fid)) {
+          var newCount = fresh[f].querySelector('[data-countup]');
+          if (newCount) {
+            var newTarget = parseFloat(newCount.getAttribute('data-countup'));
+            var oldTarget = oldCountTargets[fid];
+            if (isFinite(newTarget) && isFinite(oldTarget) && newTarget !== oldTarget) {
+              tweenCountEl(newCount, oldTarget, newTarget);
+            }
+          }
+        }
+      }
     }
 
     Object.keys(baseCharts).forEach(function (elId) {
@@ -1211,6 +1447,18 @@ function bootScreen(options) {
     });
     restoreMapMetrics();
     restoreTableSorts();
+    // 切状态时给整块组件一个很短的淡入上浮，避免画面硬切；首屏与 still 不触发
+    if (stage && opts2.initial !== true && !prefersStill()) {
+      stage.classList.remove('is-state-swap');
+      // 强制回流，确保连续切换也能重放过渡
+      void stage.offsetWidth;
+      stage.classList.add('is-state-swap');
+      if (stateSwapTimer) clearTimeout(stateSwapTimer);
+      stateSwapTimer = setTimeout(function () {
+        stage.classList.remove('is-state-swap');
+        stateSwapTimer = null;
+      }, 400);
+    }
     // client-live 等外部运行时可在状态切换后把最新数据重新贴到新 DOM
     if (typeof window.__SCREEN_ON_STATE__ === 'function') {
       try { window.__SCREEN_ON_STATE__(key) } catch (err) { /* 外部钩子失败不影响状态切换 */ }
@@ -1472,6 +1720,7 @@ function bootScreen(options) {
   }
 
   add(doc, 'keydown', function (event) {
+    if (tourController && tourController.handleKey(event)) return;
     if (event.key === 'Escape') {
       if (skinClose()) return;
       drillBack();
@@ -1511,7 +1760,32 @@ function bootScreen(options) {
   currentLayout = payload.widgetIds.slice();
   applyState(stateKeyOf(values), { updateHash: false, initial: true });
 
+  var stateDirector = payload.director || window.__SCREEN_DIRECTOR__ || null;
+  if (stateDirector) {
+    var tourInitialKey = null;
+    var tourInitialValues = null;
+    tourController = createTour(stateDirector, {
+      onStart: function () { tourInitialKey = currentKey; tourInitialValues = copyValues(values); },
+      applyBeat: function (beat) {
+        if (beat && beat.key && payload.states[beat.key] && beat.values) {
+          values = copyValues(beat.values);
+          applyState(beat.key, { updateHash: false });
+        }
+      },
+      onStop: function () {
+        if (tourInitialKey && payload && currentKey !== tourInitialKey) {
+          values = copyValues(tourInitialValues);
+          applyState(tourInitialKey, { updateHash: false });
+        }
+      }
+    }, false);
+    if (tourController && tourController.autoStart) {
+      setTimeout(function () { if (tourController) tourController.start(); }, 180);
+    }
+  }
+
   return function cleanup() {
+    if (tourController) { try { tourController.destroy(); } catch (err) { /* ignore */ } tourController = null; }
     listeners.forEach(function (pair) { pair[0].removeEventListener(pair[1], pair[2]); });
     cleanupTasks.forEach(function (fn) { fn(); });
     Object.keys(charts).forEach(function (id) {
@@ -1521,3 +1795,57 @@ function bootScreen(options) {
     charts = {};
   };
 }`
+
+
+
+const TOUR_SNIPPETS = [
+  "  var tourController = null;\n",
+  `    var staticDirector = window.__SCREEN_DIRECTOR__ || null;
+    if (staticDirector) {
+      tourController = createTour(staticDirector, {}, true);
+      if (tourController && tourController.autoStart) {
+        setTimeout(function () { if (tourController) tourController.start(); }, 160);
+      }
+    }
+`,
+  "    if (tourController && tourController.handleKey(event)) return;\n",
+  `  var stateDirector = payload.director || window.__SCREEN_DIRECTOR__ || null;
+  if (stateDirector) {
+    var tourInitialKey = null;
+    var tourInitialValues = null;
+    tourController = createTour(stateDirector, {
+      onStart: function () { tourInitialKey = currentKey; tourInitialValues = copyValues(values); },
+      applyBeat: function (beat) {
+        if (beat && beat.key && payload.states[beat.key] && beat.values) {
+          values = copyValues(beat.values);
+          applyState(beat.key, { updateHash: false });
+        }
+      },
+      onStop: function () {
+        if (tourInitialKey && payload && currentKey !== tourInitialKey) {
+          values = copyValues(tourInitialValues);
+          applyState(tourInitialKey, { updateHash: false });
+        }
+      }
+    }, false);
+    if (tourController && tourController.autoStart) {
+      setTimeout(function () { if (tourController) tourController.start(); }, 180);
+    }
+  }
+`,
+  "      if (tourController) { try { tourController.destroy(); } catch (err) { /* ignore */ } tourController = null; }\n",
+  "    if (tourController) { try { tourController.destroy(); } catch (err) { /* ignore */ } tourController = null; }\n",
+]
+
+/** 按是否启用 director 输出含/不含自动巡演代码的运行时源码，普通页面保持原有字节 */
+export function runtimeFn(withTour = false) {
+  if (withTour) return RUNTIME_FN
+  let out = RUNTIME_FN
+  const a = out.indexOf('  /* ---------------- Director / 自动巡演 ---------------- */')
+  const b = out.indexOf('  /* ---------------- 无状态：直接初始化 ---------------- */')
+  if (a >= 0 && b > a) out = out.slice(0, a) + out.slice(b)
+  for (const snippet of TOUR_SNIPPETS) out = out.split(snippet).join('')
+  // 移除状态巡演初始化后留下的多余空行，保证无 director 页面与旧运行时逐字节一致
+  out = out.replace("initial: true });\n\n\n  return function cleanup()", "initial: true });\n\n  return function cleanup()")
+  return out
+}

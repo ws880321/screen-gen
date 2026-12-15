@@ -24,6 +24,11 @@ export const PROBE_THRESHOLDS = {
   'SC-CONTRAST': { minRatio: 4.5, maxWeakBands: 1, severeRatio: 3.0, maxMildBands: 3, candidateCode: 'V07' },
   // 无容器文字块：暗色模式 3 处以上才触发；浅色仅作候选
   'SC-NO-CONTAINER': { maxRegions: 2, candidateCode: 'V08' },
+  // 以下为视觉质量诊断项（默认只报告，不单独触发 P0）：空白占比 / 内容密度 / 文本左缘对齐
+  'SC-WHITESPACE': { minWidth: 260, minHeight: 110, maxRegions: 3, candidateCode: 'C04' },
+  'SC-DENSITY': { minContentRatio: 0.055, maxImbalance: 7, cell: 40, candidateCode: 'V05' },
+  'SC-ALIGN': { minSegments: 12, clusterGap: 10, maxSingletonRatio: 0.65, candidateCode: 'V09' },
+  'SC-FOCAL': { cell: 40, minCenterRatio: 0.35, maxCenterDensity: 0.18, candidateCode: 'V10' },
 }
 
 const quantile = (values, q) => {
@@ -230,7 +235,11 @@ function probeOverlay(lum, width, height, bands, light) {
 
 function probeClip(lum, width, height, bands, light) {
   if (!bands.length) return { detected: false, candidateCode: null }
-  const [, y1] = bands[bands.length - 1]
+  const [y0, y1] = bands[bands.length - 1]
+  // 整块深色图片/背景被误识别成一条超高的「文字带」时，不做裁切判断
+  if (y1 - y0 + 1 > Math.max(80, height * 0.5)) {
+    return { detected: false, lastBand: [y0, y1], bottomGap: height - y1, borderNearBelow: null, candidateCode: null, skipped: true, note: '末行检测到整块高对比区域（可能是图片/深色面板），按图复核即可。' }
+  }
   const gap = height - y1
   let borderY = null
   const end = Math.min(height, y1 + 20)
@@ -415,6 +424,246 @@ function probeNoContainer(lum, width, height, bands, light) {
   }
 }
 
+/**
+ * 空白治理：找出面板/画布内大块低方差留白区域，给出面积占比。
+ * 与 SC-BLANK-PANEL 的区别：不要求整块面板空白，专门提示局部大片空白。
+ */
+function probeWhitespace(lum, width, height, light, thresholds = {}) {
+  const cell = 20
+  const minW = thresholds?.minWidth ?? 260
+  const minH = thresholds?.minHeight ?? 110
+  const gw = Math.floor(width / cell)
+  const gh = Math.floor(height / cell)
+  if (gh < 8 || gw < 12) return { detected: false, regions: [], blankRatio: 0, candidateCode: null }
+  const flat = new Uint8Array(gw * gh)
+  for (let cy = 0; cy < gh; cy += 1) {
+    for (let cx = 0; cx < gw; cx += 1) {
+      let sum = 0
+      let sum2 = 0
+      for (let dy = 0; dy < cell; dy += 1) {
+        const row = (cy * cell + dy) * width + cx * cell
+        for (let dx = 0; dx < cell; dx += 1) {
+          const v = lum[row + dx]
+          sum += v
+          sum2 += v * v
+        }
+      }
+      const mean = sum / (cell * cell)
+      const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      // 浅色主题画布本身也接近白色：只把更亮的纯白面板区域当留白，排除页面底色
+      const inBand = light ? (mean > 247 && mean < 254.5) : (mean > 24 && mean < 62)
+      flat[cy * gw + cx] = std < 2.0 && inBand ? 1 : 0
+    }
+  }
+  const seen = new Uint8Array(gw * gh)
+  const regions = []
+  let flatCount = 0
+  for (let i = 0; i < flat.length; i += 1) if (flat[i]) flatCount += 1
+  for (let idx = 0; idx < flat.length; idx += 1) {
+    if (!flat[idx] || seen[idx]) continue
+    const queue = [idx]
+    seen[idx] = 1
+    let head = 0
+    let minX = gw
+    let maxX = 0
+    let minY = gh
+    let maxY = 0
+    let cells = 0
+    while (head < queue.length) {
+      const cur = queue[head]
+      head += 1
+      cells += 1
+      const cx = cur % gw
+      const cy = Math.floor(cur / gw)
+      if (cx < minX) minX = cx
+      if (cx > maxX) maxX = cx
+      if (cy < minY) minY = cy
+      if (cy > maxY) maxY = cy
+      const nexts = []
+      if (cy > 0) nexts.push(cur - gw)
+      if (cy < gh - 1) nexts.push(cur + gw)
+      if (cx > 0) nexts.push(cur - 1)
+      if (cx < gw - 1) nexts.push(cur + 1)
+      for (const next of nexts) {
+        if (flat[next] && !seen[next]) { seen[next] = 1; queue.push(next) }
+      }
+    }
+    const bw = (maxX - minX + 1) * cell
+    const bh = (maxY - minY + 1) * cell
+    if (bw >= minW && bh >= minH && cells >= 80) {
+      const area = bw * bh
+      regions.push({
+        bbox: [minX * cell, minY * cell, bw, bh],
+        cells,
+        areaRatio: Math.round((area / (width * height)) * 1000) / 1000,
+      })
+    }
+  }
+  regions.sort((a, b) => b.areaRatio - a.areaRatio)
+  const significant = regions.filter(region => region.areaRatio >= 0.04)
+  return {
+    detected: significant.length >= 2 || (significant.length >= 1 && significant[0].areaRatio >= 0.12),
+    regions: regions.slice(0, 16),
+    blankRatio: Math.round((flatCount / Math.max(1, gw * gh)) * 1000) / 1000,
+    candidateCode: (significant.length >= 2 || (significant.length >= 1 && significant[0].areaRatio >= 0.12)) ? 'C04' : null,
+    severity: '一般',
+    needsManualReview: true,
+    note: '大面积低方差空白区域（可能是面板内容过少或留白失衡）；结合题图确认是否为有意的负空间设计。',
+  }
+}
+
+/** 内容密度：按 40px 网格统计有效内容占比，并比较四个象限的密度是否严重失衡 */
+function probeDensity(lum, width, height, light, thresholds = {}) {
+  const cell = thresholds?.cell ?? 40
+  const gw = Math.floor(width / cell)
+  const gh = Math.floor(height / cell)
+  if (gh < 4 || gw < 4) return { detected: false, density: 0, imbalance: 1, quadrants: null, candidateCode: null }
+  const active = []
+  const quad = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  let out = 0
+  for (let cy = 0; cy < gh; cy += 1) {
+    for (let cx = 0; cx < gw; cx += 1) {
+      let sum = 0
+      let sum2 = 0
+      for (let dy = 0; dy < cell; dy += 1) {
+        const row = (cy * cell + dy) * width + cx * cell
+        for (let dx = 0; dx < cell; dx += 1) {
+          const v = lum[row + dx]
+          sum += v
+          sum2 += v * v
+        }
+      }
+      const mean = sum / (cell * cell)
+      const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      // 纹理/边缘/文字都会抬高局部方差；纯底色 std 很低
+      const on = std >= 5.5 ? 1 : 0
+      active.push(on)
+      if (on) out += 1
+      const qi = (cy >= gh / 2 ? 2 : 0) + (cx >= gw / 2 ? 1 : 0)
+      quad[qi][0] += on
+      quad[qi][1] += 1
+    }
+  }
+  const total = Math.max(1, gw * gh)
+  const density = out / total
+  const quadDensity = quad.map(([on, cells]) => Math.round((on / Math.max(1, cells)) * 1000) / 1000)
+  const maxQ = Math.max(...quadDensity)
+  const minQ = Math.min(...quadDensity)
+  const imbalance = maxQ / Math.max(0.015, minQ)
+  const detected = density < (thresholds?.minContentRatio ?? 0.055)
+    || (imbalance > (thresholds?.maxImbalance ?? 7) && maxQ > 0.12)
+  return {
+    detected,
+    density: Math.round(density * 1000) / 1000,
+    imbalance: Math.round(imbalance * 100) / 100,
+    quadrants: quadDensity,
+    candidateCode: detected ? 'V05' : null,
+    severity: '一般',
+    needsManualReview: true,
+    note: '内容密度偏低或四象限密度失衡（可能是大片空白 / 头轻脚重）；结合题图复核。',
+  }
+}
+
+/** 对齐诊断：按文本行提取可见文本段左缘，统计是否出现大量孤立左缘（参差对齐） */
+function probeAlign(lum, width, height, bands, light, thresholds = {}) {
+  const gap = thresholds?.clusterGap ?? 10
+  const lefts = []
+  for (const [y0, y1] of bands) {
+    // 每个文字带取中间一行采样，避免同一行字的每一行像素重复计数
+    const row = Math.floor((y0 + y1) / 2) * width
+    let runStart = -1
+    let lastOn = -1
+    for (let x = 0; x <= width; x += 1) {
+      const v = x < width ? lum[row + x] : -1
+      const isText = x < width && (light ? v < 120 : v > 140)
+      if (isText) {
+        if (runStart < 0 || x - lastOn > 14) {
+          if (runStart >= 0) lefts.push(runStart)
+          runStart = x
+        }
+        lastOn = x
+      }
+    }
+    if (runStart >= 0) lefts.push(runStart)
+  }
+  if (lefts.length < (thresholds?.minSegments ?? 12)) {
+    return { detected: false, clusters: [], segments: lefts.length, singletonRatio: 0, candidateCode: null }
+  }
+  const sorted = lefts.slice().sort((a, b) => a - b)
+  const clusters = []
+  for (const x of sorted) {
+    const last = clusters[clusters.length - 1]
+    if (last && x - last.max <= gap) {
+      last.max = x
+      last.count += 1
+      last.sum += x
+    }
+    else clusters.push({ min: x, max: x, count: 1, sum: x })
+  }
+  const summarized = clusters
+    .map(c => ({ x: Math.round(c.sum / c.count), count: c.count }))
+    .sort((a, b) => b.count - a.count)
+  const singletons = summarized.filter(c => c.count === 1).length
+  const ratio = singletons / Math.max(1, summarized.length)
+  const detected = ratio > (thresholds?.maxSingletonRatio ?? 0.65) && summarized.length >= 8
+  return {
+    detected,
+    clusters: summarized.slice(0, 24),
+    segments: lefts.length,
+    singletonRatio: Math.round(ratio * 100) / 100,
+    candidateCode: detected ? 'V09' : null,
+    severity: '一般',
+    needsManualReview: true,
+    note: '文本左缘出现大量孤立对齐点，疑似面板内边距或行首参差；结合题图复核。',
+  }
+}
+
+/** 视觉焦点诊断：中心区域的内容密度是否明显低于四周（hero 可能空、或者内容全挤在边栏） */
+function probeFocal(lum, width, height, thresholds = {}) {
+  const cell = thresholds?.cell ?? 40
+  const gw = Math.floor(width / cell)
+  const gh = Math.floor(height / cell)
+  if (gw < 8 || gh < 6) return { detected: false, centerDensity: 0, frameDensity: 0, ratio: 0, candidateCode: null }
+  let centerOn = 0
+  let centerAll = 0
+  let frameOn = 0
+  let frameAll = 0
+  for (let cy = 0; cy < gh; cy += 1) {
+    for (let cx = 0; cx < gw; cx += 1) {
+      let sum = 0
+      let sum2 = 0
+      for (let dy = 0; dy < cell; dy += 1) {
+        const row = (cy * cell + dy) * width + cx * cell
+        for (let dx = 0; dx < cell; dx += 1) {
+          const v = lum[row + dx]
+          sum += v
+          sum2 += v * v
+        }
+      }
+      const mean = sum / (cell * cell)
+      const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      const on = std >= 5.5 ? 1 : 0
+      const inCenter = cx >= gw * 0.25 && cx < gw * 0.75 && cy >= gh * 0.2 && cy < gh * 0.8
+      if (inCenter) { centerAll += 1; centerOn += on }
+      else { frameAll += 1; frameOn += on }
+    }
+  }
+  const centerDensity = centerOn / Math.max(1, centerAll)
+  const frameDensity = frameOn / Math.max(1, frameAll)
+  const ratio = centerDensity / Math.max(0.02, frameDensity)
+  const detected = frameDensity >= 0.12 && centerDensity < (thresholds?.maxCenterDensity ?? 0.18) && ratio < (thresholds?.minCenterRatio ?? 0.35)
+  return {
+    detected,
+    centerDensity: Math.round(centerDensity * 1000) / 1000,
+    frameDensity: Math.round(frameDensity * 1000) / 1000,
+    ratio: Math.round(ratio * 100) / 100,
+    candidateCode: detected ? 'V10' : null,
+    severity: '一般',
+    needsManualReview: true,
+    note: '中心区域内容密度明显低于四周，主视觉可能偏空或被边栏抢走焦点；结合题图复核。',
+  }
+}
+
 /** 根据阈值把探针结果折算成 P0 问题列表 */
 export function p0Checks(result, thresholds = PROBE_THRESHOLDS) {
   const checks = result?.checks || {}
@@ -479,6 +728,10 @@ export function probeImage(image, options = {}) {
     'SC-CLIP': probeClip(lum, width, height, bands, light),
     'SC-BLANK-PANEL': probeBlankPanel(lum, width, height, light, thresholds['SC-BLANK-PANEL']),
     'SC-NO-CONTAINER': probeNoContainer(lum, width, height, bands, light),
+    'SC-WHITESPACE': probeWhitespace(lum, width, height, light, thresholds['SC-WHITESPACE']),
+    'SC-DENSITY': probeDensity(lum, width, height, light, thresholds['SC-DENSITY']),
+    'SC-ALIGN': probeAlign(lum, width, height, bands, light, thresholds['SC-ALIGN']),
+    'SC-FOCAL': probeFocal(lum, width, height, thresholds['SC-FOCAL']),
   }
   const candidateCodes = [...new Set(Object.values(checks)
     .flatMap(check => [check.candidateCode, check.secondaryCode])

@@ -4,6 +4,8 @@
 
 ## 自动布局（layout: "auto"）
 
+> 可选 `scene` 场景包（`references/packs.md`）为自动布局指定优先配方；显式 `layout` 与 `--layout` 优先。
+
 不想自己搭 row/col 时，把组件平铺到顶层 `widgets`，写 `"layout": "auto"`（或直接省略 `layout`），选型引擎会按组件集合挑一个配方并展开成布局树：
 
 ```json
@@ -30,14 +32,17 @@
 | `globe-hero` | 有 `globe` 组件 | 地球铺满舞台 + KPI 带 + 两侧 HUD |
 | `image-hero` | 有 `image` / `media` 组件 | 本地图片/视频铺满舞台 + 透明悬浮卡片 |
 | `isometric` | 有 `scene` / `figure` 组件 | 场景/画像中心件 + KPI 带 + 左右轨 |
-| `editorial-split` | 有 `text` + 图表/地图，组件不多 | 左侧结论/大 KPI + 右侧主图 + 少量数据卡 |
+| `editorial-split` | 有 `text`/`insight` + 图表/地图，组件不多 | 编辑风分栏：左侧大结论/指标 + 右侧 1.8 倍主图 + 少量数据卡 |
 | `business-overview` | 有图表 + 多个 KPI（不要地图/flow） | KPI 条 + 主趋势 hero + 次图 + 明细 |
 | `hero-orbit` | 显式 `hero` 组件，或 4–12 个组件且无明确主导 | 中心 hero/最大图 + 环绕小卡 + 底部补充 |
+| `bento` | 非地图/非 hero 的复杂屏（≥10 组件、图表 + 表格/排行 + 列表/状态等） | Bento 便当格：主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细带 |
 
 - 选型结果可解释：`check` / `render` / `verify` 加 `--json` 输出 `layoutRecipe`（配方 id）和 `layoutPlan`（分数、信号、警告）；人类可读输出会打印「布局自动选型：检测到 … → map-center（地图中心）」。
 - 主槽位放不下的组件不会被丢弃，统一收进底部补充区并给出警告；尺寸不足的组件会被移出主槽位再拟合一版。
 - Hero-first 密度：`stage` / `hero-rails` / `orbit` 布局建议保留 6–12 个可见面板（主视觉 + 少量大面板），超过 12 个会给出 warning；不再要求堆到 18–28 个等权组件。
-- 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 12 个。
+- 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 13 个。
+- 主视觉自动放大：自动配方（含被 `--layout` 强制的配方）求解后，如果最大主视觉面积不足次大面板 1.45 倍且不低于其一半，会逐级提高主视觉在父级 row/col 的权重（并保证组件不低于最小尺寸）；显式 `layout` 对象完全不动。
+- 主视觉配方权重：`map-hero`（显式 mapHero/bleed 10.4；单地图 ≤8 组件 8.2）、`globe-hero` 10.2、`image-hero` 10、`isometric` 9.8、`hero-orbit` 10.5–11.3 优先于普通网格配方；有地图/地球/影像/场景/hero 组件且组件数 6–12 时优先主视觉布局。`stage` / `hero-rails` / `orbit` 会审计主视觉面积占比，过低或被次大面板压过时给出警告。
 - 显式写出 `layout` 对象时完全不介入，自动选型只在 `"auto"` 或省略 `layout` + 顶层 `widgets` 时生效。
 - 完整示例见 `examples/auto-layout.json`。
 
@@ -58,7 +63,7 @@
 
 适合：告警中心、应急指挥、IT 运维。
 
-- 顶部：4 个 KPI（高度约 180）
+- 顶部：4 个 KPI（纯数字 KPI 行自动收紧到约 118px，带 sparkline 约 140px）
 - 中部：左列表 + 中地图 + 右两图（高度约 380）
 - 底部：状态墙 + 排行 + 柱图 + 时间轴（高度约 260）
 
@@ -106,6 +111,8 @@
   ]
 }
 ```
+
+> **KPI 行高度约定**：`col` 中直接放纯数字 `kpi` 的 `row`（不含 `ring` / `cylinder` / `compare` 等特殊变体，也不混入其他组件）会自动收紧高度上限——无 sparkline 118px，带 sparkline 140px，`odometer` 132px。按权重算出的多余高度会自动补给同级的其他内容行，不会在 KPI 卡片里留下上下大块空白；如果确实需要更高指标行，改用特殊变体或混入其他组件即可不触发上限。
 
 ## 2. 经营总览（executive-overview）
 

@@ -20,10 +20,13 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 慢的从来不是渲染器（单次约 1–2 秒），而是工具往返和截图。默认按下面的最小路径执行，**不超过 6 次工具调用**：
 
 1. 只读本文件。需要字段细节时最多再读 1 个 reference；**不要读 `scripts/` 源码，不要递归 `ls`**。
-2. 复制最接近的示例当骨架，比从零写快：
+2. 复制最接近的示例当骨架，比从零写快。需要完整风格/场景/巡演时优先复制旗舰示例：
    ```bash
+   cp <skill>/examples/flagship-command.json screen.json
+   # 或业务屏骨架
    cp <skill>/examples/alarm-center.json screen.json
    ```
+   新生成优先先选 `stylePack`（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper`）和 `scene`（`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`），再写组件；需要投屏演示时加 `director` 并用 `render --reel` 产出巡演版。详见 `references/packs.md`。
 3. 一次 `Write` 改标题、主题、组件与数据。
 4. 一条命令完成校验 + 渲染（`render` 内含校验，失败会报错并打印尺寸警告，**不要单独再跑 `check`**）：
    ```bash
@@ -103,7 +106,7 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
 
-# 组件 / 主题目录（选型参考）：23 类组件 + 12 套主题预览，全部离线
+# 组件 / 主题目录（选型参考）：23 类组件 + 13 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
 
@@ -414,7 +417,20 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - KPI 在 120px 高度即可显示 sparkline（compact 18px）。
 - 地图主显示区不能被浮层遮挡：`stage.base` 为 map 时，渲染器会按左右侧栏、上下横带自动算安全区，底图只画在空闲矩形里；`globe` / `hero` 浮层也会被收进安全区。显式写 `stage.safeArea`（对象）可自定义地图区域并启用覆盖报错；写 `false` 关闭自动收边。`hero-rails` 结构自带安全区，无需配置。
 - 地图格子长宽比保持 1.2–1.6（跨两行或收窄所在列）；`checkRects` 对 >2.2 的横条/竖条地图格子告警，避免地图按短边缩成一小块、两边全空。左右 `col` 浮层会自动补齐到内容区上下沿。
-- 头部增强：`header.tabs:{position:"auto"|"below-title"|"right-of-title"|"split"|"bottom-bar", style:"bevel"|"underline"|"chip", max:6, overflow:"more"}` 让渲染器按标题/HUD 宽度自动选页签位置；兼容旧字符串 `inline`/`below`/`split`/`bottom`/`auto`。`below-title` 会自动下移内容区 26px；一屏最多一组主 tab + 一组次筛选。轴 `nav:"bottom"` 下沉到底部导航带；轴选项 `icon` 加内置线性图标；`header.meta:"split"` 天气左/日期右，`actions:["home"]`、`clock:false`、`compact:true` 按需组合。
+- 头部增强：`header.tabs:{position:"auto"|"below-title"|"right-of-title"|"split"|"bottom-bar", style:"bevel"|"underline"|"chip", max:6, overflow:"more"}` 让渲染器按标题/HUD 宽度自动选页签位置；兼容旧字符串 `inline`/`below`/`split`/`bottom`/`auto`。`below-title` 会自动下移内容区 26px；一屏最多一组主 tab + 一组次筛选（多出的筛选自动折成「筛选」下拉，尽量不占第二行）。轴 `nav:"bottom"` 下沉到底部导航带；轴选项 `icon` 加内置线性图标；`header.meta:"split"` 天气左/日期右，`actions:["home"]`、`clock:false`、`compact:true` 按需组合。
+- 头部设计约束：默认用经典头部（`header.style` 非必要不写）；不要自行编造 `header.brand` / `header.titleEn` / 单位名，需求原文没有就省略。无 `nav:"center"` 主页面轴时，无 `nav` 的筛选轴会自动升为主 tab（左标题右置、居中 `split` 到标题两侧，放不下才下移）；风格包装饰铺满整条头部背景，不再给标题单独套框。头部高 74px，内容区默认从 y=94 开始（`below-title` 为 120），单行内容垂直居中；地图下钻的「返回全国」在右侧 HUD。页签最多保留 2 组、选项过多时让渲染器折叠为「更多/筛选」下拉，不要把 8–9 个按钮硬铺在一行。
+- 首排纯数字 KPI 指标行会自动收紧高度（无 sparkline 118px、带 sparkline 140px），多余高度让给下方内容；不要把指标行权重写得过高期待它填满，也不要手动给 KPI 卡片塞空白。`ring` / `cylinder` / `compare` 等特殊变体行不受此上限影响。
+- 视觉精修（v7）：面板标题会自动按标题/类型补语义图标（显式 `icon` 优先；不需要逐个手写）；主视觉面板（面积最大）自动启用 spotlight，小面板自动降为 quiet 表面；图表默认启用统一精修（圆形可滚动图例、虚线网格/轴指示线、柱形/折线渐变、环形 padAngle、玻璃 tooltip）。这些不需要 spec 配置。
+- 视觉自适应：显式 `scope:"province"`/`province` 的地图即使带 `drill` 也先画省图并在内联模式自动收录省界；词云带确定性碰撞检测和边界收边，放不下的词会缩小字号而不重叠/裁切；`insight` 高度不足自动切单行紧凑排布；`text` 过长按可用行列自动降字号。
+- 字体与材质：主题自动切换成套排版与材质——serif 主题（`gov-steady` / `light-business` / `light-paper`）数字用衬线体，`graphite-green` 数字用等宽体，其余用展示窄体；每套主题带 `material`（`glass` / `metal` / `paper` / `organic` / `minimal`）与低透明度离线颗粒层。不要手写 CSS 调字体或质感。
+- 交互质感：所有可交互元素有统一 `:focus-visible` 焦点环；表格行、列表项、状态卡、排行行、时间轴有 hover 反馈；按钮按下有 1px 反馈；切状态时内容区做淡入上浮，KPI 数值从旧值滚到新值、变更组件逐块过渡（`?still` / `prefers-reduced-motion` 自动关闭）。
+- 版式配方：自动布局新增 `bento`（主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细），`editorial-split` 升级为编辑风分栏（左侧大结论/指标 + 右侧 1.8 倍主图）；自动配方求解后会检测主视觉面积，必要时自动提高其权重到次大面板 1.45 倍以上（显式 `layout` 不改）。
+- 图表叙事：`chart.kind:"auto"` 按数据形状自动选图（时间类目单序列→`area`、时间多序列→`line`、普通分类→`bar`、`items`→`donut`/`horizontalBar`、结构数据→`sankey`/`sunburst`/`radar`/`gauge`）；大面板单序列趋势图默认自动补峰值/谷值标注（`autoAnnotate:false` 或显式 `annotations:[]` 关闭）。
+- 主题艺术指导 2.0：每套主题除配色/材质/字体外，还带 `chartSkin`（`tech` / `editorial` / `industrial` / `organic` / `minimal`）与舞台 `data-art`，自动改变柱圆角、线宽、发光、网格线型、图例图标、tooltip 圆角与面板标题细节，不需要手写样式。
+- 视觉探针：除 SC-CLIP/OVERLAY/BLANK-PANEL/CONTRAST/NO-CONTAINER 外，新增诊断项 `SC-WHITESPACE`（大片留白占比）、`SC-DENSITY`（内容密度与四象限失衡）、`SC-ALIGN`（文本左缘孤立对齐点）、`SC-FOCAL`（中心内容密度低于四周，主视觉可能偏空），写入 `probe.json` 与 `summary.detectedChecks`（默认诊断不单独触发 P0）。
+- 沉浸度旋钮：顶层 `immersion: "2d" | "2.5d" | "3d"` 自动给地图主视觉补 `map3d:"extrude"`（2.5d）或 `engine:"three"`（3d），显式组件字段优先；不需要逐个手写三维光照/性能参数。
+- 导演层（v8）：顶层 `stylePack` + `scene` 用少量字段选择完整风格包与场景构图（映射现有主题/配方/材质/动效，显式字段优先）；`director` 按 state 轴或 beats 编排讲解节拍（字幕 + 高亮 + 状态切换），`?tour` / `render --reel` 触发自动巡演，`?still` / reduced-motion 自动关闭，普通页面不增加巡演字节。详见 `references/packs.md`。
+- 主视觉增强（v7）：`mapHero`/满屏地图在数据只覆盖部分省份时自动聚焦数据范围（`map.autoFocus` 默认 true，可用 false 关闭），底图保持全屏铺满；地球自动生成陆地点阵/轨道/星空/重点城市标签；`scene` 增加纵深地面、节点序号/进度条与连线数据包；`image` 叠层卡片/进度/热点自动加强描边、聚光与暗角；`hero` 中心件默认裸视觉并带刻度环/轨道/卫星。主视觉布局权重上调（map-hero / globe-hero / image-hero / isometric / hero-orbit 优先），`check` 会对 stage/hero-rails/orbit 的主视觉面积占比和是否被次大面板抢焦点给出布局警告。
 - 新增 `scene`（中心平台 + 节点连线）和 `figure`（人物轮廓 + 周边指标）；`media.items` 做 2×2 视频墙；`metrics.variant:"icon"` / `layout:"strip"`、`rank.groups` 双列、`kpi.variant:"cylinder"`、`chart.labelMode:"callout"|"outside"`、`chart.bubble`、`map.rail` / `map.popovers`、`table.captionStat` / `tone:"risk"` 都是可选项，不写保持旧行为。
 - `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。
 - 多页 Shell：`shell:{nav:"left", width:154, bottom:{left,right,items}}` 固定左侧页面导航 + 底部口径/事件 ticker，内容区自动让位；配合 `state.axes.page` 选项里的 `subtitle` / `breadcrumb` / `layout` 做逐页标题、面包屑与独立布局。
@@ -428,7 +444,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 ## 设计默认值（照做就不难看）
 
 - 画布 1920×1080，内容区 1872×938；`gap` 统一 14。
-- 顶部 3–4 个 KPI，一行排开；高度 170–200。
+- 顶部 3–4 个 KPI，一行排开；纯数字 KPI 行自动收紧到 118px（带 sparkline 140px）。
 - 中部一个视觉中心（地图或主趋势图），面积 ≥ 其它面板的 1.5 倍。
 - 底部放明细：表格 / 状态墙 / 排行 / 时间轴。
 - 组件 8–20 个；同一类型 ≤ 5 个；相邻面板不重复图表类型。
@@ -449,7 +465,8 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 | 文件 | 内容 |
 |------|------|
 | [references/spec.md](references/spec.md) | 完整字段规范 |
-| [references/layouts.md](references/layouts.md) | 12 个布局配方 + 自动布局 + 环绕（orbit）容器 |
+| [references/layouts.md](references/layouts.md) | 13 个布局配方 + 自动布局 + 环绕（orbit）容器 |
+| [references/packs.md](references/packs.md) | StylePack × ScenePack 高层风格/场景预设 + Director 自动巡演 |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
 | [references/themes.md](references/themes.md) | 13 个主题预设（含 4 套浅色 / mapSkin / 标题栏风格）与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
@@ -460,6 +477,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 
 示例：
 
+- `examples/flagship-command.json` — 旗舰样板（`stylePack` + `scene` + `director` 巡演 + 地图主视觉）
 - `examples/alarm-center.json` — 运维告警（地图 + 列表 + 状态墙）
 - `examples/production-monitor.json` — 生产监控（堆叠柱 + 雷达 + 漏斗 + 表格）
 - `examples/city-operations.json` — 城市运行（浅色主题 + 地图 + 进度）
