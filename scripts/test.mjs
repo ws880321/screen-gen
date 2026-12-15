@@ -9479,9 +9479,9 @@ test('v8 导演层：StylePack × ScenePack、Director 与 --reel', () => {
   // StylePack 映射到现有字段，显式字段优先
   const packed = { version: '1.0', title: '风格包', stylePack: 'hologram-command', scene: 'editorial-report' }
   applyPacks(packed)
-  assert.equal(packed.theme.preset, 'deep-sea-cyan')
+  assert.equal(packed.theme.preset, 'deep-space')
   assert.equal(packed.theme.mapSkin, 'hologram')
-  assert.equal(packed.header.style, 'auto')
+  assert.equal(packed.header.style, undefined, 'hologram-command 使用经典头部')
   assert.equal(packed.header.layout, 'left')
   assert.equal(packed.fx, 'intense')
   assert.equal(packed.decor, 'grid')
@@ -9560,7 +9560,7 @@ test('v8 巡演渲染：stateful/static director payload、TOUR_CSS 与 --reel',
   const res = renderHtml(spec)
   assert.ok(res.html.includes('"director":{'), 'stateful payload 应包含 director')
   assert.ok(res.html.includes('tour-bar') && res.html.includes('createTour'), 'director 页面应内联巡演运行时与样式')
-  assert.ok(res.html.includes('data-art="ocean"'), 'StylePack 应落到主题艺术指导')
+  assert.ok(res.html.includes('data-art="space"'), 'StylePack 应落到主题艺术指导')
   assert.ok(res.html.includes('data-layout="stage"'), 'ScenePack 应选到 map-hero/舞台布局')
 
   // 没有 director 的页面不增加巡演代码，保持原有字节

@@ -1657,6 +1657,10 @@ body[data-mode="light"] .rank-row:hover{background:color-mix(in srgb,var(--accen
 .hv-ring-line.l1{animation:contentIn 1.1s ease both}
 .hv-ticks{transform-origin:50% 50%}
 
+/* stage / hero 浮层使用实色面板底，避免全屏地图/影像透出降低文字对比度 */
+#stage[data-layout="stage"] .w:not(.bare):not(.w-map):not(.w-image){background-color:var(--panel-solid,var(--panel))!important}
+#stage[data-layout="stage"] .w:not(.bare):not(.w-map):not(.w-image)::before{opacity:calc(var(--panel-glow-opacity,.22) * .55)}
+
 /* 截图/低端设备：URL 加 ?still（或 ?static）关闭全部装饰动效，保证可复现 */
 html.is-still *,html.is-still *::before,html.is-still *::after{
   animation:none!important;transition:none!important}

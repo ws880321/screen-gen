@@ -156,19 +156,32 @@ function buildStageHero(hero, buckets, options = {}) {
     hero.mapHero = true
     if (options.extrude && !hero.map3d && hero.engine !== 'three') hero.map3d = 'extrude'
   }
-  const kpis = take(buckets.kpi, 4)
-  const side = takeSideWidgets(buckets, 4)
+  // 顶部 KPI dock 优先放纯 KPI（最多 6 个），metrics 留给侧栏/底部
+  const kpis = []
+  const kpiList = buckets.kpi
+  for (let i = 0; i < kpiList.length && kpis.length < 6;) {
+    if (kpiList[i]?.type === 'kpi') kpis.push(kpiList.splice(i, 1)[0])
+    else i += 1
+  }
+  if (!kpis.length) while (kpis.length < Math.min(4, kpiList.length)) kpis.push(kpiList.shift())
+  const side = takeSideWidgets(buckets, 6)
+  while (side.length < 6 && buckets.kpi.length) side.push(buckets.kpi.shift())
   const left = side.filter((_, i) => i % 2 === 0)
   const right = side.filter((_, i) => i % 2 === 1)
   const overlay = []
   if (kpis.length) {
-    overlay.push({ type: 'row', gap: 10, rect: { x: '24%', y: '11.5%', w: '52%', h: '11.5%' }, children: kpis })
+    const many = kpis.length > 4
+    overlay.push({
+      type: 'row', gap: 10,
+      rect: many ? { x: '15%', y: '10.5%', w: '70%', h: '11.5%' } : { x: '24%', y: '11.5%', w: '52%', h: '11.5%' },
+      children: kpis,
+    })
   }
   if (left.length) {
-    overlay.push({ type: 'col', gap: 12, rect: { x: '2%', y: '26%', w: '20.5%', h: '46%' }, children: left })
+    overlay.push({ type: 'col', gap: 12, rect: { x: '2%', y: '24%', w: '20.5%', h: kpis.length > 4 ? '65%' : '58%' }, children: left })
   }
   if (right.length) {
-    overlay.push({ type: 'col', gap: 12, rect: { x: '77.5%', y: '26%', w: '20.5%', h: '46%' }, children: right })
+    overlay.push({ type: 'col', gap: 12, rect: { x: '77.5%', y: '24%', w: '20.5%', h: kpis.length > 4 ? '65%' : '58%' }, children: right })
   }
   return { type: 'stage', base: hero, overlay }
 }

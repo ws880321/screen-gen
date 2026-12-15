@@ -4,14 +4,7 @@
   "subtitle": "EAST CHINA REGIONAL OPERATIONS COMMAND",
   "stylePack": "hologram-command",
   "scene": "city-command-hero",
-  "theme": {
-    "preset": "deep-sea-cyan",
-    "chrome": "hud",
-    "mapSkin": "hologram",
-    "panelFrame": "hud"
-  },
   "header": {
-    "style": "auto",
     "layout": "center"
   },
   "hud": {
@@ -24,16 +17,36 @@
     "asOf": "2026-12-15 10:00",
     "versionLabel": "演示口径",
     "sources": [
-      { "name": "华东区域运行平台（模拟）" }
+      {
+        "name": "华东区域运行平台（模拟）"
+      }
     ]
   },
   "director": {
     "dwell": 3200,
     "loop": true,
     "beats": [
-      { "state": { "view": "overview" }, "caption": "华东区域总览：7 省市订单与设备运行平稳", "highlight": "map-main" },
-      { "state": { "view": "alert" }, "caption": "告警聚焦：上海、杭州节点告警待处置", "highlight": "list-alerts" },
-      { "state": { "view": "overview" }, "caption": "夜间 18–21 时订单抬升，建议优先保障重点城市运力", "highlight": "kpi-orders" }
+      {
+        "state": {
+          "view": "overview"
+        },
+        "caption": "华东区域总览：7 省市订单与设备运行平稳",
+        "highlight": "map-main"
+      },
+      {
+        "state": {
+          "view": "alert"
+        },
+        "caption": "告警聚焦：上海、杭州节点告警待处置",
+        "highlight": "list-alerts"
+      },
+      {
+        "state": {
+          "view": "overview"
+        },
+        "caption": "夜间 18–21 时订单抬升，建议优先保障重点城市运力",
+        "highlight": "kpi-orders"
+      }
     ]
   },
   "state": {
@@ -44,14 +57,34 @@
         "nav": "center",
         "default": "overview",
         "options": [
-          { "value": "overview", "label": "区域总览", "hint": "华东区域总览" },
+          {
+            "value": "overview",
+            "label": "区域总览",
+            "hint": "华东区域总览"
+          },
           {
             "value": "alert",
             "label": "告警聚焦",
             "hint": "告警聚焦",
             "widgets": {
-              "kpi-alerts": { "title": "待处置告警", "value": 12, "unit": "条", "tone": "warning", "delta": -3, "deltaUnit": "条", "deltaTone": "good", "deltaLabel": "较昨日" },
-              "kpi-orders": { "title": "高风险订单", "value": 186, "unit": "单", "tone": "danger", "delta": 4.2, "deltaLabel": "较昨日" }
+              "kpi-alerts": {
+                "title": "待处置告警",
+                "value": 12,
+                "unit": "条",
+                "tone": "warning",
+                "delta": -3,
+                "deltaUnit": "条",
+                "deltaTone": "good",
+                "deltaLabel": "较昨日"
+              },
+              "kpi-orders": {
+                "title": "高风险订单",
+                "value": 186,
+                "unit": "单",
+                "tone": "danger",
+                "delta": 4.2,
+                "deltaLabel": "较昨日"
+              }
             }
           }
         ]
@@ -60,54 +93,303 @@
   },
   "layout": "auto",
   "widgets": [
-    { "type": "kpi", "id": "kpi-orders", "title": "今日订单", "value": 128400, "unit": "单", "delta": 6.2, "deltaLabel": "较昨日", "tone": "success" },
-    { "type": "kpi", "id": "kpi-devices", "title": "在线设备", "value": 3286, "unit": "台", "delta": 1.8, "deltaLabel": "较昨日", "tone": "success" },
-    { "type": "kpi", "id": "kpi-alerts", "title": "待处置告警", "value": 12, "unit": "条", "delta": -3, "deltaUnit": "条", "deltaTone": "good", "deltaLabel": "较昨日", "tone": "warning" },
-    { "type": "kpi", "id": "kpi-fulfill", "title": "履约率", "value": 96.4, "unit": "%", "delta": 1.3, "deltaLabel": "较昨日", "tone": "success" },
     {
-      "type": "map", "id": "map-main", "title": "华东区域运行态势", "mapHero": true,
+      "type": "kpi",
+      "id": "kpi-orders",
+      "title": "今日订单",
+      "value": 128400,
+      "unit": "单",
+      "delta": 6.2,
+      "deltaLabel": "较昨日",
+      "tone": "success"
+    },
+    {
+      "type": "kpi",
+      "id": "kpi-devices",
+      "title": "在线设备",
+      "value": 3286,
+      "unit": "台",
+      "delta": 1.8,
+      "deltaLabel": "较昨日",
+      "tone": "success"
+    },
+    {
+      "type": "kpi",
+      "id": "kpi-alerts",
+      "title": "待处置告警",
+      "value": 12,
+      "unit": "条",
+      "delta": -3,
+      "deltaUnit": "条",
+      "deltaTone": "good",
+      "deltaLabel": "较昨日",
+      "tone": "warning"
+    },
+    {
+      "type": "kpi",
+      "id": "kpi-fulfill",
+      "title": "履约率",
+      "value": 96.4,
+      "unit": "%",
+      "delta": 1.3,
+      "deltaLabel": "较昨日",
+      "tone": "success"
+    },
+    {
+      "type": "kpi",
+      "id": "kpi-latency",
+      "title": "平均时延",
+      "value": 28,
+      "unit": "ms",
+      "delta": -4.2,
+      "deltaUnit": "%",
+      "deltaTone": "good",
+      "deltaLabel": "较昨日",
+      "tone": "success"
+    },
+    {
+      "type": "map",
+      "id": "map-main",
+      "title": "华东区域运行态势",
+      "mapHero": true,
       "regions": [
-        { "name": "上海", "value": 98 }, { "name": "浙江", "value": 92 }, { "name": "江苏", "value": 86 },
-        { "name": "山东", "value": 81 }, { "name": "安徽", "value": 74 }, { "name": "福建", "value": 69 }, { "name": "江西", "value": 58 }
+        {
+          "name": "上海",
+          "value": 98
+        },
+        {
+          "name": "浙江",
+          "value": 92
+        },
+        {
+          "name": "江苏",
+          "value": 86
+        },
+        {
+          "name": "山东",
+          "value": 81
+        },
+        {
+          "name": "安徽",
+          "value": 74
+        },
+        {
+          "name": "福建",
+          "value": 69
+        },
+        {
+          "name": "江西",
+          "value": 58
+        }
       ],
       "points": [
-        { "name": "上海", "value": 98 }, { "name": "杭州", "value": 92 }, { "name": "南京", "value": 86 }, { "name": "合肥", "value": 74 }
+        {
+          "name": "上海",
+          "value": 98
+        },
+        {
+          "name": "杭州",
+          "value": 92
+        },
+        {
+          "name": "南京",
+          "value": 86
+        },
+        {
+          "name": "合肥",
+          "value": 74
+        }
       ],
-      "pulse": [{ "name": "上海", "value": 1 }, { "name": "杭州", "value": 1 }],
+      "pulse": [
+        {
+          "name": "上海",
+          "value": 1
+        },
+        {
+          "name": "杭州",
+          "value": 1
+        }
+      ],
       "labels": false,
       "labelTop": 0
     },
     {
-      "type": "rank", "id": "rank-cities", "title": "重点城市运行排行",
+      "type": "rank",
+      "id": "rank-cities",
+      "title": "重点城市运行排行",
       "items": [
-        { "name": "上海", "value": 98 }, { "name": "杭州", "value": 92 }, { "name": "南京", "value": 86 },
-        { "name": "济南", "value": 81 }, { "name": "合肥", "value": 74 }
+        {
+          "name": "上海",
+          "value": 98
+        },
+        {
+          "name": "杭州",
+          "value": 92
+        },
+        {
+          "name": "南京",
+          "value": 86
+        },
+        {
+          "name": "济南",
+          "value": 81
+        },
+        {
+          "name": "合肥",
+          "value": 74
+        }
       ]
     },
     {
-      "type": "list", "id": "list-alerts", "title": "实时告警事件",
+      "type": "list",
+      "id": "list-alerts",
+      "title": "实时告警事件",
       "items": [
-        { "level": "critical", "time": "10:42", "text": "上海浦东节点设备离线" },
-        { "level": "major", "time": "10:18", "text": "杭州仓配中心负载超过 90%" },
-        { "level": "minor", "time": "09:56", "text": "南京区域 3 台终端响应超时" }
+        {
+          "level": "critical",
+          "time": "10:42",
+          "text": "上海浦东节点设备离线"
+        },
+        {
+          "level": "major",
+          "time": "10:18",
+          "text": "杭州仓配中心负载超过 90%"
+        },
+        {
+          "level": "major",
+          "time": "09:56",
+          "text": "南京区域 3 台终端响应超时"
+        },
+        {
+          "level": "minor",
+          "time": "09:32",
+          "text": "合肥调度队列积压 120 单"
+        }
       ]
     },
     {
-      "type": "status", "id": "status-stations", "title": "站点与设备状态", "columns": 2,
+      "type": "status",
+      "id": "status-stations",
+      "title": "站点与设备状态",
+      "columns": 2,
       "items": [
-        { "name": "上海主节点", "status": "online", "detail": "负载 62%" },
-        { "name": "杭州仓配中心", "status": "warning", "detail": "负载 93%" },
-        { "name": "南京区域节点", "status": "online", "detail": "负载 58%" },
-        { "name": "济南边缘节点", "status": "offline", "detail": "失联 12 分钟" }
+        {
+          "name": "上海主节点",
+          "status": "online",
+          "detail": "负载 62%"
+        },
+        {
+          "name": "杭州仓配中心",
+          "status": "warning",
+          "detail": "负载 93%"
+        },
+        {
+          "name": "南京区域节点",
+          "status": "online",
+          "detail": "负载 58%"
+        },
+        {
+          "name": "济南边缘节点",
+          "status": "offline",
+          "detail": "失联 12 分钟"
+        }
       ]
     },
     {
-      "type": "progress", "id": "progress-goals", "title": "年度目标进度",
+      "type": "progress",
+      "id": "progress-goals",
+      "title": "年度目标进度",
       "items": [
-        { "name": "年度营收目标", "value": 86, "max": 100, "unit": "%" },
-        { "name": "设备在线率", "value": 94, "max": 100, "unit": "%" },
-        { "name": "告警闭环率", "value": 78, "max": 100, "unit": "%" },
-        { "name": "客户履约率", "value": 96, "max": 100, "unit": "%" }
+        {
+          "name": "年度营收目标",
+          "value": 86,
+          "max": 100,
+          "unit": "%"
+        },
+        {
+          "name": "设备在线率",
+          "value": 94,
+          "max": 100,
+          "unit": "%"
+        },
+        {
+          "name": "告警闭环率",
+          "value": 78,
+          "max": 100,
+          "unit": "%"
+        },
+        {
+          "name": "客户履约率",
+          "value": 96,
+          "max": 100,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "type": "metrics",
+      "id": "metrics-ops",
+      "title": "关键运行指标",
+      "columns": 3,
+      "items": [
+        {
+          "label": "综合能耗",
+          "value": 1240,
+          "unit": "吨标煤",
+          "delta": -2.8
+        },
+        {
+          "label": "平均时延",
+          "value": 28,
+          "unit": "ms",
+          "delta": -4.2
+        },
+        {
+          "label": "设备在线率",
+          "value": 94,
+          "unit": "%",
+          "delta": 1.8
+        },
+        {
+          "label": "告警闭环率",
+          "value": 78,
+          "unit": "%",
+          "delta": 2.4
+        },
+        {
+          "label": "客户履约率",
+          "value": 96.4,
+          "unit": "%",
+          "delta": 1.3
+        },
+        {
+          "label": "高峰订单占比",
+          "value": 32,
+          "unit": "%",
+          "delta": 4.0
+        }
+      ]
+    },
+    {
+      "type": "insight",
+      "id": "insight-notes",
+      "items": [
+        {
+          "label": "核心结论",
+          "text": "夜间 18–21 时订单持续抬升，建议优先保障上海、杭州、南京三地运力与设备巡检。",
+          "value": 96.4,
+          "unit": "%",
+          "tone": "ok",
+          "icon": "chart"
+        },
+        {
+          "label": "风险提示",
+          "text": "杭州仓配中心负载超过 90%，济南边缘节点离线 12 分钟。",
+          "value": 12,
+          "unit": "条",
+          "tone": "warn",
+          "icon": "alert"
+        }
       ]
     }
   ]

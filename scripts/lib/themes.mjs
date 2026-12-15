@@ -5,7 +5,7 @@
  * 消费 CSS 变量。旧主题 id 作为别名解析，产物一律写新 id。
  */
 
-import { isLightColor, parseColor } from './a11y.mjs'
+import { blend, isLightColor, parseColor } from './a11y.mjs'
 
 const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
 
@@ -449,6 +449,7 @@ export function themeCssVars(t) {
     '--grid': t.grid,
     '--panel': t.panel,
     '--panel-2': t.panel2,
+    '--panel-solid': (() => { const solid = blend(t.panel, t.bg); return solid ? `rgb(${solid.r},${solid.g},${solid.b})` : t.panel })(),
     '--border': t.border,
     '--accent': t.accent,
     '--accent-2': t.accent2,

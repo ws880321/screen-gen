@@ -22,7 +22,7 @@
 
 | id | 名称 | 主题/材质 | 头部 | 舞台/动效 |
 |---|---|---|---|---|
-| `hologram-command` | 全息指挥中心 | deep-sea-cyan + hologram + hud | auto（bevel-ribbon） | grid + scan |
+| `hologram-command` | 全息指挥中心 | deep-space + hologram + hud | classic 经典头部 | grid + scan |
 | `orbit-core` | 深空轨道中枢 | violet + neon + glass | line-glow | star + scan |
 | `industrial-twin` | 工业数字孪生 | industrial-energy + industrial + industrial | auto（metal） | mechanical + brush |
 | `city-one-map` | 城市一张图 | carbon-green-energy + terrain + glass | line-glow | grid + brush |

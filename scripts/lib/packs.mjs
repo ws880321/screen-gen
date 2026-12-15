@@ -10,9 +10,8 @@ export const STYLE_PACKS = {
   'hologram-command': {
     id: 'hologram-command',
     label: '全息指挥中心',
-    description: '深海青全息面板 + HUD 切角 + 网格舞台 + 扫描式动效',
-    theme: { preset: 'deep-sea-cyan', chrome: 'hud', mapSkin: 'hologram', panelFrame: 'hud' },
-    headerStyle: 'auto',
+    description: '深空蓝全息面板 + HUD 切角 + 网格舞台 + 扫描式动效（经典头部）',
+    theme: { preset: 'deep-space', chrome: 'hud', mapSkin: 'hologram', panelFrame: 'hud' },
     fx: 'intense',
     decor: 'grid',
     motion: { preset: 'scan' },

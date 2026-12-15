@@ -23,7 +23,7 @@ export const PROBE_THRESHOLDS = {
   // 低对比：至少 1 条严重低于 3:1，或多于 3 条低于 4.5:1；浅色探针仅作候选不触发 P0
   'SC-CONTRAST': { minRatio: 4.5, maxWeakBands: 1, severeRatio: 3.0, maxMildBands: 3, candidateCode: 'V07' },
   // 无容器文字块：暗色模式 3 处以上才触发；浅色仅作候选
-  'SC-NO-CONTAINER': { maxRegions: 2, candidateCode: 'V08' },
+  'SC-NO-CONTAINER': { maxRegions: 2, minDiff: 20, candidateCode: 'V08' },
   // 以下为视觉质量诊断项（默认只报告，不单独触发 P0）：空白占比 / 内容密度 / 文本左缘对齐
   'SC-WHITESPACE': { minWidth: 260, minHeight: 110, maxRegions: 3, candidateCode: 'C04' },
   'SC-DENSITY': { minContentRatio: 0.055, maxImbalance: 7, cell: 40, candidateCode: 'V05' },
@@ -348,7 +348,8 @@ function probeBlankPanel(lum, width, height, light, thresholds) {
   }
 }
 
-function probeNoContainer(lum, width, height, bands, light) {
+function probeNoContainer(lum, width, height, bands, light, thresholds = {}) {
+  const minDiff = thresholds?.minDiff ?? 20
   const hist = new Array(256).fill(0)
   const loBound = light ? 185 : 0
   const hiBound = light ? 256 : 60
@@ -364,6 +365,39 @@ function probeNoContainer(lum, width, height, bands, light) {
   let panelBg = loBound
   for (let v = loBound; v < hiBound; v += 1) {
     if (hist[v] > hist[panelBg]) panelBg = v
+  }
+  // 大屏有全屏地图时，地图底色可能成为全局众数；优先用低方差平坦区域估计面板底色
+  const flatHist = new Array(256).fill(0)
+  let flatTotal = 0
+  const cell = 20
+  for (let cy = 0; cy + cell <= height; cy += cell) {
+    for (let cx = 0; cx + cell <= width; cx += cell) {
+      let sum = 0
+      let sum2 = 0
+      for (let dy = 0; dy < cell; dy += 1) {
+        const row = (cy + dy) * width + cx
+        for (let dx = 0; dx < cell; dx += 1) {
+          const v = lum[row + dx]
+          sum += v
+          sum2 += v * v
+        }
+      }
+      const mean = sum / (cell * cell)
+      const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      if (std >= 5.5) continue
+      const v = Math.round(mean)
+      if (v >= loBound && v < hiBound) {
+        flatHist[v] += 1
+        flatTotal += 1
+      }
+    }
+  }
+  if (flatTotal >= 80) {
+    let flatBg = loBound
+    for (let v = loBound; v < hiBound; v += 1) {
+      if (flatHist[v] > flatHist[flatBg]) flatBg = v
+    }
+    if (flatHist[flatBg] >= 40) panelBg = flatBg
   }
   const regions = []
   const bottomCut = Math.floor(height * 0.94)
@@ -404,7 +438,7 @@ function probeNoContainer(lum, width, height, bands, light) {
     if (!samples.length) continue
     const localBg = Math.min(...samples)
     const gap = panelBg - localBg
-    if (gap >= 7) {
+    if (gap >= minDiff) {
       regions.push({
         bbox: [x0, y0, x1 - x0, y1 - y0 + 1],
         panelBg: Math.round(panelBg * 10) / 10,
@@ -727,7 +761,7 @@ export function probeImage(image, options = {}) {
     'SC-CONTRAST': probeContrast(lum, width, bands, light),
     'SC-CLIP': probeClip(lum, width, height, bands, light),
     'SC-BLANK-PANEL': probeBlankPanel(lum, width, height, light, thresholds['SC-BLANK-PANEL']),
-    'SC-NO-CONTAINER': probeNoContainer(lum, width, height, bands, light),
+    'SC-NO-CONTAINER': probeNoContainer(lum, width, height, bands, light, thresholds['SC-NO-CONTAINER']),
     'SC-WHITESPACE': probeWhitespace(lum, width, height, light, thresholds['SC-WHITESPACE']),
     'SC-DENSITY': probeDensity(lum, width, height, light, thresholds['SC-DENSITY']),
     'SC-ALIGN': probeAlign(lum, width, height, bands, light, thresholds['SC-ALIGN']),
