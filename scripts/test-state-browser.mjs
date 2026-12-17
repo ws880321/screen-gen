@@ -29,7 +29,10 @@ const STATE_SPEC = {
       },
       period: {
         control: 'segment', label: '周期', default: 'month',
-        options: [{ value: 'month', label: '月度' }, { value: 'day', label: '日度' }],
+        options: [
+          { value: 'month', label: '月度' },
+          { value: 'day', label: '日度', widgets: { kpi1: { title: '日度指标' } } },
+        ],
       },
       province: {
         control: 'drill', label: '省', default: '全国', allKey: '全国',
@@ -98,9 +101,20 @@ const STATE_SCRIPT = `
         hashHasPageB: decodeURIComponent(location.hash).indexOf('page=b') >= 0,
         enterCleared: !stage.classList.contains('is-page-enter'),
       };
+      var sawNonPageSwap = false;
+      var swapObserver = new MutationObserver(function () {
+        if (stage.classList.contains('is-state-swap')) sawNonPageSwap = true;
+        if (document.querySelector('#screen-widgets .is-swap-in')) sawNonPageSwap = true;
+      });
+      swapObserver.observe(stage, { attributes: true, attributeFilter: ['class'], subtree: true });
       document.querySelector('[data-axis="period"][data-value="day"]').click();
       await sleep(600);
-      result.period = { hash: decodeURIComponent(location.hash).indexOf('period=day') >= 0 };
+      swapObserver.disconnect();
+      result.period = {
+        hash: decodeURIComponent(location.hash).indexOf('period=day') >= 0,
+        titleDay: /日度指标/.test(document.getElementById('screen-widgets').innerHTML),
+        noShake: !sawNonPageSwap && !stage.classList.contains('is-state-swap') && !document.querySelector('#screen-widgets .is-swap-in'),
+      };
       var row = document.querySelector('[data-id="rank"] [data-drill-value="广东"]');
       if (!row) throw new Error('找不到下钻排行行');
       row.click();
@@ -227,7 +241,7 @@ function main() {
         if (!res.pageSwitch?.activeB || !res.pageSwitch?.titleB || !res.pageSwitch?.hashHasPageB || !res.pageSwitch?.enterCleared) {
           throw new Error(`切页状态不正确：${JSON.stringify(res.pageSwitch)}`)
         }
-        if (!res.period?.hash) throw new Error(`周期筛选未写入 hash：${JSON.stringify(res.period)}`)
+        if (!res.period?.hash || !res.period?.titleDay || !res.period?.noShake) throw new Error(`周期筛选（非页面 tab）状态/无晃动不正确：${JSON.stringify(res.period)}`)
         if (!res.drill?.hashGuangdong || !res.drill?.backVisible || !res.drill?.scopeText.includes('广东')) {
           throw new Error(`下钻联动不正确：${JSON.stringify(res.drill)}`)
         }

@@ -1707,7 +1707,7 @@ function bootScreen(options) {
       appliedWidgets[id] = targetIndex;
       changedIds.push(id);
     }
-    if (changedIds.length && opts2.initial !== true && !prefersStill()) {
+    if (changedIds.length && opts2.initial !== true && !prefersStill() && pageSwitch) {
       setTimeout(function () {
         var hostNow = doc.getElementById('screen-widgets') || stage;
         if (!hostNow) return;
@@ -1723,7 +1723,7 @@ function bootScreen(options) {
       for (var f = 0; f < fresh.length; f += 1) {
         var fid = fresh[f].getAttribute('data-id');
         if (changedIds.indexOf(fid) < 0) continue;
-        if (opts2.initial !== true && !prefersStill()) fresh[f].classList.add('is-swap-in');
+        if (opts2.initial !== true && !prefersStill() && pageSwitch) fresh[f].classList.add('is-swap-in');
         if (Object.prototype.hasOwnProperty.call(oldCountTargets, fid)) {
           var newCount = fresh[f].querySelector('[data-countup]');
           if (newCount) {
@@ -1814,15 +1814,13 @@ function bootScreen(options) {
         animateCounts(stage);
       }
       else {
+        // 非页面切换（周期/筛选/品种等 tab）：原地更新，不加整屏入场/位移动画，避免页面晃动
         stage.classList.remove('is-page-enter');
         stage.classList.remove('is-state-swap');
-        void stage.offsetWidth;
-        stage.classList.add('is-state-swap');
-        if (stateSwapTimer) clearTimeout(stateSwapTimer);
-        stateSwapTimer = setTimeout(function () {
-          stage.classList.remove('is-state-swap');
+        if (stateSwapTimer) {
+          clearTimeout(stateSwapTimer);
           stateSwapTimer = null;
-        }, 400);
+        }
       }
     }
     // client-live 等外部运行时可在状态切换后把最新数据重新贴到新 DOM
