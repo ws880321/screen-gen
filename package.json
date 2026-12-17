@@ -1,6 +1,6 @@
 {
   "name": "screen-gen",
-  "version": "0.19.0",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
   "description": "从 screen.json 生成可离线运行的数据大屏（HTML / Vue）",
@@ -29,9 +29,35 @@
     "verify": "node scripts/verify.mjs",
     "visual": "node scripts/visual-check.mjs",
     "brief": "node scripts/brief.mjs",
-    "case-index": "node scripts/case-index.mjs"
+    "case-index": "node scripts/case-index.mjs",
+    "eval:visual": "node scripts/style-eval.mjs",
+    "eval:dashboard": "node scripts/eval-dashboard.mjs",
+    "visual:baseline": "node scripts/visual-baseline.mjs check",
+    "release:check": "node scripts/release-check.mjs"
   },
   "engines": {
     "node": ">=18"
-  }
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "schemas",
+    "assets",
+    "references",
+    "examples",
+    "templates",
+    "briefs",
+    "fixtures/dsl",
+    "fixtures/golden.json",
+    "benchmarks/README.md",
+    "benchmarks/visual-eval.md",
+    "benchmarks/lib",
+    "docs/dsl.md",
+    "catalog.json",
+    "SKILL.md",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
+    "package.json"
+  ]
 }

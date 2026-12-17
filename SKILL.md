@@ -15,6 +15,44 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 
 ---
 
+## 流程分档（先判断，再动手）
+
+生成前先按输入选择流程，不能把所有任务都当成快速生成：
+
+| 档位 | 适用条件 | 必须做的事 |
+|---|---|---|
+| **快速档 Lite** | 一句话/短描述、单屏、无 PRD、无真实数据、无正式验收 | 写 `screen.json` → `render` → 交付；回复里明确写「结构校验通过，未做需求覆盖门禁」 |
+| **标准档 Standard** | PRD / 需求文档 / 多页 / 多系统 / 真实数据 / 数据口径 / 正式验收 | 必须走下面 Gate 0 → Gate 4，不允许跳过需求门禁直接 `render` 交付 |
+
+### 标准档工作流（PRD / 正式交付必须执行）
+
+```text
+Gate 0 需求标准化理解（不渲染）
+  node bin/screen-gen.mjs plan prd.md --out docs/plan --strict
+  → requirements.json / coverage.md / assumptions.md / open-questions.md / plan.md
+  → 按 PRD 叶子编号章节 100% 映射，must 需求必须有可机检 checks（manual 不算 full）
+  → 补齐 checks，再用 plan --requirements requirements.json --strict 校验（退出码 0 才继续）
+  ↓（PRD/多页项目保留一次确认：页清单 + 需求清单 + open-questions）
+Gate 1 需求 → 实现映射：每条需求绑定页面/组件/字段/状态/数据/交互
+  ↓
+Gate 2 写 screen.json / brief
+  ↓
+Gate 3 一条命令硬门禁（不通过不交付）
+  node bin/screen-gen.mjs verify screen.json \
+    --requirements requirements.json --source-prd prd.md \
+    --audit-source data.md --out dist
+  → check + 需求 must full + 源 PRD 章节覆盖 + dataRules + 数据审计 + 渲染
+Gate 4 交付：deliver --gate，并分开汇报「结构 / 需求覆盖 / 数据规则 / 审计」结果
+```
+
+规则：
+- PRD 里每个叶子编号章节（如 `3.1`、`五、`）都必须被 requirements 映射，或在 `outOfScope` 说明原因；漏章节直接失败。
+- 需求检查类型：`component` / `field` / `text` / `textExact` / `slot` / `boundTitle` / `source` / `state` / `page` / `layout` / `interaction` / `series` / `columns` / `rule` / `manual`（`manual` 永不算 full）。
+- 数据勾稽/守恒用 `dataRules`（安全表达式，例如 `sum("models-employee-month","sharePct") == 100`、免费+付费=总活跃）。
+- 汇报必须区分：结构校验 / 需求覆盖（含源章节覆盖）/ 数据规则 / 审计；不能用一句「可以交付」掩盖未跑的需求门禁。
+
+---
+
 ## 快速模式（默认，目标 ≤ 60 秒）
 
 慢的从来不是渲染器（单次约 1–2 秒），而是工具往返和截图。默认按下面的最小路径执行，**不超过 6 次工具调用**：
@@ -63,7 +101,8 @@ description: 生成 1920×1080 数据可视化大屏，输出可直接运行的�
 - 一次 `Write` + 一次 `render`。缺数据用 `--require-data` 让渲染器报错，不要逐条手工核对。
 - 有真实数据要审计时才用 `verify`（它会把校验 + 审计 + 渲染再跑一遍）：
   ```bash
-  node <skill>/bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv --out dist
+  node <skill>/bin/screen-gen.mjs verify screen.json --data data.json --audit-source user-data.csv \
+    --requirements requirements.json --source-prd prd.md --out dist
   ```
   没有真实数据、或已经 `render` 过，就不要再跑 `verify`，直接交付。`--screenshot` 只有用户点名要图时才加。
 
@@ -106,11 +145,11 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
 
-# 组件 / 主题目录（选型参考）：23 类组件 + 13 套主题预览，全部离线
+# 组件 / 主题目录（选型参考）：23 类组件 + 17 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
 
-# 字段速查（机器目录）：某类组件接受哪些字段
+# 字段速查（机器目录）：某类组件接受哪些字段（新增组件/主题/模板见 references/contributing.md 检查清单）
 node bin/screen-gen.mjs describe chart
 node bin/screen-gen.mjs describe --json --out catalog.json
 
@@ -131,19 +170,23 @@ node bin/screen-gen.mjs deliver demo/screen.json --out demo/dist --gzip
 
 ## 完整工作流
 
-### 0. 需求拆页（给了 PRD / 需求文档时必做）
+### 0. 需求拆页与需求门禁（给了 PRD / 需求文档时必做）
 
-需求文档里有编号小节（如 `4.1 综合态势` … `4.5 研判成果`）时，**一个一级小节 = 一页**，不要塞成一张混合屏。先跑拆解，把页清单确认后再写 `screen.json`：
+需求文档里有编号小节（如 `4.1 综合态势` … `4.5 研判成果`）时，**一个一级小节 = 一页**，不要塞成一张混合屏。先跑拆解，**补齐需求清单并通过覆盖校验后才写 `screen.json`**：
 
 ```bash
-node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan
+# Gate 0：拆页 + 抽取 PRD（章节/表格/指标/公式/交互/模块）+ 生成草稿
+node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan --strict --scaffold
 # 有「FR 表 + 组件与图表清单」的设计文档：把需求和详设一起传，直接用表驱动拆解
-node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --design-doc --out docs/plan
+node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --design-doc --out docs/plan --strict --scaffold
+# 补齐/核对 checks 后校验源 PRD 章节覆盖（0 退出才允许进入 Gate 1）
+node <skill>/bin/screen-gen.mjs plan 需求.md --requirements docs/plan/requirements.json --strict
 ```
 
-- 产出 `plan.md`（页清单 + 每页模块）和 `requirements-map.json` 草稿。
-- 编号小节模式下 `checks` 为空，门禁会判为未覆盖；逐条补 `component` / `field` / `state` 检查项后再校验。
-- `--design-doc`（或文档里存在 FR/F 表时自动）会读取「展示内容清单」和「组件与图表清单」，按 `绑定需求` 列自动生成 `component` 检查，可直接作为 `check --requirements` 的输入。
+- 产出 `plan.md`、`requirements-map.json`、`requirements.json`、`coverage.md`、`assumptions.md`、`open-questions.md`、`intake.json`；`--scaffold` 额外生成 `screen.draft.json`（按章节/模块/关键词自动推断布局与组件，**只是结构草稿**，仍要补真实数据、交互、指标口径并通过 Gate 3）。
+- 源 PRD 的每个叶子编号章节（如 `3.1`、`五、`）都必须被 requirements 引用，或在 `outOfScope` 写原因；`open-questions.md` 不为空时停下确认，不猜。
+- 每条 must 需求必须有可机检 `checks`；`manual` 只提示人工确认，**永不算 full**。
+- `--design-doc`（或文档里存在 FR/F 表时自动）会读取「展示内容清单」和「组件与图表清单」，按 `绑定需求` 列自动生成 `component` 检查。
 - 页面实现用 `state.axes.page`：每页一个 option，`layout` 整块覆盖；页签和 hash 深链由渲染器接管。
 
 ### 1. 先定三件事
@@ -236,11 +279,11 @@ node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --des
 
 没有写数据的组件会自动补演示数据，所以上面的骨架已经能出图。**但交付前尽量把关键数字换成用户给的真实数据，或在回复里明确说明是演示数据。**
 
-需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；如果只是按某个数据字段做筛选条，用顶层 `filters` 简写（`{ id, label, source, field, targets?, drill?, click? }`），渲染器会从 records/datasets 自动生成选项，按当前状态过滤数据；`drill:true` 自动把目标地图/排行/表格接成下钻，`click:true` 自动给目标图表接类目联动；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。需要现场切主题/风格时，加一个皮肤轴（option 带 `theme` / `fx`）并配顶层 `themePanel`（默认隐藏、快捷键呼出，面板由渲染器生成）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
+需要单面板内切换多个小视图（如能力类目 → TOP 明细）时，用 chart 的 `localState`（不参与全局 state 组合数）；需要系统/周期切换或地图下钻时，加顶层 `state`（轴 + 场景覆盖），组件用 `{轴名}` 插值绑定派生数据；如果只是按某个数据字段做筛选条，用顶层 `filters` 简写（`{ id, label, source, field, targets?, drill?, click? }`），渲染器会从 records/datasets 自动生成选项，按当前状态过滤数据；`drill:true` 自动把目标地图/排行/表格接成下钻，`click:true` 自动给目标图表接类目联动；运行时按钮、下钻、Esc、hash 深链都由渲染器接管。图表类目联动用 `control: "chart"` 轴 + 图表 `stateAxis`，点击类目切换状态，`derive.filter` 写 `{轴名}` 按状态过滤（等于 `allKey` 时自动丢弃）。两个系统排布完全不同时，在轴选项上写 `layout` 整块换布局（同页切换，不刷新页面）。需要现场切主题/风格时，加一个皮肤轴（option 带 `theme` / `fx`）并配顶层 `themePanel`（默认隐藏、快捷键呼出，面板由渲染器生成）。写法见 [references/spec.md](references/spec.md#交互状态)，完整示例 `examples/state-operations.json` 和 `examples/system-switch.json`。**不要为此手写 JS。**
 
 表格需要导出或行详情时，用 `export: true`（或文件名）和 `rowClick: { title, note }`：标题栏自动出「导出」，点击行打开只读抽屉并支持复制口径；不要手写 CSV / 弹层脚本。
 
-地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。GIS 增强：`roam` 缩放平移（右下角自动出控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 伪 3D 拉伸（纯 2D，静态，roam 会被忽略）；需要真 3D 时写 `engine: "three"`（`regions` 着色 + `heightField`/`heightRange`、`points`→3D POI、`bars`→3D 柱图、`three.effects` 的 `hexgrid`/`contour` 等；`--assets cdn` / `--vue` 不支持，单文件约 +945 KB，`render` / `deliver --assets shared` 可分摊体积）；已有 records 时用 `source` 直接映射 `lng/lat/name/value/category` 成点位或热力；本地 XYZ 瓦片写 `basemap: "tiles"` + `tiles: "相对目录"`，`render` 用 `--assets shared`、`deliver` 自动打包，单文件会降级 vector；满屏叠层见 `examples/stage-command.json`。
+地图点位只写城市名和数值即可（`{ "name": "深圳", "value": 86 }`），经纬度由内置城市坐标表补全。没有 `drill` 时底图会按数据自动选：数据只落在同一个省（例如全是北京各区）就直接画该省地市图，跨多省仍是全国图；需要覆盖时写 `"scope": "china" | "province"` + `"province": "北京"`。需要省 → 市下钻时，在 `state` 里声明 `province` 与 `city` 两个 `control: "drill"` 轴（`city` 写 `parent: "province"`、`fromGeo: true` 和 `provinces` 白名单），地图写 `"drill": "province"`，数据用 `derive` 的 `"shape": "tree"`；地图、KPI、图表、排行会一起按当前省市过滤，Esc / 返回按钮逐级回退。只做省级下钻、不需要按市过滤 KPI 时，也至少要声明 `province` 轴：树状数据里有该省地市，点进省份后地图会自动换省图；`regions` 绑在 `nation.全部` 聚合路径上会自动跟随当前省份，不要让地图一直绑全国数据。完整写法见 `examples/city-drill.json`。GIS 增强：`roam` 缩放平移（右下角自动出控制条）、`heatmap` 热力、`callout` 常驻标注 + 引线、`links[].curve` 弧线、`coord: "wgs84" | "bd09"` 自动转 GCJ-02、`basemap: "none"` 只画数据层、`map3d: "extrude"` 伪 3D 拉伸（纯 2D，静态，roam 会被忽略）；需要真 3D 时写 `engine: "three"`（`regions` 着色 + `heightField`/`heightRange`、`points`→3D POI、`bars`→3D 柱图、`links`→3D 飞线、`pulse`→圆环 POI、`heatmap`→地面热力层、`callout`→标注 POI、`three.effects` 的 `hexgrid`/`contour` 等，WebGL 不可用时自动降级 2D 矢量图；`--assets cdn` / `--vue` 不支持，单文件约 +945 KB，`render` / `deliver --assets shared` 可分摊体积）；已有 records 时用 `source` 直接映射 `lng/lat/name/value/category` 成点位或热力；本地 XYZ 瓦片写 `basemap: "tiles"` + `tiles: "相对目录"`，`render` 用 `--assets shared`、`deliver` 自动打包，单文件会降级 vector；满屏叠层见 `examples/stage-command.json`。
 
 柱 + 折线这类多轴图用 `kind: "combo"`，每个系列写 `type: "bar" | "line" | "area"` 和 `axis: 0 | 1`，`stack` 同名即堆叠，`axisName: ["左轴", "右轴"]` 写轴标题。KPI 数字默认滚动，需要静止时写 `countUp: false`。
 
@@ -399,7 +442,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 鉴权只在服务端：`SCREEN_LIVE_TOKEN`（Bearer）与 `SCREEN_LIVE_HEADERS`（JSON 对象，附加/覆盖请求头）；落盘产物仍是离线快照（`connect-src 'none'`），只有网关返回的预览页放开 `'self'`。
 - 输入是 `brief.json` 时加 `--brief`：每次取数前重新编译契约，改 brief 自动重建。
 - `--once` 适合 cron 定时重建；运行中改 spec/brief 会自动重建，不用重启；`--history <n>` 保留最近 N 份变化快照（默认 20，0 关闭）。默认值写在 spec 的 `live` 字段，CLI 参数优先。
-- `live.mode: "client"` 不走网关：产物内拉取同源接口，支持 `kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`），并支持 `state`（切状态后重新贴最新数据，300ms 防抖 + requestId 防竞态，失败保留 last-good）；接口返回已解析的组件字段（不跑 derive），细节见 [references/spec.md](references/spec.md#客户端模式livemode-client)。
+- `live.mode: "client"` 不走网关：产物内拉取同源接口，支持 `kpi` / `metrics` / `progress` / `text` / `chart` / `rank` / `status` / `list` / `timeline` / `table`（仅 `scroll:"none"`），并支持 `state`（切状态后重新贴最新数据，300ms 防抖 + requestId 防竞态，失败保留 last-good）；新帧优先原地复用 DOM（KPI/metrics/progress/rank 数值补间与条宽过渡，同结构 chart 合并补间），接口返回已解析的组件字段（不跑 derive），细节见 [references/spec.md](references/spec.md#客户端模式livemode-client)。
 
 ---
 
@@ -427,9 +470,11 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 版式配方：自动布局新增 `bento`（主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细），`editorial-split` 升级为编辑风分栏（左侧大结论/指标 + 右侧 1.8 倍主图）；自动配方求解后会检测主视觉面积，必要时自动提高其权重到次大面板 1.45 倍以上（显式 `layout` 不改）。
 - 图表叙事：`chart.kind:"auto"` 按数据形状自动选图（时间类目单序列→`area`、时间多序列→`line`、普通分类→`bar`、`items`→`donut`/`horizontalBar`、结构数据→`sankey`/`sunburst`/`radar`/`gauge`）；大面板单序列趋势图默认自动补峰值/谷值标注（`autoAnnotate:false` 或显式 `annotations:[]` 关闭）。
 - 主题艺术指导 2.0：每套主题除配色/材质/字体外，还带 `chartSkin`（`tech` / `editorial` / `industrial` / `organic` / `minimal`）与舞台 `data-art`，自动改变柱圆角、线宽、发光、网格线型、图例图标、tooltip 圆角与面板标题细节，不需要手写样式。
-- 视觉探针：除 SC-CLIP/OVERLAY/BLANK-PANEL/CONTRAST/NO-CONTAINER 外，新增诊断项 `SC-WHITESPACE`（大片留白占比）、`SC-DENSITY`（内容密度与四象限失衡）、`SC-ALIGN`（文本左缘孤立对齐点）、`SC-FOCAL`（中心内容密度低于四周，主视觉可能偏空），写入 `probe.json` 与 `summary.detectedChecks`（默认诊断不单独触发 P0）。
+- 视觉探针：除 SC-CLIP/OVERLAY/BLANK-PANEL/CONTRAST/NO-CONTAINER 外，新增诊断项 `SC-WHITESPACE`（大片留白占比；hero 居中留白/渐变光晕豁免）、`SC-DENSITY`（内容密度与四象限失衡）、`SC-ALIGN`（文本左缘孤立对齐点）、`SC-FOCAL`（中心内容密度低于四周，主视觉可能偏空；中心渐变/高亮 hero 信号豁免），写入 `probe.json` 与 `summary.detectedChecks`（默认诊断不单独触发 P0）。正向视觉评价用 `node scripts/style-eval.mjs --spec <screen.json> [--packs all --blind]`（320×180 缩略图识别度 + 风格一致性 + 匿名盲评），方法与基线见 `benchmarks/visual-eval.md`。
 - 沉浸度旋钮：顶层 `immersion: "2d" | "2.5d" | "3d"` 自动给地图主视觉补 `map3d:"extrude"`（2.5d）或 `engine:"three"`（3d），显式组件字段优先；不需要逐个手写三维光照/性能参数。
 - 导演层（v8）：顶层 `stylePack` + `scene` 用少量字段选择完整风格包与场景构图（映射现有主题/配方/材质/动效，显式字段优先）；`director` 按 state 轴或 beats 编排讲解节拍（字幕 + 高亮 + 状态切换），`?tour` / `render --reel` 触发自动巡演，`?still` / reduced-motion 自动关闭，普通页面不增加巡演字节。详见 `references/packs.md`。
+- 视觉语言（v8）：`header.style` 新增 `wing` / `hud-frame` / `chevron` 3 种纯 CSS 头部变体；组件 `decor:"wing-frame"` 提供切角包边 + 侧向光带面板；地图皮肤新增 `dots` / `sandbox` / `neon-grid`；`theme.surface`（`solid` / `translucent` / `glass`）统一面板透明度阶梯，对比度校验按嵌套有效 alpha 合成；巡演聚焦改为遮罩压暗（不降低文字 opacity），地图/联动高亮统一 dim 规则，stage 主视觉页贴边浮层更通透。three 地图在 WebGL 不可用 / 初始化失败 / 上下文丢失时自动降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）；`scene` 支持行业预设（`datacenter`/`park`/`line`/`energy`/`water`）+ 2.5D 沙盘镜头（`camera: iso|oblique|front|top`），`globe` 默认增加边缘放射光柱 / 轨道弧线 / POI 外圈（`beams:false` 关闭）。`links`/`pulse`/`heatmap`/`callout` 已接入 three 3D 渲染（`three.flyline` / `pulse` / `heatmap` / `callout`）。`brandKit`（品牌名/Logo/品牌色/字体预设）与 `fonts[]`（离线内联 `@font-face` + license meta）用于品牌化交付，只填空缺不覆盖显式 theme/header；详见 `references/fonts.md`。
+- 交付/交互/数据/修改增强（v8）：`deliver --gate` 统一门禁 + `delivery-report.html`/`summary.json`、`--target`/`--baseline`/`--diff`/`--breakpoints`/`--data-contract`；`interaction` 声明式筛选/联动/下钻路径/深链/multiSelect/embed/kiosk；`derive` 支持 lookup/bucket/window/topN 与 trace（`derive --explain`）；`data inspect/contract/diff`；`edit --op` 意图级修改、`--plan/--suggest/--list-snippets/--history/--undo/--redo`，`--patch` 支持 `$copy/$move/$insert/$remove`。新增 4 套主题（`indigo-orange` / `teal-violet` / `navy-cyan` / `light-bi`）与 6 套 2456 风格包（`gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear`）；showcase 自动生成 `style-pack-*.html` 与 ScenePack 卡片，模板新增 2.5D 数据中心/能源站与浅色 BI 园区。未显式启用时产物字节不变。
 - 主视觉增强（v7）：`mapHero`/满屏地图在数据只覆盖部分省份时自动聚焦数据范围（`map.autoFocus` 默认 true，可用 false 关闭），底图保持全屏铺满；地球自动生成陆地点阵/轨道/星空/重点城市标签；`scene` 增加纵深地面、节点序号/进度条与连线数据包；`image` 叠层卡片/进度/热点自动加强描边、聚光与暗角；`hero` 中心件默认裸视觉并带刻度环/轨道/卫星。主视觉布局权重上调（map-hero / globe-hero / image-hero / isometric / hero-orbit 优先），`check` 会对 stage/hero-rails/orbit 的主视觉面积占比和是否被次大面板抢焦点给出布局警告。
 - 新增 `scene`（中心平台 + 节点连线）和 `figure`（人物轮廓 + 周边指标）；`media.items` 做 2×2 视频墙；`metrics.variant:"icon"` / `layout:"strip"`、`rank.groups` 双列、`kpi.variant:"cylinder"`、`chart.labelMode:"callout"|"outside"`、`chart.bubble`、`map.rail` / `map.popovers`、`table.captionStat` / `tone:"risk"` 都是可选项，不写保持旧行为。
 - `map3d:"extrude"` 的侧壁层必须与主图共用横向中心和 `layoutSize`，只做纵向小偏移，禁止横向/缩放漂移。
@@ -467,13 +512,15 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 | [references/spec.md](references/spec.md) | 完整字段规范 |
 | [references/layouts.md](references/layouts.md) | 13 个布局配方 + 自动布局 + 环绕（orbit）容器 |
 | [references/packs.md](references/packs.md) | StylePack × ScenePack 高层风格/场景预设 + Director 自动巡演 |
+| [references/fonts.md](references/fonts.md) | Brand Kit 品牌套件 + 可选字体子集（离线 @font-face / 授权清单） |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
-| [references/themes.md](references/themes.md) | 13 个主题预设（含 4 套浅色 / mapSkin / 标题栏风格）与自定义 |
+| [references/themes.md](references/themes.md) | 17 个主题预设（含 5 套浅色 / mapSkin / 标题栏风格）与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
 | [references/3d-assets.md](references/3d-assets.md) | 三维 / 实景 Hero / GLB 预留规范与资产授权、离线打包 |
+| [references/3d-postfx.md](references/3d-postfx.md) | GLB / Bloom / DOF 后置评估与默认交付约束 |
 | [schemas/screen.schema.json](schemas/screen.schema.json) | JSON Schema，编辑器补全用 |
-| `templates/` | 布局模板：`operations` / `comparison` / `detail` |
+| `templates/` | 布局模板：`operations` / `comparison` / `detail` + v8 `datacenter-2.5d` / `energy-station-2.5d` / `light-bi-park` 等 |
 
 示例：
 

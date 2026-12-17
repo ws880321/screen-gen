@@ -105,7 +105,9 @@ export function nonEmpty(value) {
 
 /** 通用行下钻：rowDrill 支持字符串轴名或 { axis, field }。 */
 export function rowDrillAttrs(node, row, options = {}) {
-  if (!node?.rowDrill) return ''
+  const linkKey = node?.linkGroup && row?.name !== undefined && row?.name !== null && row?.name !== ''
+    ? ` data-link-key="${attr(row.name)}"` : ''
+  if (!node?.rowDrill) return linkKey
   const cfg = typeof node.rowDrill === 'string'
     ? { axis: node.rowDrill, field: 'name' }
     : node.rowDrill
@@ -113,7 +115,7 @@ export function rowDrillAttrs(node, row, options = {}) {
   const field = cfg.field || 'name'
   const value = row?.[field]
   if (value === undefined || value === null || value === '') return ''
-  const base = ` data-drill-axis="${attr(cfg.axis)}" data-drill-value="${attr(value)}"`
+  const base = `${linkKey} data-drill-axis="${attr(cfg.axis)}" data-drill-value="${attr(value)}"`
   // focusable:false 用于 aria-hidden 的走马灯副本，避免重复 tab 停靠
   return options.focusable === false
     ? base
@@ -179,6 +181,7 @@ export function panel(node, rect, body, ctx, opts = {}) {
     (node.bleed || opts.bleed) && 'bleed',
     node.panel === 'translucent' && 'panel-translucent',
     ['technical', 'minimal', 'glass'].includes(node.frame) && `frame-${node.frame}`,
+    node.decor === 'wing-frame' && 'decor-wing-frame',
     quiet && 'is-quiet',
     ctx.heroId && node.id === ctx.heroId && 'is-hero', opts.className]
     .filter(Boolean)
@@ -217,8 +220,9 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const linkGroup = opts.linkGroup ? ` data-link-group="${attr(opts.linkGroup)}"` : ''
   const iconName = hasTitle ? (opts.icon || inferPanelIcon(node)) : ''
   const iconVariant = opts.iconVariant || (node.iconVariant === 'duotone' ? 'duotone' : 'linear')
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${linkGroup}>`
-    + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>'}`
+  const wing = !bare && chrome && node.decor === 'wing-frame' ? '<i class="w-wing" aria-hidden="true"></i>' : ''
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${node.decor === 'wing-frame' ? ' data-decor="wing-frame"' : ''}${linkGroup}>`
+    + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>' + wing}`
     + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(iconName, iconVariant)}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
     + `<div class="w-body"${opts.bodyStyle ? ` style="${attr(opts.bodyStyle)}"` : ''}>${body}</div>`
     + '</section>'

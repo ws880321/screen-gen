@@ -10,7 +10,8 @@
 - ✅ 相邻面板不出现两个完全相同的图表类型。
 - ✅ 每一行的高度与内容匹配：表格/列表行高足够，KPI 不被压扁。
 - ✅ 没有大片空白：底部一行要填满，或主动减少一行。
-- ✅ 有需求清单时，`--requirements` 门禁通过：每条 must 需求 `full`，`partial` / `none` 都算未覆盖。检查类型与判定见 [brief.md](brief.md#检查类型与判定)；门禁结果可用 `--requirements-out coverage.json` / `--requirements-md report.md` 落盘。
+- ✅ 有需求清单时，`--requirements` 门禁通过：每条 must 需求 `full`，`partial` / `none` 都算未覆盖；`--source-prd` 校验源 PRD 叶子章节 100% 映射，`dataRules` 校验守恒/占比等数据规则。检查类型与判定见 [brief.md](brief.md#检查类型与判定)；门禁结果可用 `--requirements-out coverage.json` / `--requirements-md report.md` 落盘。
+- ✅ 交付汇报分开写清：结构校验 / 需求覆盖（含源章节覆盖）/ 数据规则 / 数据审计，不用一句「可以交付」代替未执行的门禁。
 
 ## 2. 文案
 
@@ -91,7 +92,8 @@ node scripts/serve.mjs dist
 **视觉探针（`probe.json` / `summary.detectedChecks`）**：
 
 - 门禁项（可触发 P0）：`SC-CLIP`（裁切）、`SC-OVERLAY`（浮层残留）、`SC-BLANK-PANEL`（空面板）、`SC-CONTRAST`（低对比）、`SC-NO-CONTAINER`（无容器文字）。
-- 诊断项（默认只报告，不单独触发 P0）：`SC-WHITESPACE`（大片低方差留白面积占比）、`SC-DENSITY`（有效内容密度 + 四象限失衡）、`SC-ALIGN`（文本左缘大量孤立对齐点，提示内边距/行首参差）、`SC-FOCAL`（中心内容密度显著低于四周，提示主视觉偏空或被边栏抢焦点）。
+- 诊断项（默认只报告，不单独触发 P0）：`SC-WHITESPACE`（大片低方差留白面积占比；单块居中留白且四周有内容/区域带渐变时按 `hero-whitespace` / `hero-glow` 豁免）、`SC-DENSITY`（有效内容密度 + 四象限失衡）、`SC-ALIGN`（文本左缘大量孤立对齐点，提示内边距/行首参差）、`SC-FOCAL`（中心内容密度显著低于四周，提示主视觉偏空或被边栏抢焦点；检测到中心渐变/高亮 hero 信号时 `suppressedByHero` 豁免）。
+- 正向视觉评价：`node scripts/style-eval.mjs --spec <screen.json> [--packs all --blind]` 生成 1920×1080 + 320×180 截图并评估缩略图主视觉识别度、StylePack 家族一致性、匿名盲评排序；方法与基线见 `benchmarks/visual-eval.md`。
 - 诊断项触发时优先检查对应区域是否内容过少、布局头轻脚重或对齐不统一；如为有意的负空间设计可忽略。
 
 - 主视觉布局（`stage` / `hero-rails` / `orbit`）会检查主视觉面积占比与主次关系：主视觉过小或被次大面板压过时 `check` 给出布局警告，优先调整 hero 权重/侧栏宽度，而不是删业务面板。
@@ -140,7 +142,7 @@ node scripts/serve.mjs dist
 - donut/pie 面板宽度 ≥ 380px、类别名 ≤ 4 字，否则图例被截断。
 - 声明 `state` 分段轴时，底部切换条会占用画布最下沿的空间；底行别放关键信息。
 - 默认不截图；只有用户点名「截图 / 视觉验收」时才截，整次最多 2 张，改动后优先靠 `check` 的容量提示和文本核对。
-- 13 套主题预设（9 套深色 + 4 套浅色：`light-business` / `light-ocean` / `light-paper` / `light-industrial`）。旧 id（`tech-blue`/`navy-gold` 等）作为别名接受，但新 spec 直接用 themes.md 里的 13 个规范 id。
+- 17 套主题预设（12 套深色 + 5 套浅色：`light-business` / `light-ocean` / `light-paper` / `light-industrial` / `light-bi`，另含 `indigo-orange` / `teal-violet` / `navy-cyan` 三套参考配色）。旧 id（`tech-blue`/`navy-gold` 等）作为别名接受，但新 spec 直接用 themes.md 里的 17 个规范 id。
 - 告警类用 `deep-space` + 红色只点缀Ⅰ级/异常，不要整屏红。
 - table 的数据集必须是 `{ "rows": [...] }`；写 `{ "items": [...] }` 会被忽略并回退演示数据（伴随 `rows 中的字段 name、value、time 没有对应 column` 告警）。rank/status/donut/map 才用 `items`。
 - bar/line/combo 的数据集必须是 `{ "categories": [...], "series": [{ "name", "type", "data": [...] }] }`；只写 `{ "items": [...] }` 会被忽略并补演示的「本期/上期」两组假数据 —— 柱图看着正常，语义全错。`items` 只适用于 pie/donut/rank/status/progress/map/timeline/list。

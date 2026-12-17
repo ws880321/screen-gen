@@ -1,0 +1,203 @@
+{
+  "version": "1.0",
+  "id": "yuanjing-r002",
+  "title": "元景数字员工与 MaaS 平台运营监控",
+  "source": { "file": "v5-114/cases/R002/REQUIREMENT.md" },
+  "requirements": [
+    {
+      "id": "1.1", "must": true, "section": "1.1 业务背景", "text": "元景数字员工与 MaaS 平台双层业务定位",
+      "source": { "section": "1.1", "quote": "面向终端用户的上层应用（数字员工）与面向开发者与政企客户的算力模型底座（MaaS 平台）" },
+      "checks": [{ "type": "text", "terms": ["元景", "数字员工", "MaaS"], "mode": "all" }],
+      "repair": "补齐元景及数字员工/MaaS 平台口径"
+    },
+    {
+      "id": "1.2", "must": true, "section": "1.2 大屏定位与目标受众", "text": "两张监控大屏定位与目标受众",
+      "source": { "section": "1.2", "quote": "元景数字员工运营监控大屏、元景 MaaS 平台运营监控大屏" },
+      "checks": [
+        { "type": "state", "axis": "platform", "values": ["employee", "maas"], "mode": "all" },
+        { "type": "component", "types": ["kpi"], "min": 6 }
+      ],
+      "repair": "声明双平台轴与核心 KPI"
+    },
+    {
+      "id": "2.1", "must": true, "section": "2.1 页面空间布局", "text": "顶栏 + 左右对称三栏结构",
+      "source": { "section": "2.1", "quote": "遵循顶栏 + 左右对称三栏结构" },
+      "checks": [
+        { "type": "layout", "layoutType": ["row", "col"], "widgetTypes": ["map"], "minWidgets": 12, "singleMap": true }
+      ],
+      "repair": "使用三栏布局，中栏地图为主视觉"
+    },
+    {
+      "id": "2.2", "must": true, "section": "2.2 全局控制与交互规则", "text": "日/月周期联动与全国→省分→地市穿透",
+      "source": { "section": "2.2", "quote": "顶栏提供「月度视图」与「日度视图」切换按钮；三级地域空间穿透" },
+      "checks": [
+        { "type": "state", "axis": "period", "values": ["month", "day"], "mode": "all" },
+        { "type": "state", "axis": "province", "values": ["全国", "广东"], "mode": "all" },
+        { "type": "interaction", "feature": "drill", "axis": "province", "widgetType": "map" }
+      ],
+      "repair": "补齐周期轴、省份 drill 轴和地图下钻"
+    },
+    {
+      "id": "3.1", "must": true, "section": "3.1 核心指标总览", "text": "数字员工 6 大核心 KPI（月/日视图）",
+      "source": { "section": "3.1", "quote": "集成 6 大核心 KPI 指标卡，支持日/月统计周期切换" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "min": 6 },
+        { "type": "text", "terms": ["累计到达用户数", "月发展用户数", "月活跃用户数 (MAU)", "月 Token 总用量", "日均 Token 用量", "日峰值 Token 用量"], "mode": "all" }
+      ],
+      "repair": "补齐 6 个核心 KPI 与月度指标口径"
+    },
+    {
+      "id": "3.2", "must": true, "section": "3.2 全国省分地图", "text": "省分用户规模与 Token 用量分布地图",
+      "source": { "section": "3.2", "quote": "区块热力着色；活跃光斑节点；Tooltip 展示省份/用户/MAU/Token/调用活跃度" },
+      "checks": [
+        { "type": "component", "types": ["map"], "titleAny": ["用户规模", "Token 用量分布"], "min": 1 },
+        { "type": "text", "terms": ["累计到达用户数（万户）", "月活跃用户数（万户）", "月 Token 消耗量（M）", "调用活跃度"], "mode": "all" },
+        { "type": "interaction", "feature": "drill", "axis": "province", "widgetType": "map" }
+      ],
+      "repair": "补齐地图、tooltip 字段与省份下钻"
+    },
+    {
+      "id": "3.3", "must": true, "section": "3.3 用户发展与付费用户", "text": "左栏用户发展与付费用户双轴趋势",
+      "source": { "section": "3.3", "quote": "双 Y 轴呈现近 6 期增长走势；柱状当期发展用户数；折线累计到达用户数" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["用户发展"], "min": 1 },
+        { "type": "text", "terms": ["当期发展用户数", "累计到达用户数"], "mode": "all" }
+      ],
+      "repair": "补齐用户发展与付费趋势图"
+    },
+    {
+      "id": "3.4", "must": true, "section": "3.4 活跃用户结构与趋势", "text": "左栏活跃用户结构与守恒趋势",
+      "source": { "section": "3.4", "quote": "堆叠柱呈现免费/付费活跃用户；叠加上层折线展示总活跃用户走势" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["活跃用户结构"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["活跃用户结构与趋势"], "min": 1 },
+        { "type": "text", "terms": ["免费活跃用户", "付费活跃用户", "总活跃用户"], "mode": "all" }
+      ],
+      "repair": "补齐活跃结构和守恒趋势"
+    },
+    {
+      "id": "3.5", "must": true, "section": "3.5 各省分排行", "text": "全国/省分用户与用量排行并联动下钻",
+      "source": { "section": "3.5", "quote": "包含名次、省分名称、用户规模、Token 消耗量；支持点击省分行联动地图下钻" },
+      "checks": [
+        { "type": "component", "types": ["table"], "titleAny": ["用户与用量排行"], "min": 1 },
+        { "type": "columns", "titleAny": ["用户与用量排行"], "keys": ["rank", "name", "users", "tokens"], "mode": "all" },
+        { "type": "interaction", "feature": "drill", "axis": "province", "widgetType": "table" }
+      ],
+      "repair": "补齐排行表列与点击下钻"
+    },
+    {
+      "id": "3.6", "must": true, "section": "3.6 各模型 Token 占比", "text": "数字员工各模型 Token 用量占比",
+      "source": { "section": "3.6", "quote": "模型名称、Token 消耗量、全平台占比；横向条形进度条" },
+      "checks": [
+        { "type": "component", "types": ["progress"], "titleAny": ["各模型 Token 用量占比"], "min": 1 },
+        { "type": "field", "terms": ["DeepSeek-V4-Flash", "GLM-5.3", "Qwen-Max"], "mode": "all" }
+      ],
+      "repair": "补齐数字员工模型占比进度条"
+    },
+    {
+      "id": "3.7", "must": true, "section": "3.7 户均 Token 用量", "text": "户均 Token 三序列趋势",
+      "source": { "section": "3.7", "quote": "严格按照全量户均 → 付费户均 → 免费户均顺序排布" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["户均 Token 用量"], "min": 1 },
+        { "type": "series", "widgetId": "userPerToken", "series": ["全量户均", "付费户均", "免费户均"], "order": true }
+      ],
+      "repair": "补齐户均三序列并保持顺序"
+    },
+    {
+      "id": "3.8", "must": true, "section": "3.8 功能使用与消息渠道", "text": "单次会话时长、5G 消息与能力生态调用",
+      "source": { "section": "3.8", "quote": "单次会话平均时长、5G 消息使用次数；技能/插件/连接器/功能标签调用次数" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["功能使用与消息渠道"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["能力生态调用频次"], "min": 1 },
+        { "type": "text", "terms": ["单次会话平均时长", "5G 消息使用次数", "技能调用次数", "插件调用次数", "连接器调用次数", "功能标签使用次数"], "mode": "all" }
+      ],
+      "repair": "补齐消息渠道指标与 4 大能力调用"
+    },
+    {
+      "id": "4.1", "must": true, "section": "4.1 MaaS 核心算力总览", "text": "MaaS 6 大核心算力 KPI（月/日）",
+      "source": { "section": "4.1", "quote": "集成 6 大核心算力监控指标卡，支持日/月统计周期切换" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "min": 6 },
+        { "type": "state", "axis": "platform", "values": ["maas"], "mode": "all" },
+        { "type": "text", "terms": ["MaaS 平台", "日发展收费产品用户数", "全量日均户均 Token"], "mode": "all" }
+      ],
+      "repair": "补齐 MaaS 平台 KPI 与日度口径"
+    },
+    {
+      "id": "4.2", "must": true, "section": "4.2 MaaS 地图", "text": "MaaS 全国省分用户与 Token 分布地图",
+      "source": { "section": "4.2", "quote": "按各省 API 调用客户数与 Token 吞吐强度进行分级着色" },
+      "checks": [
+        { "type": "component", "types": ["map"], "titleAny": ["Token 用量分布"], "min": 1 },
+        { "type": "interaction", "feature": "drill", "axis": "province", "widgetType": "map" }
+      ],
+      "repair": "补齐 MaaS 地图与下钻"
+    },
+    {
+      "id": "4.3", "must": true, "section": "4.3 MaaS 模型排行", "text": "MaaS 15 大模型 Token 用量占比排行",
+      "source": { "section": "4.3", "quote": "降序展示全平台主流的 15 款大模型" },
+      "checks": [
+        { "type": "component", "types": ["progress"], "titleAny": ["各模型 Token 用量占比排行"], "min": 1 },
+        { "type": "field", "terms": ["DeepSeek-V4", "GLM-5.3", "Qwen-Max", "Baichuan-4"], "mode": "all" }
+      ],
+      "repair": "补齐 MaaS 15 模型排行"
+    },
+    {
+      "id": "4.4", "must": true, "section": "4.4 MaaS 户均 Token 用量", "text": "MaaS 户均 Token 三序列趋势",
+      "source": { "section": "4.4", "quote": "严格按照全量户均 → 付费户均 → 免费户均顺序排布" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["户均 Token 用量"], "min": 1 },
+        { "type": "series", "widgetId": "userPerToken", "series": ["全量户均", "付费户均", "免费户均"], "order": true }
+      ],
+      "repair": "补齐 MaaS 户均三序列"
+    },
+    {
+      "id": "4.5", "must": true, "section": "4.5 MaaS 用户发展与付费", "text": "MaaS 左栏用户发展与付费客户趋势",
+      "source": { "section": "4.5", "quote": "双轴图展示近 6 期新增与累计到达走势" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["用户发展"], "min": 1 },
+        { "type": "text", "terms": ["当期新增客户", "累计到达客户"], "mode": "all" }
+      ],
+      "repair": "补齐 MaaS 左栏趋势"
+    },
+    {
+      "id": "4.6", "must": true, "section": "4.6 MaaS 活跃结构", "text": "MaaS 调用客户活跃结构与趋势",
+      "source": { "section": "4.6", "quote": "堆叠柱展示免费调用活跃客户与付费调用活跃客户，协议上层曲线展示总调用客户数" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["活跃"], "min": 1 },
+        { "type": "text", "terms": ["免费调用活跃客户", "付费调用活跃客户", "总调用客户数"], "mode": "all" }
+      ],
+      "repair": "补齐 MaaS 活跃结构"
+    },
+    {
+      "id": "4.7", "must": true, "section": "4.7 MaaS 省分排行", "text": "MaaS 全国省分与省内地市排行",
+      "source": { "section": "4.7", "quote": "按用户规模降序展示全国各省分排名；下钻后联动展示省内地市排名" },
+      "checks": [
+        { "type": "component", "types": ["table"], "titleAny": ["排行"], "min": 1 },
+        { "type": "columns", "titleAny": ["用户与用量排行"], "keys": ["rank", "name", "users", "tokens"], "mode": "all" }
+      ],
+      "repair": "补齐 MaaS 排行表"
+    },
+    {
+      "id": "五", "must": true, "section": "五 业务数据勾稽与质量校验规则", "text": "活跃守恒、模型占比归一化等数据勾稽",
+      "source": { "section": "五", "quote": "免费活跃数 + 付费活跃数 = 总活跃数；模型占比之和 = 100%" },
+      "checks": [
+        { "type": "rule", "ruleId": "D-active-free-paid" },
+        { "type": "rule", "ruleId": "D-models-share" }
+      ],
+      "repair": "补齐数据守恒与占比规则"
+    }
+  ],
+  "outOfScope": [],
+  "dataRules": [
+    {
+      "id": "D-active-free-paid", "must": true,
+      "expr": "\"activeStats-employee-month[0].value\" - \"activeStats-employee-month[1].value\" - \"activeStats-employee-month[2].value\"",
+      "equals": 0, "tolerance": 0.11
+    },
+    {
+      "id": "D-models-share", "must": true,
+      "expr": "sum(\"models-employee-month\", \"sharePct\")",
+      "equals": 100, "tolerance": 0.6
+    }
+  ]
+}

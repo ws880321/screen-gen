@@ -98,7 +98,7 @@ function buildEntries(rows, groupBy) {
   return entries
 }
 
-function renderEntries(entries, columns, highlight, clickable, rowDrill, decorative = false, sortable = false, selected = null, selectedField = 'year') {
+function renderEntries(entries, columns, highlight, clickable, rowDrill, decorative = false, sortable = false, selected = null, selectedField = 'year', linkGroup = null) {
   return entries.map((entry) => {
     if (entry.kind === 'group') {
       return `<div class="tbl-group"><span>${esc(entry.name || '（空）')}</span><i>${entry.count} 条</i></div>`
@@ -111,7 +111,8 @@ function renderEntries(entries, columns, highlight, clickable, rowDrill, decorat
     const drillAttr = rowDrillAttrs({ rowDrill }, row, { focusable: !decorative })
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
     // 着色规则同时补一段隐藏文字，色觉障碍 / 读屏用户不依赖颜色也能拿到严重度
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${selectedClass}${clickable || rowDrill ? ' is-clickable' : ''}"${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}"${sortable ? ` data-sort-value="${attr(row[c.key] ?? '')}"` : ''} style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    const linkAttr = linkGroup && row?.name !== undefined && row?.name !== null ? ` data-link-key="${attr(row.name)}"` : ''
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${selectedClass}${clickable || rowDrill ? ' is-clickable' : ''}"${linkAttr}${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}"${sortable ? ` data-sort-value="${attr(row[c.key] ?? '')}"` : ''} style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
   }).join('')
 }
 
@@ -138,7 +139,7 @@ function Table(node, rect, ctx) {
   let body
   if (mode === 'none') {
     const shown = entries.slice(0, pageSize)
-    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill, false, sortable, node.selected, node.selectedField || 'year')}</div>`
+    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill, false, sortable, node.selected, node.selectedField || 'year', node.linkGroup)}</div>`
   }
   else if (mode === 'paged' && overflow) {
     const pages = []
@@ -153,16 +154,16 @@ function Table(node, rect, ctx) {
       .tbl-paged-${uid}{position:relative;height:${pageH}px;overflow:hidden}
       .tbl-paged-${uid} .tbl-track{animation:tbl-page-${uid} ${pages.length * 4}s step-end infinite}
       .tbl-paged-${uid} .tbl-page{height:${pageH}px}</style>`
-    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year')}</div>`).join('')
+    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup)}</div>`).join('')
     body = `${style}<div class="tbl-paged tbl-paged-${uid}"><div class="tbl-track">${pageHtml}</div></div>`
   }
   else {
     // 默认走马灯：复制全量数据做无缝循环。副本单独包一层，动效关闭时只留第一份并可手动滚动，
     // 否则仍会看到重复数据、且超出可视区的行永远不可达
     const dur = Math.max(8, (entries.length * 1.2).toFixed(1))
-    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year')
+    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup)
     const copyDecor = overflow
-      ? renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, true, false, node.selected, node.selectedField || 'year')
+      ? renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, true, false, node.selected, node.selectedField || 'year', node.linkGroup)
       : ''
     body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">`
       + `<div class="tbl-copy">${copy}</div>`
@@ -193,7 +194,7 @@ function Table(node, rect, ctx) {
     + `<div class="tbl-scroll">${body}</div>`
     + '</div>'
     + dataTag
-  return panel(node, rect, html, ctx, { className: 'w-table', actions })
+  return panel(node, rect, html, ctx, { className: 'w-table', actions, linkGroup: node.linkGroup })
 }
 
 export default {

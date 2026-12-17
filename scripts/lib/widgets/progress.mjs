@@ -12,7 +12,9 @@ function Progress(node, rect, ctx) {
     const max = Number.isFinite(item.max) ? item.max : 100
     const pct = Math.max(0, Math.min(100, ((Number(item.value) || 0) / max) * 100))
     const icon = item.icon ? `<span class="progress-icon">${iconSvg(item.icon)}</span>` : ''
-    const percent = showPercent ? `<em class="progress-pct">${pct.toFixed(0)}%</em>` : ''
+    // 单位本身就是 % 时，右侧 b 已显示百分比，不再重复渲染 progress-pct
+    const unitHasPercent = String(item.unit || '').includes('%')
+    const percent = showPercent && !unitHasPercent ? `<em class="progress-pct">${pct.toFixed(0)}%</em>` : ''
     return `<div class="progress-row">`
       + `<div class="progress-top">${icon}<span>${esc(item.name)}</span><b>${esc(item.value)}${esc(item.unit || '')}</b>${percent}</div>`
       + `<div class="progress-bar"><i style="width:${pct.toFixed(1)}%;animation-delay:${i * 80}ms"></i></div>`

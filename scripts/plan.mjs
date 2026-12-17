@@ -11,6 +11,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lintRequirements } from './lib/requirements.mjs'
+import { evaluateSourceCoverage, formatSourceCoverageMarkdown } from './lib/prd-source.mjs'
+import { buildPrdIntake, buildScaffoldSpec, suggestChecksForText } from './lib/prd-intake.mjs'
 
 const HEADING_RE = /^\s*(?:#{1,6}\s*)?\*{0,2}\s*(\d{1,2}(?:[.．]\d{1,2})+)\s*[、.．:：]?\s*\*{0,2}\s*(.+?)\s*$/
 const CJK_RE = /[一-龥]/
@@ -297,23 +300,90 @@ export function writePlan(plan, outDir) {
 }
 
 function parseArgs(argv) {
-  const args = { file: null, files: [], out: null, pageLevel: null, json: false, designDoc: false }
+  const args = { file: null, files: [], out: null, pageLevel: null, json: false, designDoc: false, strict: false, requirementsFile: null, scaffold: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') args.out = argv[++i]
     else if (arg === '--page-level') args.pageLevel = Number(argv[++i])
     else if (arg === '--json') args.json = true
     else if (arg === '--design-doc') args.designDoc = true
+    else if (arg === '--strict') args.strict = true
+    else if (arg === '--scaffold') args.scaffold = true
+    else if (arg === '--requirements') args.requirementsFile = argv[++i]
     else if (!arg.startsWith('-')) args.files.push(arg)
   }
   args.file = args.files[0] || null
   return args
 }
 
+function writeStrictArtifacts(outDir, { requirementsSpec, coverage, gaps, intake = null }) {
+  fs.mkdirSync(outDir, { recursive: true })
+  const reqPath = path.join(outDir, 'requirements.json')
+  const coveragePath = path.join(outDir, 'coverage.md')
+  const assumptionsPath = path.join(outDir, 'assumptions.md')
+  const questionsPath = path.join(outDir, 'open-questions.md')
+  fs.writeFileSync(reqPath, `${JSON.stringify(requirementsSpec, null, 2)}\n`)
+  fs.writeFileSync(coveragePath, formatSourceCoverageMarkdown(coverage))
+  fs.writeFileSync(assumptionsPath, [
+    '# 默认假设', '',
+    '- 大屏基准比例 1920×1080（16:9），一页一个状态页签 option。',
+    '- 用户未提供真实数据时使用演示 mock 数据，并在 dataStatus / footer 标注。',
+    '- 未在 requirements 中映射、且未在 outOfScope 说明的源 PRD 叶子章节视为缺口。',
+    '- 需求检查项必须是可机检类型；manual 只用于人工确认，不计入 full。',
+    '',
+  ].join('\n'))
+  const lines = ['# 待确认问题 / 缺口', '']
+  if (!gaps.length) lines.push('- 无（章节覆盖完整，所有 must 需求都具备机检项）')
+  else for (const gap of gaps) lines.push(`- ${gap}`)
+  const coverageWarnings = coverage?.warnings || []
+  if (coverageWarnings.length) {
+    lines.push('', '## 需求清单告警', '')
+    for (const warning of coverageWarnings) lines.push(`- ${warning}`)
+  }
+  if (intake?.openQuestions?.length) {
+    lines.push('', '## PRD 自动抽取提示', '')
+    for (const item of intake.openQuestions) lines.push(`- ${item}`)
+    if (intake.formulas?.length) {
+      lines.push('', '### 识别到的公式 / 勾稽规则', '')
+      for (const formula of intake.formulas.slice(0, 12)) lines.push(`- ${formula.text}${formula.section ? `（${formula.section}）` : ''}`)
+    }
+    if (intake.interactions?.length) {
+      lines.push('', '### 识别到的交互规则', '')
+      for (const item of intake.interactions.slice(0, 12)) lines.push(`- ${item}`)
+    }
+  }
+  lines.push('')
+  fs.writeFileSync(questionsPath, lines.join('\n'))
+  return { reqPath, coveragePath, assumptionsPath, questionsPath }
+}
+
+function strictGaps(requirementsSpec, coverage) {
+  const gaps = []
+  for (const miss of coverage?.missingSections || []) {
+    gaps.push(`源 PRD 章节未覆盖：${miss.id} ${miss.title}`)
+  }
+  for (const item of coverage?.unknownRefs || []) {
+    gaps.push(`需求 ${item.id}: source.section「${item.ref}」在 PRD 中不存在`)
+  }
+  for (const req of requirementsSpec?.requirements || []) {
+    if (!req || req.must === false) continue
+    const label = req.id || req.text || '(未命名需求)'
+    const checks = Array.isArray(req.checks) ? req.checks.filter(Boolean) : []
+    if (!checks.length) gaps.push(`需求 ${label}: checks 为空`)
+    else if (checks.every(check => (check.type || 'text') === 'manual')) {
+      gaps.push(`需求 ${label}: 只有 manual 检查，不算完全覆盖`)
+    }
+  }
+  for (const warning of lintRequirements(requirementsSpec?.requirements || [])) {
+    gaps.push(`需求清单告警：${warning}`)
+  }
+  return [...new Set(gaps)]
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2))
   if (!args.file) {
-    console.error('用法：screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--json]')
+    console.error('用法：screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--strict] [--scaffold] [--requirements <requirements.json>] [--json]')
     process.exit(2)
   }
   let text
@@ -346,27 +416,142 @@ function main() {
     }
   }
   if (!plan) {
-    console.error('没有识别到需求内容。请提供编号小节或 FR/F 需求表。')
+    if (!args.strict && !args.requirementsFile && !args.scaffold) {
+      console.error('没有识别到需求内容。请提供编号小节或 FR/F 需求表。')
+      process.exit(1)
+    }
+    plan = { id, title: id, source: args.file, pageLevel: null, levels: [], pages: [], requirements: [], warnings: [] }
+  }
+  if (!plan.pages.length && !args.strict && !args.requirementsFile && !args.scaffold) {
+    console.error('没有识别到带编号的小节（例如 "4.1 综合态势"）。请确认文档编号格式，或用 --page-level 指定层级；无编号 PRD 可用 --strict 按 Markdown 标题生成章节覆盖草稿。')
     process.exit(1)
   }
-  if (!plan.pages.length) {
-    console.error('没有识别到带编号的小节（例如 "4.1 综合态势"）。请确认文档编号格式，或用 --page-level 指定层级。')
-    process.exit(1)
+  const strictMode = args.strict || !!args.requirementsFile
+  let intake = null
+  if (strictMode || args.scaffold) {
+    intake = buildPrdIntake(text, { id, title: plan.title, source: args.file })
   }
+  let requirementsSpec = null
+  let coverage = null
+  let gaps = []
+  let scaffoldSpec = null
+  if (strictMode) {
+    if (args.requirementsFile) {
+      try {
+        requirementsSpec = JSON.parse(fs.readFileSync(path.resolve(args.requirementsFile), 'utf8'))
+      }
+      catch (e) {
+        console.error(`需求清单读取失败：${e.message}`)
+        process.exit(2)
+      }
+    }
+    else {
+      const sourceBase = path.basename(args.file)
+      const draft = intake?.requirements?.length
+        ? intake.requirements
+        : (plan.requirements || []).map(req => ({
+          ...req,
+          source: { file: sourceBase, section: req.id || String(req.section || '').split(/\s+/)[0] || '', quote: req.text || '' },
+          checks: suggestChecksForText(req.text || ''),
+        }))
+      requirementsSpec = {
+        version: '1.0',
+        id: plan.id || path.basename(args.file).replace(/\.[^.]+$/, ''),
+        title: plan.title || '',
+        source: { file: sourceBase },
+        requirements: draft,
+        outOfScope: [],
+        dataRules: [],
+      }
+      // 源章节里 intake/plan 没拆出来的章节也显式进入清单，避免静默漏章
+      const preCoverage = evaluateSourceCoverage(requirementsSpec, text, { sourceFile: args.file })
+      for (const miss of preCoverage.missingSections || []) {
+        requirementsSpec.requirements.push({
+          id: miss.id,
+          section: `${miss.id} ${miss.title}`,
+          text: miss.title,
+          must: true,
+          source: { file: path.basename(args.file), section: miss.id, quote: miss.raw || miss.title },
+          checks: suggestChecksForText(`${miss.id} ${miss.title}`, { pages: intake?.pages || [] }),
+          repair: '补齐该章节对应的验收检查项（component / field / state / layout / interaction / series / columns / rule）',
+        })
+      }
+    }
+    coverage = evaluateSourceCoverage(requirementsSpec, text, { sourceFile: args.file })
+    gaps = strictGaps(requirementsSpec, coverage)
+  }
+  if (args.scaffold) {
+    scaffoldSpec = buildScaffoldSpec(intake || buildPrdIntake(text, { id, title: plan.title, source: args.file }), { title: plan.title })
+  }
+
   if (args.json) {
-    console.log(JSON.stringify(plan, null, 2))
+    const payload = strictMode
+      ? { plan, requirements: requirementsSpec, sourceCoverage: coverage, gaps, pass: gaps.length === 0, ...(intake ? { intake } : {}), ...(scaffoldSpec ? { scaffold: scaffoldSpec } : {}) }
+      : (args.scaffold ? { plan, intake, scaffold: scaffoldSpec } : plan)
+    console.log(JSON.stringify(payload, null, 2))
   }
   else {
     console.log(formatPlan(plan))
+    if (intake) {
+      console.log('')
+      console.log(`· PRD 抽取：章节 ${intake.targets.length} · 页面 ${intake.pages.length} · 表格 ${intake.tables.length} · 指标 ${intake.metrics.length} · 公式 ${intake.formulas.length} · 交互 ${intake.interactions.length} · 模块 ${intake.modules.length}`)
+    }
+    if (scaffoldSpec) {
+      console.log(`· 草稿布局：${scaffoldSpec.layout?.type || '-'} · 页面轴 ${scaffoldSpec.state?.axes?.page?.options?.length || 1} 页`)
+    }
+    if (strictMode) {
+      console.log('')
+      console.log(`${coverage.pass ? '✓' : '✗'} 源 PRD 章节覆盖：${coverage.covered}/${coverage.total}`
+        + `${coverage.outOfScope ? `（排除 ${coverage.outOfScope}）` : ''}${coverage.missing ? ` · 缺口 ${coverage.missing}` : ''}`)
+      if (gaps.length) {
+        console.log(`✗ 需求门禁草稿存在 ${gaps.length} 个缺口：`)
+        for (const gap of gaps) console.log(`  - ${gap}`)
+      }
+      else {
+        console.log('✓ 需求清单章节覆盖完整，所有 must 需求均有可机检项')
+      }
+    }
   }
   if (args.out) {
-    const { planPath, reqPath } = writePlan(plan, path.resolve(args.out))
+    const outDir = path.resolve(args.out)
+    const { planPath, reqPath } = writePlan(plan, outDir)
     if (!args.json) {
       console.log('')
       console.log(`✓ 页面计划：${planPath}`)
-      console.log(`✓ 需求清单草稿：${reqPath}（checks 需人工补齐）`)
+      if (args.requirementsFile) console.log(`✓ 需求清单：${path.resolve(args.requirementsFile)}（已按源 PRD 校验）`)
+      else console.log(`✓ 需求清单草稿：${reqPath}（checks 需人工补齐）`)
+    }
+    if (strictMode) {
+      const extra = writeStrictArtifacts(outDir, { requirementsSpec, coverage, gaps, intake })
+      if (!args.json) {
+        console.log(`✓ 需求清单：${extra.reqPath}`)
+        console.log(`✓ 章节覆盖：${extra.coveragePath}`)
+        console.log(`✓ 默认假设：${extra.assumptionsPath}`)
+        console.log(`✓ 待确认问题：${extra.questionsPath}`)
+      }
+    }
+    if (intake) {
+      const intakePath = path.join(outDir, 'intake.json')
+      fs.writeFileSync(intakePath, `${JSON.stringify({
+        title: intake.title,
+        source: intake.source,
+        pages: intake.pages,
+        metrics: intake.metrics,
+        formulas: intake.formulas,
+        interactions: intake.interactions,
+        dataSources: intake.dataSources,
+        modules: intake.modules.map(m => ({ id: m.id, title: m.title, sourceSection: m.sourceSection, group: m.group })),
+        openQuestions: intake.openQuestions,
+      }, null, 2)}\n`)
+      if (!args.json) console.log(`✓ 需求抽取：${intakePath}`)
+    }
+    if (scaffoldSpec) {
+      const scaffoldPath = path.join(outDir, 'screen.draft.json')
+      fs.writeFileSync(scaffoldPath, `${JSON.stringify(scaffoldSpec, null, 2)}\n`)
+      if (!args.json) console.log(`✓ 屏幕草稿：${scaffoldPath}`)
     }
   }
+  if (args.strict && gaps.length) process.exit(1)
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)

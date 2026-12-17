@@ -35,9 +35,12 @@
         "line-glow",
         "metal",
         "light-clean",
-        "twin-overlay"
+        "twin-overlay",
+        "wing",
+        "hud-frame",
+        "chevron"
       ],
-      "description": "面板标题形态 tick/underline/capsule；也可写标题栏风格包 banner-wing / bevel-ribbon / line-glow / metal / light-clean / twin-overlay（等价 header.style）"
+      "description": "面板标题形态 tick/underline/capsule；也可写标题栏风格包 banner-wing / bevel-ribbon / line-glow / metal / light-clean / twin-overlay / wing / hud-frame / chevron（等价 header.style）"
     },
     "density": {
       "type": "string",
@@ -46,6 +49,324 @@
         "compact"
       ],
       "description": "整屏密度：compact 收紧标题栏、内边距与指标格间距"
+    },
+    "interaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "声明式交互（v8）：筛选条 / 点击联动 / 多级下钻路径 / 深链与展示模式",
+      "properties": {
+        "filterBar": {
+          "description": "筛选条：true 使用顶层 filters，或直接提供 filters 数组（自动生成 state.axes 与头部控件）",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
+        },
+        "crossFilter": {
+          "description": "点击/悬停联动：true 或组名，或 { group, targets?: [widgetId] }；自动给图表/排行/指标/地图/表格接 linkGroup",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "group": {
+                  "type": "string"
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "drillPath": {
+          "description": "多级下钻路径：轴名数组（按顺序自动补 control:drill 与 parent 链），或 { axes, map?, rank?, table?, field? }",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "axes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "map": {
+                  "type": "string"
+                },
+                "rank": {
+                  "type": "string"
+                },
+                "table": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "deepLink": {
+          "type": "boolean",
+          "description": "筛选/排序/分页/选中项写入 URL hash（默认 true）"
+        },
+        "embed": {
+          "type": "boolean",
+          "description": "嵌入模式：?embed=1 或开启后隐藏头部/页脚/侧栏外壳"
+        },
+        "kiosk": {
+          "description": "大屏值守模式：?kiosk=1 或开启后按 intervalMs 自动轮播主页面轴",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "intervalMs": {
+                  "type": "number",
+                  "minimum": 1500,
+                  "maximum": 600000
+                }
+              }
+            }
+          ]
+        },
+        "multiSelect": {
+          "description": "多选对比：Ctrl/⌘ 点击行加入对比条，选中项写入 URL（max 默认 4）",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "brandKit": {
+      "type": "object",
+      "description": "品牌套件（v8）：品牌色/名称/Logo/字体映射到主题与头部，只填显式字段的空缺",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "品牌/机构名称，作为 header.brand 的兜底（显式 header.brand 优先）"
+        },
+        "nameEn": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "品牌英文名，作为 header.titleEn 的兜底"
+        },
+        "logo": {
+          "type": "string",
+          "description": "品牌 Logo 图片地址（本地/data URI），作为 header.logo 的兜底"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "dark",
+            "light"
+          ],
+          "description": "品牌色对应的深浅模式提示（仅当未写 theme/preset/mode 时生效）"
+        },
+        "colors": {
+          "type": "object",
+          "description": "品牌色映射到主题 token（只填空缺，显式 theme 优先）：primary/secondary/success/warning/danger/background/surface 或直接写 accent/bg/panel/border 等",
+          "properties": {
+            "primary": {
+              "type": "string"
+            },
+            "secondary": {
+              "type": "string"
+            },
+            "accent": {
+              "type": "string"
+            },
+            "accent2": {
+              "type": "string"
+            },
+            "success": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "string"
+            },
+            "danger": {
+              "type": "string"
+            },
+            "bad": {
+              "type": "string"
+            },
+            "warning": {
+              "type": "string"
+            },
+            "warn": {
+              "type": "string"
+            },
+            "background": {
+              "type": "string"
+            },
+            "surface": {
+              "type": "string"
+            },
+            "surface2": {
+              "type": "string"
+            },
+            "bg": {
+              "type": "string"
+            },
+            "bg2": {
+              "type": "string"
+            },
+            "panel": {
+              "type": "string"
+            },
+            "panel2": {
+              "type": "string"
+            },
+            "border": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "text2": {
+              "type": "string"
+            },
+            "muted": {
+              "type": "string"
+            },
+            "grid": {
+              "type": "string"
+            },
+            "glow": {
+              "type": "string"
+            },
+            "info": {
+              "type": "string"
+            },
+            "neutral": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "font": {
+          "description": "品牌字体：预设 modern/editorial/industrial/hud/humanist，或 {body,heading,numeric,display} 字体栈",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "modern",
+                "editorial",
+                "industrial",
+                "hud",
+                "humanist"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": "string"
+                },
+                "heading": {
+                  "type": "string"
+                },
+                "numeric": {
+                  "type": "string"
+                },
+                "display": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "fonts": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "可选自定义字体子集：离线内联 @font-face（本地文件或 data URI），license 记录授权用于产物 meta 溯源",
+      "items": {
+        "type": "object",
+        "required": [
+          "family",
+          "src"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "font-family 名称（需与 brandKit.font / theme.font 中引用的名称一致）"
+          },
+          "src": {
+            "type": "string",
+            "description": "字体子集文件相对路径或 data:font/woff2;base64,..."
+          },
+          "weight": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "字重，默认 400"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "italic",
+              "oblique"
+            ]
+          },
+          "license": {
+            "type": "string",
+            "description": "授权标识，如 OFL-1.1 / MIT / Apache-2.0"
+          },
+          "unicodeRange": {
+            "type": "string",
+            "description": "可选 unicode-range 子集范围"
+          }
+        }
+      }
     },
     "decor": {
       "type": "string",
@@ -137,9 +458,12 @@
             "line-glow",
             "metal",
             "light-clean",
-            "twin-overlay"
+            "twin-overlay",
+            "wing",
+            "hud-frame",
+            "chevron"
           ],
-          "description": "标题栏风格包；auto/省略时跟随主题 titleBar 默认风格"
+          "description": "标题栏风格包；auto/省略时跟随主题 titleBar 默认风格。wing 切角翼 / hud-frame HUD 框 / chevron 斜切底板 + 刻度条"
         },
         "brand": {
           "type": "string",
@@ -1310,7 +1634,11 @@
             "deep-blue-gold",
             "light-ocean",
             "light-paper",
-            "light-industrial"
+            "light-industrial",
+            "indigo-orange",
+            "teal-violet",
+            "navy-cyan",
+            "light-bi"
           ]
         },
         {
@@ -1331,7 +1659,11 @@
                 "deep-blue-gold",
                 "light-ocean",
                 "light-paper",
-                "light-industrial"
+                "light-industrial",
+                "indigo-orange",
+                "teal-violet",
+                "navy-cyan",
+                "light-bi"
               ]
             },
             "mode": {
@@ -1348,6 +1680,15 @@
                 "hud"
               ],
               "description": "面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨"
+            },
+            "surface": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "translucent",
+                "glass"
+              ],
+              "description": "透明度阶梯：solid 实色面板 / translucent 半透明（暗色 0.55–0.75，浅色 ≥0.9）/ glass 通透玻璃；统一驱动 panel / panel2 / border / grid / glow 的 alpha"
             },
             "id": {
               "type": "string"
@@ -1430,9 +1771,12 @@
                 "paper",
                 "industrial",
                 "hologram",
-                "alert"
+                "alert",
+                "dots",
+                "sandbox",
+                "neon-grid"
               ],
-              "description": "地图皮肤"
+              "description": "地图皮肤：neon / terrain / glass / light / paper / industrial / hologram / alert / dots 浅色点阵 / sandbox 斜视沙盘 / neon-grid 霓虹路网"
             },
             "titleBar": {
               "type": "string",
@@ -1442,7 +1786,10 @@
                 "line-glow",
                 "metal",
                 "light-clean",
-                "twin-overlay"
+                "twin-overlay",
+                "wing",
+                "hud-frame",
+                "chevron"
               ],
               "description": "默认标题栏风格"
             },
@@ -1838,6 +2185,14 @@
             "hud"
           ],
           "description": "面板边框语言：glass 玻璃、technical 细双线切角、minimal 单线极简、hud 双线切角角标"
+        },
+        "decor": {
+          "type": "string",
+          "enum": [
+            "default",
+            "wing-frame"
+          ],
+          "description": "面板装饰：wing-frame 切角包边 + 侧向光带 + 底部收边（替代通用圆角玻璃）"
         },
         "emptyText": {
           "type": "string",
@@ -2666,6 +3021,59 @@
                   }
                 }
               }
+            },
+            "localState": {
+              "type": "object",
+              "description": "面板级局部状态：在单个面板内切换视图（不参与全局 state 笛卡尔积）；支持页签切换与图表类目点击下钻",
+              "required": [
+                "options"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "default": {
+                  "type": "string",
+                  "description": "默认视图 option value，默认使用第一个 option"
+                },
+                "backLabel": {
+                  "type": "string",
+                  "description": "非默认视图返回按钮文案，默认「返回」"
+                },
+                "tabs": {
+                  "type": "boolean",
+                  "description": "是否显示视图切换按钮，默认 true；false 时仅靠图表类目触发与返回按钮"
+                },
+                "options": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "triggers": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "图表类目名 → 目标 option value 的点击下钻映射"
+                      },
+                      "widget": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "该视图覆盖的 chart 字段（kind/title/categories/series/items/unit/max/legend 等）"
+                      }
+                    }
+                  }
+                }
+              }
             }
           },
           "required": [
@@ -2770,9 +3178,12 @@
                 "paper",
                 "industrial",
                 "hologram",
-                "alert"
+                "alert",
+                "dots",
+                "sandbox",
+                "neon-grid"
               ],
-              "description": "地图皮肤：neon/terrain/glass/light/paper/industrial/hologram/alert，省略时跟随主题 mapSkin"
+              "description": "地图皮肤：neon/terrain/glass/light/paper/industrial/hologram/alert/dots 浅色点阵/sandbox 斜视沙盘/neon-grid 霓虹路网，省略时跟随主题 mapSkin"
             },
             "mapHero": {
               "type": "boolean",
@@ -2871,6 +3282,22 @@
                 "bar": {
                   "type": "object",
                   "description": "bars 的 3D 柱图配置：heightField / heightRange / shape / width / color / topColor / scale"
+                },
+                "flyline": {
+                  "type": "object",
+                  "description": "links 的 3D 飞线配置：baseColor / headColor / baseWidth / headWidth / trailLength / duration / curvature / altitude；false 关闭"
+                },
+                "pulse": {
+                  "type": "object",
+                  "description": "pulse 告警点的 3D 圆环配置：shape / size / color（默认主题 bad）；false 关闭"
+                },
+                "heatmap": {
+                  "type": "object",
+                  "description": "heatmap 的 3D 地面热力图配置：radius / opacity / colors / resolution（effects.heatmap）；false 关闭"
+                },
+                "callout": {
+                  "type": "object",
+                  "description": "callout 的 3D 常驻标注配置：shape / size / color（默认主题 accent）；false 关闭"
                 },
                 "background": {
                   "type": "string",
@@ -3437,6 +3864,10 @@
             "type": {
               "const": "rank"
             },
+            "linkGroup": {
+              "type": "string",
+              "description": "联动分组：与同组图表/指标悬停或点击联动（crossFilter）"
+            },
             "drill": {
               "type": "string",
               "description": "点击排行项时写入的状态轴名"
@@ -3512,6 +3943,10 @@
           "properties": {
             "type": {
               "const": "table"
+            },
+            "linkGroup": {
+              "type": "string",
+              "description": "联动分组：与同组图表/指标悬停或点击联动（crossFilter）"
             },
             "columns": {
               "$ref": "#/$defs/tableColumns"
@@ -3721,6 +4156,10 @@
             "type": {
               "const": "status"
             },
+            "linkGroup": {
+              "type": "string",
+              "description": "联动分组：与同组图表/指标悬停或点击联动（crossFilter）"
+            },
             "items": {
               "type": "array",
               "items": {
@@ -3749,6 +4188,10 @@
           "properties": {
             "type": {
               "const": "list"
+            },
+            "linkGroup": {
+              "type": "string",
+              "description": "联动分组：与同组图表/指标悬停或点击联动（crossFilter）"
             },
             "items": {
               "type": "array",
@@ -3859,6 +4302,27 @@
           "properties": {
             "type": {
               "const": "scene"
+            },
+            "preset": {
+              "type": "string",
+              "enum": [
+                "datacenter",
+                "park",
+                "line",
+                "energy",
+                "water"
+              ],
+              "description": "行业场景预设：datacenter 数据中心 / park 智慧园区 / line 智能产线 / energy 综合能源站 / water 智慧水厂；省略 nodes/links/center 时自动填充"
+            },
+            "camera": {
+              "type": "string",
+              "enum": [
+                "iso",
+                "oblique",
+                "front",
+                "top"
+              ],
+              "description": "2.5D 沙盘镜头预设：iso 等距（默认）/ oblique 斜视 / front 低视角 / top 俯视；设置后启用 2.5D 沙盘底座与白模体块"
             },
             "center": {
               "type": "object",
@@ -4756,6 +5220,28 @@
           "type": "integer",
           "minimum": 1
         },
+        "lookup": {
+          "type": "object",
+          "description": "维表映射：{ 输出字段: { from, map | dataset, default? } }；在过滤与分组前补充到源行"
+        },
+        "bucket": {
+          "type": [
+            "object",
+            "array"
+          ],
+          "description": "日期分桶：{ 输出字段: { from, unit: day|week|month|quarter|year|hour } } 或数组"
+        },
+        "window": {
+          "type": [
+            "object",
+            "array"
+          ],
+          "description": "窗口计算：环比 pctChange / 变化 change / 比率 ratio / 累计 cumsum / 移动平均 movingAvg / 排名 rank / 占比 share"
+        },
+        "topN": {
+          "type": "object",
+          "description": "TopN + 其他合并：{ n, by?, dir?, labelField?, otherLabel?, sumFields? }"
+        },
         "shape": {
           "type": "string",
           "enum": [
@@ -5118,6 +5604,10 @@
           "properties": {
             "type": {
               "const": "globe"
+            },
+            "beams": {
+              "type": "boolean",
+              "description": "是否显示地球边缘放射光柱 / 轨道弧线 / POI 外圈（默认 true；false 时关闭）"
             },
             "points": {
               "type": "array",

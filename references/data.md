@@ -433,3 +433,47 @@ node scripts/render.mjs screen.json --data data.json --audit-source user-data.md
 显示演示数据的页面，页脚会写「演示数据 · 用 --data 替换为真实数据」。交付给用户前，**要么替换真实数据，要么明确说明是演示数据**。
 
 用 `--no-demo` 可以关闭补齐；此时缺数据的图表会是空图，适合严格校验场景。
+
+## 数据体检 / 契约 / 差异（v8）
+
+```bash
+node bin/screen-gen.mjs data inspect raw.csv --out profile.json --md profile.md
+node bin/screen-gen.mjs data contract raw.csv --contract contract.json --json
+node bin/screen-gen.mjs data diff old.json new.json --key id --out diff.json
+```
+
+- **inspect**：字段类型推断（number/date/boolean/string/mixed/empty）、空值率、唯一值、数值范围、日期范围、主键候选、重复行、健康分与告警。
+- **contract**：`{ minRows?, maxRows?, unique?: ['id'], allowExtra?, fields: { 字段: { type, required, nullable, min, max, enum } } }`；`check --data-contract contract.json` 与 `deliver --data-contract` 会把它作为校验门禁（错误阻断、契约外字段告警）。
+- **diff**：指定 `--key` 做行级增/删/改（字段前后值）与字段结构变化；未指定时自动尝试 id/key/name 等唯一字段，否则按整行比较并给出提示。
+
+## derive 新算子（v8）
+
+```json
+{
+  "derive": {
+    "monthly": {
+      "source": "records",
+      "lookup": { "大区": { "from": "省份", "dataset": "dim", "key": "省份", "value": "大区", "default": "其他" } },
+      "bucket": { "月份": { "from": "日期", "unit": "month" }, "季度": { "from": "日期", "unit": "quarter" } },
+      "filter": { "月份": "{period}" },
+      "groupBy": ["大区", "月份"],
+      "sum": { "销售额": "销售额" },
+      "window": {
+        "环比": { "field": "销售额", "op": "pctChange", "orderBy": "月份", "partitionBy": "大区" },
+        "累计": { "field": "销售额", "op": "cumsum", "orderBy": "月份", "partitionBy": "大区" },
+        "移动均值": { "field": "销售额", "op": "movingAvg", "orderBy": "月份", "size": 3 },
+        "排名": { "field": "销售额", "op": "rank", "partitionBy": "月份" },
+        "占比": { "field": "销售额", "op": "share", "partitionBy": "月份" }
+      },
+      "sort": [{ "by": "月份" }, { "by": "大区" }]
+    },
+    "top5": { "source": "monthly", "topN": { "by": "销售额", "n": 5, "labelField": "大区", "otherLabel": "其他", "sumFields": ["销售额"] } }
+  }
+}
+```
+
+- `lookup`：维表映射（`map` 字典或 `dataset` 维表数组），在过滤/分组前补充到源行，分组输出也会带上维表列。
+- `bucket`：日期分桶 `day | week | month | quarter | year | hour`（支持 `YYYY-MM-DD`、`YYYY年M月D日`、`YYYYMMDD`、时间戳/Excel 序列号）。
+- `window`：`pctChange` 环比 / `change` 变化 / `ratio` 比率 / `cumsum` 累计 / `movingAvg` 移动平均 / `rank` 排名 / `share` 占比 / `runningMax` / `runningMin`；支持 `partitionBy` / `orderBy` / `offset` / `size` / `digits`。
+- `topN`：按 `by` 取前 N，其余行合并为 `otherLabel` 行（`sumFields` 求和）。
+- 可观测：`node bin/screen-gen.mjs derive screen.json --data data.json --explain` 输出每个派生集的输入/输出行数、步骤、耗时与告警；`applyDerives(..., { trace })` 同样返回 trace。

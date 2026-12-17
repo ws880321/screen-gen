@@ -13,8 +13,9 @@
  */
 
 import { getValue, setValue, unsetValue } from './edit-path.mjs'
+import { parsePath } from './bindings.mjs'
 
-const PATCH_KEYS = new Set(['$set', '$unset', '$merge', 'description'])
+const PATCH_KEYS = new Set(['$set', '$unset', '$merge', '$move', '$copy', '$insert', '$remove', 'description'])
 
 function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -33,8 +34,21 @@ export function validatePatch(patch) {
   const errors = []
   if (!isPlainObject(patch)) return ['patch.json 必须是对象']
   for (const key of Object.keys(patch)) {
-    if (!PATCH_KEYS.has(key)) errors.push(`patch.json 不支持的字段 "${key}"（可用：$set, $unset, $merge）`)
+    if (!PATCH_KEYS.has(key)) errors.push(`patch.json 不支持的字段 "${key}"（可用：$set, $unset, $merge, $move, $copy, $insert, $remove）`)
   }
+  const checkPairList = (key, value) => {
+    const list = Array.isArray(value) ? value : [value]
+    if (!isPlainObject(value) && !Array.isArray(value)) { errors.push(`${key} 必须是 {from,to} 或数组`); return }
+    for (const item of list) {
+      if (!isPlainObject(item) || typeof item.from !== 'string' || typeof item.to !== 'string') errors.push(`${key} 每项必须是 {from,to} 路径对象`)
+    }
+  }
+  if (patch.$move !== undefined) checkPairList('$move', patch.$move)
+  if (patch.$copy !== undefined) checkPairList('$copy', patch.$copy)
+  if (patch.$remove !== undefined && (!Array.isArray(patch.$remove) || patch.$remove.some(item => typeof item !== 'string'))) {
+    errors.push('$remove 必须是路径字符串数组')
+  }
+  if (patch.$insert !== undefined && !isPlainObject(patch.$insert)) errors.push('$insert 必须是 { 路径: 值 | 值数组 } 对象')
   if (patch.$set !== undefined && !isPlainObject(patch.$set)) errors.push('$set 必须是 { 路径: 值 } 对象')
   if (patch.$unset !== undefined && (!Array.isArray(patch.$unset) || patch.$unset.some(item => typeof item !== 'string'))) {
     errors.push('$unset 必须是路径字符串数组')
@@ -99,6 +113,56 @@ export function applySpecPatch(doc, patch, options = {}) {
       }
       applied += 1
     }
+  }
+
+  const pairList = value => (Array.isArray(value) ? value : value ? [value] : [])
+  for (const expr of patch.$remove || []) {
+    const result = unsetValue(updated, expr)
+    if (result.error) errors.push(`$remove ${expr}: ${result.error}`)
+    else applied += 1
+  }
+  for (const pair of pairList(patch.$move)) {
+    const found = getValue(updated, pair.from)
+    if (found.error) { errors.push(`$move ${pair.from}: ${found.error}`); continue }
+    const removed = unsetValue(updated, pair.from)
+    if (removed.error) { errors.push(`$move ${pair.from}: ${removed.error}`); continue }
+    const written = setValue(updated, pair.to, found.value)
+    if (written.error) errors.push(`$move ${pair.to}: ${written.error}`)
+    else applied += 1
+  }
+  for (const pair of pairList(patch.$copy)) {
+    const found = getValue(updated, pair.from)
+    if (found.error) { errors.push(`$copy ${pair.from}: ${found.error}`); continue }
+    const written = setValue(updated, pair.to, JSON.parse(JSON.stringify(found.value)))
+    if (written.error) errors.push(`$copy ${pair.to}: ${written.error}`)
+    else applied += 1
+  }
+  for (const [expr, value] of Object.entries(patch.$insert || {})) {
+    const parsed = parsePath(expr)
+    if (parsed.error) { errors.push(`$insert ${expr}: ${parsed.error}`); continue }
+    const parts = parsed.parts
+    const last = parts[parts.length - 1]
+    if (typeof last === 'number') {
+      // 指定下标插入到数组
+      const parentFound = getValue(updated, parts.slice(0, -1).join('.'))
+      if (parentFound.error || !Array.isArray(parentFound.value)) { errors.push(`$insert ${expr}: 父节点不是数组`); continue }
+      if (last > parentFound.value.length) { errors.push(`$insert ${expr}: 下标越界`); continue }
+      const items = Array.isArray(value) ? value : [value]
+      parentFound.value.splice(last, 0, ...JSON.parse(JSON.stringify(items)))
+      applied += 1
+      continue
+    }
+    const found = getValue(updated, expr)
+    if (found.error) {
+      const written = setValue(updated, expr, JSON.parse(JSON.stringify(value)))
+      if (written.error) errors.push(`$insert ${expr}: ${written.error}`)
+      else applied += 1
+      continue
+    }
+    if (!Array.isArray(found.value)) { errors.push(`$insert ${expr}: 目标不是数组`); continue }
+    const items = Array.isArray(value) ? value : [value]
+    for (const item of items) found.value.push(JSON.parse(JSON.stringify(item)))
+    applied += 1
   }
 
   return { doc: updated, errors, applied }

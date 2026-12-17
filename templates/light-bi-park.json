@@ -1,0 +1,254 @@
+{
+  "version": "1.0",
+  "title": "轻量园区 · 运营总览",
+  "subtitle": "SMART PARK OPERATIONS BI",
+  "theme": {
+    "preset": "light-bi"
+  },
+  "header": {
+    "style": "chevron"
+  },
+  "brandKit": {
+    "name": "星河园区",
+    "nameEn": "STARLIGHT PARK",
+    "font": "humanist",
+    "colors": {
+      "primary": "#4f46e5",
+      "secondary": "#0369a1"
+    }
+  },
+  "fx": "calm",
+  "layout": {
+    "type": "col",
+    "gap": 12,
+    "children": [
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.24,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "pk-k1",
+            "title": "入驻企业",
+            "value": 186,
+            "unit": "家",
+            "delta": 3.2,
+            "deltaLabel": "较上月"
+          },
+          {
+            "type": "kpi",
+            "id": "pk-k2",
+            "title": "当日客流",
+            "value": 12460,
+            "unit": "人",
+            "delta": 6.8,
+            "deltaLabel": "较昨日"
+          },
+          {
+            "type": "kpi",
+            "id": "pk-k3",
+            "title": "综合能耗",
+            "value": 4820,
+            "unit": "kWh",
+            "delta": -2.4,
+            "deltaLabel": "较昨日",
+            "deltaGood": true
+          },
+          {
+            "type": "kpi",
+            "id": "pk-k4",
+            "title": "设备在线率",
+            "value": 98.6,
+            "unit": "%",
+            "delta": 0.4,
+            "deltaLabel": "较上周"
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 1,
+        "children": [
+          {
+            "type": "map",
+            "id": "pk-map",
+            "title": "园区分布",
+            "weight": 1.35,
+            "mapSkin": "dots",
+            "map3d": "extrude",
+            "regions": [
+              {
+                "name": "广东",
+                "value": 86
+              },
+              {
+                "name": "江苏",
+                "value": 72
+              },
+              {
+                "name": "浙江",
+                "value": 64
+              },
+              {
+                "name": "四川",
+                "value": 48
+              }
+            ],
+            "points": [
+              {
+                "name": "深圳",
+                "value": 82
+              },
+              {
+                "name": "杭州",
+                "value": 66
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "weight": 0.9,
+            "gap": 12,
+            "children": [
+              {
+                "type": "chart",
+                "id": "pk-chart",
+                "title": "近 24 小时客流",
+                "kind": "bar",
+                "weight": 0.55,
+                "categories": [
+                  "00",
+                  "04",
+                  "08",
+                  "12",
+                  "16",
+                  "20"
+                ],
+                "series": [
+                  {
+                    "name": "客流",
+                    "data": [
+                      120,
+                      86,
+                      420,
+                      760,
+                      680,
+                      320
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "rank",
+                "id": "pk-rank",
+                "title": "楼宇能耗排行",
+                "weight": 0.45,
+                "items": [
+                  {
+                    "name": "A 座办公楼",
+                    "value": 88
+                  },
+                  {
+                    "name": "B 座研发楼",
+                    "value": 76
+                  },
+                  {
+                    "name": "C 座展厅",
+                    "value": 58
+                  },
+                  {
+                    "name": "D 座配套",
+                    "value": 42
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.3,
+        "children": [
+          {
+            "type": "status",
+            "id": "pk-status",
+            "title": "楼宇状态",
+            "weight": 1,
+            "items": [
+              {
+                "name": "A 座",
+                "status": "online",
+                "detail": "运行正常"
+              },
+              {
+                "name": "B 座",
+                "status": "online",
+                "detail": "运行正常"
+              },
+              {
+                "name": "C 座",
+                "status": "warning",
+                "detail": "空调负荷偏高"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "id": "pk-table",
+            "title": "今日工单",
+            "weight": 1.2,
+            "columns": [
+              {
+                "key": "name",
+                "label": "工单"
+              },
+              {
+                "key": "value",
+                "label": "数量",
+                "align": "right"
+              },
+              {
+                "key": "status",
+                "label": "状态"
+              }
+            ],
+            "rows": [
+              {
+                "name": "设备巡检",
+                "value": 36,
+                "status": "完成"
+              },
+              {
+                "name": "报修处理",
+                "value": 12,
+                "status": "处理中"
+              },
+              {
+                "name": "保洁任务",
+                "value": 28,
+                "status": "完成"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "id": "pk-list",
+            "title": "园区通知",
+            "weight": 1,
+            "items": [
+              {
+                "level": "info",
+                "time": "09:10",
+                "text": "下午 14:00 进行消防演练"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

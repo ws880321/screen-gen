@@ -132,6 +132,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 整屏或组件级加 `"density": "compact"` 可进一步收紧标题栏、内边距与指标格间距。
 面板边框可用 `frame` 切换：`glass` 玻璃（默认）/ `technical` 细双线切角 / `minimal` 单线极简 / `hud` 双线切角 + 角标。
+面板装饰可用 `decor: "wing-frame"`（v8）：切角包边 + 顶部渐隐标题带 + 左侧侧向光带 + 底部收边，替代通用圆角玻璃；只在显式设置该字段的组件上注入样式，不影响其他面板。
 
 ### rank 双列
 
@@ -146,6 +147,29 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - `groups` 每组独立编号，最多 3 列；不写 `groups` 时保持单列 `items`。
 
 ### chart 补充
+### 面板级局部状态 `localState`（chart）
+
+面板内部可声明 `localState` 切换多个视图，不参与全局 `state.axes` 笛卡尔积：
+
+```json
+{
+  "type": "chart", "id": "cap", "title": "能力生态调用频次", "kind": "bar",
+  "categories": ["技能调用次数", "插件调用次数"],
+  "series": [{ "name": "调用", "data": [10, 8] }],
+  "localState": {
+    "default": "categories", "backLabel": "返回类目", "tabs": true,
+    "options": [
+      { "value": "categories", "label": "类目", "triggers": { "技能调用次数": "skill" } },
+      { "value": "skill", "label": "技能", "widget": { "kind": "horizontalBar", "categories": ["问答"], "series": [{ "name": "技能", "data": [6] }] } }
+    ]
+  }
+}
+```
+
+- 每个 option 可覆盖任意 chart 字段（`kind/categories/series/items/unit/max/legend` 等）；`triggers` 把图表类目点击映射到目标视图；
+- `tabs:false` 时仅通过类目点击进入、返回按钮回到 `default`；
+- 局部状态运行时负责切换可见性、ARIA、图表 resize 与返回按钮，不增加全局状态组合数。
+
 
 - `labelMode: "callout"`：饼/环图用外置引线标签（名称 + 占比），适合大环图。
 - `labelMode: "outside"`：漏斗图外置标签。
@@ -185,7 +209,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 ### scene / figure
 
-- `scene`：中心平台 + 图标节点 + 连线，适合数据中台、产业链、生态关系；节点 `x/y` 为面板内百分比，省略时环形均分。
+- `scene`：中心平台 + 图标节点 + 连线，适合数据中台、产业链、生态关系；节点 `x/y` 为面板内百分比，省略时环形均分。v8 新增行业预设 `preset: "datacenter" | "park" | "line" | "energy" | "water"`（自动填充中心、节点、连线与数值）与镜头 `camera: "iso" | "oblique" | "front" | "top"`，启用 2.5D 斜视沙盘底座、白模体块与发光描边；显式 `nodes/links/center` 优先于预设。
 - `figure`：人物轮廓 + 四周指标，适合游客画像、人员态势；`points[].x/y` 同样是百分比。
 
 ## hero
@@ -411,7 +435,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   - `points` 渲染为 3D 打点：`three.poi` 支持 `shape` / `plane`（`billboard` / `ground`）/ `size` / `color` / `label` / `hover`，其余写法同 three-map-3d POI。
   - `bars` 渲染为 3D 柱图：`three.bar` 支持 `heightField` / `heightRange` / `shape`（`cylinder` / `box`）/ `width` / `color` / `topColor` / `scale`。
   - `three.effects` 直接使用 three-map-3d 效果插件：`hexgrid`（蜂窝背景）、`contour`（轮廓高亮 + 点阵）、`outline`、`mirror`、`aura`、`grid`，传 `false` 关闭。
-  - `pulse` / `heatmap` / `links` / `callout` / `metrics` / `pieces` / `topChange` / `basemap:"tiles"` 仍会告警并忽略；实例与相机在状态切换间保留，换省图时复用实例并恢复俯仰。
+  - `links` → 3D 飞线（`flyline`）、`pulse` → 告警圆环 POI（`three.pulse`）、`heatmap` → 地面热力层（`effects.heatmap` / `three.heatmap`）、`callout` → 常驻标注 POI（`three.callout`）；WebGL 不可用/初始化失败/上下文丢失时降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）；`metrics` / `pieces` / `topChange` / `basemap:"tiles"` 仍会告警并忽略；实例与相机在状态切换间保留，换省图时复用实例并恢复俯仰。
   - 大屏单文件较大时用 `render --assets shared` 或 `deliver --assets shared`，把 ECharts / geo / three 放到 `assets/`，HTML 从 MB 级降到几百 KB。
 - **字段映射**：已有 `records` / `datasets` 时可直接写 `source`，把行映射成点位/热力/区域，不必先手工转 `points`：
   ```json
@@ -497,11 +521,12 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 ## globe
 
-- 主视觉地球：用简化大洲轮廓生成陆地/海洋点阵，带外轨椭圆、星空、球体辉光与城市标签；`points` 写经纬度或 `[lng, lat, 权重]`，`arcs` 用 `{from:[lng,lat], to:[lng,lat], value}` 画飞线；`hud` 显示底部指标胶囊。
+- 主视觉地球：用简化大洲轮廓生成陆地/海洋点阵，带外轨椭圆、星空、球体辉光与城市标签；`points` 写经纬度或 `[lng, lat, 权重]`，`arcs` 用 `{from:[lng,lat], to:[lng,lat], value}` 画飞线；`hud` 显示底部指标胶囊。v8 默认增加边缘放射光柱、轨道弧线与 POI 旋转外圈（`beams:false` 可关闭）。
 
 ## scene
 
 - 主视觉场景：自动生成透视地面、平台环、中心枢纽与节点卡片（序号/图标/数值/进度条），`links` 上附流动数据包；节点可显式写 `x` / `y`（百分比）做非对称纵深排布，未写时按椭圆轨道错落布局。
+- 行业预设（v8）：`preset:"datacenter"` 数据中心 / `park` 智慧园区 / `line` 智能产线 / `energy` 综合能源站 / `water` 智慧水厂；写 `preset` 或 `camera` 即启用 2.5D 沙盘底座 + 白模体块，镜头可选 `iso`（默认）/ `oblique` / `front` / `top`。
 
 ## hero
 
@@ -549,7 +574,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 
 ## 新增主视觉与组件（v2）
 
-- **地球 `globe`**：纯展示型离线 SVG 球体，支持 `points`（`{name,value:[lng,lat,weight]}` 或 `{name,lng,lat,value}`）、`arcs`（`{from:[lng,lat],to:[lng,lat],value?}`）、`color` / `color2`、`autoRotate`。适合全球安全态势、网络攻击、全球业务分布；不做点击下钻。球体默认不显示面板标题栏（`title` 只作 aria-label），需要标题时写 `titleBar:true`；`bleed` 地图同理。
+- **地球 `globe`**：纯展示型离线 SVG 球体，支持 `points`（`{name,value:[lng,lat,weight]}` 或 `{name,lng,lat,value}`）、`arcs`（`{from:[lng,lat],to:[lng,lat],value?}`）、`color` / `color2`、`autoRotate`、`beams`（默认开启边缘放射光柱/轨道弧线/POI 外圈）。适合全球安全态势、网络攻击、全球业务分布；不做点击下钻。球体默认不显示面板标题栏（`title` 只作 aria-label），需要标题时写 `titleBar:true`；`bleed` 地图同理。
 - **媒体卡 `media`**：`src` + `title` + `text` + `meta` + `layout:"left|right"`，用于通知公告、新闻图卡、监控缩略图。本地图片会走 `assets/media` 打包。
 - **数字选择条 `selector`**：`items[{label,value,active?,axis?}]`，横向数字/选项条，适合参考图式指标切换。
 - **底部导航 `dock`**：`items[{label,icon,active?,axis?,value?}]`，渲染圆形图标导航；带 `axis/value` 时沿用状态轴点击。

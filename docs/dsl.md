@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`0153121b0a7929b7c62b12c2c64d645285bdd929a425182ce7d38c3a79f23150`
+> DSL 版本：`1.0` · schema sha256：`ee29ae2496eb5decf595fe8f5708bf97f5f9225db265ce75c023425b9b032788`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -29,8 +29,11 @@
 | `version` | 是 | `"1.0"` | DSL 版本，当前为字符串 "1.0" |
 | `title` | 是 | `string` | 大屏标题 |
 | `subtitle` | 否 | `string` | 副标题，通常是英文 |
-| `titleStyle` | 否 | `tick` / `underline` / `capsule` / `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` | 面板标题形态 tick/underline/capsule；也可写标题栏风格包 banner-wing / bevel-ribbon / line-glow / metal / light-clean / twin-overlay（等价 header.style） |
+| `titleStyle` | 否 | `tick` / `underline` / `capsule` / `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` / `wing` / `hud-frame` / `chevron` | 面板标题形态 tick/underline/capsule；也可写标题栏风格包 banner-wing / bevel-ribbon / line-glow / metal / light-clean / twin-overlay / wing / hud-frame / chevron（等价 header.style） |
 | `density` | 否 | `comfortable` / `compact` | 整屏密度：compact 收紧标题栏、内边距与指标格间距 |
+| `interaction` | 否 | `object` | 声明式交互（v8）：筛选条 / 点击联动 / 多级下钻路径 / 深链与展示模式 |
+| `brandKit` | 否 | `object` | 品牌套件（v8）：品牌色/名称/Logo/字体映射到主题与头部，只填显式字段的空缺 |
+| `fonts` | 否 | array<`object`> | 可选自定义字体子集：离线内联 @font-face（本地文件或 data URI），license 记录授权用于产物 meta 溯源 |
 | `decor` | 否 | `auto` / `none` / `grid` / `star` / `radar` / `mechanical` / `hex-grid` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框 |
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
@@ -115,6 +118,7 @@
 | `title` | 否 | `string` |  |
 | `titleBar` | 否 | `boolean` | 是否显示面板标题栏。globe 与 bleed 底图默认不显示（标题仍用于 aria-label），写 true 可恢复 |
 | `frame` | 否 | `glass` / `technical` / `minimal` / `hud` | 面板边框语言：glass 玻璃、technical 细双线切角、minimal 单线极简、hud 双线切角角标 |
+| `decor` | 否 | `default` / `wing-frame` | 面板装饰：wing-frame 切角包边 + 侧向光带 + 底部收边（替代通用圆角玻璃） |
 | `emptyText` | 否 | `string` | 无数据时显示的主文案，默认“暂无数据” |
 | `emptyHint` | 否 | `string` | 无数据时的补充说明；单值 null 时也会作为 -- 下方的解释 |
 | `emptyTone` | 否 | `ok` / `warn` / `bad` / `info` | 空态语义色：无预警用 ok，无滞后用 ok，接口异常用 warn/bad |
@@ -212,6 +216,7 @@
 | `tabs` | 否 | `panelTabList` |  |
 | `autoAnnotate` | 否 | `boolean` | 大面板单序列趋势图自动补峰值/谷值标注；显式 annotations 或 false 时关闭 |
 | `annotations` | 否 | array<`object`> | 数据叙事标注：自动峰值/谷值、目标线、阈值线、异常点 |
+| `localState` | 否 | `object` | 面板级局部状态：在单个面板内切换视图（不参与全局 state 笛卡尔积）；支持页签切换与图表类目点击下钻 |
 
 #### chart.nodes
 
@@ -249,6 +254,24 @@
 | `color` | 否 | `string` |  |
 | `direction` | 否 | `above` / `below` | anomaly 判定方向，默认 above |
 
+#### chart.localState
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `default` | 否 | `string` | 默认视图 option value，默认使用第一个 option |
+| `backLabel` | 否 | `string` | 非默认视图返回按钮文案，默认「返回」 |
+| `tabs` | 否 | `boolean` | 是否显示视图切换按钮，默认 true；false 时仅靠图表类目触发与返回按钮 |
+| `options` | 否 | array<`object`> |  |
+
+#### chart.localState.options
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `value` | 否 | `string` |  |
+| `label` | 否 | `string` |  |
+| `triggers` | 否 | `object` | 图表类目名 → 目标 option value 的点击下钻映射 |
+| `widget` | 否 | `object` | 该视图覆盖的 chart 字段（kind/title/categories/series/items/unit/max/legend 等） |
+
 ### map
 
 > 需要标题 · 需要数据 · 最小尺寸 380×280
@@ -269,7 +292,7 @@
 | `basemap` | 否 | `vector` / `none` / `tiles` | 底图：vector 内置边界（默认）/ none 只画数据点线 / tiles 本地 XYZ 瓦片（需 --assets shared，单文件降级 vector） |
 | `tiles` | 否 | `string` | 本地 XYZ 瓦片目录（相对 screen.json），仅 basemap=tiles 且 --assets shared 时使用 |
 | `tileZoom` | 否 | `number` | 瓦片缩放级别，默认 4 |
-| `mapSkin` | 否 | `neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert` | 地图皮肤：neon/terrain/glass/light/paper/industrial/hologram/alert，省略时跟随主题 mapSkin |
+| `mapSkin` | 否 | `neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert` / `dots` / `sandbox` / `neon-grid` | 地图皮肤：neon/terrain/glass/light/paper/industrial/hologram/alert/dots 浅色点阵/sandbox 斜视沙盘/neon-grid 霓虹路网，省略时跟随主题 mapSkin |
 | `mapHero` | 否 | `boolean` | 地图主视觉模式：去掉卡片框并按舞台主视觉渲染（配合 stage/bleed 使用） |
 | `map3d` | 否 | `extrude` | 伪 3D 拉伸：多层 geo 偏移 + 阴影，纯 2D 离线实现（暂不支持 roam） |
 | `engine` | 否 | `echarts` / `three` | 地图渲染引擎：echarts 默认伪 3D；three 真 3D 区县挤出（离线单文件约 +945 KB，仅支持 regions 着色） |
@@ -320,6 +343,10 @@
 | `effects` | 否 | `object` | three-map-3d 效果插件：contour（轮廓高亮+点阵）/ hexgrid（蜂窝背景）/ outline / mirror / aura / grid，传 false 关闭 |
 | `poi` | 否 | `object` | points 的 3D 打点配置：shape / plane / size / color / label / hover，写法同 three-map-3d POI |
 | `bar` | 否 | `object` | bars 的 3D 柱图配置：heightField / heightRange / shape / width / color / topColor / scale |
+| `flyline` | 否 | `object` | links 的 3D 飞线配置：baseColor / headColor / baseWidth / headWidth / trailLength / duration / curvature / altitude；false 关闭 |
+| `pulse` | 否 | `object` | pulse 告警点的 3D 圆环配置：shape / size / color（默认主题 bad）；false 关闭 |
+| `heatmap` | 否 | `object` | heatmap 的 3D 地面热力图配置：radius / opacity / colors / resolution（effects.heatmap）；false 关闭 |
+| `callout` | 否 | `object` | callout 的 3D 常驻标注配置：shape / size / color（默认主题 accent）；false 关闭 |
 | `background` | 否 | `string` | 三维场景背景色；省略或 transparent 时透出面板/地图皮肤 CSS 材质层 |
 | `ambientLight` | 否 | `number` | 环境光强度，默认约 1.1 |
 | `directionalLight` | 否 | `number` | 主方向光强度，默认约 1.6 |
@@ -455,6 +482,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"globe"` |  |
+| `beams` | 否 | `boolean` | 是否显示地球边缘放射光柱 / 轨道弧线 / POI 外圈（默认 true；false 时关闭） |
 | `points` | 否 | array<`object`> | 地球点位：{name,value:[lng,lat,weight]} 或 {name,lng,lat,value} |
 | `arcs` | 否 | array<`object`> | 球面飞线：{from:[lng,lat],to:[lng,lat],value?,color?} |
 | `color` | 否 | `string` | 主色 |
@@ -477,6 +505,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"rank"` |  |
+| `linkGroup` | 否 | `string` | 联动分组：与同组图表/指标悬停或点击联动（crossFilter） |
 | `drill` | 否 | `string` | 点击排行项时写入的状态轴名 |
 | `items` | 否 | array<`item`> |  |
 | `groups` | 否 | array<`object`> | 双列/三列排行，每组独立编号，适合商品榜 + 地域榜并排 |
@@ -499,6 +528,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"table"` |  |
+| `linkGroup` | 否 | `string` | 联动分组：与同组图表/指标悬停或点击联动（crossFilter） |
 | `columns` | 否 | `tableColumns` |  |
 | `rows` | 否 | array<`object`> |  |
 | `scroll` | 否 | `marquee` / `paged` / `none` / `auto` | 表格滚动方式：marquee 连续滚动 / paged 翻页 / none 只显示前 N 条 |
@@ -655,6 +685,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"status"` |  |
+| `linkGroup` | 否 | `string` | 联动分组：与同组图表/指标悬停或点击联动（crossFilter） |
 | `items` | 否 | array<`item`> |  |
 | `columns` | 否 | `number` |  |
 
@@ -665,6 +696,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"list"` |  |
+| `linkGroup` | 否 | `string` | 联动分组：与同组图表/指标悬停或点击联动（crossFilter） |
 | `items` | 否 | array<`item`> |  |
 
 ### flow
@@ -684,6 +716,8 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"scene"` |  |
+| `preset` | 否 | `datacenter` / `park` / `line` / `energy` / `water` | 行业场景预设：datacenter 数据中心 / park 智慧园区 / line 智能产线 / energy 综合能源站 / water 智慧水厂；省略 nodes/links/center 时自动填充 |
+| `camera` | 否 | `iso` / `oblique` / `front` / `top` | 2.5D 沙盘镜头预设：iso 等距（默认）/ oblique 斜视 / front 低视角 / top 俯视；设置后启用 2.5D 沙盘底座与白模体块 |
 | `center` | 否 | `object` |  |
 | `nodes` | 否 | array<`object`> |  |
 | `links` | 否 | array<array<`string`> \| `object`> |  |
@@ -977,6 +1011,10 @@
 | `pluck` | 否 | `string` |  |
 | `sort` | 否 | `object` \| array<—> |  |
 | `limit` | 否 | `integer` |  |
+| `lookup` | 否 | `object` | 维表映射：{ 输出字段: { from, map \| dataset, default? } }；在过滤与分组前补充到源行 |
+| `bucket` | 否 | object \| array | 日期分桶：{ 输出字段: { from, unit: day\|week\|month\|quarter\|year\|hour } } 或数组 |
+| `window` | 否 | object \| array | 窗口计算：环比 pctChange / 变化 change / 比率 ratio / 累计 cumsum / 移动平均 movingAvg / 排名 rank / 占比 share |
+| `topN` | 否 | `object` | TopN + 其他合并：{ n, by?, dir?, labelField?, otherLabel?, sumFields? } |
 | `shape` | 否 | `rows` / `object` / `series` / `map` / `scope` / `tree` |  |
 | `category` | 否 | `string` | shape=series 时的分类字段 |
 | `series` | 否 | `object` | shape=series 时的系列映射：{ 系列名: 字段名 }；省略则自动取数值列 |
@@ -996,6 +1034,108 @@
 | `dir` | 否 | `asc` / `desc` |  |
 
 ## 嵌套结构与其它字段
+
+### interaction
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `filterBar` | 否 | `boolean` \| array<`object`> | 筛选条：true 使用顶层 filters，或直接提供 filters 数组（自动生成 state.axes 与头部控件） |
+| `crossFilter` | 否 | `boolean` \| `string` \| `object` | 点击/悬停联动：true 或组名，或 { group, targets?: [widgetId] }；自动给图表/排行/指标/地图/表格接 linkGroup |
+| `drillPath` | 否 | array<`string`> \| `object` | 多级下钻路径：轴名数组（按顺序自动补 control:drill 与 parent 链），或 { axes, map?, rank?, table?, field? } |
+| `deepLink` | 否 | `boolean` | 筛选/排序/分页/选中项写入 URL hash（默认 true） |
+| `embed` | 否 | `boolean` | 嵌入模式：?embed=1 或开启后隐藏头部/页脚/侧栏外壳 |
+| `kiosk` | 否 | `boolean` \| `object` | 大屏值守模式：?kiosk=1 或开启后按 intervalMs 自动轮播主页面轴 |
+| `multiSelect` | 否 | `boolean` \| `object` | 多选对比：Ctrl/⌘ 点击行加入对比条，选中项写入 URL（max 默认 4） |
+
+#### interaction.crossFilter
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `group` | 否 | `string` |  |
+| `targets` | 否 | array<`string`> |  |
+
+#### interaction.drillPath
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `axes` | 否 | array<`string`> |  |
+| `map` | 否 | `string` |  |
+| `rank` | 否 | `string` |  |
+| `table` | 否 | `string` |  |
+| `field` | 否 | `string` |  |
+
+#### interaction.kiosk
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `intervalMs` | 否 | `number` |  |
+
+#### interaction.multiSelect
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `max` | 否 | `integer` |  |
+
+### brandKit
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` | 品牌/机构名称，作为 header.brand 的兜底（显式 header.brand 优先） |
+| `nameEn` | 否 | `string` | 品牌英文名，作为 header.titleEn 的兜底 |
+| `logo` | 否 | `string` | 品牌 Logo 图片地址（本地/data URI），作为 header.logo 的兜底 |
+| `mode` | 否 | `dark` / `light` | 品牌色对应的深浅模式提示（仅当未写 theme/preset/mode 时生效） |
+| `colors` | 否 | `object` | 品牌色映射到主题 token（只填空缺，显式 theme 优先）：primary/secondary/success/warning/danger/background/surface 或直接写 accent/bg/panel/border 等 |
+| `font` | 否 | `modern` / `editorial` / `industrial` / `hud` / `humanist` \| `object` | 品牌字体：预设 modern/editorial/industrial/hud/humanist，或 {body,heading,numeric,display} 字体栈 |
+
+#### brandKit.colors
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `primary` | 否 | `string` |  |
+| `secondary` | 否 | `string` |  |
+| `accent` | 否 | `string` |  |
+| `accent2` | 否 | `string` |  |
+| `success` | 否 | `string` |  |
+| `ok` | 否 | `string` |  |
+| `danger` | 否 | `string` |  |
+| `bad` | 否 | `string` |  |
+| `warning` | 否 | `string` |  |
+| `warn` | 否 | `string` |  |
+| `background` | 否 | `string` |  |
+| `surface` | 否 | `string` |  |
+| `surface2` | 否 | `string` |  |
+| `bg` | 否 | `string` |  |
+| `bg2` | 否 | `string` |  |
+| `panel` | 否 | `string` |  |
+| `panel2` | 否 | `string` |  |
+| `border` | 否 | `string` |  |
+| `text` | 否 | `string` |  |
+| `text2` | 否 | `string` |  |
+| `muted` | 否 | `string` |  |
+| `grid` | 否 | `string` |  |
+| `glow` | 否 | `string` |  |
+| `info` | 否 | `string` |  |
+| `neutral` | 否 | `string` |  |
+
+#### brandKit.font
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `body` | 否 | `string` |  |
+| `heading` | 否 | `string` |  |
+| `numeric` | 否 | `string` |  |
+| `display` | 否 | `string` |  |
+
+### fonts
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `family` | 否 | `string` | font-family 名称（需与 brandKit.font / theme.font 中引用的名称一致） |
+| `src` | 否 | `string` | 字体子集文件相对路径或 data:font/woff2;base64,... |
+| `weight` | 否 | string \| number | 字重，默认 400 |
+| `style` | 否 | `normal` / `italic` / `oblique` |  |
+| `license` | 否 | `string` | 授权标识，如 OFL-1.1 / MIT / Apache-2.0 |
+| `unicodeRange` | 否 | `string` | 可选 unicode-range 子集范围 |
 
 ### themePanel
 
@@ -1019,7 +1159,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `layout` | 否 | `center` / `left` | center 默认居中标题；left 标题左对齐，配合 nav:"center" 做“标题左 / 页签中 / 时钟右” |
-| `style` | 否 | `auto` / `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` | 标题栏风格包；auto/省略时跟随主题 titleBar 默认风格 |
+| `style` | 否 | `auto` / `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` / `wing` / `hud-frame` / `chevron` | 标题栏风格包；auto/省略时跟随主题 titleBar 默认风格。wing 切角翼 / hud-frame HUD 框 / chevron 斜切底板 + 刻度条 |
 | `brand` | 否 | `string` | 标题前的品牌/单位标识文字 |
 | `logo` | 否 | `string` | 品牌 Logo 图片地址（本地/data URI，离线打包） |
 | `titleEn` | 否 | `string` | 标题英文小字分层 |
@@ -1224,9 +1364,10 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `preset` | 否 | `deep-space` / `deep-sea-cyan` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` / `graphite-green` / `deep-blue-gold` / `light-ocean` / `light-paper` / `light-industrial` |  |
+| `preset` | 否 | `deep-space` / `deep-sea-cyan` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` / `graphite-green` / `deep-blue-gold` / `light-ocean` / `light-paper` / `light-industrial` / `indigo-orange` / `teal-violet` / `navy-cyan` / `light-bi` |  |
 | `mode` | 否 | `dark` / `light` |  |
 | `chrome` | 否 | `classic` / `hud` | 面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨 |
+| `surface` | 否 | `solid` / `translucent` / `glass` | 透明度阶梯：solid 实色面板 / translucent 半透明（暗色 0.55–0.75，浅色 ≥0.9）/ glass 通透玻璃；统一驱动 panel / panel2 / border / grid / glow 的 alpha |
 | `id` | 否 | `string` |  |
 | `label` | 否 | `string` |  |
 | `bg` | 否 | `string` |  |
@@ -1247,8 +1388,8 @@
 | `info` | 否 | `string` | 语义色：信息 |
 | `neutral` | 否 | `string` | 中性色 |
 | `family` | 否 | `dark-command` / `light-editorial` / `digital-twin` | 主题族：深色指挥 / 浅色编辑 / 数字孪生 |
-| `mapSkin` | 否 | `neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert` | 地图皮肤 |
-| `titleBar` | 否 | `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` | 默认标题栏风格 |
+| `mapSkin` | 否 | `neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert` / `dots` / `sandbox` / `neon-grid` | 地图皮肤：neon / terrain / glass / light / paper / industrial / hologram / alert / dots 浅色点阵 / sandbox 斜视沙盘 / neon-grid 霓虹路网 |
+| `titleBar` | 否 | `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` / `wing` / `hud-frame` / `chevron` | 默认标题栏风格 |
 | `panelFrame` | 否 | `glass` / `hud` / `minimal` / `print` / `industrial` | 默认面板框风格 |
 | `motion` | 否 | `calm` / `standard` / `intense` | 推荐动效强度 |
 | `font` | 否 | `string` |  |
@@ -1463,7 +1604,7 @@
 
 ## 主题
 
-规范主题：`deep-space`、`deep-sea-cyan`、`gov-steady`、`light-business`、`light-ocean`、`light-paper`、`light-industrial`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`、`graphite-green`、`deep-blue-gold`
+规范主题：`deep-space`、`deep-sea-cyan`、`gov-steady`、`light-business`、`light-ocean`、`light-paper`、`light-industrial`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`、`graphite-green`、`deep-blue-gold`、`indigo-orange`、`teal-violet`、`navy-cyan`、`light-bi`
 
 旧 id 仍可解析为别名：
 

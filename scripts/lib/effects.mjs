@@ -36,6 +36,10 @@ export const FX_DEFAULTS = {
   'deep-sea-cyan': 'intense',
   'graphite-green': 'standard',
   'deep-blue-gold': 'intense',
+  'indigo-orange': 'intense',
+  'teal-violet': 'intense',
+  'navy-cyan': 'intense',
+  'light-bi': 'calm',
 }
 
 export function resolveFx(doc, theme) {

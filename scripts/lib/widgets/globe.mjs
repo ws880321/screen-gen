@@ -77,12 +77,42 @@ function Globe(node, rect, ctx) {
   }).filter(Boolean)
   const labelCount = Math.min(projected.length, 4)
   const labeled = new Set(projected.slice().sort((a, b) => b.weight - a.weight).slice(0, labelCount).map(item => item.i))
+  const fxOn = node.beams !== false
   const pointSvg = projected.map(({ p, q, i, weight }) => {
     const label = labeled.has(i) && p.name
       ? `<text class="globe-point-label" x="${(q.x + 13).toFixed(1)}" y="${(q.y - 9).toFixed(1)}">${String(p.name).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`
       : ''
-    return `<g class="globe-point"><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(4 + Math.min(6, weight / 10)).toFixed(1)}" fill="${color}" opacity=".94"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="10" fill="none" stroke="${color}" stroke-opacity=".36"><animate attributeName="r" values="6;19;6" dur="${2.4 + (i % 3) * 0.4}s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".5;0;.5" dur="${2.4 + (i % 3) * 0.4}s" repeatCount="indefinite"/></circle>${label}</g>`
+    const outerRing = fxOn
+      ? `<circle class="globe-ring-outer" cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="17" fill="none" stroke="${color}" stroke-opacity=".5" stroke-width="1.1" stroke-dasharray="3 5"><animateTransform attributeName="transform" type="rotate" from="0 ${q.x.toFixed(1)} ${q.y.toFixed(1)}" to="360 ${q.x.toFixed(1)} ${q.y.toFixed(1)}" dur="${6 + (i % 3)}s" repeatCount="indefinite"/></circle>`
+      : ''
+    return `<g class="globe-point"><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(4 + Math.min(6, weight / 10)).toFixed(1)}" fill="${color}" opacity=".94"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="10" fill="none" stroke="${color}" stroke-opacity=".36"><animate attributeName="r" values="6;19;6" dur="${2.4 + (i % 3) * 0.4}s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".5;0;.5" dur="${2.4 + (i % 3) * 0.4}s" repeatCount="indefinite"/></circle>${outerRing}${label}</g>`
   }).join('')
+  // 边缘放射光柱：沿地球边缘向外发散的细光柱（青 → 紫，参考 1967 地球主视觉）
+  const beamSvg = fxOn
+    ? (() => {
+      const items = []
+      for (let k = 0; k < 38; k += 1) {
+        const angle = (k * 360 / 38 + (k % 3) * 3) * D2R
+        const r1 = 358
+        const r2 = 392 + ((k * 17 + 7) % 6) * 9
+        const x1 = 500 + Math.cos(angle) * r1
+        const y1 = 500 + Math.sin(angle) * r1
+        const x2 = 500 + Math.cos(angle) * r2
+        const y2 = 500 + Math.sin(angle) * r2
+        const width = 1.2 + (k % 4) * 0.55
+        items.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="url(#globe-beam-${esc(node.id || 'g')})" stroke-width="${width.toFixed(2)}" stroke-linecap="round" opacity="${(0.5 + ((k * 7) % 5) * 0.09).toFixed(2)}"/>`)
+      }
+      return `<g class="globe-beams" aria-hidden="true">${items.join('')}</g>`
+    })()
+    : ''
+  // 轨道弧线：两条沿轨道运行的发光弧段
+  const orbitArcSvg = fxOn
+    ? `<g class="globe-orbit-arcs" aria-hidden="true">`
+      + `<circle class="globe-orbit-spin" cx="500" cy="500" r="414" fill="none" stroke="${color}" stroke-width="2.2" stroke-dasharray="150 2450" stroke-linecap="round"/>`
+      + `<circle class="globe-orbit-spin reverse" cx="500" cy="500" r="438" fill="none" stroke="${color2}" stroke-width="1.6" stroke-dasharray="80 2670" stroke-linecap="round"/>`
+      + `<ellipse class="globe-orbit-spin slow" cx="500" cy="500" rx="472" ry="168" transform="rotate(-18 500 500)" fill="none" stroke="${color}" stroke-width="1.8" stroke-dasharray="90 2600" stroke-linecap="round"/>`
+      + '</g>'
+    : ''
   const arcSvg = arcs.map((a, i) => {
     const from = a.from || a.coords?.[0]
     const to = a.to || a.coords?.[1]
@@ -98,10 +128,12 @@ function Globe(node, rect, ctx) {
   const sphereMid = light ? '#e6f2ff' : '#03111f'
   const sphereEdge = light ? '#a9c9e8' : '#010610'
   const svg = `<svg class="globe-svg${rotate}" viewBox="0 0 1000 1000" role="img" aria-label="${esc(node.title || '地球')}">`
-    + `<defs><radialGradient id="globe-sphere-${esc(node.id || 'g')}" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="${color2}" stop-opacity=".26"/><stop offset=".55" stop-color="${sphereMid}" stop-opacity="${light ? '.96' : '.94'}"/><stop offset="1" stop-color="${sphereEdge}"/></radialGradient><radialGradient id="globe-rim-${esc(node.id || 'g')}"><stop offset=".76" stop-color="${color}" stop-opacity="0"/><stop offset=".94" stop-color="${color}" stop-opacity=".65"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient><filter id="globe-glow-${esc(node.id || 'g')}"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + `<defs><radialGradient id="globe-sphere-${esc(node.id || 'g')}" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="${color2}" stop-opacity=".26"/><stop offset=".55" stop-color="${sphereMid}" stop-opacity="${light ? '.96' : '.94'}"/><stop offset="1" stop-color="${sphereEdge}"/></radialGradient><radialGradient id="globe-rim-${esc(node.id || 'g')}"><stop offset=".76" stop-color="${color}" stop-opacity="0"/><stop offset=".94" stop-color="${color}" stop-opacity=".65"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient><radialGradient id="globe-beam-${esc(node.id || 'g')}" gradientUnits="userSpaceOnUse" cx="500" cy="500" r="470"><stop offset=".72" stop-color="${color2}" stop-opacity="0"/><stop offset=".79" stop-color="${color2}" stop-opacity=".85"/><stop offset=".9" stop-color="${color2}" stop-opacity=".4"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient><filter id="globe-glow-${esc(node.id || 'g')}"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + `${beamSvg}`
     + `<circle cx="500" cy="500" r="392" fill="url(#globe-rim-${esc(node.id || 'g')})"/>`
     + `<circle cx="500" cy="500" r="360" fill="url(#globe-sphere-${esc(node.id || 'g')})" stroke="${color}" stroke-opacity=".55"/>`
     + `<g class="globe-orbits"><circle cx="500" cy="500" r="414"/><ellipse cx="500" cy="500" rx="472" ry="168" transform="rotate(-18 500 500)"/><ellipse cx="500" cy="500" rx="438" ry="205" transform="rotate(24 500 500)"/></g>`
+    + `${orbitArcSvg}`
     + `<g class="globe-stars">${stars.join('')}</g><g class="globe-grid">${dots.join('')}</g><g class="globe-arcs">${arcSvg}</g><g class="globe-points">${pointSvg}</g></svg>`
   const hud = Array.isArray(node.hud) ? node.hud.filter(item => item && item.label).slice(0, 4) : []
   const hudHtml = hud.length

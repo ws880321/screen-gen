@@ -1,0 +1,414 @@
+{
+  "version": "1.0",
+  "id": "r011-energy-twin",
+  "caseId": "R011",
+  "title": "能源和碳排放数字孪生决策中心",
+  "source": { "file": "v5-114/cases/R011/REQUIREMENT.md" },
+  "requirements": [
+    {
+      "id": "R011-1.1", "section": "1.1 建设背景与目标", "must": true,
+      "text": "能源和碳排放形势研判分析数字孪生大屏：一屏统览、空间研判、趋势预判、异常闭环、数据可追溯",
+      "source": { "section": "1.1", "quote": "能源和碳排放形势研判分析数字孪生大屏（DIGITAL TWIN EMISSIONS COMMAND CENTER）" },
+      "checks": [
+        { "type": "text", "terms": ["能源和碳排放形势研判分析", "DIGITAL TWIN EMISSIONS COMMAND CENTER", "碳排放", "能源结构", "达峰路径", "实时告警"], "mode": "all" }
+      ],
+      "repair": "补齐标题/英文名与碳排、能源结构、达峰路径、告警主题"
+    },
+    {
+      "id": "R011-1.2", "section": "1.2 范围与页面清单", "must": true,
+      "text": "四个一级导航页面：总览预测 / 能源结构 / 影响因素 / 数据指标；共用同一套布局与全屏 3D 区县地图",
+      "source": { "section": "1.2", "quote": "系统顶部提供四个一级导航页面…总览预测 / 能源结构 / 影响因素 / 数据指标" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p1", "p2", "p3", "p4"], "labels": ["总览预测", "能源结构", "影响因素", "数据指标"], "mode": "all" },
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map"], "minWidgets": 14, "singleMap": true }
+      ],
+      "repair": "补齐 page 轴四页与共用 stage 全屏地图布局"
+    },
+    {
+      "id": "R011-1.3", "section": "1.3 术语与口径", "must": true,
+      "text": "碳排放总量 12633.85 万吨CO₂、碳排放强度 0.24 吨/万元、非化石能源占比 25.8%、同比变化箭头口径、达峰路径、孪生帧率",
+      "source": { "section": "1.3", "quote": "碳排放总量…12633.85 万吨CO₂；碳排放强度…0.24 吨/万元；非化石能源占比 25.8%" },
+      "checks": [
+        { "type": "text", "terms": ["碳排放总量", "碳排放强度", "非化石能源占比", "12633.85", "0.24", "25.8", "达峰路径", "孪生帧率"], "mode": "all" }
+      ],
+      "repair": "补齐术语口径关键数值"
+    },
+    {
+      "id": "R011-2.1", "section": "2.1 视觉风格与全屏地图布局", "must": true,
+      "text": "深蓝科技大屏、全屏 3D 区县地图铺底、中文名+英文名双行标题、左右底三区半透明浮层、1920×1080",
+      "source": { "section": "2.1", "quote": "全屏底图：3D 区县地图作为全屏背景层铺满 1920×1080 视口" },
+      "checks": [
+        { "type": "text", "terms": ["deep-space", "extrude", "hologram", "全屏", "3D", "1920×1080"], "mode": "all" },
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map"], "minWidgets": 14, "singleMap": true }
+      ],
+      "repair": "补齐深蓝科技主题、全屏伪 3D 地图与浮层布局"
+    },
+    {
+      "id": "R011-2.2", "section": "2.2 顶部导航与时间", "must": true,
+      "text": "左上系统名称及英文副标题；顶部居中四导航标签；右上实时时间 HH:MM:SS、日期、星期按秒刷新",
+      "source": { "section": "2.2", "quote": "左上角展示系统名称…及英文副标题；顶部居中为四个导航标签；右上角实时显示当前时间（格式 HH:MM:SS）" },
+      "checks": [
+        { "type": "text", "terms": ["能源和碳排放形势研判分析", "DIGITAL TWIN EMISSIONS COMMAND CENTER", "总览预测", "能源结构", "影响因素", "数据指标", "HH:MM:SS", "按秒刷新"], "mode": "all" },
+        { "type": "field", "terms": ["titleEn", "clock"], "mode": "all" },
+        { "type": "page", "axis": "page", "nav": "center", "values": ["p1", "p2", "p3", "p4"], "labels": ["总览预测", "能源结构", "影响因素", "数据指标"], "mode": "all" }
+      ],
+      "repair": "补齐顶部标题/英文副标题/时钟与四导航页签"
+    },
+    {
+      "id": "R011-2.3", "section": "2.3 公共交互规则", "must": true,
+      "text": "地图悬停/下钻、排行联动、图表 tooltip、告警点击、时间筛选默认 2026 年 1—12 月并支持年度/季度/月度切换",
+      "source": { "section": "2.3", "quote": "时间筛选：默认 2026 年 1—12 月；支持切换年度、季度、月度，切换后所有卡片联动刷新" },
+      "checks": [
+        { "type": "state", "axis": "period", "values": ["year", "quarter", "month"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" },
+        { "type": "text", "terms": ["时间筛选", "年度", "季度", "月度", "tooltip", "区级同比变化", "实时告警"], "mode": "all" }
+      ],
+      "repair": "补齐时间筛选轴与公共交互字段"
+    },
+    {
+      "id": "R011-2.4", "section": "2.4 数据刷新与异常机制", "must": true,
+      "text": "数据延迟超过 12 秒状态栏显示延迟；监测点离线生成告警并支持派单；下降绿色/上升红色",
+      "source": { "section": "2.4", "quote": "数据延迟超过阈值（截图示例为 12 秒）时，在状态栏显示当前延迟" },
+      "checks": [
+        { "type": "text", "terms": ["数据延迟 12 秒", "孪生帧率 0 fps", "密云区 3 号监测点离线 8 分钟", "监测点位 1,286", "已派单处置", "下降绿 / 上升红"], "mode": "all" }
+      ],
+      "repair": "补齐延迟/离线告警与状态栏信息"
+    },
+    {
+      "id": "R011-2.5", "section": "2.5 非功能要求", "must": true,
+      "text": "1920×1080 稳定渲染、7×24 运行、接口异常保留最近一次有效数据并标注「数据未更新」",
+      "source": { "section": "2.5", "quote": "1920×1080 下全屏 3D 场景稳定渲染；7×24 小时运行；接口异常时保留最近一次有效数据并标注“数据未更新”" },
+      "checks": [
+        { "type": "text", "terms": ["1920×1080", "7×24 小时运行", "数据未更新"], "mode": "all" },
+        { "type": "source", "requires": ["asOf", "versionLabel"] }
+      ],
+      "repair": "补齐非功能口径与数据版本状态"
+    },
+    {
+      "id": "R011-3.1", "section": "3.1 页面定位", "must": true,
+      "text": "总览预测为默认首页：左侧总量/强度/结构/关键指标，全屏区县地图，右侧排行/行业/同比/告警，底部趋势/构成/达峰/减碳",
+      "source": { "section": "3.1", "quote": "总览预测为默认首页，承担“全局态势一屏掌握”的职责" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p1"], "labels": ["总览预测"], "mode": "all" },
+        { "type": "component", "types": ["map"], "min": 1 },
+        { "type": "component", "types": ["rank"], "min": 1 },
+        { "type": "text", "terms": ["碳排放总量", "碳排放强度", "能源结构", "关键指标", "月度排放趋势", "区级排放量 TOP 8", "重点行业排放", "实时告警", "达峰路径", "减碳行动"], "mode": "all" }
+      ],
+      "repair": "补齐总览预测首页卡片与主视觉"
+    },
+    {
+      "id": "R011-3.2", "section": "3.2 布局分区", "must": true,
+      "text": "左栏 5 张卡片、中央全屏地图、右栏 4 张卡片、底部 4 张图表卡片与告警、底部状态栏",
+      "source": { "section": "3.2", "quote": "左栏：碳排放总量、碳排放强度、能源结构、关键指标、月度排放趋势；右栏：区级排放量、重点行业排放、区级同比变化、实时告警" },
+      "checks": [
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map", "kpi", "chart", "metrics", "rank", "table", "list"], "minWidgets": 14, "singleMap": true },
+        { "type": "text", "terms": ["碳排放总量", "碳排放强度", "能源结构", "关键指标", "月度排放趋势", "区级排放量 TOP 8", "重点行业排放", "区级同比变化", "实时告警", "碳排构成", "达峰路径", "减碳行动"], "mode": "all" }
+      ],
+      "repair": "补齐左 5 / 右 4 / 底 4 的分区卡片"
+    },
+    {
+      "id": "R011-3.3", "section": "3.3 左侧指标卡片", "must": true,
+      "text": "碳排放总量 12633.85、碳排放强度 0.24、能源结构 42/28/18/12、关键指标 6 项、月度排放趋势",
+      "source": { "section": "3.3", "quote": "碳排放总量 12633.85 万吨CO₂…碳排放强度 0.24 吨/万元…煤炭 / 电力 / 汽油 / 天然气 42.0% / 28.0% / 18.0% / 12.0%" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "titleAny": ["碳排放总量", "碳排放强度"], "min": 2 },
+        { "type": "component", "types": ["metrics"], "titleAny": ["关键指标"], "min": 1 },
+        { "type": "text", "terms": ["12633.85", "0.24", "回落 2.3%", "下降 1.8%", "持续低于年度目标", "42", "28", "18", "12", "96.4%", "0.9pt", "25.8", "0.31", "862", "48.6", "78.2", "98.6", "1.2pt"], "mode": "all" }
+      ],
+      "repair": "补齐左侧指标卡片的展示值与辅助口径"
+    },
+    {
+      "id": "R011-3.4", "section": "3.4 中央全屏 3D 区县地图", "must": true,
+      "text": "北京市区县 3D 拉伸地图：顺义 2501、朝阳 1802、海淀 1520、通州 1214、大兴 1108、昌平 1024、房山 918、丰台 812、门头沟 604；与 TOP 8 联动",
+      "source": { "section": "3.4", "quote": "顺义区 2,501、朝阳区 1,802、海淀区 1,520、通州区 1,214、大兴区 1,108、昌平区 1,024、房山区 918、丰台区 812、门头沟区 604" },
+      "checks": [
+        { "type": "component", "types": ["map"], "titleAny": ["区县地图", "全屏"], "min": 1 },
+        { "type": "field", "terms": ["extrude", "tooltip", "regions"], "mode": "all" },
+        { "type": "text", "terms": ["北京市", "顺义区", "2501", "朝阳区", "1802", "海淀区", "1520", "通州区", "1214", "大兴区", "1108", "昌平区", "1024", "房山区", "918", "丰台区", "812", "门头沟区", "604", "万吨CO₂"], "mode": "all" }
+      ],
+      "repair": "补齐 3D 区县地图与区县排放数值"
+    },
+    {
+      "id": "R011-3.5", "section": "3.5 右侧排行与告警", "must": true,
+      "text": "区级排放量 TOP 8、重点行业排放、区级同比变化、实时告警 4 条未处置",
+      "source": { "section": "3.5", "quote": "实时告警 4 条未处置：顺义区碳排放强度连续 3 日高于阈值（10:42，已推送属地）…" },
+      "checks": [
+        { "type": "component", "types": ["rank"], "titleAny": ["区级排放量 TOP 8"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["重点行业排放"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["区级同比变化"], "min": 1 },
+        { "type": "component", "types": ["list"], "titleAny": ["实时告警"], "min": 1 },
+        { "type": "text", "terms": ["电力热力", "交通运输", "制造业", "建筑", "居民生活", "32.1", "24.3", "19.6", "14.2", "9.8", "下降 6.2%", "下降 4.8%", "下降 2.4%", "下降 1.2%", "下降 0.8%", "上升 1.6%", "上升 3.1%", "4 条未处置", "顺义区碳排放强度连续 3 日高于阈值（10:42，已推送属地）", "通州区 2 号站点数据延迟 12 分钟（10:39，自动重连中）", "密云区 3 号监测点离线 8 分钟（10:26，已派单处置）", "全市非化石能源占比 25.8%（10:30，完成年度 96.4%）"], "mode": "all" }
+      ],
+      "repair": "补齐右侧排行、行业排放、同比变化与 4 条实时告警"
+    },
+    {
+      "id": "R011-3.6", "section": "3.6 底部图表卡片", "must": true,
+      "text": "月度排放趋势（面积）、碳排构成（12,634 中心值 + 五类构成）、达峰路径（2021—2035、当前 2026、达峰 13,194、实线历史/虚线预测）、减碳行动",
+      "source": { "section": "3.6", "quote": "碳排构成 中心显示 12,634 万吨CO₂/年；能源 38.5%、工业 27.1%、交通 17.3%、建筑 10.4%、居民 6.8%" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["月度排放趋势"], "min": 2 },
+        { "type": "component", "types": ["chart"], "titleAny": ["碳排构成"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["达峰路径"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["减碳行动"], "min": 1 },
+        { "type": "text", "terms": ["12,634", "能源", "工业", "交通", "建筑", "居民", "38.5", "27.1", "17.3", "10.4", "6.8", "2021", "2035", "当前 2026", "达峰 13,194", "历史（实线）", "预测（虚线）", "工业余热回收", "建筑光伏改造", "公交全面电动化", "林业碳汇扩容", "186", "124", "96", "62"], "mode": "all" }
+      ],
+      "repair": "补齐底部四张图表卡片的数值与口径"
+    },
+    {
+      "id": "R011-3.7", "section": "3.7 状态栏", "must": true,
+      "text": "底部状态栏展示监测点位 1,286、数据延迟 12 秒、孪生帧率 0 fps 并滚动展示区级排放摘要",
+      "source": { "section": "3.7", "quote": "底部状态栏展示：监测点位 1,286、数据延迟 12 秒、孪生帧率 0 fps…通州区 1,214、大兴区 1,108、昌平区 1,024" },
+      "checks": [
+        { "type": "text", "terms": ["监测点位 1,286", "数据延迟 12 秒", "孪生帧率 0 fps", "通州区 1,214", "大兴区 1,108", "昌平区 1,024"], "mode": "all" }
+      ],
+      "repair": "补齐底部状态栏监测点位/延迟/帧率与滚动摘要"
+    },
+    {
+      "id": "R011-3.8", "section": "3.8 验收要点", "must": true,
+      "text": "数值与标签逐项可核对；地图区块与区级榜单一致；告警未处置数量与列表一致；时间状态按秒刷新；达峰路径分段清晰",
+      "source": { "section": "3.8", "quote": "截图中的所有数值与标签必须逐项可核对，单位与箭头方向正确；全屏地图区块数量与区级排放量榜单一致" },
+      "checks": [
+        { "type": "text", "terms": ["12633.85", "2501", "1802", "回落 2.3%", "当前 2026", "达峰 13,194", "4 条未处置", "按秒刷新", "12 秒"], "mode": "all" },
+        { "type": "page", "axis": "page", "values": ["p1"], "labels": ["总览预测"], "mode": "any" }
+      ],
+      "repair": "补齐可核对数值、告警计数与达峰分段"
+    },
+    {
+      "id": "R011-4.1", "section": "4.1 页面定位", "must": true,
+      "text": "能源结构页与总览预测共用布局与地图组件，切换地图着色维度为能源结构，卡片改为能源消费与清洁化指标",
+      "source": { "section": "4.1", "quote": "能源结构页与总览预测页共用同一套布局与全屏 3D 地图组件" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p2"], "labels": ["能源结构"], "mode": "all" },
+        { "type": "text", "terms": ["非化石能源占比", "单位 GDP 能耗", "能源消费趋势", "能源品种占比", "重点行业能耗", "区级能源结构同比", "能源告警"], "mode": "all" }
+      ],
+      "repair": "补齐能源结构页卡片内容"
+    },
+    {
+      "id": "R011-4.2", "section": "4.2 布局与全屏地图要求", "must": true,
+      "text": "能源结构页左栏 5 卡、全屏地图按非化石能源占比着色、右栏 4 卡、底部 4 卡",
+      "source": { "section": "4.2", "quote": "全屏 3D 区县地图；着色维度由“排放量”切换为“非化石能源占比”" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p2"], "labels": ["能源结构"], "mode": "all" },
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map"], "minWidgets": 14, "singleMap": true },
+        { "type": "text", "terms": ["区县非化石能源占比", "能源消费趋势", "能源品种占比", "重点行业能耗", "区级能源结构同比", "能源告警"], "mode": "all" }
+      ],
+      "repair": "补齐能源结构页布局与地图着色维度"
+    },
+    {
+      "id": "R011-4.3", "section": "4.3 左侧指标卡片（精确）", "must": true,
+      "text": "非化石能源占比 25.8%、单位 GDP 能耗 0.31、能源结构 42/28/18/12、关键指标、能源消费趋势",
+      "source": { "section": "4.3", "quote": "非化石能源占比 25.8% 上升 1.2pt 完成年度目标 96.4%；单位 GDP 能耗 0.31 吨标煤" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "titleAny": ["非化石能源占比", "单位 GDP 能耗"], "min": 2 },
+        { "type": "text", "terms": ["25.8", "1.2pt", "96.4%", "0.31", "下降 3.4%", "42", "28", "18", "12", "48.6", "12.4", "862", "5.1", "78.2", "98.6", "0.4", "能源消费趋势", "万吨标准煤"], "mode": "all" }
+      ],
+      "repair": "补齐能源结构页左侧指标卡数值"
+    },
+    {
+      "id": "R011-4.4", "section": "4.4 右侧排行与告警（精确）", "must": true,
+      "text": "能源品种占比（煤炭42/电力28/汽油18/天然气12）、重点行业能耗、区级能源结构同比、能源告警 2 条",
+      "source": { "section": "4.4", "quote": "能源品种占比 煤炭 42.0%；电力 28.0%；汽油 18.0%；天然气 12.0%；能源告警 2 条" },
+      "checks": [
+        { "type": "component", "types": ["rank"], "titleAny": ["能源品种占比"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["重点行业能耗"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["区级能源结构同比"], "min": 1 },
+        { "type": "component", "types": ["list"], "titleAny": ["能源告警"], "min": 1 },
+        { "type": "text", "terms": ["煤炭", "电力", "汽油", "天然气", "煤炭 42.0%", "电力 28.0%", "汽油 18.0%", "天然气 12.0%", "全市非化石能源占比 25.8%（10:30，完成年度 96.4%）", "顺义区碳排放强度连续 3 日高于阈值（10:42，已推送属地）"], "mode": "all" }
+      ],
+      "repair": "补齐能源结构页右侧卡片"
+    },
+    {
+      "id": "R011-4.5", "section": "4.5 底部图表卡片（精确）", "must": true,
+      "text": "能源消费趋势（面积）、碳排构成、达峰路径、减碳行动与总览页一致",
+      "source": { "section": "4.5", "quote": "能源消费趋势 面积折线图 1—12 月能源消费走势，单位万吨标准煤" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["能源消费趋势"], "min": 2 },
+        { "type": "component", "types": ["chart"], "titleAny": ["碳排构成", "达峰路径", "减碳行动"], "min": 3 },
+        { "type": "text", "terms": ["万吨标准煤", "12,634", "38.5", "达峰 13,194", "工业余热回收"], "mode": "all" }
+      ],
+      "repair": "补齐能源结构页底部四卡"
+    },
+    {
+      "id": "R011-4.6", "section": "4.6 交互与验收", "must": true,
+      "text": "点击能源结构品种切换地图单品种视图并同步重点行业能耗；能源品种占比合计 100%（误差≤0.2pt）",
+      "source": { "section": "4.6", "quote": "点击左侧能源结构条形的任一品种，全屏地图切换为该品种的单品种视图…能源品种占比四项之和为 100%" },
+      "checks": [
+        { "type": "state", "axis": "energyType", "values": ["煤炭", "电力", "汽油", "天然气"], "mode": "all" },
+        { "type": "field", "terms": ["stateAxis", "energyType"], "mode": "all" },
+        { "type": "text", "terms": ["点击切换品种视图", "重点行业能耗"], "mode": "all" },
+        { "type": "rule", "ruleId": "D-r011-energy-sum" }
+      ],
+      "repair": "补齐能源品种点击切换轴与占比 100% 数据规则"
+    },
+    {
+      "id": "R011-5.1", "section": "5.1 页面定位", "must": true,
+      "text": "影响因素页共用布局与地图，地图着色维度切换为排放同比变化，卡片改为行业贡献、区域驱动与情景模拟",
+      "source": { "section": "5.1", "quote": "地图着色维度切换为“排放同比变化”，卡片内容改为行业贡献、区域驱动与情景模拟结果" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p3"], "labels": ["影响因素"], "mode": "all" },
+        { "type": "text", "terms": ["行业贡献度", "碳排放总量", "碳排放强度", "关键指标", "月度排放趋势", "因素告警", "情景对比"], "mode": "all" }
+      ],
+      "repair": "补齐影响因素页卡片内容"
+    },
+    {
+      "id": "R011-5.2", "section": "5.2 布局与全屏地图要求", "must": true,
+      "text": "影响因素页布局一致；全屏地图按排放同比变化着色，下降绿色、上升红色",
+      "source": { "section": "5.2", "quote": "着色维度由“排放量”切换为“排放同比变化”，下降区县为绿色、上升区县为红色" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p3"], "labels": ["影响因素"], "mode": "all" },
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map"], "minWidgets": 14, "singleMap": true },
+        { "type": "field", "terms": ["colorBy", "delta"], "mode": "all" },
+        { "type": "text", "terms": ["区县排放同比变化", "下降绿", "上升红"], "mode": "all" }
+      ],
+      "repair": "补齐同比变化着色与影响因素页布局"
+    },
+    {
+      "id": "R011-5.3", "section": "5.3 左侧指标卡片（精确）", "must": true,
+      "text": "碳排放总量 12633.85、碳排放强度 0.24、行业贡献度五行业占比合计 100%、关键指标、月度排放趋势",
+      "source": { "section": "5.3", "quote": "行业贡献度 电力热力 / 交通运输 / 制造业 / 建筑 / 居民生活 32.1% / 24.3% / 19.6% / 14.2% / 9.8%；合计 100%" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["行业贡献度"], "min": 1 },
+        { "type": "text", "terms": ["电力热力", "交通运输", "制造业", "建筑", "居民生活", "32.1", "24.3", "19.6", "14.2", "9.8", "合计 100%", "12633.85", "0.24"], "mode": "all" }
+      ],
+      "repair": "补齐行业贡献度与左侧指标"
+    },
+    {
+      "id": "R011-5.4", "section": "5.4 右侧排行与告警（精确）", "must": true,
+      "text": "区级排放量 TOP 8、重点行业排放、区级同比变化、因素告警 2 条",
+      "source": { "section": "5.4", "quote": "因素告警 2 条：顺义区碳排放强度连续 3 日高于阈值（10:42，已推送属地）；顺义区同比上升 3.1%（10:35，已标记重点区域）" },
+      "checks": [
+        { "type": "component", "types": ["rank"], "titleAny": ["区级排放量 TOP 8"], "min": 1 },
+        { "type": "component", "types": ["list"], "titleAny": ["因素告警"], "min": 1 },
+        { "type": "text", "terms": ["顺义区碳排放强度连续 3 日高于阈值（10:42，已推送属地）", "顺义区同比上升 3.1%（10:35，已标记重点区域）", "区级同比变化"], "mode": "all" }
+      ],
+      "repair": "补齐影响因素页右侧排行与因素告警"
+    },
+    {
+      "id": "R011-5.5", "section": "5.5 底部图表卡片（精确）", "must": true,
+      "text": "影响因素页底部四卡与总览页一致：月度排放趋势、碳排构成、达峰路径、减碳行动",
+      "source": { "section": "5.5", "quote": "月度排放趋势 面积折线图；碳排构成 环形图；达峰路径 预测曲线；减碳行动 横向条形图" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["月度排放趋势", "碳排构成", "达峰路径", "减碳行动"], "min": 4 },
+        { "type": "text", "terms": ["12,634", "38.5", "达峰 13,194", "工业余热回收", "186"], "mode": "all" }
+      ],
+      "repair": "补齐影响因素页底部图表"
+    },
+    {
+      "id": "R011-5.6", "section": "5.6 交互与验收", "must": true,
+      "text": "点击行业贡献度联动地图与重点行业排放；区级同比变化高亮并保持下降绿/上升红；达峰路径支持基准/当前情景切换",
+      "source": { "section": "5.6", "quote": "达峰路径支持情景切换，基准情景与当前情景可叠加对比，峰值点数值随情景更新" },
+      "checks": [
+        { "type": "field", "terms": ["localState", "基准情景", "当前情景"], "mode": "all" },
+        { "type": "text", "terms": ["行业贡献度", "区级同比变化", "下降绿", "上升红", "基准情景", "当前情景"], "mode": "all" },
+        { "type": "component", "types": ["chart"], "titleAny": ["情景对比"], "min": 1 }
+      ],
+      "repair": "补齐达峰路径情景切换与联动字段"
+    },
+    {
+      "id": "R011-6.1", "section": "6.1 页面定位", "must": true,
+      "text": "数据指标页共用布局与地图，地图着色维度切换为数据质量状态，卡片改为监测点位、数据延迟与指标字典状态",
+      "source": { "section": "6.1", "quote": "地图着色维度切换为“数据质量状态”，卡片内容改为监测点位、数据延迟与指标字典状态" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p4"], "labels": ["数据指标"], "mode": "all" },
+        { "type": "text", "terms": ["监测点位", "数据延迟", "数据质量构成", "关键指标", "数据延迟趋势", "数据治理行动"], "mode": "all" }
+      ],
+      "repair": "补齐数据指标页卡片"
+    },
+    {
+      "id": "R011-6.2", "section": "6.2 布局与全屏地图要求", "must": true,
+      "text": "数据指标页布局一致；地图按数据质量状态着色：在线青蓝、延迟橙金、离线红色",
+      "source": { "section": "6.2", "quote": "全屏 3D 区县地图；着色维度由“排放量”切换为“数据质量状态”，在线为青蓝、延迟为橙金、离线为红色" },
+      "checks": [
+        { "type": "page", "axis": "page", "values": ["p4"], "labels": ["数据指标"], "mode": "all" },
+        { "type": "layout", "layoutType": ["stage"], "widgetTypes": ["map"], "minWidgets": 14, "singleMap": true },
+        { "type": "text", "terms": ["区县数据质量状态", "在线", "延迟", "离线", "数据指标"], "mode": "all" }
+      ],
+      "repair": "补齐数据指标页布局与数据质量地图"
+    },
+    {
+      "id": "R011-6.3", "section": "6.3 左侧指标卡片（精确）", "must": true,
+      "text": "监测点位 1286 个、数据延迟 12 秒、数据质量构成 98.6/1.0/0.4（合计 100%）、关键指标、数据延迟趋势",
+      "source": { "section": "6.3", "quote": "监测点位 1,286 个 在线率 98.6%；数据延迟 12 秒 阈值 12 秒；在线 / 延迟 / 离线 98.6% / 1.0% / 0.4%" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "titleAny": ["监测点位", "数据延迟"], "min": 2 },
+        { "type": "text", "terms": ["1286", "1,286", "98.6", "12", "阈值 12 秒", "数据质量构成", "在线", "延迟", "离线", "0.4", "数据延迟趋势"], "mode": "all" }
+      ],
+      "repair": "补齐监测点位/延迟/数据质量构成"
+    },
+    {
+      "id": "R011-6.4", "section": "6.4 右侧排行与告警（精确）", "must": true,
+      "text": "区级点位分布 TOP 8、指标分类（能源38.5/工业27.1/交通17.3/建筑10.4/居民6.8）、区级数据质量同比、数据告警 2 条",
+      "source": { "section": "6.4", "quote": "数据告警 2 条：通州区 2 号站点数据延迟 12 分钟（10:39，自动重连中）；密云区 3 号监测点离线 8 分钟（10:26，已派单处置）" },
+      "checks": [
+        { "type": "component", "types": ["rank"], "titleAny": ["区级点位分布 TOP 8"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["指标分类"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["区级数据质量同比"], "min": 1 },
+        { "type": "component", "types": ["list"], "titleAny": ["数据告警"], "min": 1 },
+        { "type": "text", "terms": ["通州区 2 号站点数据延迟 12 分钟（10:39，自动重连中）", "密云区 3 号监测点离线 8 分钟（10:26，已派单处置）", "能源", "工业", "交通", "建筑", "居民", "38.5", "27.1", "17.3", "10.4", "6.8"], "mode": "all" }
+      ],
+      "repair": "补齐数据指标页右侧排行与告警"
+    },
+    {
+      "id": "R011-6.5", "section": "6.5 底部图表卡片（精确）", "must": true,
+      "text": "数据延迟趋势（面积）、指标构成（中心 1,286 个监测点位）、数据质量目标路径（当前 2026、在线率 100%）、数据治理行动",
+      "source": { "section": "6.5", "quote": "指标构成 环形图 中心显示 1,286 个监测点位；数据质量目标路径 2021—2035 当前 2026 目标 在线率 100%" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["数据延迟趋势"], "min": 2 },
+        { "type": "component", "types": ["chart"], "titleAny": ["指标构成", "数据质量目标路径", "数据治理行动"], "min": 3 },
+        { "type": "text", "terms": ["站点巡检", "设备升级", "链路扩容", "告警闭环", "186", "124", "96", "62", "项/年", "当前 2026", "100%", "1,286"], "mode": "all" }
+      ],
+      "repair": "补齐数据指标页底部四卡"
+    },
+    {
+      "id": "R011-6.6", "section": "6.6 交互与验收", "must": true,
+      "text": "点击点位分布/数据告警联动地图与详情；延迟趋势超过 12 秒橙金标注；四页布局一致",
+      "source": { "section": "6.6", "quote": "点击“数据告警”条目，地图定位到对应站点区县并弹出告警详情…超过 12 秒的月份以橙金色标注" },
+      "checks": [
+        { "type": "text", "terms": ["区级点位分布 TOP 8", "数据告警", "自动重连中", "已派单处置", "阈值 12 秒", "当前 2026", "在线率 100%"], "mode": "all" },
+        { "type": "page", "axis": "page", "values": ["p1", "p2", "p3", "p4"], "mode": "all" }
+      ],
+      "repair": "补齐点位/告警联动与延迟阈值语义"
+    },
+    {
+      "id": "R011-7.1", "section": "7.1 核心数据表", "must": true,
+      "text": "区级排放表、行业排放表、能源结构表、指标事实表、告警事件表、监测点位表、达峰预测表核心字段可追溯",
+      "source": { "section": "7.1", "quote": "区级排放表 区县编码、区县名称、排放量、同比变化、统计周期…达峰预测表 年份、历史值、预测值、情景编号" },
+      "checks": [
+        { "type": "field", "terms": ["regionCode", "regionName", "emissions", "yoy", "period", "industryCode", "industryName", "share", "energyType", "consumption", "conversionFactor", "metricCode", "unit", "source", "updatedAt", "eventId", "type", "point", "triggerTime", "status", "handler", "pointCode", "region", "latency", "lastReport", "year", "historyValue", "forecastValue", "scenarioCode"], "mode": "all" }
+      ],
+      "repair": "补齐七张核心数据表字段到 datasets"
+    },
+    {
+      "id": "R011-7.2", "section": "7.2 数据一致性规则", "must": true,
+      "text": "碳排放总量与中心值同源；TOP8 与地图一致；行业/能源占比合计 100%；同比箭头由符号决定；预测与历史分段渲染；四页共用地图实例",
+      "source": { "section": "7.2", "quote": "行业占比合计应为 100%；能源品种占比合计应为 100%；同比变化箭头方向由数值符号决定" },
+      "checks": [
+        { "type": "rule", "ruleId": "D-r011-energy-sum" },
+        { "type": "rule", "ruleId": "D-r011-industry-sum" },
+        { "type": "rule", "ruleId": "D-r011-quality-sum" },
+        { "type": "rule", "ruleId": "D-r011-top8-sum" },
+        { "type": "rule", "ruleId": "D-r011-total-same" },
+        { "type": "rule", "ruleId": "D-r011-yoy-down" },
+        { "type": "rule", "ruleId": "D-r011-yoy-up" },
+        { "type": "rule", "ruleId": "D-r011-monthly-sum" },
+        { "type": "rule", "ruleId": "D-r011-peak" },
+        { "type": "text", "terms": ["历史（实线）", "预测（虚线）", "预测数据与历史数据分段渲染", "2501", "13,194"], "mode": "all" }
+      ],
+      "repair": "补齐数据一致性数据规则与分段渲染"
+    }
+  ],
+  "outOfScope": [
+    { "section": "9", "reason": "待确认事项清单为业务口径待确认问题（全年预测/帧率占位/峰值年份/告警闭环方式），不作为静态大屏验收硬需求" }
+  ],
+  "dataRules": [
+    { "id": "D-r011-energy-sum", "must": true, "expr": "sum(\"r011.energyMix\", \"share\")", "equals": 100, "tolerance": 0.2 },
+    { "id": "D-r011-industry-sum", "must": true, "expr": "sum(\"r011.industry\", \"share\")", "equals": 100, "tolerance": 0.2 },
+    { "id": "D-r011-quality-sum", "must": true, "expr": "sum(\"r011.dataQuality\", \"share\")", "equals": 100, "tolerance": 0.2 },
+    { "id": "D-r011-top8-sum", "must": true, "expr": "sum(\"r011.emissions.top8\")", "equals": 10899 },
+    { "id": "D-r011-total-same", "must": true, "expr": "round(\"r011.emissions.totalCenter\" - \"r011.emissions.totalDisplay\", 2)", "equals": 0.15, "tolerance": 0.001 },
+    { "id": "D-r011-yoy-down", "must": true, "expr": "\"r011.emissions.yoy.daxing\" < 0", "equals": true },
+    { "id": "D-r011-yoy-up", "must": true, "expr": "\"r011.emissions.yoy.shunyi\" > 0", "equals": true },
+    { "id": "D-r011-monthly-sum", "must": true, "expr": "sum(\"r011.monthlyEmissions\")", "equals": 12633.85, "tolerance": 0.01 },
+    { "id": "D-r011-peak", "must": true, "expr": "\"r011.emissions.peak.peakValue\"", "equals": 13194 }
+  ]
+}

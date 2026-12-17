@@ -1,0 +1,214 @@
+{
+  "version": "1.0",
+  "title": "智算中心 · 2.5D 数字孪生",
+  "subtitle": "AI DATA CENTER TWIN",
+  "theme": {
+    "preset": "indigo-orange"
+  },
+  "header": {
+    "style": "hud-frame"
+  },
+  "brandKit": {
+    "name": "星河智算",
+    "nameEn": "STELLAR AI",
+    "font": "hud"
+  },
+  "fx": "standard",
+  "layout": {
+    "type": "col",
+    "gap": 12,
+    "children": [
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.24,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "dc-k1",
+            "title": "在线服务器",
+            "value": 1286,
+            "unit": "台",
+            "delta": 6.4,
+            "deltaLabel": "较昨日"
+          },
+          {
+            "type": "kpi",
+            "id": "dc-k2",
+            "title": "总功率",
+            "value": 3.82,
+            "unit": "MW",
+            "delta": 2.1,
+            "deltaLabel": "较上周"
+          },
+          {
+            "type": "kpi",
+            "id": "dc-k3",
+            "title": "PUE",
+            "value": 1.2,
+            "unit": "",
+            "delta": -3.2,
+            "deltaLabel": "环比",
+            "deltaGood": true
+          },
+          {
+            "type": "kpi",
+            "id": "dc-k4",
+            "title": "告警数",
+            "value": 3,
+            "unit": "条",
+            "delta": -25,
+            "deltaLabel": "较昨日",
+            "deltaGood": true
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 1,
+        "children": [
+          {
+            "type": "scene",
+            "id": "dc-scene",
+            "title": "数据中心 2.5D 沙盘",
+            "weight": 1.6,
+            "preset": "datacenter",
+            "camera": "oblique"
+          },
+          {
+            "type": "col",
+            "weight": 0.8,
+            "gap": 12,
+            "children": [
+              {
+                "type": "chart",
+                "id": "dc-chart",
+                "title": "PUE 24 小时趋势",
+                "kind": "line",
+                "weight": 0.55,
+                "categories": [
+                  "00",
+                  "06",
+                  "12",
+                  "18",
+                  "24"
+                ],
+                "series": [
+                  {
+                    "name": "PUE",
+                    "data": [
+                      1.32,
+                      1.28,
+                      1.24,
+                      1.22,
+                      1.2
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "rank",
+                "id": "dc-rank",
+                "title": "机柜负载排行",
+                "weight": 0.45,
+                "items": [
+                  {
+                    "name": "A01 机组",
+                    "value": 92
+                  },
+                  {
+                    "name": "B03 机组",
+                    "value": 86
+                  },
+                  {
+                    "name": "C02 机组",
+                    "value": 78
+                  },
+                  {
+                    "name": "D04 机组",
+                    "value": 64
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.32,
+        "children": [
+          {
+            "type": "status",
+            "id": "dc-status",
+            "title": "系统状态",
+            "weight": 1,
+            "items": [
+              {
+                "name": "变配电",
+                "status": "online",
+                "detail": "负载 78%"
+              },
+              {
+                "name": "制冷站",
+                "status": "warning",
+                "detail": "回水温度偏高"
+              },
+              {
+                "name": "备电系统",
+                "status": "online",
+                "detail": "UPS 99%"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "id": "dc-list",
+            "title": "实时告警",
+            "weight": 1,
+            "items": [
+              {
+                "level": "major",
+                "time": "09:24",
+                "text": "B03 机柜温度超过阈值"
+              },
+              {
+                "level": "minor",
+                "time": "09:19",
+                "text": "制冷站 2# 泵电流波动"
+              }
+            ]
+          },
+          {
+            "type": "progress",
+            "id": "dc-prog",
+            "title": "资源利用率",
+            "weight": 1,
+            "items": [
+              {
+                "name": "CPU",
+                "value": 68,
+                "max": 100,
+                "unit": "%"
+              },
+              {
+                "name": "内存",
+                "value": 74,
+                "max": 100,
+                "unit": "%"
+              },
+              {
+                "name": "带宽",
+                "value": 52,
+                "max": 100,
+                "unit": "%"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

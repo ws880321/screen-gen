@@ -1,0 +1,55 @@
+{
+  "version": "1.0",
+  "cases": [
+    {
+      "name": "flagship-command",
+      "spec": "examples/flagship-command.json",
+      "image": "flagship-command.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1270046,
+      "sha256": "713e924b33079ea37d86f3193a96bb529531ab027d29598439af7a69a9e21abd",
+      "htmlBytes": 1883129
+    },
+    {
+      "name": "alarm-center",
+      "spec": "examples/alarm-center.json",
+      "image": "alarm-center.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1716294,
+      "sha256": "4f72cbf5fbc8c05644a7261ef94f1cfa259c6ea4c09cd59542e2b5913f5d3ef6",
+      "htmlBytes": 1839826
+    },
+    {
+      "name": "city-drill",
+      "spec": "examples/city-drill.json",
+      "image": "city-drill.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1524543,
+      "sha256": "6181ba3000d937a6def9fb63561449bac938e46697648f979c7c026345ee1b74",
+      "htmlBytes": 2721703
+    },
+    {
+      "name": "production-monitor",
+      "spec": "examples/production-monitor.json",
+      "image": "production-monitor.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1507550,
+      "sha256": "357c81c33e226001df240127e0e7b2b698ebc5f4c15fa865448c3d0aba9f7201",
+      "htmlBytes": 1255394
+    },
+    {
+      "name": "header-inline",
+      "spec": "examples/header-inline.json",
+      "image": "header-inline.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1467650,
+      "sha256": "85af589db2d9aa200a49c22f35742664254f610abcb2377afbf7fd0000d002ed",
+      "htmlBytes": 1265173
+    }
+  ]
+}

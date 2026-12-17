@@ -1,0 +1,431 @@
+{
+  "version": "1.0",
+  "id": "s11-suzhou-property",
+  "caseId": "S11",
+  "title": "苏州会议中心物业集中管控平台",
+  "source": { "file": "v5-114/cases/S11/REQUIREMENT.md" },
+  "requirements": [
+    {
+      "id": "S11-0.1", "section": "0.1 可明确识别的页面结构", "must": true,
+      "text": "参考图页面结构：顶部标题/筛选、中央苏州地图与项目信息卡、左能源/设备、右巡检/环境/秩序、中央底部今日闭环",
+      "source": { "section": "0.1", "quote": "顶部：苏州会议中心物业集中管控平台…中央：苏州区域地图、行政区、项目标记…左上：能源管理…左下：设备管理…右上：设备巡检…右中：环境维护…右下：秩序维护" },
+      "checks": [
+        { "type": "text", "terms": ["苏州会议中心物业集中管控平台", "能源管理", "设备管理", "设备巡检", "环境维护", "秩序维护", "今日运营闭环", "苏州"], "mode": "all" },
+        { "type": "component", "types": ["map", "metrics", "chart", "table"], "min": 4 }
+      ],
+      "repair": "补齐顶部标题、地图与五大业务模块"
+    },
+    {
+      "id": "S11-0.2", "section": "0.2 识别限制", "must": true,
+      "text": "原图数值视为演示内容；接口与字段为 proposed，模拟数据",
+      "source": { "section": "0.2", "quote": "原图日期和全部数值均视为演示内容…接口和字段均为 proposed；示例数值均为 mock / 模拟数据" },
+      "checks": [
+        { "type": "text", "terms": ["mock / 模拟数据", "proposed", "待接入"], "mode": "all" }
+      ],
+      "repair": "补齐模拟数据与待接入标注"
+    },
+    {
+      "id": "S11-0.3", "section": "0.3 原方案需要重点改进的问题", "must": true,
+      "text": "能源分单位不共轴；设备状态可勾稽；巡检有分母口径；环境/秩序有任务与事件闭环；统一筛选/联动/空态/失败处理",
+      "source": { "section": "0.3", "quote": "能源可能混合单位展示…巡检只展示数量，缺少分母…缺少统一筛选、联动、异常状态和恢复规则" },
+      "checks": [
+        { "type": "text", "terms": ["kWh", "m³", "Nm³", "漏检", "逾期未完成", "未闭环事件", "当前筛选无匹配结果", "重置"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" }
+      ],
+      "repair": "补齐分能源单位、分母口径、任务闭环与全局筛选"
+    },
+    {
+      "id": "S11-1.1", "section": "1.1 核心业务问题", "must": true,
+      "text": "能源消耗、设备运行和物业任务是否正常，异常发生在哪个项目/楼栋/设备，未闭环事项由谁跟进",
+      "source": { "section": "1.1", "quote": "会议中心的能源消耗、设备运行和物业任务是否正常，异常发生在哪个项目/楼栋/设备" },
+      "checks": [
+        { "type": "text", "terms": ["能源", "设备", "巡检", "环境", "秩序", "异常队列", "未闭环", "责任人"], "mode": "all" }
+      ],
+      "repair": "补齐能源/设备/任务/异常闭环主题"
+    },
+    {
+      "id": "S11-1.2", "section": "1.2 建设目标", "must": true,
+      "text": "五项目标 G01-G05：能源、设备、巡检、环境/秩序、异常闭环，均映射到可观察组件",
+      "source": { "section": "1.2", "quote": "G01…C-ENERGY-KPI、C-ENERGY-TREND；G02…C-DEVICE-KPI、C-DEVICE-TREND；G03…C-INSPECTION；G04…C-ENVIRONMENT、C-ORDER；G05…C-CLOSURE、C-WORK-DRAWER" },
+      "checks": [
+        { "type": "field", "terms": ["G01", "G02", "G03", "G04", "G05"], "mode": "all" },
+        { "type": "component", "types": ["metrics"], "min": 4 },
+        { "type": "component", "types": ["chart"], "min": 4 },
+        { "type": "component", "types": ["map"], "min": 1 }
+      ],
+      "repair": "补齐五项目标对应的能源/设备/巡检/环境/秩序/闭环组件"
+    },
+    {
+      "id": "S11-1.3", "section": "1.3 目标用户与典型场景", "must": true,
+      "text": "五类目标用户：物业项目负责人、设备工程主管、环境/秩序主管、集团运营人员、数据/系统管理员",
+      "source": { "section": "1.3", "quote": "物业项目负责人…设备工程主管…环境/秩序主管…集团运营人员…数据/系统管理员" },
+      "checks": [
+        { "type": "text", "terms": ["物业项目负责人", "设备工程主管", "环境/秩序主管", "集团运营人员", "数据/系统管理员"], "mode": "all" }
+      ],
+      "repair": "补齐目标用户角色清单"
+    },
+    {
+      "id": "S11-1.4", "section": "1.4 建设范围与非目标", "must": true,
+      "text": "本期 P0 单屏 + 全局筛选 + 五类业务 + 地图/清单/抽屉 + 权限审计导出；非目标不控制设备、不虚构三维",
+      "source": { "section": "1.4", "quote": "不在大屏内直接控制空调、配电、消防、门禁等设备…不在缺少楼栋/楼层数据时虚构三维建筑" },
+      "checks": [
+        { "type": "field", "terms": ["nonGoals"], "mode": "all" },
+        { "type": "text", "terms": ["不在大屏内直接控制空调、配电、消防、门禁等设备", "不虚构三维建筑", "权限", "审计", "导出", "异常队列", "业务记录清单"], "mode": "all" }
+      ],
+      "repair": "明确非目标并保留 P0 范围能力"
+    },
+    {
+      "id": "S11-3.1", "section": "3.1 画布与适配", "must": true,
+      "text": "1920×1080、安全边距 24px、主区间距 16px、等比缩放不变形、页面不滚动、抽屉内部滚动、支持减少动态效果",
+      "source": { "section": "3.1", "quote": "设计尺寸：1920×1080；安全边距 24 px，主区间距 16 px…页面不滚动，抽屉和清单内部滚动" },
+      "checks": [
+        { "type": "text", "terms": ["1920×1080", "安全边距 24 px", "主区间距 16 px", "等比缩放", "页面不滚动", "抽屉和清单内部滚动", "减少动态效果"], "mode": "all" },
+        { "type": "layout", "layoutType": ["row", "col", "grid"], "widgetTypes": ["map"], "minWidgets": 13 }
+      ],
+      "repair": "补齐画布适配规范与布局"
+    },
+    {
+      "id": "S11-3.2", "section": "3.2 布局分区", "must": true,
+      "text": "Z-HEADER / Z-LEFT（能源+设备）/ Z-CENTER（地图+今日闭环）/ Z-RIGHT（巡检+环境+秩序）/ Z-OVERLAY（清单抽屉）",
+      "source": { "section": "3.2", "quote": "Z-LEFT…能源与设备运营…Z-CENTER…空间定位、项目状态和今日闭环…Z-RIGHT…巡检、环境和秩序任务" },
+      "checks": [
+        { "type": "layout", "layoutType": ["row", "col", "grid"], "widgetTypes": ["map", "metrics", "chart", "table"], "minWidgets": 13 },
+        { "type": "text", "terms": ["能源管理", "设备管理", "项目状态与空间分布", "今日运营闭环", "设备巡检", "环境维护", "秩序维护", "业务记录清单"], "mode": "all" }
+      ],
+      "repair": "补齐左右中三栏分区与五模块"
+    },
+    {
+      "id": "S11-3.3", "section": "3.3 区域内部尺寸", "must": true,
+      "text": "左侧能源管理/设备管理、中央地图/今日运营闭环、右侧设备巡检/环境维护/秩序维护的内部上下结构",
+      "source": { "section": "3.3", "quote": "左侧 能源管理 360 px…设备管理 584 px；中央 地图/楼层平面 760 px…今日运营闭环 120 px；右侧 设备巡检 288 px…环境维护 320 px…秩序维护 320 px" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["能源消耗趋势", "设备分类与维保统计", "设备巡检趋势", "环境维护趋势", "秩序维护趋势"], "min": 5 },
+        { "type": "component", "types": ["metrics"], "titleAny": ["能源管理", "设备管理", "设备巡检", "环境维护", "秩序维护", "今日运营闭环"], "min": 6 }
+      ],
+      "repair": "补齐各区域内部的摘要与趋势组件"
+    },
+    {
+      "id": "S11-3.4", "section": "3.4 视觉与格式化", "must": true,
+      "text": "深蓝运行风；状态不只靠颜色；单位与千分位；不同能源不共轴；减少动态效果；正常/预警/严重/离线/未知有文字",
+      "source": { "section": "3.4", "quote": "正常、预警、严重、离线、未知不仅用颜色，还需搭配文字或图标…不同能源品种默认使用 Tab 或小倍数，不把 kWh、m³、Nm³ 放在同一绝对值纵轴" },
+      "checks": [
+        { "type": "text", "terms": ["深蓝色运行风", "kWh", "m³", "Nm³", "千分位", "减少动态效果", "未来期间实际值为空", "正常", "预警", "严重", "离线", "未知", "状态不只靠颜色"], "mode": "all" }
+      ],
+      "repair": "补齐视觉与数字格式化规范"
+    },
+    {
+      "id": "S11-4.1", "section": "4.1 C-HEADER / C-FILTER：顶栏与全局筛选", "must": true,
+      "text": "标题、项目/区域/统计日期筛选、当前时间、数据更新时间、全屏、时区、重置；同一 project_id/region_id/stat_date 查询",
+      "source": { "section": "4.1", "quote": "展示内容：平台名称、项目筛选、所在区域筛选、统计日期、当前时间、数据更新时间、全屏按钮…所有受影响组件使用同一 project_id/region_id/stat_date 查询" },
+      "checks": [
+        { "type": "state", "axis": "project", "values": ["all", "sz-a", "sz-b"], "mode": "all" },
+        { "type": "state", "axis": "region", "values": ["all", "gusu", "sip"], "mode": "all" },
+        { "type": "state", "axis": "date", "values": ["today", "yesterday"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" },
+        { "type": "text", "terms": ["苏州会议中心物业集中管控平台", "全部项目", "全部区域", "统计日期", "当前时间", "数据更新时间", "重置", " Asia/Shanghai", "project_id", "region_id", "stat_date"], "mode": "all" }
+      ],
+      "repair": "补齐全局筛选轴、筛选口径与顶部信息"
+    },
+    {
+      "id": "S11-4.2", "section": "4.2 C-MAP / C-PROJECT-CARD：空间主视觉", "must": true,
+      "text": "苏州行政区地图 + 项目点位；项目状态/异常/未知；项目信息卡与 Tooltip；默认只显示项目状态；单击项目/区域联动；无坐标不虚构",
+      "source": { "section": "4.2", "quote": "多项目模式：苏州行政区地图 + 项目点位…项目 Tooltip：项目名称、编码、地址、当日能耗摘要、设备在线率、未闭环工单数、数据更新时间" },
+      "checks": [
+        { "type": "component", "types": ["map"], "titleAny": ["项目状态与空间分布"], "min": 1 },
+        { "type": "field", "terms": ["callout", "points", "scope", "province"], "mode": "all" },
+        { "type": "text", "terms": ["苏州市", "项目编码", "地址", "当日能耗", "设备在线率", "未闭环工单", "数据更新时间", "当前筛选无匹配结果"], "mode": "all" }
+      ],
+      "repair": "补齐苏州地图、项目点位与项目信息卡"
+    },
+    {
+      "id": "S11-4.3", "section": "4.3 C-ENERGY-KPI：能源分类摘要", "must": true,
+      "text": "电/水/燃气分类摘要：当日用量、当月累计、单位、同比；点击切换能源趋势；已上报/应上报计量点",
+      "source": { "section": "4.3", "quote": "建议分类：电、水、燃气…单卡内容：能源品种、当日用量、当月累计、单位、同比或预算偏差…显示已上报计量点数/应上报计量点数" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["能源管理"], "min": 1 },
+        { "type": "text", "terms": ["电（当日 kWh）", "水（当日 m³）", "燃气（当日 Nm³）", "当月累计", "计量点覆盖率", "已上报计量点数/应上报计量点数", "EP-ENERGY-SUMMARY", "15分钟"], "mode": "all" }
+      ],
+      "repair": "补齐电/水/燃气分类摘要与覆盖口径"
+    },
+    {
+      "id": "S11-4.4", "section": "4.4 C-ENERGY-TREND：能源消耗趋势", "must": true,
+      "text": "默认单一能源品种趋势；电/水/气通过 Tab 切换，不共轴比较实物量；Tooltip 含统计期、当期、同期、同比、覆盖率；异常/估算标记",
+      "source": { "section": "4.4", "quote": "多品种查看：通过电/水/气 Tab 切换；需要同时比较时使用小倍数或“同比变化率”视图，不共轴比较实物量" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["能源消耗趋势"], "min": 1 },
+        { "type": "state", "axis": "energyType", "values": ["elec", "water", "gas"], "mode": "all" },
+        { "type": "interaction", "feature": "panelTabs" },
+        { "type": "text", "terms": ["能源消耗趋势 · 电", "EP-ENERGY-TS", "统计期", "当期用量", "同期用量", "同比", "计量点覆盖率", "kWh", "m³", "Nm³"], "mode": "all" }
+      ],
+      "repair": "补齐能源趋势品种切换与不共轴口径"
+    },
+    {
+      "id": "S11-4.5", "section": "4.5 C-DEVICE-KPI：设备状态摘要", "must": true,
+      "text": "在管设备数/在线/离线/检修/故障/未知；在线率分母包含检修与未知；在管=在线+离线+检修+未知；台账未覆盖显示数据未接入",
+      "source": { "section": "4.5", "quote": "在管设备数 = 在线 + 离线 + 检修 + 未知…在线率 = 在线设备数 / 在管设备数 × 100%" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["设备管理"], "min": 1 },
+        { "type": "rule", "ruleId": "DQ01-device-sum" },
+        { "type": "rule", "ruleId": "DQ01-online-rate" },
+        { "type": "text", "terms": ["在管设备数", "在线设备数", "设备在线率", "离线设备数", "检修设备数", "当前故障设备数", "未知设备数", "数据未接入", "EP-DEVICE-SUMMARY"], "mode": "all" }
+      ],
+      "repair": "补齐设备状态摘要、勾稽与在线率口径"
+    },
+    {
+      "id": "S11-4.6", "section": "4.6 C-DEVICE-TREND：设备分类与维保统计", "must": true,
+      "text": "设备分类（暖通空调/给排水/供配电/电梯/消防/弱电智能化/其他）维护计划数与已完成数对比；汇总计划数/完成数/按期率/逾期",
+      "source": { "section": "4.6", "quote": "建议设备分类：暖通空调、给排水、供配电、电梯、消防、弱电/智能化、其他…按计划维护数与已完成数对比" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["设备分类与维保"], "min": 1 },
+        { "type": "text", "terms": ["暖通空调", "给排水", "供配电", "电梯", "消防", "弱电/智能化", "其他", "维护计划数", "已完成数", "按期完成率 92.4%", "EP-DEVICE-MAINTENANCE"], "mode": "all" },
+        { "type": "rule", "ruleId": "DQ04-plan-sum" },
+        { "type": "rule", "ruleId": "DQ04-done-sum" }
+      ],
+      "repair": "补齐设备分类维保对比与分类合计规则"
+    },
+    {
+      "id": "S11-4.7", "section": "4.7 C-INSPECTION：设备巡检", "must": true,
+      "text": "应检/已检/漏检/异常记录；到期巡检完成率=已完成到期/应完成到期；漏检=应检-已检；趋势三条系列；无计划显示 -- / 无到期计划",
+      "source": { "section": "4.7", "quote": "完成率公式：截至统计时点已完成到期任务数 / 截至统计时点应完成到期任务数 × 100%；漏检公式：应完成到期任务数 − 已完成到期任务数" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["设备巡检"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["设备巡检趋势"], "min": 1 },
+        { "type": "series", "titleAny": ["设备巡检趋势"], "series": ["应检", "已检", "异常"], "mode": "all" },
+        { "type": "text", "terms": ["应检任务", "已检任务", "漏检任务", "异常记录", "完成率 94.5%", "-- / 无到期计划"], "mode": "all" },
+        { "type": "rule", "ruleId": "DQ03-missed" },
+        { "type": "rule", "ruleId": "DQ03-order" }
+      ],
+      "repair": "补齐巡检状态摘要、三系列趋势与完成/漏检规则"
+    },
+    {
+      "id": "S11-4.8", "section": "4.8 C-ENVIRONMENT：环境维护", "must": true,
+      "text": "环境任务分类（保洁/绿化/消杀/垃圾清运/其他）；计划任务/已完成/质量异常/逾期未完成；近 12 个月计划与完成趋势",
+      "source": { "section": "4.8", "quote": "建议任务分类：保洁、绿化、消杀、垃圾清运、其他…状态摘要：计划任务、已完成、质量异常、逾期未完成" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["环境维护"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["环境维护趋势"], "min": 1 },
+        { "type": "text", "terms": ["保洁", "绿化", "消杀", "垃圾清运", "计划任务", "已完成", "质量异常", "逾期未完成", "EP-ENVIRONMENT"], "mode": "all" }
+      ],
+      "repair": "补齐环境维护摘要、分类与月度趋势"
+    },
+    {
+      "id": "S11-4.9", "section": "4.9 C-ORDER：秩序维护", "must": true,
+      "text": "秩序任务分类（巡逻/门岗/车辆访客/秩序事件/其他）；计划任务/已完成/未闭环事件/超时事项；趋势分开任务与事件",
+      "source": { "section": "4.9", "quote": "建议分类：巡逻、门岗、车辆/访客保障、秩序事件、其他…状态摘要：计划任务、已完成、未闭环事件、超时事项" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["秩序维护"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["秩序维护趋势"], "min": 1 },
+        { "type": "text", "terms": ["巡逻", "门岗", "车辆/访客", "秩序事件", "计划任务", "已完成", "未闭环事件", "超时事项", "EP-ORDER"], "mode": "all" }
+      ],
+      "repair": "补齐秩序维护摘要、分类与月度趋势"
+    },
+    {
+      "id": "S11-4.10", "section": "4.10 C-CLOSURE：今日运营闭环", "must": true,
+      "text": "今日新增/待处理/处理中/超时/已关闭/按时闭环率；互斥状态之和=工单总数，超时独立标签不重复计数",
+      "source": { "section": "4.10", "quote": "展示内容：今日新增、待处理、处理中、超时、已关闭；主指标为按时闭环率…各互斥工单状态数之和等于当前范围工单总数；超时是独立标签" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["今日运营闭环"], "min": 1 },
+        { "type": "rule", "ruleId": "DQ06-mutual-sum" },
+        { "type": "rule", "ruleId": "DQ06-overdue-independent" },
+        { "type": "text", "terms": ["今日新增", "待处理", "处理中", "超时", "已关闭", "按时闭环率", "EP-WORK-SUMMARY", "EP-WORK-LIST"], "mode": "all" }
+      ],
+      "repair": "补齐今日闭环状态与互斥/超时规则"
+    },
+    {
+      "id": "S11-4.11", "section": "4.11 C-RECORD-LIST / C-WORK-DRAWER：清单与详情", "must": true,
+      "text": "清单字段 10 项；详情字段与操作；关闭后保留原筛选/视野/Tab；自动刷新不清空详情；数据已更新提示不覆盖",
+      "source": { "section": "4.11", "quote": "清单字段：业务线、对象名称、项目/位置、类型、等级、状态、责任人、计划/发生时间、剩余时限、更新时间…详情打开期间状态被他人更新时提示“数据已更新”" },
+      "checks": [
+        { "type": "component", "types": ["table"], "titleAny": ["异常队列", "业务记录清单"], "min": 1 },
+        { "type": "columns", "titleAny": ["异常队列"], "keys": ["business", "object", "location", "type", "level", "status", "owner", "planTime", "sla", "updated"], "labels": ["业务线", "对象名称", "项目/位置", "类型", "等级", "状态", "责任人", "计划/发生时间", "剩余时限", "更新时间"], "mode": "all" },
+        { "type": "field", "terms": ["rowClick"], "mode": "all" },
+        { "type": "text", "terms": ["问题描述", "处理过程", "附件", "复核人", "关闭时间", "数据来源", "数据已更新"], "mode": "all" }
+      ],
+      "repair": "补齐业务记录清单字段与详情抽屉说明"
+    },
+    {
+      "id": "S11-5.1", "section": "5.1 筛选影响矩阵", "must": true,
+      "text": "六类筛选：project_id / region_id / stat_date / energy_type / business_type / layer_id 及默认值/影响范围",
+      "source": { "section": "5.1", "quote": "项目 project_id…区域 region_id…统计日期 stat_date…能源品种 energy_type…业务线 business_type…地图图层 layer_id" },
+      "checks": [
+        { "type": "state", "axis": "project", "values": ["all", "sz-a", "sz-b"], "mode": "all" },
+        { "type": "state", "axis": "region", "values": ["all", "gusu", "sip"], "mode": "all" },
+        { "type": "state", "axis": "date", "values": ["today", "yesterday"], "mode": "all" },
+        { "type": "state", "axis": "energyType", "values": ["elec", "water", "gas"], "mode": "all" },
+        { "type": "text", "terms": ["project_id", "region_id", "stat_date", "energy_type", "business_type", "layer_id", "全部项目", "当前自然日"], "mode": "all" }
+      ],
+      "repair": "补齐筛选影响矩阵与状态轴"
+    },
+    {
+      "id": "S11-5.2", "section": "5.2 关键交互链", "must": true,
+      "text": "九条交互链 I01-I09：项目/区域/能源卡/设备/巡检/环境秩序/闭环/自动刷新/导出",
+      "source": { "section": "5.2", "quote": "I01 修改项目…I02 点击地图区域…I03 点击能源卡…I09 导出" },
+      "checks": [
+        { "type": "field", "terms": ["I01", "I02", "I03", "I04", "I05", "I06", "I07", "I08", "I09"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" }
+      ],
+      "repair": "补齐九条关键交互链定义与交互入口"
+    },
+    {
+      "id": "S11-5.3", "section": "5.3 通用页面状态", "must": true,
+      "text": "首次加载、局部刷新、业务空数据、筛选无结果、单接口失败、部分缺失、数据过期、无权限、实时断连、全屏退出",
+      "source": { "section": "5.3", "quote": "首次加载 骨架屏…局部刷新…业务空数据 当前范围暂无业务数据…筛选无结果 当前筛选无匹配结果…数据过期…全屏退出" },
+      "checks": [
+        { "type": "text", "terms": ["首次加载", "局部刷新", "当前范围暂无业务数据", "当前筛选无匹配结果", "接口失败", "数据已过期", "无权限", "自动重连", "全屏退出"], "mode": "all" }
+      ],
+      "repair": "补齐通用页面状态与恢复规则"
+    },
+    {
+      "id": "S11-6.1", "section": "6.1 核心维度", "must": true,
+      "text": "八个核心维度：D-PROJECT / D-SPACE / D-ENERGY / D-METER / D-DEVICE / D-TASK / D-WORK / D-TIME",
+      "source": { "section": "6.1", "quote": "D-PROJECT 项目…D-SPACE 空间…D-ENERGY 能源品种…D-METER 计量点…D-DEVICE 设备…D-TASK 计划任务…D-WORK 工单/事件…D-TIME 时间" },
+      "checks": [
+        { "type": "field", "terms": ["D-PROJECT", "D-SPACE", "D-ENERGY", "D-METER", "D-DEVICE", "D-TASK", "D-WORK", "D-TIME"], "mode": "all" }
+      ],
+      "repair": "补齐八个核心维度定义"
+    },
+    {
+      "id": "S11-6.2", "section": "6.2 数据勾稽与质量规则", "must": true,
+      "text": "DQ01-DQ10 数据勾稽与质量规则：设备状态/在线率/巡检/维保/环境秩序/工单/能源/跨系统唯一键",
+      "source": { "section": "6.2", "quote": "DQ01 在管设备数 = 在线 + 离线 + 检修 + 未知…DQ06 工单互斥状态合计 = 工单总数…DQ10 跨系统工单合并时来源系统+来源ID唯一" },
+      "checks": [
+        { "type": "rule", "ruleId": "DQ01-device-sum" },
+        { "type": "rule", "ruleId": "DQ01-online-rate" },
+        { "type": "rule", "ruleId": "DQ01-fault-independent" },
+        { "type": "rule", "ruleId": "DQ03-missed" },
+        { "type": "rule", "ruleId": "DQ03-order" },
+        { "type": "rule", "ruleId": "DQ04-plan-sum" },
+        { "type": "rule", "ruleId": "DQ04-done-sum" },
+        { "type": "rule", "ruleId": "DQ05-env-sum" },
+        { "type": "rule", "ruleId": "DQ06-mutual-sum" },
+        { "type": "rule", "ruleId": "DQ06-overdue-independent" },
+        { "type": "rule", "ruleId": "DQ07-energy-sum" },
+        { "type": "rule", "ruleId": "DQ09-projects-count" },
+        { "type": "text", "terms": ["DQ02", "DQ05", "DQ08", "DQ09", "DQ10", "sourceSystem", "sourceRecordId", "不直接求和"], "mode": "all" }
+      ],
+      "repair": "补齐 DQ01-DQ10 勾稽规则与数据规则"
+    },
+    {
+      "id": "S11-7.1", "section": "7.1 建议数据源", "must": true,
+      "text": "S01-S08 数据来源：项目空间、能源计量、设备物联网、巡检、维保工单、环境、秩序、GIS 楼层；状态待接入",
+      "source": { "section": "7.1", "quote": "S01 项目/空间主数据…S02 能源计量系统…S08 GIS/楼层资源…待接入" },
+      "checks": [
+        { "type": "field", "terms": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08"], "mode": "all" },
+        { "type": "text", "terms": ["待接入", "15分钟增量", "30—60秒", "60秒增量", "5分钟", "每日全量"], "mode": "all" }
+      ],
+      "repair": "补齐八类建议数据源与更新频率"
+    },
+    {
+      "id": "S11-7.2", "section": "7.2 刷新与过期建议", "must": true,
+      "text": "能源 15 分钟/60 分钟过期；设备 30-60 秒/120 秒过期；巡检维保工单 60 秒/5 分钟；环境秩序 5 分钟/15 分钟；主数据每日",
+      "source": { "section": "7.2", "quote": "能源摘要 15分钟 60分钟无成功更新；设备状态/故障 30—60秒 120秒无成功更新；巡检/维保/工单 60秒 5分钟无成功更新" },
+      "checks": [
+        { "type": "text", "terms": ["15分钟", "60分钟无成功更新", "30—60秒", "120秒无成功更新", "60秒", "5分钟", "15分钟无成功更新", "每日或变更触发"], "mode": "all" }
+      ],
+      "repair": "补齐刷新与过期策略"
+    },
+    {
+      "id": "S11-7.3", "section": "7.3 REST API 清单", "must": true,
+      "text": "14 个 REST 接口 EP-METADATA/EP-PROJECTS/…/EP-EXPORT，统一前缀 /api/v1/dashboards/property-operations",
+      "source": { "section": "7.3", "quote": "统一前缀：/api/v1/dashboards/property-operations…EP-METADATA…EP-EXPORT" },
+      "checks": [
+        { "type": "field", "terms": ["EP-METADATA", "EP-PROJECTS", "EP-PROJECT-DETAIL", "EP-ENERGY-SUMMARY", "EP-ENERGY-TS", "EP-DEVICE-SUMMARY", "EP-DEVICE-MAINTENANCE", "EP-INSPECTION", "EP-ENVIRONMENT", "EP-ORDER", "EP-WORK-SUMMARY", "EP-WORK-LIST", "EP-WORK-DETAIL", "EP-EXPORT", "/api/v1/dashboards/property-operations"], "mode": "all" }
+      ],
+      "repair": "补齐 API 清单元数据"
+    },
+    {
+      "id": "S11-7.4", "section": "7.4 通用请求与响应约定", "must": true,
+      "text": "响应含 schema_version/dataset_id/data_mode/updated_at/quality；状态码 400/403/404/429/500；分页默认 20 最大 100；来源系统+来源记录ID",
+      "source": { "section": "7.4", "quote": "所有响应包含 schema_version、dataset_id、data_mode、updated_at、quality…无权限403、参数错误400、对象不存在404、限流429、服务异常500" },
+      "checks": [
+        { "type": "field", "terms": ["schema_version", "dataset_id", "data_mode", "stat_time", "updated_at", "timezone", "quality", "source_system", "source_record_id", "page_size"], "mode": "all" },
+        { "type": "text", "terms": ["400", "403", "404", "429", "500", "Asia/Shanghai"], "mode": "all" }
+      ],
+      "repair": "补齐通用请求响应约定字段"
+    },
+    {
+      "id": "S11-7.5", "section": "7.5 组件—数据绑定", "must": true,
+      "text": "组件与接口绑定：C-MAP→EP-PROJECTS … C-CLOSURE→EP-WORK-SUMMARY；清单/抽屉→EP-WORK-LIST/EP-WORK-DETAIL",
+      "source": { "section": "7.5", "quote": "C-MAP | EP-PROJECTS…C-CLOSURE | EP-WORK-SUMMARY…C-RECORD-LIST / C-WORK-DRAWER | EP-WORK-LIST、EP-WORK-DETAIL" },
+      "checks": [
+        { "type": "field", "terms": ["C-MAP", "C-ENERGY-KPI", "C-ENERGY-TREND", "C-DEVICE-KPI", "C-DEVICE-TREND", "C-INSPECTION", "C-ENVIRONMENT", "C-ORDER", "C-CLOSURE", "C-RECORD-LIST", "C-WORK-DRAWER", "EP-PROJECTS", "EP-WORK-LIST", "EP-WORK-DETAIL"], "mode": "all" }
+      ],
+      "repair": "补齐组件—数据绑定表"
+    },
+    {
+      "id": "S11-7.6", "section": "7.6 迟到、补数与修订", "must": true,
+      "text": "updated_at 增量幂等；迟到记录保留实际时间并标记 late；修订标记 revised；估算 estimated；换表/表码倒退修正；缺失计量点不按 0 补齐",
+      "source": { "section": "7.6", "quote": "增量任务以 updated_at…迟到记录保留实际发生/完成时间…标记 late 或 revised…估算数据必须带 estimated…缺失计量点不得默认按0补齐" },
+      "checks": [
+        { "type": "text", "terms": ["updated_at", "late", "revised", "estimated", "换表", "缺失计量点不按0补齐"], "mode": "all" }
+      ],
+      "repair": "补齐迟到/补数/修订口径"
+    },
+    {
+      "id": "S11-8", "section": "8 告警与业务闭环建议", "must": true,
+      "text": "五类告警：设备离线、设备故障、巡检漏检、能耗异常、任务/工单超时；去重恢复；P0 只读定位跳转，默认不播放告警声音",
+      "source": { "section": "8", "quote": "设备离线…设备故障…巡检漏检…能耗异常…任务/工单超时…同设备同通信问题合并；恢复稳定后解除" },
+      "checks": [
+        { "type": "text", "terms": ["设备离线", "设备故障", "巡检漏检", "能耗异常", "任务/工单超时", "5分钟", "来源事件ID去重", "去重"], "mode": "all" }
+      ],
+      "repair": "补齐告警与闭环策略"
+    },
+    {
+      "id": "S11-9", "section": "9 权限、安全与审计", "must": true,
+      "text": "项目行级权限服务端执行；最小必要脱敏；导出水印与审计；密钥环境变量；HTTPS；不展示设备控制细节",
+      "source": { "section": "9", "quote": "项目行级权限必须在服务端执行…人员姓名、电话…按最小必要原则展示及脱敏…导出行为记录审计…API使用HTTPS" },
+      "checks": [
+        { "type": "text", "terms": ["项目行级权限服务端执行", "最小必要脱敏", "导出水印与审计", "密钥环境变量管理", "HTTPS", "不展示设备控制细节"], "mode": "all" }
+      ],
+      "repair": "补齐权限安全与审计约定"
+    },
+    {
+      "id": "S11-10", "section": "10 非功能与运行要求", "must": true,
+      "text": "首屏 P95 ≤ 3秒；筛选清单 P95 ≤ 2秒；1000 项目点聚合；24 小时稳定；16:9 无裁切；减少动态效果",
+      "source": { "section": "10", "quote": "首屏性能…P95 ≤ 3秒…常规筛选和清单打开P95 ≤ 2秒…1,000个项目点聚合…连续运行24小时…16:9分辨率无裁切" },
+      "checks": [
+        { "type": "text", "terms": ["首屏 P95 ≤ 3秒", "筛选与清单 P95 ≤ 2秒", "1,000 个项目点聚合", "连续运行24小时", "16:9 无裁切", "减少动态效果"], "mode": "all" }
+      ],
+      "repair": "补齐非功能运行指标"
+    },
+    {
+      "id": "S11-11", "section": "11 验收测试", "must": true,
+      "text": "AC01-AC15 验收用例覆盖能源/设备/巡检/环境秩序/闭环/筛选/刷新/权限/空间/性能/修订",
+      "source": { "section": "11", "quote": "AC01…能源模块…AC02…设备与地图…AC15 数据修订" },
+      "checks": [
+        { "type": "field", "terms": ["AC01", "AC02", "AC03", "AC04", "AC05", "AC06", "AC07", "AC08", "AC09", "AC10", "AC11", "AC12", "AC13", "AC14", "AC15"], "mode": "all" },
+        { "type": "state", "axis": "energyType", "values": ["elec", "water", "gas"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" }
+      ],
+      "repair": "补齐 AC01-AC15 验收映射与可交互筛选"
+    },
+    {
+      "id": "S11-13", "section": "13 目标追踪矩阵", "must": true,
+      "text": "目标 G01-G05 可追踪到组件、指标、端点与验收用例",
+      "source": { "section": "13", "quote": "G01 P01 C-ENERGY-KPI、C-ENERGY-TREND M-ENERGY-USE… EP-ENERGY-SUMMARY AC01、AC03" },
+      "checks": [
+        { "type": "field", "terms": ["G01", "G02", "G03", "G04", "G05", "M-ENERGY-USE", "M-DEVICE-TOTAL", "M-INSPECT-RATE", "M-ENV-TASK-RATE", "M-WORK-OPEN", "EP-ENERGY-TS", "AC06", "AC08"], "mode": "all" }
+      ],
+      "repair": "补齐目标追踪矩阵"
+    }
+  ],
+  "outOfScope": [
+    { "section": "2", "reason": "方案比选与选择结论（选择 A. 物业运营与任务闭环）为信息架构设计依据，不直接对应界面组件" },
+    { "section": "12", "reason": "P0/P1/P2 分期建议与前置依赖属于项目实施排期，不属于单屏界面验收范围" },
+    { "section": "14", "reason": "Q01-Q12 待确认项为上线前业务确认清单，不影响演示大屏验收" }
+  ],
+  "dataRules": [
+    { "id": "DQ01-device-sum", "must": true, "expr": "\"s11.device.total\" - \"s11.device.online\" - \"s11.device.offline\" - \"s11.device.maintenance\" - \"s11.device.unknown\"", "equals": 0 },
+    { "id": "DQ01-online-rate", "must": true, "expr": "round(\"s11.device.online\" / \"s11.device.total\" * 100, 1)", "equals": 94.2, "tolerance": 0.01 },
+    { "id": "DQ01-fault-independent", "must": true, "expr": "\"s11.device.fault\" <= \"s11.device.total\"", "equals": true },
+    { "id": "DQ03-missed", "must": true, "expr": "\"s11.inspection.due\" - \"s11.inspection.done\" - \"s11.inspection.missed\"", "equals": 0 },
+    { "id": "DQ03-order", "must": true, "expr": "\"s11.inspection.done\" <= \"s11.inspection.due\"", "equals": true },
+    { "id": "DQ04-plan-sum", "must": true, "expr": "sum(\"s11.maintenance.plan\")", "equals": 284 },
+    { "id": "DQ04-done-sum", "must": true, "expr": "sum(\"s11.maintenance.done\")", "equals": 265 },
+    { "id": "DQ05-env-sum", "must": true, "expr": "\"s11.environment.done\" <= \"s11.environment.plan\"", "equals": true },
+    { "id": "DQ06-mutual-sum", "must": true, "expr": "\"s11.closure.pending\" + \"s11.closure.processing\" + \"s11.closure.closed\" - \"s11.closure.total\"", "equals": 0 },
+    { "id": "DQ06-overdue-independent", "must": true, "expr": "\"s11.closure.overdue\" < \"s11.closure.total\"", "equals": true },
+    { "id": "DQ07-energy-sum", "must": true, "expr": "sum(\"s11.energy.electric.monthly\") - \"s11.energy.electric.yearTotal\"", "equals": 0 },
+    { "id": "DQ09-projects-count", "must": true, "expr": "count(\"s11.projects\")", "equals": 2 }
+  ]
+}

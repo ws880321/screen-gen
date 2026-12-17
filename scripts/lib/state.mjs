@@ -33,7 +33,7 @@ const OVERRIDE_KEYS = new Set([
   'hud', 'datasets', 'widgets', 'focus', 'layout', 'dataStatus', 'hint', 'icon', 'id', 'when', 'breadcrumb',
 ])
 const MAX_STATES = 2048
-const WARN_STATES = 400
+const WARN_STATES = 200
 
 function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)

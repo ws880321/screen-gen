@@ -1,0 +1,129 @@
+{
+  "version": "1.0",
+  "id": "r001-cold-chain",
+  "caseId": "R001",
+  "title": "城市冷链物流运行监控",
+  "source": { "file": "v5-114/cases/R001/REQUIREMENT.md" },
+  "requirements": [
+    {
+      "id": "R001-1",
+      "section": "背景",
+      "text": "面向市域冷链物流运行监测，覆盖冷库、冷藏车、订单与温控告警，用于值班调度与月度复盘",
+      "must": true,
+      "source": { "section": "背景", "quote": "覆盖冷库、冷藏车、订单与温控告警，用于值班调度与月度复盘" },
+      "checks": [
+        { "type": "text", "terms": ["冷链", "冷库", "冷藏车", "订单", "温控"], "mode": "all" }
+      ],
+      "repair": "补齐冷链物流监测主题与冷库/冷藏车/订单/温控告警范围"
+    },
+    {
+      "id": "R001-2.1",
+      "section": "必须表达 · 顶部 4 个 KPI",
+      "text": "顶部 4 个 KPI：在途冷藏车、冷库容量利用率、订单履约率、温控告警数",
+      "must": true,
+      "source": { "section": "必须表达", "quote": "顶部 4 个 KPI：在途冷藏车、冷库容量利用率、订单履约率、温控告警数" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "min": 4 },
+        { "type": "component", "types": ["kpi"], "titleAny": ["在途冷藏车", "冷库容量利用率", "订单履约率", "温控告警数"], "min": 4 },
+        { "type": "text", "terms": ["在途冷藏车", "冷库容量利用率", "订单履约率", "温控告警数"], "mode": "all" }
+      ],
+      "repair": "顶部补齐 4 个 KPI 指标卡"
+    },
+    {
+      "id": "R001-2.2",
+      "section": "必须表达 · 中心地图",
+      "text": "中心地图：全市冷库与冷藏车分布，重点线路用飞线；地图需要能看出城市与周边区县",
+      "must": true,
+      "source": { "section": "必须表达", "quote": "中心地图：全市冷库与冷藏车分布，重点线路用飞线；地图需要能看出城市与周边区县" },
+      "checks": [
+        { "type": "component", "types": ["map"], "titleAny": ["冷库与冷藏车分布"], "min": 1 },
+        { "type": "field", "terms": ["links", "冷库", "冷藏车"], "mode": "all" },
+        { "type": "text", "terms": ["北京", "朝阳区", "顺义区", "大兴区"], "mode": "all" }
+      ],
+      "repair": "中心地图补齐区县区块、冷库/冷藏车点位与重点线路飞线"
+    },
+    {
+      "id": "R001-2.3",
+      "section": "必须表达 · 右侧排行与告警",
+      "text": "右侧：冷库容量 TOP 排行；温度告警列表（含时间、车辆、温度、处置状态）",
+      "must": true,
+      "source": { "section": "必须表达", "quote": "右侧：冷库容量 TOP 排行；温度告警列表（含时间、车辆、温度、处置状态）" },
+      "checks": [
+        { "type": "component", "types": ["rank"], "titleAny": ["冷库容量", "TOP"], "min": 1 },
+        { "type": "component", "types": ["table", "list"], "titleAny": ["温度告警列表"], "min": 1 },
+        { "type": "columns", "titleAny": ["温度告警列表"], "keys": ["time", "vehicle", "temp", "status"], "labels": ["时间", "车辆", "温度", "处置状态"], "mode": "all" }
+      ],
+      "repair": "右侧补齐冷库容量排行与包含时间/车辆/温度/处置状态的温度告警列表"
+    },
+    {
+      "id": "R001-2.4",
+      "section": "必须表达 · 底部图表",
+      "text": "底部：近 12 小时订单趋势；线路准点率或各线路运力对比",
+      "must": true,
+      "source": { "section": "必须表达", "quote": "底部：近 12 小时订单趋势；线路准点率或各线路运力对比" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["近 12 小时订单趋势"], "kinds": ["line", "area", "combo"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["线路准点率", "各线路运力"], "min": 1 },
+        { "type": "text", "terms": ["订单量", "准时送达", "线路准点率", "各线路运力"], "mode": "all" }
+      ],
+      "repair": "底部补齐近 12 小时订单趋势与线路准点率/运力对比图"
+    },
+    {
+      "id": "R001-3",
+      "section": "数据口径",
+      "text": "时间窗口今日 00:00–当前；容量利用率=已用库容/设计库容；温控告警=温度偏离阈值超过 3 分钟；订单履约率=准时送达/应送达",
+      "must": true,
+      "source": { "section": "数据口径", "quote": "时间窗口：今日 00:00–当前。容量利用率 = 已用库容 / 设计库容。温控告警：温度偏离阈值超过 3 分钟的车辆次数。订单履约率 = 准时送达订单 / 应送达订单。" },
+      "checks": [
+        { "type": "text", "terms": ["今日 00:00–当前", "容量利用率 = 已用库容 / 设计库容", "订单履约率 = 准时送达订单 / 应送达订单", "温度偏离阈值超过 3 分钟"], "mode": "all" },
+        { "type": "rule", "ruleId": "D-coldchain-capacity" },
+        { "type": "rule", "ruleId": "D-coldchain-fulfill" },
+        { "type": "rule", "ruleId": "D-coldchain-alarm-count" },
+        { "type": "rule", "ruleId": "D-coldchain-alarm-duration" }
+      ],
+      "repair": "补齐数据口径说明与勾稽数据规则"
+    },
+    {
+      "id": "R001-4",
+      "section": "视觉与交互",
+      "text": "深色科技风冷色主色；告警语义色不只靠颜色；白天/夜间切换联动 KPI、地图、列表、趋势；1920×1080 离线单文件",
+      "must": true,
+      "source": { "section": "视觉与交互", "quote": "支持按时间（白天/夜间）切换，切换后 KPI、地图、列表、趋势一起更新；分辨率 1920×1080，离线单文件，不依赖网络" },
+      "checks": [
+        { "type": "state", "axis": "period", "values": ["day", "night"], "mode": "all" },
+        { "type": "text", "terms": ["白天", "夜间", "deep-sea-cyan", "冷库 32 座"], "mode": "all" },
+        { "type": "layout", "layoutType": ["col", "row", "grid"], "widgetTypes": ["kpi", "map", "rank", "table", "chart"], "minWidgets": 9, "singleMap": true }
+      ],
+      "repair": "补齐白天/夜间切换状态轴、冷色深色主题与离线交付口径"
+    }
+  ],
+  "outOfScope": [],
+  "dataRules": [
+    {
+      "id": "D-coldchain-capacity",
+      "must": true,
+      "expr": "\"coldchain.storageUsed\" / \"coldchain.storageDesign\" * 100 - \"coldchain.capacityUtil\"",
+      "equals": 0,
+      "tolerance": 0.05
+    },
+    {
+      "id": "D-coldchain-fulfill",
+      "must": true,
+      "expr": "\"coldchain.onTimeOrders\" / \"coldchain.dueOrders\" * 100 - \"coldchain.fulfillmentRate\"",
+      "equals": 0,
+      "tolerance": 0.05
+    },
+    {
+      "id": "D-coldchain-alarm-count",
+      "must": true,
+      "expr": "count(\"coldchain.alarms\")",
+      "equals": 7
+    },
+    {
+      "id": "D-coldchain-alarm-duration",
+      "must": true,
+      "expr": "\"coldchain.minOutsideMinutes\" >= 3",
+      "equals": true
+    }
+  ]
+}

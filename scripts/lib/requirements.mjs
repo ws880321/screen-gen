@@ -13,8 +13,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { applyLayoutProfile, flattenWidgets } from './layout.mjs'
+import { createDatasetStore, evaluateDataRules, resolveDataPath } from './data-rules.mjs'
+import { evaluateSourceCoverage, formatSourceCoverageMarkdown } from './prd-source.mjs'
 
-const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual']
+export const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual', 'page', 'layout', 'interaction', 'series', 'columns', 'rule']
 
 export function loadRequirements(file) {
   try {
@@ -88,7 +90,7 @@ function axisValues(spec, axis) {
 }
 
 /** 需求清单自身的结构问题：不改变判定，只提示「这条需求为什么判不出来」 */
-function lintRequirements(requirements) {
+export function lintRequirements(requirements) {
   const warnings = []
   requirements.forEach((req, i) => {
     const label = req?.id ? `需求 ${req.id}` : `requirements[${i}]`
@@ -125,12 +127,121 @@ function lintRequirements(requirements) {
       else if (type === 'state' && !check.axis) {
         warnings.push(`${label}: checks[${j}] state 缺少 axis`)
       }
+      else if (type === 'series') {
+        if (!check.widgetId && !check.titleAny?.length && !check.title) {
+          warnings.push(`${label}: checks[${j}] series 缺少 widgetId / titleAny`)
+        }
+        if (!(check.series?.length || check.names?.length || check.min)) {
+          warnings.push(`${label}: checks[${j}] series 缺少 series/names 或 min`)
+        }
+      }
+      else if (type === 'columns') {
+        if (!check.widgetId && !check.titleAny?.length && !check.title) {
+          warnings.push(`${label}: checks[${j}] columns 缺少 widgetId / titleAny`)
+        }
+        if (!(check.keys?.length || check.columns?.length || check.labels?.length || check.min)) {
+          warnings.push(`${label}: checks[${j}] columns 缺少 keys/columns/labels 或 min`)
+        }
+      }
+      else if (type === 'rule' && !check.ruleId && !check.rule && !check.id) {
+        warnings.push(`${label}: checks[${j}] rule 缺少 ruleId`)
+      }
     })
   })
   return warnings
 }
 
-function matchComponent(check, widgets) {
+function collectLayouts(spec) {
+  const out = []
+  const add = (layout, source) => {
+    if (layout && typeof layout === 'object') out.push({ source, layout })
+  }
+  add(spec?.layout, 'layout')
+  for (const [name, cfg] of Object.entries(spec?.state?.axes || {})) {
+    for (const option of cfg?.options || []) {
+      if (option && typeof option === 'object') add(option.layout, `state.axes.${name}.${option.value}`)
+    }
+  }
+  for (const scene of spec?.state?.scenes || []) {
+    if (scene && typeof scene === 'object') add(scene.layout, scene.id || 'scene')
+  }
+  return out
+}
+
+function axisOptionLabels(cfg) {
+  const labels = new Set()
+  for (const option of cfg?.options || []) {
+    if (option && typeof option === 'object') {
+      if (option.label != null) labels.add(String(option.label))
+      if (option.value != null) labels.add(String(option.value))
+    }
+    else if (option != null) labels.add(String(option))
+  }
+  return labels
+}
+
+function matchCheckList(expected, actual, mode, order) {
+  const list = expected.map(String)
+  const values = actual.map(String)
+  if (!list.length) return { pass: true, hits: [], missing: [] }
+  if (mode === 'any') {
+    const hits = list.filter(item => values.includes(item))
+    return { pass: hits.length > 0, hits, missing: list.filter(item => !hits.includes(item)) }
+  }
+  const missing = list.filter(item => !values.includes(item))
+  if (!missing.length && order) {
+    // 相对顺序必须一致（如 全量户均 → 付费户均 → 免费户均）
+    let cursor = -1
+    let ordered = true
+    for (const item of list) {
+      const idx = values.indexOf(item, cursor + 1)
+      if (idx < 0) { ordered = false; break }
+      cursor = idx
+    }
+    return { pass: ordered, hits: list, missing: ordered ? [] : ['顺序不一致'] }
+  }
+  return { pass: missing.length === 0, hits: list.filter(item => values.includes(item)), missing }
+}
+
+function findWidget(widgets, check, types = []) {
+  if (check.widgetId || check.id) {
+    const id = check.widgetId || check.id
+    return widgets.find(w => w.id === id) || null
+  }
+  const titleTerms = check.titleAny || (check.title ? [check.title] : [])
+  const candidates = widgets.filter(w => !types.length || types.includes(w.type))
+  if (!titleTerms.length) return candidates[0] || null
+  return candidates.find(w => titleTerms.some(term => String(w.title || '').includes(String(term)))) || null
+}
+
+function boundList(widget, field, store) {
+  const direct = widget?.[field]
+  if (Array.isArray(direct) && direct.length) return direct
+  const bind = widget?.bind
+  if (bind && typeof bind === 'object' && typeof bind[field] === 'string') {
+    const resolved = resolveDataPath(store, bind[field])
+    if (Array.isArray(resolved)) return resolved
+  }
+  return Array.isArray(direct) ? direct : []
+}
+
+function widgetVariants(widget, spec) {
+  const variants = [{ title: widget.title, kind: widget.kind, columns: widget.columns, series: widget.series }]
+  const addPatch = (map) => {
+    if (!map || typeof map !== 'object' || !widget.id) return
+    const patch = map[widget.id]
+    if (patch && typeof patch === 'object') variants.push({ ...variants[0], ...patch })
+  }
+  for (const cfg of Object.values(spec?.state?.axes || {})) {
+    for (const option of cfg?.options || []) {
+      if (option && typeof option === 'object') addPatch(option.widgets)
+    }
+  }
+  for (const scene of spec?.state?.scenes || []) addPatch(scene?.widgets)
+  return variants
+}
+
+function matchComponent(check, widgets, spec) {
   const types = check.types || []
   const titleAny = check.titleAny || []
   const kinds = check.kinds || []
@@ -138,10 +249,10 @@ function matchComponent(check, widgets) {
   const matched = []
   for (const widget of widgets) {
     if (types.length && !types.includes(widget.type)) continue
-    const title = String(widget.title || '')
-    if (titleAny.length && !titleAny.some(term => title.includes(String(term)))) continue
-    if (kinds.length && !kinds.includes(widget.kind)) continue
-    matched.push(widget.id || title || widget.type)
+    const variants = widgetVariants(widget, spec)
+    if (titleAny.length && !variants.some(v => titleAny.some(term => String(v.title || '').includes(String(term))))) continue
+    if (kinds.length && !variants.some(v => kinds.includes(v.kind))) continue
+    matched.push(widget.id || String(widget.title || '') || widget.type)
   }
   return {
     pass: matched.length >= minimum,
@@ -157,7 +268,7 @@ function runCheck(check, ctx) {
   }
 
   if (type === 'component') {
-    return matchComponent(check, ctx.widgets)
+    return matchComponent(check, ctx.widgets, ctx.spec)
   }
 
   if (type === 'field' || type === 'text') {
@@ -239,18 +350,193 @@ function runCheck(check, ctx) {
     }
   }
 
+  if (type === 'page') {
+    const axis = String(check.axis || 'page')
+    const cfg = ctx.spec?.state?.axes?.[axis]
+    const declared = !!cfg
+    if (!declared) return { pass: false, detail: `页面轴 ${axis} 未声明` }
+    const values = check.values || []
+    const labels = check.labels || check.labelAny || (check.label ? [check.label] : [])
+    const mode = check.mode || 'any'
+    let valuePass = true
+    let labelPass = true
+    let detail = `页面轴 ${axis} 已声明`
+    if (values.length) {
+      const actualValues = new Set(axisValues(ctx.spec, axis))
+      const hits = values.map(String).filter(v => actualValues.has(v))
+      valuePass = mode === 'any' ? hits.length > 0 : hits.length === values.length
+      detail += `；值命中 ${hits.length}/${values.length}`
+    }
+    if (labels.length) {
+      const actualLabels = axisOptionLabels(cfg)
+      const hits = labels.map(String).filter(v => actualLabels.has(v))
+      labelPass = mode === 'any' ? hits.length > 0 : hits.length === labels.length
+      detail += `；标题命中 ${hits.length}/${labels.length}`
+    }
+    return { pass: valuePass && labelPass, detail }
+  }
+
+  if (type === 'layout') {
+    const layouts = collectLayouts(ctx.spec)
+    if (!layouts.length) return { pass: false, detail: '没有可识别的布局对象' }
+    const allowedTypes = check.layoutType
+      ? (Array.isArray(check.layoutType) ? check.layoutType : [check.layoutType])
+      : []
+    const requiredWidgets = check.widgetTypes || []
+    const forbiddenWidgets = check.forbidTypes || []
+    const minWidgets = Number(check.minWidgets) || 0
+    const minMaps = check.minMaps !== undefined ? Number(check.minMaps) : (check.singleMap ? 1 : 0)
+    const maxMaps = check.maxMaps !== undefined ? Number(check.maxMaps) : (check.singleMap ? 1 : Infinity)
+    let best = null
+    for (const item of layouts) {
+      const type = typeof item.layout === 'string' ? item.layout : item.layout?.type
+      if (allowedTypes.length && !allowedTypes.includes(type)) continue
+      const widgets = flattenWidgets(item.layout)
+      const counts = {}
+      for (const w of widgets) counts[w.type] = (counts[w.type] || 0) + 1
+      const missingTypes = requiredWidgets.filter(t => !(counts[t] > 0))
+      const forbiddenHit = forbiddenWidgets.filter(t => counts[t] > 0)
+      const maps = counts.map || 0
+      const mapOk = maps >= minMaps && maps <= maxMaps
+      const heroOk = check.mapHero ? widgets.some(w => w.type === 'map' && (w.mapHero === true || w.bleed === true)) : true
+      if (missingTypes.length || forbiddenHit.length || widgets.length < minWidgets || !mapOk || !heroOk) continue
+      best = { source: item.source, type, widgets: widgets.length, counts }
+      break
+    }
+    if (!best) {
+      return { pass: false, detail: `未找到满足约束的布局（类型 ${allowedTypes.join('/') || '任意'}，必含 ${requiredWidgets.join('/') || '-'}，组件≥${minWidgets}）` }
+    }
+    return { pass: true, detail: `布局 ${best.type}（${best.widgets} 个组件，地图 ${best.counts.map || 0} 个）` }
+  }
+
+  if (type === 'interaction') {
+    const feature = String(check.feature || check.kind || 'drill')
+    if (feature === 'drill') {
+      const axes = ctx.spec?.state?.axes || {}
+      const dripAxes = Object.values(axes).filter(a => a && a.control === 'drill')
+      const drillWidgets = ctx.widgets.filter(w => w && (w.drill || w.rowDrill))
+      if (check.axis) {
+        const cfg = axes[check.axis]
+        const axisOk = !!cfg && cfg.control === 'drill'
+        const widgetOk = !check.widgetType && !check.titleAny
+          ? true
+          : drillWidgets.some(w => (!check.widgetType || w.type === check.widgetType)
+            && (!check.titleAny || check.titleAny.some(t => String(w.title || '').includes(t))))
+        return {
+          pass: axisOk && widgetOk,
+          detail: axisOk
+            ? `下钻轴 ${check.axis} 已声明${widgetOk ? '，且有点击下钻组件' : '，但未找到对应下钻组件'}`
+            : `下钻轴 ${check.axis || '（未指定）'} 未声明`,
+        }
+      }
+      return {
+        pass: dripAxes.length > 0 || drillWidgets.length > 0,
+        detail: `下钻轴 ${dripAxes.length} 个，下钻组件 ${drillWidgets.length} 个`,
+      }
+    }
+    if (feature === 'filters') {
+      const filters = Array.isArray(ctx.spec?.filters) ? ctx.spec.filters : []
+      const filterAxes = Object.values(ctx.spec?.state?.axes || {}).filter(a => a && a.control === 'segment' && !a.nav)
+      return { pass: filters.length > 0 || filterAxes.length > 0, detail: `filters ${filters.length} 个，无 nav 筛选轴 ${filterAxes.length} 个` }
+    }
+    if (feature === 'panelTabs' || feature === 'panelControl') {
+      const found = ctx.widgets.filter(w => Array.isArray(w.panelTabs) && w.panelTabs.length
+        || Array.isArray(w.tabs) && w.tabs.length
+        || (w.panelControl && w.panelControl.type))
+      return { pass: found.length > 0, detail: `带面板控件/页签的组件 ${found.length} 个` }
+    }
+    const cfg = ctx.spec?.interaction
+    if (!cfg || typeof cfg !== 'object') return { pass: false, detail: 'top-level interaction 未声明' }
+    const enabled = cfg[feature] !== undefined && cfg[feature] !== null && cfg[feature] !== false
+    return { pass: enabled, detail: enabled ? `interaction.${feature} 已启用` : `interaction.${feature} 未启用` }
+  }
+
+  if (type === 'series') {
+    const widget = findWidget(ctx.widgets, check, ['chart'])
+    if (!widget) return { pass: false, detail: `找不到图表组件 ${check.widgetId || (check.titleAny || []).join('/') || ''}` }
+    const expected = check.series || check.names || []
+    const min = Number(check.min) || 0
+    const mode = check.mode || 'all'
+    const order = check.order === true
+    const variants = widgetVariants(widget, ctx.spec)
+    /** 依次尝试组件本体与各状态覆盖版本，任意一个满足即可 */
+    let lastNames = []
+    for (const variant of variants) {
+      const list = Array.isArray(variant.series) && variant.series.length
+        ? variant.series
+        : boundList(widget, 'series', ctx.store)
+      const names = list.map(item => (item && typeof item === 'object' ? item.name : item)).filter(Boolean).map(String)
+      lastNames = names
+      if (!expected.length) {
+        if (names.length >= min) return { pass: true, detail: `系列 ${names.length} 个：${names.join('、') || '无'}` }
+        continue
+      }
+      const match = matchCheckList(expected, names, mode, order)
+      if (match.pass && names.length >= min) {
+        return {
+          pass: true,
+          detail: `系列 ${names.join('、') || '无'}；期望 ${expected.join(mode === 'any' ? ' / ' : ' → ')}${order ? '（顺序）' : ''}`,
+        }
+      }
+    }
+    return {
+      pass: false,
+      detail: `系列 ${lastNames.join('、') || '无'}；期望 ${expected.join(mode === 'any' ? ' / ' : ' → ')}${order ? '（顺序）' : ''}`,
+    }
+  }
+
+  if (type === 'columns') {
+    const widget = findWidget(ctx.widgets, check, ['table'])
+    if (!widget) return { pass: false, detail: `找不到表格组件 ${check.widgetId || (check.titleAny || []).join('/') || ''}` }
+    const expectedKeys = check.keys || check.columns || []
+    const expectedLabels = check.labels || []
+    const mode = check.mode || 'all'
+    const order = check.order === true
+    const min = Number(check.min) || 0
+    const variants = widgetVariants(widget, ctx.spec)
+    let lastLabels = []
+    for (const variant of variants) {
+      const columns = Array.isArray(variant.columns) && variant.columns.length
+        ? variant.columns
+        : boundList(widget, 'columns', ctx.store)
+      const keys = columns.map(c => (c && typeof c === 'object' ? c.key || c.label : c)).filter(Boolean).map(String)
+      const labels = columns.map(c => (c && typeof c === 'object' ? c.label || c.key : c)).filter(Boolean).map(String)
+      lastLabels = labels
+      const keyMatch = matchCheckList(expectedKeys, keys, mode, order)
+      const labelMatch = matchCheckList(expectedLabels, labels, mode, order)
+      if (keyMatch.pass && labelMatch.pass && columns.length >= min) {
+        return { pass: true, detail: `列 ${labels.join('、') || '无'}（${columns.length} 列）` }
+      }
+    }
+    return { pass: false, detail: `列 ${lastLabels.join('、') || '无'}` }
+  }
+
+  if (type === 'rule') {
+    const id = String(check.ruleId || check.rule || check.id || '')
+    const result = id ? ctx.dataRuleResults.get(id) : null
+    if (!result) return { pass: false, detail: `找不到 dataRules 规则 ${id || '（未指定）'}` }
+    return { pass: result.pass, detail: result.detail }
+  }
+
   return { pass: false, detail: `未知检查类型 ${type}` }
 }
 
-export function evaluateRequirements(spec, requirementsSpec, { data = null } = {}) {
+export function evaluateRequirements(spec, requirementsSpec, { data = null, sourceText = null, sourceFile = '' } = {}) {
   const requirements = Array.isArray(requirementsSpec?.requirements) ? requirementsSpec.requirements : []
   const widgets = collectWidgets(spec)
   const haystack = JSON.stringify(data == null ? spec : { screen: spec, data })
+  const store = createDatasetStore(spec, data)
+  const rules = Array.isArray(requirementsSpec?.dataRules) ? requirementsSpec.dataRules : []
+  const dataRuleReport = rules.length ? evaluateDataRules(spec, data, rules) : null
+  const dataRuleResults = new Map((dataRuleReport?.results || []).map(row => [row.id, row]))
+  const sourceCoverage = sourceText != null
+    ? evaluateSourceCoverage(requirementsSpec, sourceText, { sourceFile: sourceFile || requirementsSpec?.source?.file || '' })
+    : null
 
   const rows = requirements.map((req) => {
     const checks = req.checks || []
     const mode = req.mode || 'all'
-    const outcomes = checks.map(check => runCheck(check, { spec, widgets, haystack }))
+    const outcomes = checks.map(check => runCheck(check, { spec, widgets, haystack, store, dataRuleResults }))
     const passedChecks = outcomes.filter(o => o.pass).length
     let status = 'none'
     if (mode === 'any') {
@@ -281,8 +567,15 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null } = {
 
   const mustRows = rows.filter(row => row.must)
   const count = status => rows.filter(row => row.status === status).length
-  const blocking = mustRows.filter(row => row.status !== 'full').map(row => row.id)
+  const reqBlocking = mustRows.filter(row => row.status !== 'full').map(row => row.id)
   const total = rows.length
+  const dataRulesPass = !dataRuleReport || dataRuleReport.pass
+  const sourcePass = !sourceCoverage || sourceCoverage.pass
+  const blocking = [
+    ...reqBlocking,
+    ...(!dataRulesPass ? dataRuleReport.blocking.map(id => `rule:${id}`) : []),
+    ...(!sourcePass ? (sourceCoverage.blocking || []).map(id => `section:${id}`) : []),
+  ]
   const summary = {
     total,
     must: mustRows.length,
@@ -295,9 +588,38 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null } = {
       ? Number(((count('full') + count('partial')) / total).toFixed(4))
       : 0,
     allMustFull: blocking.length === 0,
+    ...(sourceCoverage ? {
+      sourcePass,
+      sourceSectionsTotal: sourceCoverage.total,
+      sourceSectionsCovered: sourceCoverage.covered,
+      sourceCoverageRate: sourceCoverage.coverageRate,
+      sourceSectionsMissing: sourceCoverage.missing,
+    } : {}),
+    ...(dataRuleReport ? {
+      dataRulesPass,
+      dataRulesTotal: dataRuleReport.total,
+      dataRulesPassed: dataRuleReport.passed,
+    } : {}),
     pass: blocking.length === 0 && total > 0,
   }
   const unmet = mustRows.filter(row => row.status !== 'full')
+  const repairInstructions = unmet.map(row => ({ id: row.id, text: row.text, repair: row.repair || '' }))
+  if (!dataRulesPass) {
+    for (const row of dataRuleReport.results.filter(r => r.must && !r.pass)) {
+      repairInstructions.push({ id: `rule:${row.id}`, text: `数据规则 ${row.id}`, repair: row.detail })
+    }
+  }
+  if (sourceCoverage && !sourceCoverage.pass) {
+    for (const miss of sourceCoverage.missingSections || []) {
+      repairInstructions.push({
+        id: `section:${miss.id}`,
+        text: `PRD 章节未映射：${miss.id} ${miss.title}`,
+        repair: '补充 requirements 条目并标注 source.section（或加入 outOfScope 说明原因）',
+      })
+    }
+  }
+  const lint = lintRequirements(requirements)
+  if (sourceCoverage) lint.push(...(sourceCoverage.warnings || []))
 
   return {
     // 与 screen-score 的 coverage.json 对齐，下游 generation_gate.py / extract_evidence.py 可直接消费
@@ -310,9 +632,11 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null } = {
     summary,
     blocking,
     requirements: rows,
-    repairInstructions: unmet.map(row => ({ id: row.id, text: row.text, repair: row.repair || '' })),
-    repairs: unmet.map(row => ({ id: row.id, text: row.text, repair: row.repair || '待补充' })),
-    lint: lintRequirements(requirements),
+    ...(sourceCoverage ? { sourceCoverage } : {}),
+    ...(dataRuleReport ? { dataRules: dataRuleReport } : {}),
+    repairInstructions,
+    repairs: repairInstructions.map(row => ({ id: row.id, text: row.text, repair: row.repair || '待补充' })),
+    lint,
   }
 }
 
@@ -325,6 +649,16 @@ export function formatRequirementsGate(report) {
   ]
   for (const item of report.repairs) {
     lines.push(`  - ${item.id} ${item.text}（修复：${item.repair}）`)
+  }
+  if (report.sourceCoverage) {
+    const sc = report.sourceCoverage
+    lines.push(`  ${sc.pass ? '✓' : '✗'} 源 PRD 章节覆盖：${sc.covered}/${sc.total}`
+      + `${sc.outOfScope ? `（排除 ${sc.outOfScope}）` : ''}${sc.missing ? ` · 缺口 ${sc.missing}` : ''}`)
+  }
+  if (report.dataRules) {
+    const dr = report.dataRules
+    lines.push(`  ${dr.pass ? '✓' : '✗'} 数据规则：${dr.passed}/${dr.total} 通过`)
+    for (const row of dr.results.filter(r => r.must && !r.pass)) lines.push(`  - ${row.id}: ${row.detail}`)
   }
   if (!s.total) lines.push('  - 需求清单为空，无法判定完全覆盖')
   for (const warning of report.lint || []) {
@@ -360,6 +694,16 @@ export function formatRequirementsMarkdown(report) {
   lines.push('', '## 全量明细', '', '| ID | 需求 | 状态 | 命中检查 |', '|---|---|---|---:|')
   for (const row of report.requirements) {
     lines.push(`| ${row.id} | ${row.text} | ${row.status} | ${row.passedChecks}/${row.totalChecks} |`)
+  }
+  if (report.dataRules) {
+    const dr = report.dataRules
+    lines.push('', '## 数据规则（dataRules）', '', `判定：**${dr.pass ? '通过' : '未通过'}**（${dr.passed}/${dr.total}）`, '', '| ID | 判定 | 实际/期望 |', '|---|---|---|')
+    for (const row of dr.results) {
+      lines.push(`| ${row.id} | ${row.pass ? '通过' : '未通过'} | ${String(row.detail).replace(/\|/g, '/')} |`)
+    }
+  }
+  if (report.sourceCoverage) {
+    lines.push('', formatSourceCoverageMarkdown(report.sourceCoverage).trimEnd())
   }
   if (report.lint?.length) {
     lines.push('', '## 需求清单告警', '')

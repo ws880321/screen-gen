@@ -2,12 +2,14 @@
 /** 从 records 自动生成常见 derive：分类汇总 + 指标总量。 */
 import fs from 'node:fs'
 import path from 'node:path'
+import { applyDerives } from './lib/derive.mjs'
 const [input, ...rest] = process.argv.slice(2)
-let dataFile = null; let out = null; let apply = false
+let dataFile = null; let out = null; let apply = false; let explain = false
 for (let i = 0; i < rest.length; i += 1) {
   if (rest[i] === '--data') dataFile = rest[++i]
   else if (rest[i] === '--out') out = rest[++i]
   else if (rest[i] === '--apply') apply = true
+  else if (rest[i] === '--explain') explain = true
 }
 if (!input) { console.error('用法：screen-gen derive screen.json --data data.json [--out derive.json] [--apply]'); process.exit(2) }
 const spec = JSON.parse(fs.readFileSync(path.resolve(input), 'utf8'))
@@ -40,3 +42,14 @@ if (apply) {
   console.error(`✓ 已写入 derive → ${target}`)
 }
 else console.log(JSON.stringify(suggestions, null, 2))
+if (explain) {
+  const doc = JSON.parse(JSON.stringify(spec))
+  if (!doc.datasets || typeof doc.datasets !== 'object') doc.datasets = {}
+  doc.datasets.records = records
+  const errors = []
+  const warnings = []
+  const trace = []
+  const result = applyDerives(doc, { errors, warnings, trace })
+  console.log(JSON.stringify({ ok: errors.length === 0, names: result.names, trace, errors, warnings }, null, 2))
+  process.exit(errors.length ? 1 : 0)
+}

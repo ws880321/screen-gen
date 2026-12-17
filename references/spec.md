@@ -48,6 +48,8 @@
 | `density` | 否 | `comfortable`（默认）/ `compact`；组件级 `density` 可单独覆盖 |
 | `decor` | 否 | `auto`（默认）/ `none` / `grid` / `star` 舞台装饰档位 |
 | `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；对象可加 `chrome: "classic" \| "hud"` 切换面板视觉语言；见 [themes.md](themes.md) |
+| `brandKit` | 否 | 品牌套件：`{ name, nameEn, logo, mode, colors, font }`，品牌色/名称/Logo/字体只填空缺；见 [fonts.md](fonts.md) |
+| `fonts` | 否 | 可选字体子集 `[{ family, src, weight, style, license, unicodeRange }]`，离线内联 `@font-face` 并写入字体授权 meta；见 [fonts.md](fonts.md) |
 | `fx` | 否 | 效果档位：`off` / `calm` / `standard` / `intense`。省略时深色主题 `intense`、浅色主题 `calm`；见 [效果档位](#效果档位fx) |
 | `stage` | 否 | 原生分辨率与设计基准：`{ output: [宽,高], design: [宽,高], density }`；缺省 1920×1080 |
 | `size` | 否 | 旧字段，等价于 `stage.output` 但已弃用；建议使用 `stage` |
@@ -453,7 +455,7 @@ node scripts/render.mjs screen.json --out dist --motion
   ]
   ```
   `value` 可选，控制线宽（1–2.4）。两者同时写时以 `links` 为准；端点解析不到时 `check` 会告警并丢弃该条。
-- `engine: "three"`: 真 3D 区县挤出（three.js + three-map-3d）。默认 `echarts` 不变；开启后支持 `heightField`（区县高度，可配 `three.heightRange`）/ `colorField` / `colorBy:"delta"` / `three.height|tilt|material|colors|controls`；`points` 渲染为 3D POI（`three.poi`，含 `plane`），`bars` 渲染为 3D 柱图（`three.bar`），`three.effects` 支持 `hexgrid` / `contour` / `outline` / `mirror` / `aura` / `grid`。点击走与 ECharts 地图相同的 `drill` 轴。`pulse` / `heatmap` / `links` / `callout` / `metrics` / `pieces` / `topChange` / 瓦片底图会告警忽略；`--assets inline` 单文件增加约 945 KB（上限 5 MB，超出用 shared；`deliver --assets shared` 可把 HTML 降到几百 KB），`--assets cdn` 与 `--vue` 明确报错。
+- `engine: "three"`: 真 3D 区县挤出（three.js + three-map-3d）。默认 `echarts` 不变；开启后支持 `heightField`（区县高度，可配 `three.heightRange`）/ `colorField` / `colorBy:"delta"` / `three.height|tilt|material|colors|controls`；`points` 渲染为 3D POI（`three.poi`，含 `plane`），`bars` 渲染为 3D 柱图（`three.bar`），`three.effects` 支持 `hexgrid` / `contour` / `outline` / `mirror` / `aura` / `grid`。点击走与 ECharts 地图相同的 `drill` 轴。`links` 渲染为 3D 飞线（`three.flyline`）、`pulse` 为圆环 POI（`three.pulse`）、`heatmap` 为地面热力层（`three.heatmap`）、`callout` 为常驻标注 POI（`three.callout`）；WebGL 不可用/初始化失败/上下文丢失时自动降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）。`metrics` / `pieces` / `topChange` / 瓦片底图仍会告警忽略；`--assets inline` 单文件增加约 945 KB（上限 5 MB，超出用 shared；`deliver --assets shared` 可把 HTML 降到几百 KB），`--assets cdn` 与 `--vue` 明确报错。
 - `pieces`: 分段视觉映射（ECharts `pieces`），图例从连续条改为区间块。
 - `metrics`: 地图头部指标切换，形如 `[{ "field": "naturalGrowthRate", "label": "自然增长率", "unit": "‰", "pieces": [...] }]`；`regions[].fields` 提供候选值，点击只更新地图，不重建页面/不改变状态。
 - `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
@@ -1091,6 +1093,37 @@ node scripts/render.mjs screen.json --out dist --motion
 - `scene`：`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`，为 `layout:"auto"` 提供优先配方与默认头部对齐。
 - `director`：`beats[{state,caption,highlight,dwell}]` 或省略 `beats` 按主 state 轴自动生成巡演；`render --reel` 产出 `index.reel.html`，`?tour` 启动，`?still` / reduced-motion 关闭。详见 `references/packs.md`。
 
+### 品牌套件与字体子集（v8）
+
+- `brandKit` 先于主题解析合并：`brandKit.colors` 映射到 `theme.accent / accent2 / ok / bad / warn / bg / panel / border...`，只填未显式写的字段；`brandKit.name/nameEn/logo` 兜底 `header.brand/titleEn/logo`；`brandKit.font` 预设或 `{body,heading,numeric,display}` 输出字体 CSS 变量。
+- `fonts[]` 支持本地文件或 `data:` URI；渲染时内联 `@font-face`，`license` 写入 `<meta name="screen-fonts">`；远程 URL 校验报错。
+- 详见 [fonts.md](fonts.md)。
+
+### 声明式交互（interaction，v8）
+
+```json
+{
+  "interaction": {
+    "filterBar": [{ "id": "region", "field": "区域", "label": "区域" }],
+    "crossFilter": true,
+    "drillPath": ["province", "city"],
+    "deepLink": true,
+    "embed": false,
+    "kiosk": { "intervalMs": 8000 },
+    "multiSelect": { "max": 4 }
+  }
+}
+```
+
+- `filterBar`：`true` 使用顶层 `filters`，或直接给 `filters` 数组；自动生成 `state.axes` 头部控件，配合 `derive.filter` 的 `{轴名}` 过滤数据。
+- `crossFilter`：`true` / 组名 / `{ group, targets? }`；自动给 chart / rank / metrics / map / table / list / status 接 `linkGroup`，悬停或点击联动高亮同组条目。
+- `drillPath`：轴名数组（自动补 `control:"drill"` 与 `parent` 链）或 `{ axes, map?, rank?, table?, field? }`；自动接到地图/排行/列表/表格。
+- `deepLink`（默认 `true`）：state 轴继续走 hash 深链；额外把表格排序 `sort.<id>`、媒体分页 `page.<id>`、地图指标 `metric.<id>`、多选 `sel.<id>` 写入 hash，刷新/分享可恢复。
+- `embed`: `true` 或 `?embed=1` 隐藏头部/页脚/侧栏外壳；`deliver --target embed` 会自动开启。
+- `kiosk`: `true` 或 `?kiosk=1` 按 `intervalMs`（默认 8000ms）自动轮播主页面轴。
+- `multiSelect`: `{ max }`（默认 4）；Ctrl/⌘ 点击行加入对比条（`compare-tray`），选中项写 URL。
+- 交互运行时只对有 `interaction` 的页面内联，普通页面字节不变；方向键支持在页签组内切换焦点。
+
 ### 顶部标题区（header）
 
 ```json
@@ -1118,7 +1151,7 @@ node scripts/render.mjs screen.json --out dist --motion
 - `actions: ["home"]`：右上角 home 按钮；`clock: false` 关闭时钟；`compact: true` 收紧标题和副标题。
 - `chips`：右上角状态胶囊，最多 4 个；`tone` 取 `accent` / `ok` / `warn` / `bad`。适合生产/预发、告警数、数据版本。
 - 视觉与排布约定（v7 修正）：
-  - 默认使用经典头部（`data-header-style="classic"`）；`header.style` / `titleStyle` 风格包只在需求明确要品牌视觉时使用，装饰背景自动铺满整条头部宽度，标题容器不再单独套框。
+  - 默认使用经典头部（`data-header-style="classic"`）；`header.style` / `titleStyle` 风格包只在需求明确要品牌视觉时使用，装饰背景自动铺满整条头部宽度，标题容器不再单独套框。v8 风格包扩展为 9 种：除 `banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` 外，新增 `wing`（切角徽章 + 对称翼刻度）/ `hud-frame`（HUD 切角框 + 刻度轨）/ `chevron`（斜切底板 + 双线刻度条）。
   - 不要自行编造 `header.brand` / `header.titleEn` / 单位抬头；需求原文没有的机构名、英文名一律不写。
   - 没有 `nav:"center"` 主页面轴时，无 `nav` 的筛选轴自动成为主 tab 组参与排布：左标题优先右置，居中标题空间足够时 `split` 到标题两侧，放不下才降级 `below-title`。
   - 一颗主 tab 之外的次要筛选自动折叠为「筛选」下拉（`overflow:"none"` 时才保留原样并告警），避免头部出现多行按钮或铺满一排 tab；单轴选项超过 `max` 默认折叠为「更多」。
@@ -1235,7 +1268,7 @@ spec 里可以写好默认值，CLI 参数优先：
 
 ### 客户端模式（`live.mode: "client"`）
 
-产物内嵌初始快照，浏览器每 `pollMs` 拉一次同源接口，增量更新组件；不经过网关。
+产物内嵌初始快照，浏览器每 `pollMs` 拉一次同源接口，增量更新组件；不经过网关。收到新帧时 KPI / metrics / progress / rank 原地复用 DOM 节点（数值 460ms 补间、进度/排行条宽度过渡、轻量高亮闪烁），同结构 chart 用 `setOption` merge 原地补间，结构变化才全量替换；`?still` 或 reduced-motion 直接落终态。
 
 ```json
 {
@@ -1388,3 +1421,14 @@ node scripts/live.mjs screen.json --out dist --source data.json --once   # 只�
 | `assets/province-<adcode>.js` | 仅 `--assets shared` 且用到省内地市边界时产出，运行时按需懒加载 |
 
 页面支持双击进入全屏。
+
+### 交付门禁与目标（deliver v8）
+
+- `--gate`：统一质量门禁（校验 + 截图 + 视觉探针 P0 + 正向视觉评价 + 可选基线/需求/审计/契约），产出 `summary.json` 与 `delivery-report.html`（CSP 离线可读），失败退出码 1。
+- `--target single | shared | pages | embed`：single 单文件；shared 公共资源；pages 导出 state 分页；embed 隐藏头部/页脚/侧栏外壳并开启交互运行时。
+- `--baseline <dir>`：对比基线 `screen.png`（或 `<breakpoint>.png`）差异；`--breakpoints 320,768,1920` 生成多断点截图并逐断点对比。
+- `--diff <prev-dist>`：对比上次交付 manifest 的文件增删改与需求/视觉摘要。
+- `--data-contract <contract.json>`：数据契约校验（同 `data contract` / `check --data-contract`），错误阻断交付。
+- `manifest.json` 每个产物带 `role`（page/spec/audit/screenshot/report/font/media/vendor…）与 sha256；字体授权从 `fonts[]` 汇总。
+
+`--patch` 除 `$set` / `$unset` / `$merge` 外支持 `$copy`（复制路径）、`$move`（移动路径）、`$insert`（数组追加或按下标插入）、`$remove`（删除路径）；`edit` 支持意图级 `--op`（restyle/relayout/set-copy/rebind/add-widget/replace-widget/remove-widget/toggle-interaction/brand）、`--plan/--explain`、`--suggest`、`--list-snippets`、`--history/--undo/--redo`（历史保存在 `<spec>.edit-history.json`）。

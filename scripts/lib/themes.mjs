@@ -35,11 +35,16 @@ export const THEME_ART = {
   'light-ocean': { art: 'print', material: 'glass', numFont: 'display', radius: 10, blur: 4, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .06, panelGlow: .08, kpiSize: 38 },
   'light-paper': { art: 'print', material: 'paper', numFont: 'editorial', radius: 4, blur: 2, titleFont: 'serif', titleSize: 40, titleSpacing: 6, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
   'light-industrial': { art: 'industrial', material: 'minimal', numFont: 'display', radius: 4, blur: 2, titleFont: 'display', titleSize: 40, titleSpacing: 4, panelSheen: .04, panelGlow: .06, kpiSize: 38 },
+  'indigo-orange': { art: 'violet', material: 'glass', numFont: 'display', radius: 12, blur: 16, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
+  'teal-violet': { art: 'ocean', material: 'glass', numFont: 'display', radius: 10, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .18, kpiSize: 40 },
+  'navy-cyan': { art: 'space', material: 'glass', numFont: 'display', radius: 8, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
+  'light-bi': { art: 'print', material: 'paper', numFont: 'display', radius: 8, blur: 3, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .05, panelGlow: .08, kpiSize: 38 },
 }
 
 /** 地图皮肤 / 标题栏风格 / 面板框：主题 2.0 的成套视觉 token */
-export const MAP_SKINS = ['neon', 'terrain', 'glass', 'light', 'paper', 'industrial', 'hologram', 'alert']
-export const TITLE_BAR_STYLES = ['banner-wing', 'bevel-ribbon', 'line-glow', 'metal', 'light-clean', 'twin-overlay']
+export const MAP_SKINS = ['neon', 'terrain', 'glass', 'light', 'paper', 'industrial', 'hologram', 'alert', 'dots', 'sandbox', 'neon-grid']
+export const TITLE_BAR_STYLES = ['banner-wing', 'bevel-ribbon', 'line-glow', 'metal', 'light-clean', 'twin-overlay', 'wing', 'hud-frame', 'chevron']
+export const SURFACE_LEVELS = ['solid', 'translucent', 'glass']
 export const PANEL_FRAMES = ['glass', 'hud', 'minimal', 'print', 'industrial']
 export const THEME_FAMILIES = ['dark-command', 'light-editorial', 'digital-twin']
 export const MOTION_LEVELS = ['calm', 'standard', 'intense']
@@ -326,6 +331,82 @@ export const THEMES = {
       '#5eead4', '#a3e635', '#ffd166', '#e879f9',
     ],
   }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'hud', motion: 'intense' }),
+
+  'indigo-orange': pack('indigo-orange', '蓝紫橙光', 'dark', {
+    bg: '#0c1738',
+    bg2: '#1c2951',
+    glow: 'rgba(139, 156, 255, 0.20)',
+    grid: 'rgba(139, 156, 255, 0.05)',
+    panel: 'rgba(19, 32, 62, 0.72)',
+    panel2: 'rgba(28, 50, 96, 0.56)',
+    border: 'rgba(136, 156, 211, 0.26)',
+    accent: '#8b9cff',
+    accent2: '#fb923c',
+    text: '#eef3ff',
+    text2: '#a9b8dd',
+    muted: '#9aa9cc',
+    colors: [
+      '#8b9cff', '#fb923c', '#4fd8ff', '#c4b5fd', '#3cf2c8', '#f472b6',
+      '#ffd166', '#60a5fa', '#a3e635', '#f97316',
+    ],
+  }, { family: 'digital-twin', mapSkin: 'sandbox', titleBar: 'wing', panelFrame: 'hud', motion: 'intense' }),
+
+  'teal-violet': pack('teal-violet', '蓝绿淡紫', 'dark', {
+    bg: '#1c2951',
+    bg2: '#1c3260',
+    glow: 'rgba(179, 157, 219, 0.16)',
+    grid: 'rgba(106, 149, 154, 0.05)',
+    panel: 'rgba(28, 50, 96, 0.72)',
+    panel2: 'rgba(12, 23, 56, 0.62)',
+    border: 'rgba(106, 149, 154, 0.32)',
+    accent: '#6a959a',
+    accent2: '#b39ddb',
+    text: '#eef4ff',
+    text2: '#a9c2d8',
+    muted: '#95abc6',
+    colors: [
+      '#6a959a', '#b39ddb', '#5eead4', '#fbbf24', '#818cf8', '#f472b6',
+      '#38bdf8', '#a3e635', '#fb923c', '#e2e8f0',
+    ],
+  }, { family: 'digital-twin', mapSkin: 'neon-grid', titleBar: 'line-glow', panelFrame: 'glass', motion: 'intense' }),
+
+  'navy-cyan': pack('navy-cyan', '暗蓝青紫', 'dark', {
+    bg: '#192949',
+    bg2: '#132648',
+    glow: 'rgba(90, 200, 232, 0.18)',
+    grid: 'rgba(90, 200, 232, 0.045)',
+    panel: 'rgba(19, 38, 72, 0.74)',
+    panel2: 'rgba(13, 27, 52, 0.62)',
+    border: 'rgba(83, 125, 151, 0.34)',
+    accent: '#5ac8e8',
+    accent2: '#8b7cf6',
+    text: '#e8f4ff',
+    text2: '#9db6cc',
+    muted: '#8aa2ba',
+    colors: [
+      '#5ac8e8', '#8b7cf6', '#34d399', '#fbbf24', '#f472b6', '#60a5fa',
+      '#2dd4bf', '#a3e635', '#fb923c', '#e2e8f0',
+    ],
+  }, { family: 'dark-command', mapSkin: 'neon-grid', titleBar: 'chevron', panelFrame: 'glass', motion: 'intense' }),
+
+  'light-bi': pack('light-bi', '浅色 BI', 'light', {
+    bg: '#f6f8fc',
+    bg2: '#eef2f9',
+    glow: 'rgba(79, 70, 229, 0.10)',
+    grid: 'rgba(15, 23, 42, 0.045)',
+    panel: 'rgba(255, 255, 255, 0.94)',
+    panel2: 'rgba(248, 250, 252, 0.92)',
+    border: 'rgba(15, 23, 42, 0.12)',
+    accent: '#4f46e5',
+    accent2: '#0369a1',
+    text: '#0f172a',
+    text2: '#475569',
+    muted: '#64748b',
+    colors: [
+      '#4f46e5', '#0369a1', '#0f766e', '#b45309', '#be185d', '#6d28d9',
+      '#15803d', '#b91c1c', '#4338ca', '#0e7490',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'dots', titleBar: 'chevron', panelFrame: 'print', motion: 'calm' }),
 }
 
 /** 旧 id → 新 id。只解析，不产出。 */
@@ -378,6 +459,41 @@ export function chartSkinFor(t) {
   return 'tech'
 }
 
+/**
+ * 透明度体系（surface alpha ladder）：solid | translucent | glass。
+ * 统一驱动 panel / panel2 / border / grid / glow 的 alpha 阶梯，避免各块手写 rgba。
+ * 浅色主题面板 alpha 更高（≥0.9），防止网格与阴影污染文字。
+ */
+const SURFACE_LADDER = {
+  dark: {
+    solid: { panel: 0.94, panel2: 0.88, border: 0.35, grid: 0.07, glow: 0.12 },
+    translucent: { panel: 0.68, panel2: 0.52, border: 0.28, grid: 0.05, glow: 0.20 },
+    glass: { panel: 0.55, panel2: 0.40, border: 0.24, grid: 0.045, glow: 0.24 },
+  },
+  light: {
+    solid: { panel: 0.97, panel2: 0.93, border: 0.32, grid: 0.06, glow: 0.08 },
+    translucent: { panel: 0.93, panel2: 0.88, border: 0.28, grid: 0.055, glow: 0.10 },
+    glass: { panel: 0.90, panel2: 0.84, border: 0.24, grid: 0.05, glow: 0.12 },
+  },
+}
+
+function tintAlpha(color, alpha) {
+  const parsed = parseColor(color)
+  if (!parsed) return color
+  return `rgba(${parsed.r}, ${parsed.g}, ${parsed.b}, ${alpha})`
+}
+
+export function applySurfaceLadder(theme, level) {
+  const ladder = SURFACE_LADDER[theme?.mode === 'light' ? 'light' : 'dark']?.[level]
+  if (!ladder) return theme
+  if (theme.panel) theme.panel = tintAlpha(theme.panel, ladder.panel)
+  if (theme.panel2) theme.panel2 = tintAlpha(theme.panel2, ladder.panel2)
+  if (theme.border) theme.border = tintAlpha(theme.border, ladder.border)
+  if (theme.grid) theme.grid = tintAlpha(theme.grid, ladder.grid)
+  if (theme.glow) theme.glow = tintAlpha(theme.glow, ladder.glow)
+  return theme
+}
+
 export function resolveTheme(value) {
   if (!value) return { ...THEMES['deep-space'], chrome: 'classic' }
   if (typeof value === 'string') {
@@ -392,6 +508,7 @@ export function resolveTheme(value) {
     const inferred = !value.preset && !value.mode && value.bg ? (isLightColor(value.bg) ? 'light' : 'dark') : null
     const mode = value.mode === 'light' || value.mode === 'dark' ? value.mode : (inferred || base.mode)
     const chrome = CHROME_MODES.includes(value.chrome) ? value.chrome : 'classic'
+    const surface = SURFACE_LEVELS.includes(value.surface) ? value.surface : null
     const resolved = {
       ...base,
       ...value,
@@ -404,7 +521,9 @@ export function resolveTheme(value) {
       titleBar: value.titleBar || (mode === 'light' ? 'light-clean' : base.titleBar || 'line-glow'),
       panelFrame: value.panelFrame || (mode === 'light' ? 'print' : base.panelFrame || 'glass'),
       motion: value.motion || (mode === 'light' ? 'calm' : base.motion || 'standard'),
+      ...(surface ? { surface } : {}),
     }
+    if (surface) applySurfaceLadder(resolved, surface)
     resolved.art = themeArt(base)
     resolved.chartSkin = value.chartSkin || chartSkinFor(base)
     resolved.info = value.info || base.info || resolved.accent2
@@ -495,6 +614,7 @@ export function themeCssVars(t) {
     // 焦点环统一用金色；浅底换成压深的同色相，保证可见
     '--focus': light ? '#8a5a00' : '#f5cf6b',
   }
+  if (t.surface) vars['--surface-level'] = t.surface
   ;(t.colors || []).forEach((color, i) => {
     vars[`--c${i + 1}`] = color
   })

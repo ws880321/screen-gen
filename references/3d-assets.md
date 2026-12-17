@@ -105,3 +105,9 @@
 - `2.5d`：地图自动补 `map3d:"extrude"`（无 engine、无显式 map3d、非 tiles 时）。
 - `3d`：地图自动补 `engine:"three"`（显式 engine 优先）；仍受 3D 体积/性能约束，`--assets shared` 可分摊 vendor。
 - 显式组件字段始终优先：需要更细的光照/性能参数可继续在 map 组件上覆盖。
+
+## 2D 优雅降级（v8）
+
+当运行环境缺少 WebGL / three 运行库缺失 / `createMap` 初始化抛错 / `webglcontextlost` 时，three 地图会自动降级为内联 SVG 2D 地图（同一份区县数值色阶 + 点位 + 下钻/联动），不依赖 ECharts，也不写入 `chart-error`；降级记录在 `window.__SCREEN_FALLBACKS__` 与容器 `data-three-fallback="1"`，状态切换会原地重绘 SVG。
+
+重资产（GLB / Bloom / DOF）后置评估与默认交付约束见 [3d-postfx.md](3d-postfx.md)。

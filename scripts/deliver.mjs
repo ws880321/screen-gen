@@ -4,7 +4,7 @@
  *
  * 用法：
  *   node scripts/deliver.mjs screen.json --out dist [--data data.json]
- *     [--patch patch.json] [--requirements requirements.json]
+ *     [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>]
  *     [--audit-source data.csv] [--screenshot] [--gzip] [--json]
  *
  * 产出：index.html、screen.json、audit.json、manifest.json、README.txt；
@@ -33,6 +33,7 @@ import { analyzeState } from './lib/state.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
 import { renderScreen } from './render.mjs'
 import { takeScreenshot } from './verify.mjs'
+import { buildDeliverySummary, compareBaseline, computeDeliveryDiff, evaluateVisualDelivery, writeDeliveryReports } from './lib/delivery-gate.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
@@ -46,6 +47,8 @@ function usage() {
     [--audit-source <file>] [--audit-allow <a,b>]
     [--screenshot [file]] [--gzip] [--pages] [--zip] [--check]
     [--assets inline|shared]
+    [--target single|shared|pages|embed] [--gate] [--report <summary.json>]
+    [--baseline <基线截图目录>] [--diff <上一次交付目录>]
     [--no-demo] [--layout <id>] [--split-views [--view-axis <name>]]
     [--json] [--force]
 
@@ -54,6 +57,7 @@ function usage() {
   --data <file>          数据 JSON
   --patch <file>         spec 补丁（优先级最高）
   --requirements <file>  需求门禁清单
+  --source-prd <file>    源 PRD 章节覆盖（配合 --requirements）
   --audit-source <file>  原始数据文件，核对数字可溯源
   --screenshot [file]    额外截图（默认 <out>/screen.png）
   --gzip                 额外写 index.html.gz
@@ -78,6 +82,7 @@ function parseArgs(argv) {
     dataFile: null,
     patchFile: null,
     requirementsFile: null,
+    sourcePrdFile: null,
     auditSourceFile: null,
     auditAllow: [],
     screenshot: null,
@@ -92,6 +97,13 @@ function parseArgs(argv) {
     splitViews: false,
     viewAxis: null,
     requireLicense: false,
+    target: null,
+    gate: false,
+    reportFile: null,
+    baseline: null,
+    diffDir: null,
+    breakpoints: null,
+    dataContractFile: null,
   }
   let i = 0
   const value = flag => {
@@ -106,6 +118,7 @@ function parseArgs(argv) {
       case '--data': opts.dataFile = value('--data'); break
       case '--patch': opts.patchFile = value('--patch'); break
       case '--requirements': opts.requirementsFile = value('--requirements'); break
+      case '--source-prd': opts.sourcePrdFile = value('--source-prd'); break
       case '--audit-source': opts.auditSourceFile = value('--audit-source'); break
       case '--audit-allow':
         opts.auditAllow = value('--audit-allow').split(',').map(Number).filter(Number.isFinite)
@@ -132,6 +145,26 @@ function parseArgs(argv) {
       case '--split-views': opts.splitViews = true; break
       case '--require-license': opts.requireLicense = true; break
       case '--view-axis': opts.viewAxis = value('--view-axis'); break
+      case '--target': {
+        const target = value('--target')
+        if (!['single', 'shared', 'pages', 'embed'].includes(target)) {
+          console.error(`--target 只支持 single / shared / pages / embed，收到 "${target ?? ''}"`)
+          process.exit(2)
+        }
+        opts.target = target
+        break
+      }
+      case '--gate': opts.gate = true; break
+      case '--report': opts.reportFile = value('--report'); break
+      case '--baseline': opts.baseline = value('--baseline'); break
+      case '--data-contract': opts.dataContractFile = value('--data-contract'); break
+      case '--diff': opts.diffDir = value('--diff'); break
+      case '--breakpoints': {
+        const list = value('--breakpoints').split(',').map(item => Number(item.trim())).filter(n => Number.isFinite(n) && n >= 240 && n <= 3840)
+        if (!list.length) { console.error('--breakpoints 需要逗号分隔的宽度列表，如 320,768,1920'); process.exit(2) }
+        opts.breakpoints = list
+        break
+      }
       case '--layout': {
         const id = value('--layout')
         if (!RECIPE_IDS.includes(id)) {
@@ -454,12 +487,33 @@ function main() {
     process.exit(2)
   }
 
+  // --target 交付目标：映射资源模式 / 分页 / 嵌入外壳
+  const target = opts.target || 'single'
+  if (!opts.target && opts.assetMode) opts.target = undefined
+  if (target === 'shared' || target === 'pages') {
+    if (!opts.assetMode) opts.assetMode = 'shared'
+  }
+  if (target === 'pages') opts.pages = true
+  if (target === 'embed' && !opts.assetMode) opts.assetMode = 'inline'
+  if (target === 'embed') {
+    const embedSpec = JSON.parse(JSON.stringify(spec))
+    embedSpec.interaction = { ...(embedSpec.interaction && typeof embedSpec.interaction === 'object' ? embedSpec.interaction : {}), embed: true }
+    spec = embedSpec
+  }
+  if ((opts.gate || opts.baseline || opts.diffDir || opts.breakpoints) && opts.screenshot === null) opts.screenshot = ''
+
+  if (opts.sourcePrdFile && !opts.requirementsFile) {
+    console.error('--source-prd 需要同时提供 --requirements')
+    process.exit(2)
+  }
   // 需求门禁先跑：未通过默认不产出交付包
   let requirements = null
   if (opts.requirementsFile) {
     try {
       const gateSpec = specPatch ? applySpecPatch(spec, specPatch).doc : spec
-      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+      let sourceText = null
+      if (opts.sourcePrdFile) sourceText = fs.readFileSync(path.resolve(opts.sourcePrdFile), 'utf8')
+      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data, sourceText, sourceFile: opts.sourcePrdFile || '' })
     }
     catch (e) {
       console.error(e.message)
@@ -474,6 +528,19 @@ function main() {
     specPatch,
   })
   const { errors, warnings, rectIssues, derived } = checked
+  if (opts.dataContractFile) {
+    try {
+      const contract = JSON.parse(fs.readFileSync(path.resolve(opts.dataContractFile), 'utf8'))
+      const records = Array.isArray(data) ? data : (Array.isArray(data?.records) ? data.records : (Array.isArray(data?.datasets?.records) ? data.datasets.records : []))
+      const contractResult = checkContract(records, contract)
+      errors.push(...contractResult.errors.map(line => `dataContract: ${line}`))
+      warnings.push(...contractResult.warnings.map(line => `dataContract: ${line}`))
+    }
+    catch (e) {
+      console.error(`数据契约读取失败：${e.message}`)
+      process.exit(2)
+    }
+  }
   const ok = errors.length === 0 && requirementsPass
 
   const outDir = path.resolve(opts.outDir)
@@ -693,6 +760,15 @@ function main() {
     screenshot = takeScreenshot(htmlPath, target)
     if (!screenshot.ok) warnings.push(screenshot.error)
   }
+  const breakpointShots = []
+  for (const width of opts.breakpoints || []) {
+    if (width === 1920) continue
+    const height = Math.round((width * 9) / 16)
+    const target = path.join(outDir, `breakpoint-${width}.png`)
+    const shot = takeScreenshot(htmlPath, target, { width, height })
+    if (!shot.ok) warnings.push(`断点 ${width} 截图失败：${shot.error}`)
+    breakpointShots.push({ width, height, ok: shot.ok, file: shot.ok ? path.basename(shot.file) : null })
+  }
 
   const pageFiles = opts.pages && !splitPlan
     ? exportPages(spec, outDir, {
@@ -718,6 +794,8 @@ function main() {
     widgetCount,
     chartCount,
     dataProvenance: provenanceOf(renderResult),
+    target,
+    dataStatus: deliveredSpec?.dataStatus || spec?.dataStatus || null,
     ...(renderResult.tileSources?.length ? { tiles: 'assets/tiles' } : {}),
     ...(mediaNames.length ? { media: mediaNames } : {}),
     ...(assetManifestFile ? { assetManifest: assetManifestFile } : {}),
@@ -743,16 +821,83 @@ function main() {
   if (screenshot?.ok && path.dirname(screenshot.file) === outDir) {
     artifactNames.push(path.basename(screenshot.file))
   }
+  for (const shot of breakpointShots) if (shot.ok) artifactNames.push(shot.file)
 
   // README 内容只依赖产物名，先写定，再计算哈希，避免哈希自指
   writeReadme(outDir, baseManifest, artifactNames)
+  const classify = (name) => {
+    if (name === 'index.html' || /\.html$/.test(name)) return 'page'
+    if (name === 'screen.json') return 'spec'
+    if (name === 'audit.json') return 'audit'
+    if (name === 'coverage.json' || name === 'report.md') return 'requirements'
+    if (name === 'README.txt') return 'readme'
+    if (/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(name)) return 'screenshot'
+    if (/\.(woff2?|ttf|otf)$/i.test(name)) return 'font'
+    if (/^assets\/(media|tiles)\//.test(name)) return 'media'
+    if (/^assets\/vendor\//.test(name)) return 'vendor'
+    if (/^assets\//.test(name)) return 'asset'
+    if (/\.json$/.test(name)) return 'data'
+    return 'other'
+  }
   const artifacts = artifactNames.map(name => {
     const file = path.join(outDir, name)
     const stat = fs.statSync(file)
-    return { path: name, bytes: stat.size, sha256: sha256File(file) }
+    return { path: name, role: classify(name), bytes: stat.size, sha256: sha256File(file) }
   })
   const manifest = { ...baseManifest, artifacts }
   fs.writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+
+  // --gate / --baseline / --diff：统一交付门禁报告
+  let gateSummary = null
+  let baseline = null
+  let deliveryDiff = null
+  if (opts.gate || opts.baseline || opts.diffDir) {
+    const shotFile = screenshot?.ok ? screenshot.file : (opts.screenshot ? path.resolve(opts.screenshot) : path.join(outDir, 'screen.png'))
+    const visual = evaluateVisualDelivery(shotFile)
+    if (opts.baseline) {
+      const baseDir = path.resolve(opts.baseline)
+      baseline = compareBaseline(baseDir, shotFile)
+      if (breakpointShots.length) {
+        const perBreakpoint = []
+        let allOk = baseline.ok
+        for (const shot of breakpointShots) {
+          if (!shot.ok) { perBreakpoint.push({ width: shot.width, ok: false, error: '当前断点截图失败' }); allOk = false; continue }
+          const candidates = [`breakpoint-${shot.width}.png`, `${shot.width}.png`]
+          const result = compareBaseline(baseDir, path.join(outDir, shot.file), candidates)
+          perBreakpoint.push({ width: shot.width, ...result })
+          if (!result.ok) allOk = false
+        }
+        baseline = { ...baseline, ok: allOk, breakpoints: perBreakpoint }
+      }
+    }
+    if (opts.diffDir) deliveryDiff = computeDeliveryDiff(path.resolve(opts.diffDir), manifest)
+    gateSummary = buildDeliverySummary({
+      outDir,
+      spec,
+      doc: renderResult.doc,
+      manifest,
+      validation: { errors, warnings, rectIssues },
+      audit,
+      requirements,
+      screenshot: screenshot?.ok ? screenshot : { ok: false, error: screenshot?.error || '未生成截图' },
+      baseline,
+      deliveryDiff,
+      probe: visual.probe,
+      styleEval: visual.styleEval,
+      gateOptions: { gate: opts.gate, target, assetMode: opts.assetMode || 'inline', breakpoints: breakpointShots.length ? breakpointShots : null },
+    })
+    writeDeliveryReports(outDir, gateSummary, { reportFile: opts.reportFile })
+    // 报告文件也纳入 manifest 产物清单（便于哈希校验）
+    const reportFiles = ['summary.json', 'delivery-report.html']
+    const extraArtifacts = reportFiles.filter(name => !artifacts.some(item => item.path === name)).map(name => {
+      const file = path.join(outDir, name)
+      return { path: name, role: 'report', bytes: fs.statSync(file).size, sha256: sha256File(file) }
+    })
+    manifest.artifacts = [...artifacts, ...extraArtifacts]
+    manifest.gate = { ok: gateSummary.gate.ok, summary: 'summary.json', report: 'delivery-report.html' }
+    fs.writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+    artifactNames.push(...extraArtifacts.map(item => item.path))
+  }
 
   const zip = opts.zip ? makeZip(outDir) : null
   if (zip && !zip.ok) warnings.push(`zip 打包失败：${zip.error}（已保留目录产物）`)
@@ -783,6 +928,7 @@ function main() {
     screenshot,
     pages: pageFiles,
     zip,
+    ...(gateSummary ? { gate: gateSummary, ...(baseline ? { baseline } : {}), ...(deliveryDiff ? { deliveryDiff } : {}) } : {}),
     ...(deliveryCheck ? { check: deliveryCheck } : {}),
   }
 
@@ -800,11 +946,16 @@ function main() {
     if (screenshot?.ok) console.log(`  截图：${path.relative(process.cwd(), screenshot.file)}`)
     if (zip?.ok) console.log(`  ZIP：${path.relative(process.cwd(), zip.file)}`)
     if (deliveryCheck) console.log(`  交付校验：${deliveryCheck.ok ? '通过' : '不通过'}`)
+    if (gateSummary) {
+      console.log(`  交付门禁：${gateSummary.gate.ok ? '通过' : '未通过'}（${gateSummary.checks.filter(c => c.ok).length}/${gateSummary.checks.length} 项）`)
+      console.log(`  门禁报告：${path.relative(process.cwd(), path.join(outDir, 'delivery-report.html'))}`)
+    }
     if (warnings.length) console.log(`⚠ 警告 ${warnings.length} 个（见 manifest 同级报告）`)
     console.log('')
   }
 
-  process.exit(deliveryCheck && !deliveryCheck.ok ? 1 : 0)
+  const gateFailed = gateSummary && !gateSummary.gate.ok
+  process.exit((deliveryCheck && !deliveryCheck.ok) || gateFailed ? 1 : 0)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

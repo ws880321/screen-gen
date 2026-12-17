@@ -46,6 +46,8 @@ export const CLIENT_LIVE_JS = `
   var requestSeq = 0;
   var appliedSeq = 0;
   var applyTimer = null;
+  var lastChartOptions = {};
+  var liveStyleEl = null;
   var STATUS_TEXT = { online: '在线', running: '运行中', warning: '告警', error: '故障', offline: '离线', idle: '空闲' };
   var LEVEL_TEXT = { critical: '严重', major: '重要', minor: '次要', info: '提示' };
   var TL_TEXT = { done: '已完成', active: '进行中', pending: '待开始', error: '异常', warning: '警告' };
@@ -105,19 +107,61 @@ export const CLIENT_LIVE_JS = `
     if (document.documentElement.classList.contains('is-still')) return true;
     try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (err) { return false; }
   }
-  function tweenLiveNumber(el, from, to, finalText) {
-    if (liveStill() || !isFinite(from) || !isFinite(to) || from === to) { el.textContent = finalText; return; }
-    var decimals = String(finalText).indexOf('.') >= 0 ? String(finalText).split('.')[1].length : 0;
+  function tweenLiveValue(target, from, to, finalText) {
+    var isNode = target && target.nodeType === 3;
+    var set = function (text) {
+      if (isNode) target.nodeValue = text;
+      else target.textContent = text;
+    };
+    if (liveStill() || !isFinite(from) || !isFinite(to) || from === to) { set(finalText); return; }
+    var decimals = String(finalText).indexOf('.') >= 0
+      ? String(finalText).split('.')[1].replace(/[^0-9]/g, '').length
+      : 0;
     var start = null;
-    function frame(now) {
+    var tick = function () {
+      var now = Date.now();
       if (start === null) start = now;
       var p = Math.min(1, (now - start) / 460);
       var eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = (from + (to - from) * eased).toFixed(decimals);
-      if (p < 1) (window.requestAnimationFrame || setTimeout)(frame);
-      else el.textContent = finalText;
+      set((from + (to - from) * eased).toFixed(decimals));
+      if (p < 1) setTimeout(tick, 16);
+      else set(finalText);
+    };
+    // setTimeout 在后台标签页 / 无头浏览器 / reduced-motion 兜底场景都能稳定推进
+    tick();
+  }
+  function tweenLiveNumber(el, from, to, finalText) { tweenLiveValue(el, from, to, finalText); }
+
+  function ensureLiveStyle() {
+    if (liveStyleEl && liveStyleEl.isConnected) return liveStyleEl;
+    liveStyleEl = document.createElement('style');
+    liveStyleEl.id = 'screen-live-style';
+    liveStyleEl.textContent = '.progress-bar i,.rank-bar i{transition:width .55s cubic-bezier(.16,1,.3,1)}'
+      + '.live-updated{animation:liveFlash .55s ease}'
+      + '@keyframes liveFlash{0%{box-shadow:inset 0 0 0 1px var(--accent)}100%{box-shadow:inset 0 0 0 1px transparent}}'
+      + '.live-replaced{animation:liveIn .32s cubic-bezier(.16,1,.3,1) both}'
+      + '@keyframes liveIn{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}'
+      + 'html.is-still .live-updated,html.is-still .live-replaced{animation:none}'
+      + '@media (prefers-reduced-motion:reduce){.progress-bar i,.rank-bar i{transition:none}.live-updated,.live-replaced{animation:none}}';
+    (document.head || document.documentElement).appendChild(liveStyleEl);
+    return liveStyleEl;
+  }
+  function flashLive(el, cls) {
+    if (!el || !el.classList) return;
+    el.classList.remove(cls);
+    if (el.offsetWidth) void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  function canMergeChart(prev, next) {
+    if (!prev || !next || typeof prev !== 'object' || typeof next !== 'object') return false;
+    var a = prev.series, b = next.series;
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i += 1) {
+      var ta = a[i] && a[i].type, tb = b[i] && b[i].type;
+      if (ta && tb && ta !== tb) return false;
     }
-    (window.requestAnimationFrame || setTimeout)(frame);
+    if (prev.geo || next.geo || prev.radar || next.radar || prev.graph || next.graph) return false;
+    return true;
   }
 
   function updateKpi(root, data) {
@@ -174,10 +218,57 @@ export const CLIENT_LIVE_JS = `
   function updateMetrics(root, data) {
     var host = root.querySelector('.metrics');
     if (!host || !Array.isArray(data.items)) return;
+    ensureLiveStyle();
     var columns = Number(data.columns);
     if (!(isFinite(columns) && columns > 0)) columns = data.items.length > 6 ? 3 : 2;
     columns = Math.max(1, Math.min(6, Math.round(columns)));
     host.style.setProperty('--metric-columns', columns);
+    var cells = host.querySelectorAll('.metric-cell');
+    if (cells.length === data.items.length) {
+      data.items.forEach(function (item, index) {
+        var cell = cells[index];
+        var empty = item.value === null || item.value === undefined;
+        cell.classList.toggle('is-empty', empty);
+        var main = cell.querySelector('.metric-main') || cell;
+        var label = main.querySelector('.metric-label');
+        if (label) label.textContent = str(item.label != null ? item.label : item.name);
+        var value = main.querySelector('.metric-value');
+        if (value) {
+          var small = value.querySelector('small');
+          if (!small) { small = document.createElement('small'); value.appendChild(small); }
+          var textNode = value.firstChild && value.firstChild.nodeType === 3 ? value.firstChild : null;
+          if (!textNode) { textNode = document.createTextNode(''); value.insertBefore(textNode, value.firstChild); }
+          var finalText = empty ? '--' : str(item.value);
+          var oldText = String(textNode.nodeValue || '');
+          var prevNum = parseFloat(oldText.replace(/,/g, ''));
+          var nextNum = Number(item.value);
+          if (!empty && oldText !== '--' && oldText !== finalText && isFinite(prevNum) && isFinite(nextNum)) {
+            tweenLiveValue(textNode, prevNum, nextNum, finalText);
+          }
+          else textNode.nodeValue = finalText;
+          small.textContent = empty ? '' : str(item.unit);
+        }
+        var deltaEl = main.querySelector('.metric-delta');
+        if (empty) {
+          var note = str(data.emptyHint || data.emptyText || '暂无数据');
+          if (!deltaEl) { deltaEl = document.createElement('div'); main.appendChild(deltaEl); }
+          deltaEl.className = 'metric-delta is-empty';
+          deltaEl.textContent = note;
+        }
+        else if (typeof item.delta === 'number' && isFinite(item.delta)) {
+          var delta = item.delta;
+          var good = item.deltaGood === false ? delta < 0 : delta > 0;
+          var tone = delta === 0 ? 'flat' : good ? 'ok' : 'bad';
+          var arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '·';
+          if (!deltaEl) { deltaEl = document.createElement('div'); main.appendChild(deltaEl); }
+          deltaEl.className = 'metric-delta is-' + tone;
+          deltaEl.textContent = arrow + Math.abs(delta) + str(item.deltaUnit || '%');
+        }
+        else if (deltaEl) deltaEl.remove();
+        flashLive(cell, 'live-updated');
+      });
+      return;
+    }
     clear(host);
     data.items.forEach(function (item) {
       var empty = item.value === null || item.value === undefined;
@@ -208,11 +299,45 @@ export const CLIENT_LIVE_JS = `
       }
       host.appendChild(cell);
     });
+    flashLive(host, 'live-replaced');
   }
 
   function updateProgress(root, data) {
     var host = root.querySelector('.progress');
     if (!host || !Array.isArray(data.items)) return;
+    ensureLiveStyle();
+    var rows = host.querySelectorAll('.progress-row');
+    if (rows.length === data.items.length) {
+      data.items.forEach(function (item, index) {
+        var row = rows[index];
+        var value = Number(item.value) || 0;
+        var max = isFinite(Number(item.max)) ? Number(item.max) : 100;
+        var pct = Math.max(0, Math.min(100, max ? (value / max) * 100 : 0));
+        var top = row.querySelector('.progress-top');
+        if (top) {
+          var spans = top.querySelectorAll('span');
+          for (var si = 0; si < spans.length; si += 1) {
+            if (!spans[si].classList.contains('progress-icon')) { spans[si].textContent = str(item.name); break; }
+          }
+          var valEl = top.querySelector('b');
+          if (valEl) {
+            var finalText = str(item.value) + str(item.unit);
+            var prevNum = parseFloat(String(valEl.textContent || '').replace(/,/g, ''));
+            var nextNum = Number(item.value);
+            if (typeof item.value === 'number' && isFinite(prevNum) && isFinite(nextNum) && valEl.textContent !== finalText) {
+              tweenLiveValue(valEl, prevNum, nextNum, finalText);
+            }
+            else valEl.textContent = finalText;
+          }
+          var pctEl = top.querySelector('.progress-pct');
+          if (pctEl) pctEl.textContent = pct.toFixed(0) + '%';
+        }
+        var fill = row.querySelector('.progress-bar i');
+        fill.style.width = pct.toFixed(1) + '%';
+        flashLive(row, 'live-updated');
+      });
+      return;
+    }
     clear(host);
     data.items.forEach(function (item, index) {
       var value = Number(item.value) || 0;
@@ -231,6 +356,7 @@ export const CLIENT_LIVE_JS = `
       row.appendChild(top); row.appendChild(bar);
       host.appendChild(row);
     });
+    flashLive(host, 'live-replaced');
   }
 
   function updateText(root, data) {
@@ -285,9 +411,33 @@ export const CLIENT_LIVE_JS = `
   function updateRank(root, data) {
     var host = root.querySelector('.rank');
     if (!host || !Array.isArray(data.items)) return;
+    ensureLiveStyle();
     var max = isFinite(Number(data.max))
       ? Number(data.max)
       : Math.max.apply(null, data.items.map(function (item) { return Number(item.value) || 0; }).concat([1]));
+    var rows = host.querySelectorAll('.rank-row');
+    if (rows.length === data.items.length) {
+      data.items.forEach(function (item, index) {
+        var row = rows[index];
+        var pct = Math.max(2, Math.min(100, max ? ((Number(item.value) || 0) / max) * 100 : 0));
+        var name = row.querySelector('.rank-name');
+        if (name) { name.title = str(item.name); name.textContent = str(item.name); }
+        var fill = row.querySelector('.rank-bar i');
+        if (fill) fill.style.width = pct.toFixed(1) + '%';
+        var val = row.querySelector('.rank-val');
+        if (val) {
+          var finalText = formatNum(item.value);
+          var prevNum = parseFloat(String(val.textContent || '').replace(/,/g, ''));
+          var nextNum = Number(item.value);
+          if (typeof item.value === 'number' && isFinite(prevNum) && isFinite(nextNum) && val.textContent !== finalText && val.textContent !== '--') {
+            tweenLiveValue(val, prevNum, nextNum, finalText);
+          }
+          else val.textContent = finalText;
+        }
+        flashLive(row, 'live-updated');
+      });
+      return;
+    }
     clear(host);
     data.items.forEach(function (item, index) {
       var pct = Math.max(2, Math.min(100, max ? ((Number(item.value) || 0) / max) * 100 : 0));
@@ -304,6 +454,7 @@ export const CLIENT_LIVE_JS = `
       row.appendChild(no); row.appendChild(name); row.appendChild(bar); row.appendChild(val);
       host.appendChild(row);
     });
+    flashLive(host, 'live-replaced');
   }
 
   function updateStatus(root, data) {
@@ -407,6 +558,7 @@ export const CLIENT_LIVE_JS = `
 
   function apply(payload) {
     if (!payload || typeof payload !== 'object') return;
+    ensureLiveStyle();
     hasLive = true;
     hide();
     latest = payload;
@@ -417,10 +569,20 @@ export const CLIENT_LIVE_JS = `
     Object.keys(widgets).forEach(function (id) { applyWidget(id, widgets[id]); });
     var charts = payload.charts || {};
     Object.keys(charts).forEach(function (id) {
+      var nextOption = charts[id];
       var get = window.__SCREEN_GET_CHART__;
-      var inst = get ? get('chart-' + id) : null;
-      if (inst && charts[id]) inst.setOption(charts[id], { notMerge: true });
+      var elId = 'chart-' + id;
+      var inst = get ? get(elId) : null;
+      if (!inst || !nextOption) return;
+      var merge = canMergeChart(lastChartOptions[id], nextOption);
+      // 同结构图表用 merge 让 ECharts 原地补间；结构变化时退回全量替换
+      inst.setOption(nextOption, merge ? { notMerge: false, lazyUpdate: false } : { notMerge: true });
+      lastChartOptions[id] = nextOption;
+      var chartEl = document.getElementById(elId);
+      if (chartEl) flashLive(chartEl, 'live-updated');
     });
+    window.__SCREEN_LIVE_APPLIED__ = (window.__SCREEN_LIVE_APPLIED__ || 0) + 1;
+    window.__SCREEN_LIVE_LAST_ASOF__ = lastAsOf || null;
   }
 
   // 300ms 防抖：多个接口/状态切换在同一刷新窗口只重绘一次

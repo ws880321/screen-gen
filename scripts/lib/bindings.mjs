@@ -16,6 +16,7 @@
  */
 
 import { applyDerives } from './derive.mjs'
+import { applyInteractionSpec } from './interaction.mjs'
 import { isCityOf, shortProvinceName } from './geo-index.mjs'
 import { applyLayoutProfile, flattenWidgets } from './layout.mjs'
 import { resolveMapSources } from './map-source.mjs'
@@ -498,6 +499,8 @@ export function prepareDoc(spec, data = null, options = {}) {
     if (!doc.datasets || typeof doc.datasets !== 'object' || Array.isArray(doc.datasets)) doc.datasets = {}
     doc.datasets.records = records
   }
+  // interaction 声明先展开（filterBar/crossFilter/drillPath），再生成 filters 轴
+  applyInteractionSpec(doc)
   // filters 是 state.axes 的简写：从 datasets/records 的字段自动生成选项，
   // 真正的数据过滤仍交给 derive.filter 的 {轴名} 插值。
   applyFilterAxes(doc)

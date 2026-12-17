@@ -535,7 +535,7 @@ export function kpiRowHeightCap(node) {
     const variant = child.variant || 'number'
     if (variant !== 'number' && variant !== 'odometer') return null
     const hasSpark = Array.isArray(child.spark) && child.spark.length > 1
-    const own = variant === 'odometer' ? 132 : (hasSpark ? 140 : 118)
+    const own = variant === 'odometer' ? 150 : (hasSpark ? 160 : 138)
     cap = Math.max(cap, own)
   }
   return cap || null

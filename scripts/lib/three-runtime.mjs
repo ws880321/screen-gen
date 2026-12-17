@@ -15,6 +15,7 @@ export const THREE_RUNTIME_FN = `(function () {
   var instances = {};
   var mapData = {};
   var cameraMemory = {};
+  var fallbackState = {};
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -40,6 +41,245 @@ export const THREE_RUNTIME_FN = `(function () {
     window.__SCREEN_ERRORS__ = window.__SCREEN_ERRORS__ || [];
     window.__SCREEN_ERRORS__.push({ el: host.id, message: message });
     console.error('[screen-gen] 3D 地图渲染失败', host.id, message);
+  }
+
+  /* ---------- 2D 矢量降级：WebGL 不可用 / three 加载或创建失败时，用 SVG 画出同一份区县与点位 ---------- */
+
+  function supportsWebGL() {
+    try {
+      if (!window.WebGLRenderingContext) return false;
+      var canvas = document.createElement('canvas');
+      return !!(canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
+    }
+    catch (err) { return false; }
+  }
+
+  function parseHexColor(value) {
+    var text = String(value || '').trim().replace('#', '');
+    if (text.length === 3) text = text[0] + text[0] + text[1] + text[1] + text[2] + text[2];
+    if (text.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(text)) return null;
+    return [parseInt(text.slice(0, 2), 16), parseInt(text.slice(2, 4), 16), parseInt(text.slice(4, 6), 16)];
+  }
+
+  function fallbackColor(value, data, min, max, maxAbs) {
+    var cfg = data.three || {};
+    var mode = data.mode === 'delta' ? 'delta' : 'value';
+    var palette = mode === 'delta'
+      ? ['#38bdf8', '#0f3b66', '#f97316']
+      : ((cfg.colors && cfg.colors.length >= 2) ? cfg.colors : ['#0f3b66', '#1d6fa5', '#38bdf8', '#a5f3fc', '#fbbf24']);
+    var t;
+    if (mode === 'delta') t = maxAbs > 0 ? (value + maxAbs) / (2 * maxAbs) : 0.5;
+    else t = max > min ? (value - min) / (max - min) : 0.5;
+    t = Math.max(0, Math.min(1, t));
+    var pos = t * (palette.length - 1);
+    var i0 = Math.floor(pos);
+    var i1 = Math.min(palette.length - 1, i0 + 1);
+    var f = pos - i0;
+    var c0 = parseHexColor(palette[i0]) || [30, 110, 170];
+    var c1 = parseHexColor(palette[i1]) || c0;
+    return 'rgb(' + Math.round(c0[0] + (c1[0] - c0[0]) * f) + ',' +
+      Math.round(c0[1] + (c1[1] - c0[1]) * f) + ',' +
+      Math.round(c0[2] + (c1[2] - c0[2]) * f) + ')';
+  }
+
+  function eachCoord(geometry, fn) {
+    if (!geometry || !geometry.coordinates) return;
+    var walk = function (node) {
+      if (!node || !node.length) return;
+      if (typeof node[0] === 'number') { fn(node); return; }
+      for (var i = 0; i < node.length; i += 1) walk(node[i]);
+    };
+    walk(geometry.coordinates);
+  }
+
+  function ringToPath(ring, project) {
+    if (!ring || !ring.length) return '';
+    var d = '';
+    for (var i = 0; i < ring.length; i += 1) {
+      var p = project(ring[i]);
+      d += (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+    }
+    return d + 'Z';
+  }
+
+  function geometryToPath(geometry, project) {
+    if (!geometry || !geometry.coordinates) return '';
+    var type = geometry.type;
+    if (type === 'Polygon') return geometry.coordinates.map(function (ring) { return ringToPath(ring, project); }).join('');
+    if (type === 'MultiPolygon') {
+      return geometry.coordinates.map(function (poly) {
+        return poly.map(function (ring) { return ringToPath(ring, project); }).join('');
+      }).join('');
+    }
+    if (type === 'LineString') return ringToPath(geometry.coordinates, project);
+    if (type === 'MultiLineString') return geometry.coordinates.map(function (line) { return ringToPath(line, project); }).join('');
+    return '';
+  }
+
+  function regionRowOf(data, name) {
+    var rows = data.regions || [];
+    var short = shortName(name);
+    for (var i = 0; i < rows.length; i += 1) {
+      if (String(rows[i].name) === String(name)) return rows[i];
+    }
+    for (var j = 0; j < rows.length; j += 1) {
+      if (shortName(rows[j].name) === short) return rows[j];
+    }
+    return null;
+  }
+
+  function fallbackMarkup(data) {
+    var rawGeo = geoJsonOf(data && data.mapName);
+    if (!rawGeo || !Array.isArray(rawGeo.features) || !rawGeo.features.length) return '';
+    var minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (var i = 0; i < rawGeo.features.length; i += 1) {
+      eachCoord(rawGeo.features[i] && rawGeo.features[i].geometry, function (pt) {
+        var lng = Number(pt[0]);
+        var lat = Number(pt[1]);
+        if (!isFinite(lng) || !isFinite(lat)) return;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      });
+    }
+    if (!isFinite(minLng) || !isFinite(minLat)) return '';
+    var W = 1000, H = 720;
+    var midLat = (minLat + maxLat) / 2;
+    var cos = Math.cos(midLat * Math.PI / 180) || 1;
+    var spanX = Math.max(1e-6, (maxLng - minLng) * cos);
+    var spanY = Math.max(1e-6, maxLat - minLat);
+    var scale = Math.min(W / spanX, H / spanY) * 0.92;
+    var offX = (W - spanX * scale) / 2;
+    var offY = (H - spanY * scale) / 2;
+    var project = function (pt) {
+      var lng = Number(pt[0]);
+      var lat = Number(pt[1]);
+      return [offX + (lng - minLng) * cos * scale, offY + (maxLat - lat) * scale];
+    };
+    var mode = data.mode === 'delta' ? 'delta' : 'value';
+    var field = mode === 'delta' ? 'delta' : (data.colorField || 'value');
+    var min = Infinity, max = -Infinity, maxAbs = 0;
+    var rows = data.regions || [];
+    for (var r = 0; r < rows.length; r += 1) {
+      var rv = valueOf(rows[r], field);
+      if (rv === null) continue;
+      if (rv < min) min = rv;
+      if (rv > max) max = rv;
+      if (Math.abs(rv) > maxAbs) maxAbs = Math.abs(rv);
+    }
+    if (!isFinite(min)) { min = 0; max = 1; }
+    var cfg = data.three || {};
+    var border = cfg.borderColor || '#7fd4ff';
+    var parts = [];
+    for (var f = 0; f < rawGeo.features.length; f += 1) {
+      var feature = rawGeo.features[f];
+      var name = (feature && feature.properties && feature.properties.name) || '';
+      if (!name) continue;
+      var d = geometryToPath(feature.geometry, project);
+      if (!d) continue;
+      var row = regionRowOf(data, name);
+      var value = row ? valueOf(row, field) : null;
+      var fill = value === null ? 'rgba(120,160,200,.18)' : fallbackColor(value, data, min, max, maxAbs);
+      var title = name + (value === null ? '' : '：' + value.toFixed(1));
+      parts.push('<path class="fb-region" data-name="' + escapeHtml(name) + '" d="' + d + '" fill="' + fill + '" stroke="' + escapeHtml(border) + '" stroke-width="0.9"><title>' + escapeHtml(title) + '</title></path>');
+    }
+    var pointList = data.points || [];
+    for (var p = 0; p < pointList.length; p += 1) {
+      var point = pointList[p];
+      if (!point || !isFinite(Number(point.lng)) || !isFinite(Number(point.lat))) continue;
+      var xy = project([point.lng, point.lat]);
+      var props = point.properties || {};
+      var pv = Number(props.value);
+      var ptitle = (props.name || '点位') + (isFinite(pv) ? '：' + pv.toFixed(1) : '');
+      parts.push('<circle class="fb-point" cx="' + xy[0].toFixed(1) + '" cy="' + xy[1].toFixed(1) + '" r="5" fill="' + escapeHtml(cfg.hoverColor || '#fbbf24') + '"><title>' + escapeHtml(ptitle) + '</title></circle>');
+    }
+    var linkList = data.links || [];
+    for (var l = 0; l < linkList.length; l += 1) {
+      var link = linkList[l];
+      if (!link || !Array.isArray(link.from) || !Array.isArray(link.to)) continue;
+      var la = project(link.from);
+      var lb = project(link.to);
+      var mx = (la[0] + lb[0]) / 2;
+      var my = (la[1] + lb[1]) / 2 - Math.abs(lb[0] - la[0]) * 0.16 - 12;
+      parts.push('<path class="fb-link" d="M' + la[0].toFixed(1) + ' ' + la[1].toFixed(1) + ' Q' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + lb[0].toFixed(1) + ' ' + lb[1].toFixed(1) + '" fill="none" stroke="' + escapeHtml(data.accent2 || '#7dd3fc') + '" stroke-width="1.6" stroke-dasharray="5 5" stroke-opacity=".75"/>');
+    }
+    var pulseList = data.pulse || [];
+    for (var pu = 0; pu < pulseList.length; pu += 1) {
+      var pp = pulseList[pu];
+      if (!pp || !isFinite(Number(pp.lng)) || !isFinite(Number(pp.lat))) continue;
+      var pxy = project([pp.lng, pp.lat]);
+      parts.push('<circle class="fb-pulse" cx="' + pxy[0].toFixed(1) + '" cy="' + pxy[1].toFixed(1) + '" r="10" fill="none" stroke="' + escapeHtml(data.bad || '#ff4d5e') + '" stroke-width="2" stroke-opacity=".85"/>');
+    }
+    var heatList = data.heatmap || [];
+    for (var h = 0; h < heatList.length; h += 1) {
+      var hp = heatList[h];
+      if (!Array.isArray(hp) || !isFinite(Number(hp[0])) || !isFinite(Number(hp[1]))) continue;
+      var hxy = project([hp[0], hp[1]]);
+      parts.push('<circle class="fb-heat" cx="' + hxy[0].toFixed(1) + '" cy="' + hxy[1].toFixed(1) + '" r="22" fill="' + escapeHtml(data.bad || '#f97316') + '" fill-opacity=".24"/>');
+    }
+    var calloutList = data.callout || [];
+    for (var c = 0; c < calloutList.length; c += 1) {
+      var co = calloutList[c];
+      if (!co || !isFinite(Number(co.lng)) || !isFinite(Number(co.lat))) continue;
+      var cxy = project([co.lng, co.lat]);
+      var cprops = co.properties || {};
+      var ctext = cprops.text || cprops.label || ((cprops.name || '') + (cprops.value !== undefined && cprops.value !== null ? ' ' + cprops.value + (cprops.unit || '') : ''));
+      parts.push('<circle class="fb-callout-dot" cx="' + cxy[0].toFixed(1) + '" cy="' + cxy[1].toFixed(1) + '" r="4" fill="' + escapeHtml(data.accent || '#4fd8ff') + '"/>');
+      parts.push('<text class="fb-callout-text" x="' + (cxy[0] + 9).toFixed(1) + '" y="' + (cxy[1] - 7).toFixed(1) + '" fill="#eaf3ff" font-size="14" font-weight="600">' + escapeHtml(ctext) + '</text>');
+    }
+    return '<style>.three-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.three-fallback svg{width:100%;height:100%;display:block}.three-fallback .fb-region{cursor:pointer;transition:filter .15s ease}.three-fallback .fb-region:hover{filter:brightness(1.28)}.three-fallback .fb-callout-text{paint-order:stroke;stroke:#04101d;stroke-width:4px;stroke-linejoin:round}.three-fallback .fb-link{animation:fbDash 1.6s linear infinite}@keyframes fbDash{to{stroke-dashoffset:-20}}</style>'
+      + '<div class="three-fallback" role="img" aria-label="' + escapeHtml(data.mapName || '2D 地图') + '"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">' + parts.join('') + '</svg></div>';
+  }
+
+  function bindFallback(host) {
+    var regions = host.querySelectorAll ? host.querySelectorAll('.fb-region') : [];
+    for (var i = 0; i < regions.length; i += 1) {
+      (function (node) {
+        var name = node.getAttribute('data-name') || '';
+        node.addEventListener('click', function () { if (name) handleClick(host, name); });
+        node.addEventListener('mouseenter', function () { hoverLink(host, name); });
+        node.addEventListener('mouseleave', function () { hoverLink(host, ''); });
+      })(regions[i]);
+    }
+  }
+
+  function activateFallback(host, data, message) {
+    if (!host || !data || data.__error) return false;
+    var html = fallbackMarkup(data);
+    if (!html) { showError(host, message); return false; }
+    if (instances[host.id]) {
+      rememberCamera(host.id, instances[host.id]);
+      try { instances[host.id].dispose(); } catch (err) { /* ignore */ }
+      delete instances[host.id];
+    }
+    host.innerHTML = html;
+    host.removeAttribute('data-three-ready');
+    host.setAttribute('data-three-fallback', '1');
+    host.classList.add('is-three-fallback');
+    fallbackState[host.id] = { data: data };
+    mapData[host.id] = data;
+    window.__SCREEN_FALLBACKS__ = window.__SCREEN_FALLBACKS__ || [];
+    var recorded = false;
+    for (var i = 0; i < window.__SCREEN_FALLBACKS__.length; i += 1) {
+      if (window.__SCREEN_FALLBACKS__[i].el === host.id) { recorded = true; break; }
+    }
+    if (!recorded) window.__SCREEN_FALLBACKS__.push({ el: host.id, message: message });
+    console.warn('[screen-gen] 3D 地图已降级为 2D 矢量图', host.id, message);
+    bindFallback(host);
+    window.__SCREEN_THREE_FALLBACK_READY__ = Math.round(performance.now());
+    return true;
+  }
+
+  function refreshFallback(host, data) {
+    if (!host || !data || data.__error) return false;
+    var html = fallbackMarkup(data);
+    if (!html) return false;
+    host.innerHTML = html;
+    fallbackState[host.id] = { data: data };
+    mapData[host.id] = data;
+    bindFallback(host);
+    return true;
   }
 
   function valueOf(row, field) {
@@ -330,11 +570,52 @@ export const THREE_RUNTIME_FN = `(function () {
     }
   }
 
-  /** points → three-map-3d POI；three.poi 可覆盖 shape/plane/size/label 等。 */
+  /** points / pulse / callout → three-map-3d POI；three.poi 可覆盖 shape/plane/size/label 等。 */
   function poiOption(data) {
     var cfg = data.three && data.three.poi;
     if (cfg === false) return null;
-    var list = data.points || [];
+    var list = (data.points || []).slice();
+    var pulseCfg = data.three && data.three.pulse;
+    if (pulseCfg !== false) {
+      var pulseList = data.pulse || [];
+      for (var i = 0; i < pulseList.length; i += 1) {
+        var pp = pulseList[i];
+        var opts = pulseCfg && typeof pulseCfg === 'object' ? pulseCfg : {};
+        list.push({
+          lng: pp.lng,
+          lat: pp.lat,
+          properties: pp.properties || {},
+          shape: opts.shape || 'ring',
+          size: Number(opts.size) > 0 ? Number(opts.size) : 20,
+          color: opts.color || data.bad || '#ff4d5e',
+        });
+      }
+    }
+    var calloutCfg = data.three && data.three.callout;
+    if (calloutCfg !== false) {
+      var calloutList = data.callout || [];
+      for (var j = 0; j < calloutList.length; j += 1) {
+        var cp = calloutList[j];
+        var props = cp.properties || {};
+        var text = props.text || props.label || '';
+        if (!text) {
+          text = String(props.name || '');
+          if (props.value !== undefined && props.value !== null) {
+            text += (text ? ' ' : '') + props.value + (props.unit || '');
+          }
+        }
+        var copt = calloutCfg && typeof calloutCfg === 'object' ? calloutCfg : {};
+        list.push({
+          lng: cp.lng,
+          lat: cp.lat,
+          properties: props,
+          shape: copt.shape || 'pin',
+          size: Number(copt.size) > 0 ? Number(copt.size) : 16,
+          color: copt.color || data.accent || '#4fd8ff',
+          label: text || (props.name || ''),
+        });
+      }
+    }
     if (!list.length) return null;
     var base = {
       data: list,
@@ -347,6 +628,46 @@ export const THREE_RUNTIME_FN = `(function () {
       hover: { color: '#fbbf24', scale: 1.4 },
     };
     return Object.assign(base, cfg && typeof cfg === 'object' ? cfg : {});
+  }
+
+  /** links → flyline；three.flyline 可覆盖颜色/宽度/尾迹/时长/曲率等。 */
+  function flylineOption(data) {
+    var cfg = data.three && data.three.flyline;
+    if (cfg === false) return null;
+    var list = data.links || [];
+    if (!list.length) return null;
+    var height = data.three && Number.isFinite(Number(data.three.height)) ? Number(data.three.height) : 4;
+    var base = {
+      data: list,
+      baseColor: (cfg && typeof cfg === 'object' && cfg.baseColor) || 'rgba(56,189,248,0.34)',
+      headColor: (cfg && typeof cfg === 'object' && cfg.headColor) || data.accent2 || '#7dd3fc',
+      baseWidth: 1.4,
+      headWidth: 2.8,
+      trailLength: 0.32,
+      duration: 2.6,
+      curvature: 0.28,
+      segments: 64,
+      altitude: height + 0.6,
+    };
+    return Object.assign(base, cfg && typeof cfg === 'object' ? cfg : {});
+  }
+
+  /** effects + 点热力图（heatmap）；three.heatmap 可配 radius/opacity/colors/resolution。 */
+  function effectsOption(data) {
+    var cfg = data.three && data.three.heatmap;
+    var base = data.three && data.three.effects;
+    if (base === false) return false;
+    var effects = base && typeof base === 'object' ? Object.assign({}, base) : {};
+    var heat = data.heatmap || [];
+    if (cfg !== false && heat.length) {
+      var hopt = cfg && typeof cfg === 'object' ? cfg : {};
+      effects.heatmap = Object.assign({
+        data: heat,
+        colors: data.three && data.three.colors,
+        opacity: 0.72,
+      }, hopt);
+    }
+    return effects;
   }
 
   /** bars → three-map-3d 3D 柱图；three.bar 可覆盖 heightField/heightRange/shape 等。 */
@@ -375,13 +696,21 @@ export const THREE_RUNTIME_FN = `(function () {
     var data = resolveData(host, key);
     if (data && data.__error) { showError(host, data.__error); return null; }
     if (!data || !data.mapName) { showError(host, '缺少 three-data 数据载荷（产物可能被裁剪）'); return null; }
+    if (fallbackState[host.id] || host.getAttribute('data-three-fallback') === '1') {
+      refreshFallback(host, data);
+      return null;
+    }
     if (!window.THREE || !window.ThreeMap3D) {
-      showError(host, '缺少 three 运行库：engine:"three" 需要 --assets inline 或 shared');
+      activateFallback(host, data, '缺少 three 运行库，已降级为 2D 矢量地图');
       return null;
     }
     var geoJson = geoJsonOf(data.mapName);
     if (!geoJson) {
       showError(host, '缺少底图边界 ' + data.mapName + '：请检查 province/geo 与 --assets 资源');
+      return null;
+    }
+    if (!supportsWebGL()) {
+      activateFallback(host, data, '当前环境不支持 WebGL，已降级为 2D 矢量地图');
       return null;
     }
     var cfg = data.three || {};
@@ -420,7 +749,10 @@ export const THREE_RUNTIME_FN = `(function () {
     else option.color = (cfg.colors && cfg.colors[Math.floor(cfg.colors.length / 2)]) || '#1d6fa5';
     var poi = poiOption(data);
     var bar = barOption(data);
+    var flyline = flylineOption(data);
+    var effects = effectsOption(data);
     if (poi) option.poi = poi;
+    if (flyline) option.flyline = flyline;
     if (bar) {
       option.bar = bar;
       if (typeof bar === 'object' && !bar.onClick) {
@@ -430,7 +762,7 @@ export const THREE_RUNTIME_FN = `(function () {
         };
       }
     }
-    if (cfg.effects) option.effects = cfg.effects;
+    if (effects && (typeof effects !== 'object' || Object.keys(effects).length)) option.effects = effects;
     if (typeof cfg.background === 'string' && cfg.background && cfg.background !== 'transparent') option.background = cfg.background;
     if (Number.isFinite(Number(cfg.ambientLight))) option.ambientLight = Number(cfg.ambientLight);
     if (Number.isFinite(Number(cfg.directionalLight))) option.directionalLight = Number(cfg.directionalLight);
@@ -442,12 +774,26 @@ export const THREE_RUNTIME_FN = `(function () {
       instances[host.id] = window.ThreeMap3D.createMap(host, option);
       applyHeights(instances[host.id], data, cfg);
       bindThreeLinks(host, instances[host.id]);
+      var freshInst = instances[host.id];
+      var canvas = freshInst && typeof freshInst.getCanvas === 'function' ? freshInst.getCanvas() : host.querySelector('canvas');
+      if (canvas && canvas.addEventListener) {
+        canvas.addEventListener('webglcontextlost', function (ev) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          var latest = mapData[host.id] || data;
+          if (instances[host.id]) {
+            try { instances[host.id].dispose(); } catch (err) { /* ignore */ }
+            delete instances[host.id];
+          }
+          activateFallback(host, latest, 'WebGL 上下文丢失，已降级为 2D 矢量地图');
+        }, false);
+      }
       host.setAttribute('data-three-ready', '1');
       window.__SCREEN_THREE_READY__ = Math.round(performance.now());
-      return instances[host.id];
+      return freshInst;
     }
     catch (err) {
-      showError(host, String(err && err.message ? err.message : err));
+      var reason = String(err && err.message ? err.message : err);
+      activateFallback(host, data, '3D 渲染初始化失败（' + reason + '），已降级为 2D 矢量地图');
       return null;
     }
   }
@@ -465,6 +811,7 @@ export const THREE_RUNTIME_FN = `(function () {
 
   /** 同一张底图的数据切换：只更新热力/高度/POI/柱图，不重建实例与相机。 */
   function update(host, data, key) {
+    if (fallbackState[host.id]) return refreshFallback(host, data);
     var inst = instances[host.id];
     if (!inst) return init(host, key);
     var prev = mapData[host.id];
@@ -472,6 +819,7 @@ export const THREE_RUNTIME_FN = `(function () {
     var heat = heatOf(data);
     var poi = poiOption(data);
     var bar = barOption(data);
+    var flyline = flylineOption(data);
     if (!prev || prev.mapName !== data.mapName) {
       // 换底图（省 → 市）：复用实例，用 setOption 重建几何，相机按记忆恢复
       var geoJson = geoJsonOf(data.mapName);
@@ -489,6 +837,8 @@ export const THREE_RUNTIME_FN = `(function () {
         heat: heat || null,
         poi: poi || null,
         bar: bar || null,
+        flyline: flyline || null,
+        effects: effectsOption(data),
       };
       if (!heat) next.color = (cfg.colors && cfg.colors[Math.floor(cfg.colors.length / 2)]) || '#1d6fa5';
       try {
@@ -505,7 +855,7 @@ export const THREE_RUNTIME_FN = `(function () {
         return init(host, key);
       }
     }
-    var patch = { heat: heat, poi: poi || null, bar: bar || null };
+    var patch = { heat: heat, poi: poi || null, bar: bar || null, flyline: flyline || null, effects: effectsOption(data) };
     if (!heat) patch.color = (cfg.colors && cfg.colors[Math.floor(cfg.colors.length / 2)]) || '#1d6fa5';
     try {
       inst.setOption(patch);
@@ -528,11 +878,13 @@ export const THREE_RUNTIME_FN = `(function () {
     for (var i = 0; i < maps.length; i += 1) {
       var host = maps[i];
       var inst = instances[host.id];
-      if (!inst) continue;
-      rememberCamera(host.id, inst);
-      try { inst.dispose(); } catch (err2) { /* ignore */ }
-      delete instances[host.id];
+      if (inst) {
+        rememberCamera(host.id, inst);
+        try { inst.dispose(); } catch (err2) { /* ignore */ }
+        delete instances[host.id];
+      }
       delete mapData[host.id];
+      delete fallbackState[host.id];
     }
   }
 
@@ -551,6 +903,10 @@ export const THREE_RUNTIME_FN = `(function () {
       if (inst && inst.getCanvas && !document.body.contains(inst.getCanvas())) continue;
       var data = resolveData(host, key);
       if (!data) continue;
+      if (fallbackState[host.id] || host.getAttribute('data-three-fallback') === '1') {
+        refreshFallback(host, data);
+        continue;
+      }
       if (inst) update(host, data, key);
       else init(host, key);
     }

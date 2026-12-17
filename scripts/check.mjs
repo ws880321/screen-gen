@@ -20,6 +20,7 @@ import {
 import { structuredErrors } from './lib/errors.mjs'
 import { loadPatch } from './lib/spec-patch.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
+import { checkContract } from './lib/data-profile.mjs'
 
 function parseArgs(argv) {
   const opts = {
@@ -27,8 +28,10 @@ function parseArgs(argv) {
     dataFile: null,
     patchFile: null,
     requirementsFile: null,
+    sourcePrdFile: null,
     requirementsOut: null,
     requirementsMd: null,
+    dataContractFile: null,
     layoutRecipe: null,
     json: false,
   }
@@ -37,8 +40,10 @@ function parseArgs(argv) {
     if (arg === '--data') opts.dataFile = argv[++i]
     else if (arg === '--patch') opts.patchFile = argv[++i]
     else if (arg === '--requirements') opts.requirementsFile = argv[++i]
+    else if (arg === '--source-prd') opts.sourcePrdFile = argv[++i]
     else if (arg === '--requirements-out') opts.requirementsOut = argv[++i]
     else if (arg === '--requirements-md') opts.requirementsMd = argv[++i]
+    else if (arg === '--data-contract') opts.dataContractFile = argv[++i]
     else if (arg === '--layout') {
       const id = argv[++i]
       if (!RECIPE_IDS.includes(id)) {
@@ -49,7 +54,7 @@ function parseArgs(argv) {
     }
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--data-contract contract.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -60,11 +65,15 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
     process.exit(2)
   }
   if ((opts.requirementsOut || opts.requirementsMd) && !opts.requirementsFile) {
     console.error('--requirements-out / --requirements-md 需要同时提供 --requirements')
+    process.exit(2)
+  }
+  if (opts.sourcePrdFile && !opts.requirementsFile) {
+    console.error('--source-prd 需要同时提供 --requirements')
     process.exit(2)
   }
 
@@ -94,7 +103,9 @@ function main() {
   let requirements = null
   if (opts.requirementsFile) {
     try {
-      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+      let sourceText = null
+      if (opts.sourcePrdFile) sourceText = fs.readFileSync(path.resolve(opts.sourcePrdFile), 'utf8')
+      requirements = evaluateRequirements(spec, loadRequirements(path.resolve(opts.requirementsFile)), { data, sourceText, sourceFile: opts.sourcePrdFile || '' })
     }
     catch (e) {
       console.error(e.message)
@@ -128,8 +139,25 @@ function main() {
     }
   }
 
+  let dataContract = null
+  if (opts.dataContractFile) {
+    try {
+      const contract = JSON.parse(fs.readFileSync(path.resolve(opts.dataContractFile), 'utf8'))
+      const records = Array.isArray(data) ? data : (Array.isArray(data?.records) ? data.records : (Array.isArray(data?.datasets?.records) ? data.datasets.records : []))
+      dataContract = { file: path.relative(process.cwd(), path.resolve(opts.dataContractFile)), ...checkContract(records, contract) }
+    }
+    catch (e) {
+      console.error(`数据契约读取/校验失败：${e.message}`)
+      process.exit(2)
+    }
+  }
+
   const checked = prepareForCheck(spec, data, { demo: true, layoutRecipe: opts.layoutRecipe, specPatch })
   const { layoutDoc, validation, errors, warnings, infos, rectIssues, autoLayout } = checked
+  if (dataContract) {
+    errors.push(...dataContract.errors.map(line => `dataContract: ${line}`))
+    warnings.push(...dataContract.warnings.map(line => `dataContract: ${line}`))
+  }
   const ok = errors.length === 0 && (!requirements || requirements.pass)
 
   spec = layoutDoc
@@ -170,6 +198,7 @@ function main() {
     layoutRecipe: autoLayout?.recipe || null,
     layoutPlan: autoLayout,
     ...(requirements ? { requirements } : {}),
+    ...(dataContract ? { dataContract } : {}),
   }
 
   if (opts.json) {

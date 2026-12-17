@@ -96,13 +96,74 @@ function threePointData(list, coord) {
     if (name !== undefined) properties.name = name
     if (value !== undefined) properties.value = value
     if (category !== undefined) properties.category = category
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const key of ['text', 'label', 'unit', 'title']) {
+        if (raw[key] !== undefined) properties[key] = raw[key]
+      }
+    }
     out.push({ lng: point[0], lat: point[1], properties })
   }
   return out
 }
 
+/** 单点坐标：支持 [lng, lat]、{lng,lat} 或城市名，统一转 GCJ-02 */
+function threeCoordOf(raw, coord) {
+  let lng
+  let lat
+  if (Array.isArray(raw)) {
+    lng = raw[0]
+    lat = raw[1]
+  }
+  else if (raw && typeof raw === 'object') {
+    lng = raw.lng ?? raw.lon
+    lat = raw.lat
+    if (!(Number.isFinite(Number(lng)) && Number.isFinite(Number(lat))) && raw.name) {
+      const hit = findCityPoint(raw.name, raw.province)
+      if (hit) { lng = hit.lng; lat = hit.lat }
+    }
+  }
+  else if (typeof raw === 'string') {
+    const hit = findCityPoint(raw)
+    if (hit) { lng = hit.lng; lat = hit.lat }
+  }
+  if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) return null
+  return toGcj02(Number(lng), Number(lat), coord)
+}
+
+/** links → three-map-3d flyline 数据（from/to 为 [lng, lat]） */
+function threeLinkData(links, coord) {
+  const out = []
+  for (const [index, link] of (Array.isArray(links) ? links : []).entries()) {
+    if (!link) continue
+    const [from, to] = Array.isArray(link) ? link : [link.from, link.to]
+    const a = threeCoordOf(from, coord)
+    const b = threeCoordOf(to, coord)
+    if (!a || !b) continue
+    out.push({
+      from: a,
+      to: b,
+      value: Number(link.value) || 0,
+      phase: (index * 0.17) % 1,
+    })
+  }
+  return out
+}
+
+/** heatmap → [lng, lat, value] 数组，供 effects.heatmap 消费 */
+function threeHeatmapData(list, coord) {
+  const out = []
+  for (const item of (Array.isArray(list) ? list : [])) {
+    if (!item) continue
+    let a = threeCoordOf(item, coord)
+    if (!a) continue
+    const value = Array.isArray(item) ? item[2] : item.value
+    out.push([a[0], a[1], Number.isFinite(Number(value)) ? Number(value) : 0])
+  }
+  return out
+}
+
 /** three 引擎的组件载荷：只带区县数值与外观配置，渲染在浏览器端完成。 */
-function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }, skin = null) {
+function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis, theme = null }, skin = null) {
   const regions = (node.regions || [])
     .filter(region => region && region.name !== undefined && region.name !== null)
     .map((region) => {
@@ -134,12 +195,19 @@ function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }, skin = 
   )
   return {
     mapName,
+    accent: theme?.accent || '#4fd8ff',
+    accent2: theme?.accent2 || '#9b8cff',
+    bad: theme?.bad || '#ff4d5e',
     mode: node.colorBy === 'delta' ? 'delta' : 'value',
     colorField: node.colorField || 'value',
     heightField: node.heightField || null,
     regions,
     points: threePointData(node.points, node.coord),
     bars: threePointData(node.bars, node.coord),
+    pulse: threePointData(node.pulse, node.coord),
+    heatmap: threeHeatmapData(node.heatmap, node.coord),
+    callout: threePointData(node.callout, node.coord),
+    links: threeLinkData(node.links, node.coord),
     tooltip: tooltipFields,
     drill: rootAxis ? { axis: rootAxis.name, child: childAxis ? childAxis.name : null } : null,
     three: {
@@ -157,6 +225,10 @@ function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis }, skin = 
       effects: subOption(cfg.effects),
       poi: subOption(cfg.poi),
       bar: subOption(cfg.bar),
+      flyline: subOption(cfg.flyline),
+      pulse: subOption(cfg.pulse),
+      heatmap: subOption(cfg.heatmap),
+      callout: subOption(cfg.callout),
       // Phase 3：光照/背景/阴影/边框/悬停与运行参数（three-map-3d 原生支持）
       ...(typeof cfg.background === 'string' ? { background: cfg.background } : {}),
       ...(Number.isFinite(Number(cfg.ambientLight)) ? { ambientLight: Number(cfg.ambientLight) } : {}),
@@ -373,6 +445,7 @@ function MapWidget(node, rect, ctx) {
       provinceValue,
       atNation,
       scopeProvince,
+      theme: ctx.theme,
     })
   }
 
@@ -667,11 +740,6 @@ export default {
     if (node.engine === 'three') {
       if (node.map3d !== undefined) warn(`${label}: engine "three" 已自带真 3D，map3d 会被忽略`)
       if (node.basemap === 'tiles') warn(`${label}: engine "three" 不支持本地瓦片底图，basemap 会被忽略`)
-      for (const field of ['pulse', 'heatmap', 'links', 'callout']) {
-        if (Array.isArray(node[field]) && node[field].length) {
-          warn(`${label}: engine "three" 暂不支持 ${field}，该字段会被忽略`)
-        }
-      }
       if (node.roam !== undefined) warn(`${label}: engine "three" 用 three.controls 控制交互，roam 会被忽略`)
       for (const field of ['focusDrill', 'dimOthers', 'labels', 'min', 'max', 'zoom', 'metrics', 'pieces', 'topChange']) {
         if (node[field] !== undefined) warn(`${label}: engine "three" 暂不支持 ${field}，该字段会被忽略`)

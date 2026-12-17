@@ -1,0 +1,271 @@
+{
+  "version": "1.0",
+  "id": "r010-hangzhou-agri",
+  "caseId": "R010",
+  "title": "一县一品农业调度与帮扶督办",
+  "source": { "file": "v5-114/cases/R010/REQUIREMENT.md" },
+  "requirements": [
+    {
+      "id": "R010-1",
+      "section": "背景",
+      "text": "杭州一县一品（西湖龙井、临安山核桃、建德草莓、淳安千岛湖有机鱼），同屏呈现作物分布、产量与价格、农机作业、气象预警、帮扶项目",
+      "must": true,
+      "source": { "section": "背景", "quote": "西湖龙井、临安山核桃、建德草莓、淳安千岛湖有机鱼，一县一品" },
+      "checks": [
+        { "type": "text", "terms": ["杭州", "一县一品", "西湖龙井", "临安山核桃", "建德草莓", "淳安千岛湖有机鱼", "农机作业", "气象预警", "帮扶项目"], "mode": "all" }
+      ],
+      "repair": "补齐杭州一县一品四个品牌与五类业务主题"
+    },
+    {
+      "id": "R010-2.1",
+      "section": "目标 · 产业看板与产量价格",
+      "text": "一屏呈现全市农业产值、总产量与作物×区县分布；补齐产量与价格双维度趋势及价格风险标记",
+      "must": true,
+      "source": { "section": "目标", "quote": "一屏呈现全市农业产值、总产量与作物×区县分布" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "min": 5 },
+        { "type": "component", "types": ["map"], "titleAny": ["作物×区县分布"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["产量与批发均价"], "min": 1 },
+        { "type": "text", "terms": ["产值", "总产量", "产量同比", "价格风险标记", "上涨过快", "下跌过快"], "mode": "all" }
+      ],
+      "repair": "补齐 F-1 产值产量指标/地图与 F-3 产量价格趋势和风险标记"
+    },
+    {
+      "id": "R010-2.2",
+      "section": "目标 · 作物筛选与明细",
+      "text": "支持作物与区县筛选联动下钻到作物明细（种植面积、产量、产值、批发均价、品牌价值）",
+      "must": true,
+      "source": { "section": "目标", "quote": "支持作物与区县筛选联动下钻到作物明细（种植面积、产量、产值、批发均价、品牌价值）" },
+      "checks": [
+        { "type": "state", "axis": "crop", "values": ["all", "xihu-longjing", "linan-hickory", "jiande-strawberry", "chunan-fish"], "mode": "all" },
+        { "type": "state", "axis": "region", "values": ["all", "xihu", "linan", "jiande", "chunan"], "mode": "all" },
+        { "type": "interaction", "feature": "filters" },
+        { "type": "component", "types": ["metrics"], "titleAny": ["作物维度明细"], "min": 1 },
+        { "type": "text", "terms": ["sownArea", "totalYield", "yieldPerMu", "outputValue", "avgWholesalePrice", "brandValueIndex"], "mode": "all" }
+      ],
+      "repair": "补齐作物/区县筛选轴与 F-2 作物明细指标"
+    },
+    {
+      "id": "R010-2.3",
+      "section": "目标 · 农机作业",
+      "text": "为区县农机站提供计划/实际作业面积、完成率、可用农机与机手在岗、跨区支援未完成面积",
+      "must": true,
+      "source": { "section": "目标", "quote": "计划/实际作业面积、完成率、可用农机与机手在岗、跨区支援未完成面积" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["农机作业调度"], "min": 1 },
+        { "type": "component", "types": ["chart"], "titleAny": ["完成率"], "kinds": ["gauge", "ring"], "min": 1 },
+        { "type": "text", "terms": ["plannedArea", "actualArea", "completionRate", "availableMachines", "operatorOnDuty", "crossRegionPendingArea"], "mode": "all" }
+      ],
+      "repair": "补齐 F-4 农机作业指标与完成率仪表"
+    },
+    {
+      "id": "R010-2.4",
+      "section": "目标 · 未来七天预警",
+      "text": "提供未来七天霜冻/高温风险预警与预计影响面积、涉及作物与品牌",
+      "must": true,
+      "source": { "section": "目标", "quote": "未来七天霜冻/高温风险预警与预计影响面积、涉及作物与品牌" },
+      "checks": [
+        { "type": "component", "types": ["list", "table"], "titleAny": ["未来七天"], "min": 1 },
+        { "type": "text", "terms": ["warningDate", "warningType", "riskLevel", "expectedAffectedArea", "affectedCrops", "affectedBrands", "霜冻", "高温"], "mode": "all" }
+      ],
+      "repair": "补齐 F-5 未来七天霜冻/高温预警指标"
+    },
+    {
+      "id": "R010-2.5",
+      "section": "目标 · 帮扶项目督办",
+      "text": "月度项目督办视图，含资金到位率（按主管部门拆分）、形象进度与进度差值、滞后项目清单",
+      "must": true,
+      "source": { "section": "目标", "quote": "资金到位率（可按主管部门拆分）、形象进度与进度差值、滞后项目清单" },
+      "checks": [
+        { "type": "component", "types": ["progress"], "titleAny": ["帮扶项目督办"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["滞后项目"], "min": 1 },
+        { "type": "text", "terms": ["projectCount", "delayedProjectCount", "fundTotal", "fundArrived", "fundArrivalRate", "imageProgress", "planProgress", "progressGap", "delayReasonCategory", "dept"], "mode": "all" }
+      ],
+      "repair": "补齐 F-6 帮扶项目督办指标、主管部门维度与滞后清单"
+    },
+    {
+      "id": "R010-3.1",
+      "section": "范围 · 全局时间范围",
+      "text": "全局时间范围仅含今日/本月/本季/本年四档；F-4 当日作业与 F-5 未来七天不受历史范围收敛且 UI 显式标注",
+      "must": true,
+      "source": { "section": "范围", "quote": "全局时间范围仅含今日/本月/本季/本年四档" },
+      "checks": [
+        { "type": "state", "axis": "range", "values": ["today", "month", "quarter", "year"], "mode": "all" },
+        { "type": "text", "terms": ["今日", "本月", "本季", "本年", "当日实时·不受历史时间范围影响", "自 dataUpdatedAt 起未来 7 天"], "mode": "all" }
+      ],
+      "repair": "补齐今日/本月/本季/本年时间轴并显式标注 F-4/F-5 独立时间语义"
+    },
+    {
+      "id": "R010-3.2",
+      "section": "范围 · 筛选口径与覆盖",
+      "text": "作物与区县筛选对 F-1/F-2/F-3/F-4/F-5 全量生效，对 F-6 仅区县与时间范围生效（作物维度置灰并提示不支持）；1920×1080；预警仅霜冻与高温",
+      "must": true,
+      "source": { "section": "范围", "quote": "作物与区县筛选对 F-1/F-2/F-3/F-4/F-5 全量生效，对 F-6 仅区县与时间范围生效（作物维度置灰并提示不支持）" },
+      "checks": [
+        { "type": "state", "axis": "crop", "values": ["all", "xihu-longjing"], "mode": "all" },
+        { "type": "state", "axis": "region", "values": ["all", "xihu"], "mode": "all" },
+        { "type": "text", "terms": ["项目督办不支持作物维度", "霜冻", "高温"], "mode": "all" },
+        { "type": "layout", "layoutType": ["col", "row", "grid"], "widgetTypes": ["kpi", "map", "metrics", "chart", "table", "list", "progress"], "minWidgets": 15, "singleMap": true }
+      ],
+      "repair": "补齐筛选联动与 F-6 作物维度提示，保持单地图布局"
+    },
+    {
+      "id": "R010-4",
+      "section": "非功能要求",
+      "text": "首屏正常渲染、轮询刷新失败不清空已有数据（旧数据保留）",
+      "must": true,
+      "source": { "section": "非功能要求", "quote": "轮询刷新按各看板周期成功执行，失败不清空已有数据" },
+      "checks": [
+        { "type": "source", "requires": ["asOf", "versionLabel"] },
+        { "type": "text", "terms": ["轮询刷新", "失败保留旧数据", "dataUpdatedAt", "HH:mm"], "mode": "all" }
+      ],
+      "repair": "补齐数据更新时间 dataUpdatedAt 与轮询失败保留旧数据说明"
+    },
+    {
+      "id": "R010-5.1",
+      "section": "验收标准 · F-1",
+      "text": "F-1 展示指标、筛选联动、空数据",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-1：展示指标：outputValue…地图区县区块展示 region、主导 crop、sownArea 与 brandValueIndex" },
+      "checks": [
+        { "type": "component", "types": ["kpi"], "titleAny": ["产值", "产值同比", "总产量", "种植面积", "在册品牌数"], "min": 5 },
+        { "type": "text", "terms": ["outputValue", "outputValueYoy", "totalYield", "sownArea", "brandCount", "dominantCrop", "brandValueIndex", "主导作物", "该区县当前范围无作物种植数据", "--", "暂无数据"], "mode": "all" }
+      ],
+      "repair": "补齐 F-1 指标卡、地图字段与空数据文案"
+    },
+    {
+      "id": "R010-5.2",
+      "section": "验收标准 · F-2",
+      "text": "F-2 作物明细指标、品牌明细表排序、未选作物引导态",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-2：品牌明细表按 brand 行展示 brandValueIndex、涉及区县 region、产量贡献占比 yieldShare" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["作物维度明细"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["品牌明细"], "min": 1 },
+        { "type": "columns", "titleAny": ["品牌明细"], "keys": ["brand", "brandValueIndex", "region", "yieldShare"], "labels": ["品牌", "品牌价值指数", "涉及区县", "产量贡献占比"], "mode": "all" },
+        { "type": "text", "terms": ["priceYoyRate", "priceRiskFlag", "请选择作物查看面积、产量与品牌价值", "支持按品牌价值指数或产量占比排序"], "mode": "all" }
+      ],
+      "repair": "补齐 F-2 指标、品牌明细列与空态引导"
+    },
+    {
+      "id": "R010-5.3",
+      "section": "验收标准 · F-3",
+      "text": "F-3 展示指标、固定近 12 个自然月、月份不足标注",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-3：趋势窗口固定以全局时间范围的结束日为锚点向前取 12 个自然月" },
+      "checks": [
+        { "type": "component", "types": ["chart"], "titleAny": ["产量与批发均价"], "min": 1 },
+        { "type": "text", "terms": ["month", "yieldYoy", "avgWholesalePrice", "yieldAvg12m", "近 12 月均值", "12 个自然月", "数据月份不足 12 个"], "mode": "all" }
+      ],
+      "repair": "补齐 F-3 指标口径、12 月窗口与不足 12 月提示"
+    },
+    {
+      "id": "R010-5.4",
+      "section": "验收标准 · F-4",
+      "text": "F-4 当日作业指标、当日实时口径、dataUpdatedAt 轮询更新、无计划空态",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-4：本看板固定为「当日（自然日 D）」语义…页面展示 dataUpdatedAt" },
+      "checks": [
+        { "type": "component", "types": ["metrics"], "titleAny": ["农机作业调度"], "min": 1 },
+        { "type": "component", "types": ["rank"], "titleAny": ["完成率排行"], "min": 1 },
+        { "type": "text", "terms": ["当日实时·不受历史时间范围影响", "dataUpdatedAt", "当日无农机作业计划"], "mode": "all" }
+      ],
+      "repair": "补齐 F-4 当日口径与空态"
+    },
+    {
+      "id": "R010-5.5",
+      "section": "验收标准 · F-5",
+      "text": "F-5 预警字段、自 dataUpdatedAt 起未来 7 天、无预警安全态",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-5：窗口固定为「自 dataUpdatedAt 所在自然日起未来 7 天」" },
+      "checks": [
+        { "type": "component", "types": ["list"], "titleAny": ["未来七天霜冻/高温预警"], "min": 1 },
+        { "type": "text", "terms": ["未来七天无霜冻/高温风险", "自 dataUpdatedAt 起未来 7 天"], "mode": "all" }
+      ],
+      "repair": "补齐 F-5 预警清单与安全态"
+    },
+    {
+      "id": "R010-5.6",
+      "section": "验收标准 · F-6",
+      "text": "F-6 帮扶督办字段、主管部门维度、作物筛选禁用提示、无滞后项目与进度缺失标注",
+      "must": true,
+      "source": { "section": "验收标准", "quote": "F-6：提供按 dept（主管部门）维度的资金到位率分组条形图与项目数…选择作物时本看板控件置灰并提示「项目督办不支持作物维度」" },
+      "checks": [
+        { "type": "component", "types": ["progress"], "titleAny": ["帮扶项目督办"], "min": 1 },
+        { "type": "component", "types": ["table"], "titleAny": ["滞后项目清单"], "min": 1 },
+        { "type": "columns", "titleAny": ["滞后项目清单"], "keys": ["project", "dept", "region", "fundArrivalRate", "progressGap", "delayReasonCategory"], "mode": "all" },
+        { "type": "text", "terms": ["项目督办不支持作物维度", "当前范围无滞后项目", "进度数据缺失", "主管部门"], "mode": "all" }
+      ],
+      "repair": "补齐 F-6 主管部门维度、禁用提示与空态"
+    },
+    {
+      "id": "R010-6",
+      "section": "功能点清单",
+      "text": "F-1～F-6 功能点均在大屏中落地并可由同一屏切换/筛选",
+      "must": true,
+      "source": { "section": "功能点清单", "quote": "F-1 全市产值产量核心指标卡与作物×区县分布地图…F-6 帮扶项目督办看板" },
+      "checks": [
+        { "type": "text", "terms": ["F-1", "F-2", "F-3", "F-4", "F-5", "F-6"], "mode": "all" },
+        { "type": "component", "types": ["kpi"], "min": 5 },
+        { "type": "component", "types": ["metrics"], "min": 3 },
+        { "type": "component", "types": ["table"], "min": 2 },
+        { "type": "component", "types": ["chart"], "min": 3 }
+      ],
+      "repair": "补齐 F-1～F-6 对应的核心组件"
+    }
+  ],
+  "outOfScope": [
+    { "section": "范围外", "reason": "PRD 明确排除：不做数据录入与后台管理表单、服务端接口落库、数据库设计、视觉风格与前端模块划分；不展示大风/暴雨预警，不做预警处置工单流程" }
+  ],
+  "dataRules": [
+    {
+      "id": "D-agri-output",
+      "must": true,
+      "expr": "sum(\"agri.crops\", \"outputValue\") - \"agri.totalOutput\"",
+      "equals": 0,
+      "tolerance": 0.01
+    },
+    {
+      "id": "D-agri-yield",
+      "must": true,
+      "expr": "sum(\"agri.crops\", \"totalYield\") - \"agri.totalYield\"",
+      "equals": 0,
+      "tolerance": 0.01
+    },
+    {
+      "id": "D-agri-area",
+      "must": true,
+      "expr": "sum(\"agri.crops\", \"sownArea\") - \"agri.sownArea\"",
+      "equals": 0,
+      "tolerance": 0.01
+    },
+    {
+      "id": "D-agri-brand-share",
+      "must": true,
+      "expr": "sum(\"agri.brandShares\")",
+      "equals": 100,
+      "tolerance": 0.01
+    },
+    {
+      "id": "D-agri-work-rate",
+      "must": true,
+      "expr": "\"agri.work.actualArea\" / \"agri.work.plannedArea\" * 100 - \"agri.work.completionRate\"",
+      "equals": 0,
+      "tolerance": 0.05
+    },
+    {
+      "id": "D-agri-fund-rate",
+      "must": true,
+      "expr": "\"agri.projects.fundArrived\" / \"agri.projects.fundTotal\" * 100 - \"agri.projects.fundArrivalRate\"",
+      "equals": 0,
+      "tolerance": 0.1
+    },
+    {
+      "id": "D-agri-progress-gap",
+      "must": true,
+      "expr": "\"agri.projects.imageProgress\" - \"agri.projects.planProgress\" - \"agri.projects.progressGap\"",
+      "equals": 0,
+      "tolerance": 0.05
+    }
+  ]
+}

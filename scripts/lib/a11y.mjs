@@ -173,9 +173,14 @@ export function deltaE(colorA, colorB) {
 /** 面板渐变的两端叠在较亮的页面底色上的实际颜色 */
 function panelSurfaces(theme) {
   const backdrop = theme.bg2 || theme.bg || '#000000'
+  const panel = blend(theme.panel || theme.bg || '#000000', backdrop)
+  const panel2 = blend(theme.panel2 || theme.panel || theme.bg || '#000000', backdrop)
+  // 嵌套面板：内嵌卡（panel2）实际叠在一级面板（panel）之上，按有效 alpha 合成后再算对比
+  const nested = panel ? blend(theme.panel2 || theme.panel || theme.bg || '#000000', panel) : null
   return [
-    { name: 'panel', color: blend(theme.panel || theme.bg || '#000000', backdrop) },
-    { name: 'panel2', color: blend(theme.panel2 || theme.panel || theme.bg || '#000000', backdrop) },
+    { name: 'panel', color: panel },
+    { name: 'panel2', color: panel2 },
+    { name: 'panel2-nested', color: nested },
   ].filter(item => item.color)
 }
 

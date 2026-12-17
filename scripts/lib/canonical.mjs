@@ -8,7 +8,7 @@
 // 越靠前越先输出；未列出的键按字典序排在后面。
 const KEY_ORDER = [
   // 顶层
-  'version', 'title', 'subtitle', 'titleStyle', 'theme', 'fx', 'themePanel',
+  'version', 'title', 'subtitle', 'titleStyle', 'brandKit', 'fonts', 'theme', 'fx', 'themePanel', 'interaction',
   'size', 'hud', 'footer', 'footerRight', 'motion', 'datasets', 'derive',
   'state', 'audit', 'layout', 'widgets',
   // 布局与组件

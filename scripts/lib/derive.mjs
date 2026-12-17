@@ -491,6 +491,344 @@ function resolveSource(name, datasets, derived) {
   return undefined
 }
 
+/* ---------------- 查询 / 时间分桶 / 窗口 / TopN（v8 Phase 1） ---------------- */
+
+function asFieldList(value) {
+  if (Array.isArray(value)) return value.filter(item => typeof item === 'string' && item)
+  return typeof value === 'string' && value ? [value] : []
+}
+
+function parseDateValue(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // 13 位毫秒 / 10 位秒 / Excel 序列号（1899-12-30 起）
+    if (value >= 1e12) return new Date(value)
+    if (value >= 1e9) return new Date(value * 1000)
+    if (value >= 20000 && value < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000)
+    return null
+  }
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  let m = text.match(/^(\d{4})[-/.年](\d{1,2})(?:[-/.月](\d{1,2})日?)?(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/)
+  if (m) {
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3] || 1), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0)))
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  m = text.match(/^(\d{4})(\d{2})(\d{2})$/)
+  if (m) {
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const parsed = Date.parse(text)
+  return Number.isNaN(parsed) ? null : new Date(parsed)
+}
+
+function isoWeek(date) {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  const day = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+  return { year: d.getUTCFullYear(), week }
+}
+
+function formatBucket(date, unit) {
+  const y = date.getUTCFullYear()
+  const m = date.getUTCMonth() + 1
+  const d = date.getUTCDate()
+  const pad = n => String(n).padStart(2, '0')
+  if (unit === 'year') return String(y)
+  if (unit === 'quarter') return `${y}-Q${Math.floor((m - 1) / 3) + 1}`
+  if (unit === 'month') return `${y}-${pad(m)}`
+  if (unit === 'day') return `${y}-${pad(m)}-${pad(d)}`
+  if (unit === 'hour') return `${y}-${pad(m)}-${pad(d)} ${pad(date.getUTCHours())}`
+  if (unit === 'week') {
+    const { year, week } = isoWeek(date)
+    return `${year}-W${pad(week)}`
+  }
+  return null
+}
+
+const BUCKET_UNITS = ['day', 'week', 'month', 'quarter', 'year', 'hour']
+
+function normalizeLookup(node, errors, label) {
+  if (node.lookup === undefined) return []
+  if (!isPlainObject(node.lookup)) {
+    errors.push(`derive.${label}.lookup 必须是对象：{ 输出字段: { from, map | dataset, default? } }`)
+    return []
+  }
+  const entries = []
+  for (const [outField, raw] of Object.entries(node.lookup)) {
+    if (FORBIDDEN_NAMES.has(outField)) {
+      errors.push(`derive.${label}.lookup 的输出字段 "${outField}" 不合法`)
+      continue
+    }
+    const cfg = typeof raw === 'string' ? { from: raw } : raw
+    if (!isPlainObject(cfg)) {
+      errors.push(`derive.${label}.lookup.${outField} 必须是字符串或对象`)
+      continue
+    }
+    const from = typeof cfg.from === 'string' && cfg.from ? cfg.from : (typeof cfg.field === 'string' ? cfg.field : null)
+    if (!from) {
+      errors.push(`derive.${label}.lookup.${outField} 需要 from（源字段）`)
+      continue
+    }
+    entries.push({ outField, from, map: cfg.map ?? cfg.table ?? null, dataset: cfg.dataset, key: cfg.key || cfg.keyField, value: cfg.value || cfg.valueField, default: cfg.default, fallback: cfg.fallback })
+  }
+  return entries
+}
+
+function lookupTableOf(entry, datasets, derived, errors, label) {
+  if (isPlainObject(entry.map)) return entry.map
+  if (typeof entry.dataset === 'string' && entry.dataset) {
+    const source = resolveSource(entry.dataset, datasets, derived)
+    if (Array.isArray(source)) {
+      const keyField = entry.key || 'key'
+      const valueField = entry.value || 'value'
+      const table = {}
+      for (const row of source) {
+        const key = readField(row, keyField)
+        if (key === undefined || key === null || key === '') continue
+        if (FORBIDDEN_NAMES.has(String(key))) continue
+        table[String(key)] = readField(row, valueField)
+      }
+      return table
+    }
+    if (isPlainObject(source)) return source
+    errors.push(`derive.${label}.lookup.${entry.outField}: dataset "${entry.dataset}" 必须是记录数组或对象映射`)
+    return null
+  }
+  errors.push(`derive.${label}.lookup.${entry.outField} 需要 map 或 dataset`)
+  return null
+}
+
+function applyLookup(rows, entries, datasets, derived, errors, label, { post = false } = {}) {
+  if (!entries.length) return rows
+  const out = rows.map(row => ({ ...row }))
+  for (const entry of entries) {
+    const table = lookupTableOf(entry, datasets, derived, errors, label)
+    if (!table) continue
+    for (const row of out) {
+      const raw = readField(row, entry.from)
+      // 聚合后的二次补齐：只处理仍带源字段的行，避免把按输出字段分组的行覆盖成 default
+      if (post && raw === undefined) continue
+      const key = raw === undefined || raw === null ? '' : String(raw)
+      if (Object.prototype.hasOwnProperty.call(table, key)) row[entry.outField] = table[key]
+      else if (entry.default !== undefined) row[entry.outField] = entry.default
+      else if (entry.fallback !== undefined) row[entry.outField] = entry.fallback
+      else row[entry.outField] = null
+    }
+  }
+  return out
+}
+
+function normalizeBuckets(node, errors, label) {
+  if (node.bucket === undefined) return []
+  const raw = node.bucket
+  const entries = []
+  const push = (outField, cfg) => {
+    if (FORBIDDEN_NAMES.has(outField)) {
+      errors.push(`derive.${label}.bucket 的输出字段 "${outField}" 不合法`)
+      return
+    }
+    const obj = typeof cfg === 'string' ? { unit: cfg } : cfg
+    if (!isPlainObject(obj)) {
+      errors.push(`derive.${label}.bucket.${outField} 必须是单位字符串或对象 { from, unit }`)
+      return
+    }
+    const from = typeof obj.from === 'string' && obj.from ? obj.from : (typeof obj.field === 'string' ? obj.field : outField)
+    const unit = obj.unit || 'day'
+    if (!BUCKET_UNITS.includes(unit)) {
+      errors.push(`derive.${label}.bucket.${outField}: unit 只能是 ${BUCKET_UNITS.join(' / ')}，当前 "${unit}"`)
+      return
+    }
+    entries.push({ outField, from, unit })
+  }
+  if (Array.isArray(raw)) {
+    raw.forEach((item, i) => {
+      if (!isPlainObject(item)) { errors.push(`derive.${label}.bucket[${i}] 必须是对象`); return }
+      const out = item.out || item.to || item.field
+      if (!out) { errors.push(`derive.${label}.bucket[${i}] 需要 out 字段名`); return }
+      push(out, item)
+    })
+  }
+  else if (isPlainObject(raw)) {
+    if (typeof raw.from === 'string' || typeof raw.field === 'string' || typeof raw.unit === 'string') {
+      push(raw.out || raw.field || raw.from || 'bucket', raw)
+    }
+    else {
+      for (const [out, cfg] of Object.entries(raw)) push(out, cfg)
+    }
+  }
+  else errors.push(`derive.${label}.bucket 必须是对象或数组`)
+  return entries
+}
+
+function applyBuckets(rows, entries) {
+  if (!entries.length) return rows
+  const out = rows.map(row => ({ ...row }))
+  for (const entry of entries) {
+    for (const row of out) {
+      const parsed = parseDateValue(readField(row, entry.from))
+      row[entry.outField] = parsed ? formatBucket(parsed, entry.unit) : null
+    }
+  }
+  return out
+}
+
+function applyWindows(pairs, node, errors, label) {
+  if (node.window === undefined) return pairs
+  const raw = node.window
+  const entries = []
+  if (Array.isArray(raw)) {
+    raw.forEach((item, i) => {
+      if (!isPlainObject(item)) { errors.push(`derive.${label}.window[${i}] 必须是对象`); return }
+      const out = item.out || item.field
+      if (!out) { errors.push(`derive.${label}.window[${i}] 需要 out 或 field`); return }
+      entries.push({ outField: out, ...item })
+    })
+  }
+  else if (isPlainObject(raw)) {
+    for (const [out, cfg] of Object.entries(raw)) {
+      if (!isPlainObject(cfg)) { errors.push(`derive.${label}.window.${out} 必须是对象`); continue }
+      entries.push({ outField: cfg.out || out, ...cfg })
+    }
+  }
+  else { errors.push(`derive.${label}.window 必须是对象或数组`); return pairs }
+  if (!entries.length) return pairs
+  const ops = new Set(['pctChange', 'change', 'ratio', 'cumsum', 'movingAvg', 'rank', 'share', 'runningMax', 'runningMin'])
+  for (const entry of entries) {
+    if (FORBIDDEN_NAMES.has(entry.outField)) { errors.push(`derive.${label}.window 的输出字段 "${entry.outField}" 不合法`); continue }
+    if (typeof entry.field !== 'string' || !entry.field) { errors.push(`derive.${label}.window.${entry.outField} 需要 field`); continue }
+    const op = entry.op || 'pctChange'
+    if (!ops.has(op)) { errors.push(`derive.${label}.window.${entry.outField}: 不支持的 op "${op}"（可用 ${[...ops].join(' / ')}）`); continue }
+    const partitionFields = asFieldList(entry.partitionBy || entry.partition || entry.groupBy)
+    const orderFields = asFieldList(entry.orderBy || entry.order || entry.by)
+    const groups = new Map()
+    for (const pair of pairs) {
+      const key = JSON.stringify(partitionFields.map(field => readField(pair.out, field) ?? null))
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(pair)
+    }
+    const digits = Number.isInteger(entry.digits) ? entry.digits : (op === 'pctChange' || op === 'ratio' || op === 'share' || op === 'movingAvg' ? 2 : null)
+    const round = value => (value == null || digits == null ? value : Number(value.toFixed(Math.max(0, Math.min(6, digits)))))
+    for (const group of groups.values()) {
+      const ordered = orderFields.length
+        ? group.slice().sort((a, b) => {
+          for (const field of orderFields) {
+            const diff = compareValues(readField(a.out, field), readField(b.out, field), entry.dir === 'desc' ? -1 : 1)
+            if (diff) return diff
+          }
+          return 0
+        })
+        : group.slice()
+      const values = ordered.map(pair => truthyNumber(readField(pair.out, entry.field)))
+      if (op === 'rank') {
+        const rankDir = entry.rankDir === 'asc' || entry.dir === 'asc' ? 1 : -1
+        const sorted = ordered.slice().sort((a, b) => {
+          const va = truthyNumber(readField(a.out, entry.field))
+          const vb = truthyNumber(readField(b.out, entry.field))
+          if (va == null && vb == null) return 0
+          if (va == null) return 1
+          if (vb == null) return -1
+          return (va - vb) * rankDir
+        })
+        sorted.forEach((pair, index) => { pair.out[entry.outField] = index + 1 })
+        continue
+      }
+      if (op === 'share') {
+        const total = values.reduce((sum, value) => sum + (value ?? 0), 0)
+        ordered.forEach((pair, index) => {
+          pair.out[entry.outField] = total ? round(((values[index] ?? 0) / total) * 100) : null
+        })
+        continue
+      }
+      let running = 0
+      let runningMax = null
+      let runningMin = null
+      const offset = Number.isInteger(entry.offset) && entry.offset > 0 ? entry.offset : 1
+      const size = Number.isInteger(entry.size) && entry.size > 0 ? entry.size : 3
+      for (let i = 0; i < ordered.length; i += 1) {
+        const pair = ordered[i]
+        const current = values[i]
+        if (op === 'cumsum') { running += current ?? 0; pair.out[entry.outField] = round(running); continue }
+        if (op === 'change' || op === 'pctChange' || op === 'ratio') {
+          const prev = i - offset >= 0 ? values[i - offset] : null
+          if (current == null || prev == null) pair.out[entry.outField] = null
+          else if (op === 'change') pair.out[entry.outField] = round(current - prev)
+          else if (op === 'ratio') pair.out[entry.outField] = prev === 0 ? null : round(current / prev)
+          else pair.out[entry.outField] = prev === 0 ? null : round(((current - prev) / Math.abs(prev)) * 100)
+          continue
+        }
+        if (op === 'movingAvg') {
+          const slice = values.slice(Math.max(0, i - size + 1), i + 1).filter(value => value != null)
+          pair.out[entry.outField] = slice.length ? round(slice.reduce((a, b) => a + b, 0) / slice.length) : null
+          continue
+        }
+        if (op === 'runningMax') {
+          if (current != null) runningMax = runningMax == null ? current : Math.max(runningMax, current)
+          pair.out[entry.outField] = runningMax
+          continue
+        }
+        if (op === 'runningMin') {
+          if (current != null) runningMin = runningMin == null ? current : Math.min(runningMin, current)
+          pair.out[entry.outField] = runningMin
+        }
+      }
+    }
+  }
+  return pairs
+}
+
+function applyTopN(pairs, node, errors, label) {
+  if (node.topN === undefined) return pairs
+  const cfg = node.topN
+  if (!isPlainObject(cfg)) {
+    errors.push(`derive.${label}.topN 必须是对象：{ n, by, labelField?, otherLabel?, sumFields? }`)
+    return pairs
+  }
+  const n = Math.max(1, Math.floor(Number(cfg.n ?? cfg.top ?? 5) || 5))
+  const labelField = typeof cfg.labelField === 'string' ? cfg.labelField
+    : typeof cfg.category === 'string' ? cfg.category
+      : typeof cfg.group === 'string' ? cfg.group : null
+  if (labelField && FORBIDDEN_NAMES.has(labelField)) {
+    errors.push(`derive.${label}.topN.labelField 不合法`)
+    return pairs
+  }
+  let ordered = pairs
+  if (typeof cfg.by === 'string' && cfg.by) {
+    const dir = cfg.dir === 'asc' ? 1 : -1
+    ordered = pairs.slice().sort((a, b) => {
+      const diff = compareValues(readField(a.out, cfg.by), readField(b.out, cfg.by), dir)
+      return diff
+    })
+  }
+  if (ordered.length <= n) return ordered
+  const kept = ordered.slice(0, n)
+  const rest = ordered.slice(n)
+  if (!labelField || cfg.other === false) return kept
+  const otherLabel = typeof cfg.otherLabel === 'string' && cfg.otherLabel ? cfg.otherLabel : '其他'
+  const other = { ...rest[0].out }
+  other[labelField] = otherLabel
+  const sumFields = Array.isArray(cfg.sumFields) && cfg.sumFields.length
+    ? cfg.sumFields.filter(field => typeof field === 'string' && !FORBIDDEN_NAMES.has(field))
+    : (() => {
+      const fields = new Set()
+      for (const pair of rest) {
+        for (const [key, value] of Object.entries(pair.out)) {
+          if (key === labelField || FORBIDDEN_NAMES.has(key)) continue
+          if (truthyNumber(value) == null) continue
+          if (kept.some(item => truthyNumber(readField(item.out, key)) != null)) fields.add(key)
+        }
+      }
+      return [...fields]
+    })()
+  for (const field of sumFields) {
+    other[field] = rest.reduce((sum, pair) => sum + (truthyNumber(readField(pair.out, field)) ?? 0), 0)
+  }
+  return [...kept, { out: other, source: rest[0].source || other }]
+}
+
 function evaluateNode(name, node, datasets, derived, errors, warnings, stateContext = {}) {
   if (!isPlainObject(node)) throw new Error('配置必须是对象')
   const sourceName = node.source || 'records'
@@ -507,6 +845,10 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
   }
 
   const inputRows = Array.isArray(source) ? source : [source]
+  const lookupEntries = normalizeLookup(node, errors, name)
+  const bucketEntries = normalizeBuckets(node, errors, name)
+  let enrichedRows = lookupEntries.length ? applyLookup(inputRows, lookupEntries, datasets, derived, errors, name) : inputRows
+  if (bucketEntries.length) enrichedRows = applyBuckets(enrichedRows, bucketEntries)
   const rules = resolveStateFilter(
     normalizeFilter(node.filter),
     stateContext.stateValues,
@@ -514,7 +856,7 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
     errors,
     name,
   )
-  const rows = inputRows.filter(row => matches(row, rules, errors, name))
+  const rows = enrichedRows.filter(row => matches(row, rules, errors, name))
 
   const groupBy = Array.isArray(node.groupBy) ? node.groupBy : node.groupBy ? [node.groupBy] : []
   for (const field of groupBy) {
@@ -609,6 +951,12 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
           const value = bucketRows.length ? readField(bucketRows[0], field) : null
           row[field] = value ?? null
         }
+        // 分桶字段若没进 groupBy，也跟随首行带出，保证结果仍能看到日期桶/维表列
+        for (const entry of bucketEntries) {
+          if (row[entry.outField] !== undefined) continue
+          if (FORBIDDEN_NAMES.has(entry.outField)) continue
+          row[entry.outField] = bucketRows.length ? readField(bucketRows[0], entry.outField) : null
+        }
       }
       Object.assign(row, aggregateRows(bucketRows, node, name, errors))
       const out = project(row)
@@ -630,15 +978,25 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
     }
   }
 
+  // 聚合后的行只带 groupBy / 聚合 / compute 字段：lookup 维表字段再补一次，
+  // 保证按输出行分组后的结果也能拿到维表属性（如省份→大区）。
+  if (lookupEntries.length && computed.length) {
+    const mapped = applyLookup(computed.map(pair => pair.out), lookupEntries, datasets, derived, errors, name, { post: true })
+    computed.forEach((pair, index) => { pair.out = mapped[index] })
+  }
+  // 窗口函数（同比/环比/累计/移动平均/排名/占比）在排序与 limit 之前按分区计算
+  if (node.window !== undefined) applyWindows(computed, node, errors, name)
+
   // sort 的键可以是最终输出字段，也可以是被 select 裁掉的源字段；
   // 逐条按「输出优先、源字段兜底」解析，混合规则也不会静默失效。
   const sortRules = Array.isArray(node.sort) ? node.sort : node.sort ? [node.sort] : []
   const ordered = sortRules.length
     ? computed.slice().sort((a, b) => comparePairs(a, b, sortRules))
     : computed
-  let result = ordered.map(pair => pair.out)
+  const topNed = node.topN !== undefined ? applyTopN(ordered, node, errors, name) : ordered
+  let result = topNed.map(pair => pair.out)
 
-  // limit 始终在排序之后：先截断再排序会留下「不是前 N」的结果
+  // limit 始终在排序/topN 之后：先截断再排序会留下「不是前 N」的结果
   if (Number.isFinite(node.limit) && node.limit > 0) result = result.slice(0, Math.floor(node.limit))
 
   if (node.pluck !== undefined) {
@@ -1013,12 +1371,13 @@ export function applyDerives(doc, {
   overrides = new Set(),
   stateValues = null,
   axisByName = null,
+  trace = null,
 } = {}) {
   const config = doc?.derive
-  if (config === undefined) return { names: [], numbers: [] }
+  if (config === undefined) return { names: [], numbers: [], trace: trace || [] }
   if (!isPlainObject(config)) {
     errors.push('derive 必须是对象：{ "数据集名": { ...规则 } }')
-    return { names: [], numbers: [] }
+    return { names: [], numbers: [], trace: trace || [] }
   }
   if (!isPlainObject(doc.datasets)) doc.datasets = {}
   const datasets = doc.datasets
@@ -1034,6 +1393,7 @@ export function applyDerives(doc, {
       errors.push(`derive "${name}" 与 datasets 中的同名数据集冲突，请改名`)
       continue
     }
+    const started = Date.now()
     try {
       const value = evaluateNode(name, node, datasets, derived, errors, warnings, {
         stateValues,
@@ -1042,6 +1402,20 @@ export function applyDerives(doc, {
       derived.set(name, value)
       datasets[name] = value
       names.push(name)
+      if (Array.isArray(trace)) {
+        const sourceName = isPlainObject(node) ? (node.source || 'records') : 'records'
+        const source = resolveSource(sourceName, datasets, derived)
+        const inputCount = Array.isArray(source) ? source.length : (isPlainObject(source) ? 1 : 0)
+        trace.push({
+          name,
+          source: sourceName,
+          shape: isPlainObject(node) && node.shape ? node.shape : 'rows',
+          inputRows: inputCount,
+          outputRows: Array.isArray(value) ? value.length : (isPlainObject(value) ? Object.keys(value).length : 1),
+          steps: isPlainObject(node) ? Object.keys(node).filter(key => !['source', 'filter'].includes(key)) : [],
+          durationMs: Date.now() - started,
+        })
+      }
     }
     catch (e) {
       errors.push(`derive "${name}" 失败：${e.message}`)
@@ -1049,5 +1423,5 @@ export function applyDerives(doc, {
   }
   const numbers = []
   for (const name of names) collectNumbers(datasets[name], numbers)
-  return { names, numbers }
+  return { names, numbers, trace: trace || [] }
 }

@@ -2073,8 +2073,17 @@ function normalizePoint(point, focusValue, coord) {
 function mapLayout(widget) {
   const safe = widget.safeRect
   if (!safe) return { layoutCenter: ['50%', '50%'], layoutSize: '98%' }
+  const boxW = Number(safe.boxW) > 0 ? Number(safe.boxW) : 1920
+  const boxH = Number(safe.boxH) > 0 ? Number(safe.boxH) : 1080
+  const cx = Math.max(0, Math.min(100, (safe.x + safe.w / 2) / boxW * 100))
+  const cy = Math.max(0, Math.min(100, (safe.y + safe.h / 2) / boxH * 100))
   const size = Math.max(120, Math.min(safe.w * 0.94, safe.h * 0.94))
-  return { layoutCenter: [safe.x + safe.w / 2, safe.y + safe.h / 2], layoutSize: size }
+  const sizePct = Math.max(4, Math.min(100, size / Math.min(boxW, boxH) * 100))
+  // 统一用百分比：extrude 侧壁层可以直接复用同一中心基准并向下偏移，不会和主图层错位。
+  return {
+    layoutCenter: [`${cx.toFixed(2)}%`, `${cy.toFixed(2)}%`],
+    layoutSize: `${sizePct.toFixed(2)}%`,
+  }
 }
 
 /**
@@ -2664,13 +2673,19 @@ function buildMapOptionBase(widget, theme, options = {}) {
     if (extrude) {
       // 越往下的层越暗、偏移越大，形成类似拉伸厚度的侧壁
       // 侧壁颜色由皮肤决定：从顶面亮色逐层压暗，形成受光厚度
+      const baseCenter = Array.isArray(mainGeo.layoutCenter) ? mainGeo.layoutCenter : ['50%', '50%']
+      const baseCx = baseCenter[0]
+      const baseCyRaw = baseCenter[1]
+      const baseCyPct = typeof baseCyRaw === 'string' && baseCyRaw.trim().endsWith('%')
+        ? Number.parseFloat(baseCyRaw)
+        : (Number.isFinite(Number(baseCyRaw)) ? Number(baseCyRaw) : 50)
       const layers = Array.from({ length: 12 }, (_, i) => i + 1).map(depth => ({
         ...mainGeo,
         zlevel: -1,
         z: -depth,
         roam: false,
         silent: true,
-        layoutCenter: ['50%', `${50 + depth * 0.30}%`],
+        layoutCenter: [baseCx, `${(baseCyPct + depth * 0.30).toFixed(2)}%`],
         itemStyle: {
           areaColor: mixColor(skin.sideTop, skin.sideBottom, Math.min(0.9, depth * 0.075)),
           borderColor: depth <= 3 ? withAlpha(skin.border, 0.18) : 'transparent',

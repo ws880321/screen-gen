@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { renderHtml } from './render.mjs'
 import { THEME_IDS, THEMES, TITLE_BAR_STYLES, MAP_SKINS, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { SCREEN_CSS, ATOMS_CSS } from './lib/styles.mjs'
+import { STYLE_PACKS, STYLE_PACK_IDS, SCENE_PACKS, SCENE_PACK_IDS } from './lib/packs.mjs'
 import { ICON_PACKS, iconPlateHtml, iconSvg } from './lib/icons.mjs'
 import { WIDGET_TYPES, getWidgetDef } from './lib/widgets/index.mjs'
 
@@ -321,7 +322,7 @@ export function themeSpec(id) {
   }
 }
 
-/** 8 种 mapSkin 同屏对比：每张地图一个皮肤，全部程序化渲染 */
+/** 全部 mapSkin 同屏对比：每张地图一个皮肤，全部程序化渲染 */
 export function mapSkinsSpec() {
   const regions = [
     { name: '广东', value: 86 }, { name: '江苏', value: 72 }, { name: '浙江', value: 64 },
@@ -334,10 +335,12 @@ export function mapSkinsSpec() {
     points: [{ name: '广州', value: 72 }],
   }))
   const row = children => ({ type: 'row', gap: 12, weight: 1, children })
+  const mapRows = []
+  for (let i = 0; i < maps.length; i += 4) mapRows.push(row(maps.slice(i, i + 4)))
   return {
     version: '1.0',
     title: '地图皮肤 · MapSkin',
-    subtitle: 'EIGHT PROCEDURAL MAP SKINS',
+    subtitle: 'PROCEDURAL MAP SKINS',
     theme: 'deep-space',
     fx: 'standard',
     layout: {
@@ -352,8 +355,7 @@ export function mapSkinsSpec() {
             { type: 'kpi', id: 'mk4', title: '主题默认','value': 12, unit: '套', delta: 2, deltaLabel: '新增浅色' },
           ],
         },
-        row(maps.slice(0, 4)),
-        row(maps.slice(4)),
+        ...mapRows,
       ],
     },
   }
@@ -367,6 +369,9 @@ export function headerStyleSpec(style) {
     'metal': 'industrial-energy',
     'light-clean': 'light-ocean',
     'twin-overlay': 'violet',
+    'wing': 'deep-space',
+    'hud-frame': 'deep-sea-cyan',
+    'chevron': 'violet',
   }
   return {
     version: '1.0',
@@ -391,6 +396,51 @@ export function headerStyleSpec(style) {
         {
           type: 'rank', id: 'hk3', title: '区域排行',
           items: [{ name: '华东', value: 96 }, { name: '华南', value: 82 }, { name: '华北', value: 68 }, { name: '西南', value: 54 }],
+        },
+      ],
+    },
+  }
+}
+
+/** StylePack 风格包预览：直接由 stylePack 驱动主题/头部/装饰/动效 */
+export function stylePackSpec(packId) {
+  const pack = STYLE_PACKS[packId]
+  if (!pack) throw new Error(`未知 StylePack：${packId}`)
+  return {
+    version: '1.0',
+    title: `风格包 · ${pack.label}`,
+    subtitle: 'STYLE PACK PREVIEW',
+    stylePack: packId,
+    layout: {
+      type: 'row', gap: 14,
+      children: [
+        { type: 'kpi', id: 'sp-k1', title: '在线设备', value: 1286, unit: '台', delta: 6.4, deltaLabel: '较昨日' },
+        { type: 'kpi', id: 'sp-k2', title: '核心指标', value: 96.4, unit: '%', delta: 1.2, deltaLabel: '较上周' },
+        {
+          type: 'chart', id: 'sp-chart', title: '24 小时趋势', kind: 'area', weight: 1.3,
+          categories: ['00', '04', '08', '12', '16', '20'],
+          series: [{ name: '访问量', data: [32, 28, 46, 64, 58, 72] }],
+        },
+        {
+          type: 'rank', id: 'sp-rank', title: '区域排行', weight: 0.9,
+          items: [{ name: '华东', value: 96 }, { name: '华南', value: 82 }, { name: '华北', value: 68 }, { name: '西南', value: 54 }],
+        },
+        {
+          type: 'status', id: 'sp-status', title: '节点状态', weight: 0.9,
+          items: [
+            { name: '数据网关', status: 'online', detail: '运行正常' },
+            { name: '消息队列', status: 'warning', detail: '延迟升高' },
+            { name: '调度服务', status: 'online', detail: '运行正常' },
+            { name: '备份任务', status: 'error', detail: '等待重试' },
+          ],
+        },
+        {
+          type: 'list', id: 'sp-list', title: '实时事件', weight: 0.9,
+          items: [
+            { level: 'critical', time: '09:28', text: '指标超过阈值' },
+            { level: 'major', time: '09:24', text: '接口延迟升高' },
+            { level: 'minor', time: '09:19', text: '磁盘使用率 82%' },
+          ],
         },
       ],
     },
@@ -736,10 +786,14 @@ function indexHtml(types) {
     <span class="kicker">标题栏风格</span><strong>${esc(style)}</strong><code>header.style</code></a>`).join('')
   const recipeCards = Object.keys(RECIPE_PREVIEWS).map(id => `<a class="card" href="recipe-${esc(id)}.html">
     <span class="kicker">Hero-first 配方</span><strong>${esc(id)}</strong><code>layout: auto</code></a>`).join('')
+  const stylePackCards = STYLE_PACK_IDS.map(id => `<a class="card" href="style-pack-${esc(id)}.html">
+    <span class="kicker">StylePack · ${esc(STYLE_PACKS[id].label)}</span><strong>${esc(id)}</strong><code>${esc(STYLE_PACKS[id].description)}</code></a>`).join('')
+  const scenePackCards = SCENE_PACK_IDS.map(id => `<div class="card">
+    <span class="kicker">ScenePack</span><strong>${esc(SCENE_PACKS[id].label)}</strong><code>${esc(id)} · ${esc(SCENE_PACKS[id].recipes.join(' / '))}</code></div>`).join('')
   const lightIds = THEME_IDS.filter(id => THEMES[id].mode === 'light')
   const lightCards = lightIds.map(id => `<a class="card" href="light-suite-${esc(id)}.html">
     <span class="kicker">浅色全套组件</span><strong>${esc(THEMES[id].label)}</strong><code>${esc(id)}</code></a>`).join('')
-  const featureCards = `<a class="card wide" href="map-skins.html"><span class="kicker">MAP SKIN</span><strong>8 种地图皮肤同屏</strong><span class="kicker">${MAP_SKINS.join(' / ')}</span></a>
+  const featureCards = `<a class="card wide" href="map-skins.html"><span class="kicker">MAP SKIN</span><strong>${MAP_SKINS.length} 种地图皮肤同屏</strong><span class="kicker">${MAP_SKINS.join(' / ')}</span></a>
     <a class="card wide" href="atoms.html"><span class="kicker">VISUAL ATOMS</span><strong>视觉原子与图标体系</strong><span class="kicker">badge / pill / statusDot / iconPlate / 行业图标包</span></a>
     <a class="card wide" href="multi-page-shell.html"><span class="kicker">MULTI-PAGE SHELL</span><strong>多页 Shell · 左侧导航 + 底部口径栏</strong><span class="kicker">固定外框 / 逐页面包屑 / 独立布局</span></a>
     ${lightCards}`
@@ -791,6 +845,10 @@ function indexHtml(types) {
 <div class="grid">${featureCards}</div>
 <h2>标题栏风格包</h2>
 <div class="grid">${headerCards}</div>
+<h2>StylePack 风格包</h2>
+<div class="grid">${stylePackCards}</div>
+<h2>ScenePack 场景包</h2>
+<div class="grid">${scenePackCards}</div>
 <h2>Hero-first 布局配方</h2>
 <div class="grid">${recipeCards}</div>
 <h2>说明</h2>
@@ -824,6 +882,9 @@ export function generateShowcase(outDir) {
   }
   for (const style of TITLE_BAR_STYLES) {
     write(`header-${style}.html`, renderHtml(headerStyleSpec(style)).html)
+  }
+  for (const id of STYLE_PACK_IDS) {
+    write(`style-pack-${id}.html`, renderHtml(stylePackSpec(id)).html)
   }
   for (const id of Object.keys(RECIPE_PREVIEWS)) {
     write(`recipe-${id}.html`, renderHtml(recipeSpec(id)).html)

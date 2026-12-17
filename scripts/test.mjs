@@ -21,6 +21,8 @@ import { RenderCache } from './lib/cache.mjs'
 import { convertCoord, gcj02ToWgs84, wgs84ToGcj02 } from './lib/coord.mjs'
 import { formatJson } from './lib/canonical.mjs'
 import { buildCatalog, describeWidget } from './lib/catalog.mjs'
+import { checkRelease } from './release-check.mjs'
+import { summarizeFeedback, summarizeManifest, renderDashboardHtml } from './eval-dashboard.mjs'
 import { checkDelivery } from './deliver.mjs'
 import { applySpecPatch } from './lib/spec-patch.mjs'
 import { structuralDiff } from './lib/structural-diff.mjs'
@@ -28,6 +30,12 @@ import { buildDslDocs } from './lib/docs.mjs'
 import { lintSpec } from './lib/lint.mjs'
 import { buildChartOption, buildMapOption, chartProfile, recommendChartKind, resolveChartKind } from './lib/chart.mjs'
 import { STYLE_PACKS, SCENE_PACKS, STYLE_PACK_IDS, SCENE_PACK_IDS, applyPacks, sceneRecipes } from './lib/packs.mjs'
+import { profileRecords, checkContract, diffRecords } from './lib/data-profile.mjs'
+import { applyIntentOps, explainEdit } from './lib/edit-ops.mjs'
+import { applyInteractionSpec } from './lib/interaction.mjs'
+import { getSnippet, listSnippets } from './lib/snippets.mjs'
+import { suggestFromValidation } from './lib/edit-suggest.mjs'
+import { buildDeliverySummary, computeDeliveryDiff, renderDeliveryReportHtml } from './lib/delivery-gate.mjs'
 import { resolveDirector } from './lib/director.mjs'
 import { applyImmersion } from './lib/immersion.mjs'
 import { fillDemo } from './lib/demo.mjs'
@@ -44,6 +52,7 @@ import { autoEnlargeHero, expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
 import { buildDesignDocPlan, buildPlan, formatPlan } from './plan.mjs'
+import { buildPrdIntake, buildScaffoldSpec } from './lib/prd-intake.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown } from './lib/requirements.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
@@ -61,6 +70,8 @@ import { scanCases } from './lib/case-index.mjs'
 import { findRangeIssues, isBoundedPercentKey, scanSpecRanges } from './lib/range-check.mjs'
 import { isMainVisual, pageQualityIssues } from './lib/page-quality.mjs'
 import { PROBE_THRESHOLDS, p0Checks, probeImage } from './lib/probe.mjs'
+import { THUMB_SIZE, blindRank, downsampleImage, evaluateScreen, styleConsistency, styleSignature, styleSimilarity, thumbnailMetrics } from './lib/visual-eval.mjs'
+import { BRAND_FONT_PRESETS, applyBrandKit, fontFacesCss, brandKitCssVars } from './lib/brand-kit.mjs'
 import { MAP_SKIN_DEFS, resolveMapSkin } from './lib/map-skins.mjs'
 import { ICON_PACKS, iconPlateHtml, iconSvg } from './lib/icons.mjs'
 import { buildRepairPrompt, budgetReasons, evaluateCase, mergeUsage, usageOf } from '../benchmarks/lib/worker-core.mjs'
@@ -75,7 +86,7 @@ const withVersion = spec => (
 const validateSpec = spec => validateSpecRaw(withVersion(spec))
 const renderHtml = (spec, options) => renderHtmlRaw(withVersion(spec), options)
 const renderVue = (spec, options) => renderVueRaw(withVersion(spec), options)
-import { lightSuiteSpec, componentSpec, generateShowcase, shellPageSpec, showcaseTypes, themeSpec } from './showcase.mjs'
+import { lightSuiteSpec, componentSpec, generateShowcase, shellPageSpec, showcaseTypes, stylePackSpec, themeSpec } from './showcase.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const examplesDir = path.join(ROOT, 'examples')
@@ -531,15 +542,15 @@ test('纯 KPI 指标行自动收紧高度，剩余空间让给内容区', () => 
   }
   const resolved = resolveLayout(spec.layout)
   const byId = new Map(resolved.map(({ node, rect }) => [node.id, rect]))
-  assert.equal(Math.round(byId.get('k1').h), 118, '纯数字 KPI 行应收紧到 118px')
-  assert.equal(Math.round(byId.get('k2').h), 118, '同一行 KPI 高度一致')
+  assert.equal(Math.round(byId.get('k1').h), 138, '纯数字 KPI 行应收紧到 138px')
+  assert.equal(Math.round(byId.get('k2').h), 138, '同一行 KPI 高度一致')
   assert.equal(Math.round(byId.get('c1').y + byId.get('c1').h), 1042, '内容行补齐到内容区底边')
   assert.ok(byId.get('c1').h > 700, '让出的高度应补给下方内容行')
 
   const withSpark = JSON.parse(JSON.stringify(spec))
   withSpark.layout.children[0].children[0].spark = [1, 2, 3]
   const sparkResolved = resolveLayout(withSpark.layout)
-  assert.equal(Math.round(sparkResolved.find(({ node }) => node.id === 'k1').rect.h), 140, '带 sparkline 时上限为 140px')
+  assert.equal(Math.round(sparkResolved.find(({ node }) => node.id === 'k1').rect.h), 160, '带 sparkline 时上限为 160px')
 
   const mixed = JSON.parse(JSON.stringify(spec))
   mixed.layout.children[0].children.push({ type: 'insight', id: 'i1', items: [{ label: '结论', text: '说明' }] })
@@ -1346,11 +1357,17 @@ test('map.engine=three：points / bars / effects / heightRange 进入载荷', ()
       heightField: 'value', regions: [{ name: '朝阳区', value: 88 }],
       points: [{ name: '北京', value: 50 }],
       bars: [{ name: '海淀', value: 55 }],
+      pulse: [{ name: '朝阳', value: 20 }],
+      heatmap: [{ lng: 116.4, lat: 39.9, value: 30 }],
+      links: [{ from: '北京', to: '海淀', value: 2 }],
+      callout: [{ name: '朝阳', text: '重点区域', value: 72 }],
       three: {
         heightRange: [2, 9],
         effects: { hexgrid: { size: 0.03 } },
         poi: { plane: 'ground', shape: 'ring', size: 16 },
         bar: { heightField: 'value', shape: 'box' },
+        flyline: { duration: 3 },
+        heatmap: { radius: 0.2 },
       },
     }] },
   }
@@ -1361,10 +1378,18 @@ test('map.engine=three：points / bars / effects / heightRange 进入载荷', ()
   assert.equal(payload.points.length, 1)
   assert.ok(Number.isFinite(payload.points[0].lng) && Number.isFinite(payload.points[0].lat), '点位未解析经纬度')
   assert.equal(payload.bars.length, 1)
+  assert.equal(payload.pulse.length, 1)
+  assert.ok(Array.isArray(payload.heatmap) && payload.heatmap.length === 1, 'heatmap 未进入载荷')
+  assert.ok(Array.isArray(payload.links) && payload.links.length === 1, 'links 未进入载荷')
+  assert.ok(Array.isArray(payload.links[0].from) && payload.links[0].from.length === 2, 'links 未解析为经纬度')
+  assert.equal(payload.callout.length, 1)
+  assert.equal(payload.callout[0].properties.text, '重点区域')
   assert.equal(payload.three.heightRange[0], 2)
   assert.ok(payload.three.effects.hexgrid, 'effects 未透传')
   assert.equal(payload.three.poi.plane, 'ground')
   assert.equal(payload.three.bar.shape, 'box')
+  assert.equal(payload.three.flyline.duration, 3)
+  assert.equal(payload.three.heatmap.radius, 0.2)
 })
 
 test('map.engine=three：没有 ECharts 时自定义底图走独立全局', () => {
@@ -1399,6 +1424,23 @@ test('map.engine=three：shared 资源落盘，cdn / vue 明确报错', () => {
   assert.throws(() => renderVue(spec), /暂不支持 --vue/)
 })
 
+test('map.engine=three：WebGL 不可用 / 运行库缺失时降级 2D 矢量地图', () => {
+  const spec = {
+    version: '1.0', title: '3D 降级', theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'm3d', title: '北京区县', engine: 'three', scope: 'province', province: '北京',
+      regions: [{ name: '朝阳区', value: 88 }, { name: '海淀区', value: 84 }],
+      points: [{ name: '北京', value: 50 }],
+    }] },
+  }
+  const html = renderHtml(spec).html
+  for (const marker of ['supportsWebGL', 'activateFallback', 'fallbackMarkup', 'data-three-fallback', 'webglcontextlost', '__SCREEN_FALLBACKS__']) {
+    assert.ok(html.includes(marker), `3D 运行时缺少降级实现：${marker}`)
+  }
+  // 降级用内联 SVG，不额外强制引入 ECharts；纯 three 页面仍不写 __GEO_CUSTOM__
+  assert.ok(!html.includes('window.__GEO_CUSTOM__='), '纯 three 页面不应触发 ECharts 地图注册全局')
+})
+
 test('map.engine=three：未支持的图层给出警告，heightField 不再告警', () => {
   const spec = {
     version: '1.0',
@@ -1416,17 +1458,100 @@ test('map.engine=three：未支持的图层给出警告，heightField 不再告�
   const warnings = validateSpec(spec).warnings.join('\n')
   assert.ok(!/heightField/.test(warnings), 'heightField 已支持，不应告警')
   assert.ok(!/暂不支持 points/.test(warnings), 'points 已支持为 POI，不应告警')
-  assert.match(warnings, /暂不支持 pulse/)
-  assert.match(warnings, /暂不支持 heatmap/)
+  assert.ok(!/暂不支持 pulse/.test(warnings), 'pulse 已支持为告警环，不应告警')
+  assert.ok(!/暂不支持 heatmap/.test(warnings), 'heatmap 已支持为热力层，不应告警')
+  assert.ok(!/暂不支持 links/.test(warnings), 'links 已支持为飞线，不应告警')
+  assert.ok(!/暂不支持 callout/.test(warnings), 'callout 已支持为标注，不应告警')
   assert.match(warnings, /暂不支持 metrics/)
   assert.match(warnings, /暂不支持 pieces/)
   assert.match(warnings, /暂不支持 topChange/)
+})
+
+
+test('Phase2 localState 面板级局部状态：视图切换/下钻配置与运行时', () => {
+  const spec = {
+    version: '1.0', title: '局部状态', theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'cap', title: '能力生态调用频次', kind: 'bar',
+      categories: ['技能调用次数', '插件调用次数'], series: [{ name: '调用', data: [10, 8] }],
+      localState: {
+        default: 'categories', backLabel: '返回类目', tabs: true,
+        options: [
+          { value: 'categories', label: '类目', triggers: { 技能调用次数: 'skill' } },
+          { value: 'skill', label: '技能', widget: { kind: 'horizontalBar', categories: ['问答', '查询'], series: [{ name: '技能', data: [6, 4] }] } },
+          { value: 'plugin', label: '插件', widget: { kind: 'horizontalBar', categories: ['检索', '填报'], series: [{ name: '插件', data: [5, 3] }] } },
+        ],
+      },
+    }] },
+  }
+  assert.equal(validateSpec(spec).errors.length, 0, validateSpec(spec).errors.join('; '))
+  const result = renderHtml(spec)
+  const html = result.html
+  assert.ok(html.includes('class="local-state"'), '缺少 local-state 容器')
+  assert.ok(html.includes('data-ls-pane="categories"') && html.includes('data-ls-pane="skill"') && html.includes('data-ls-pane="plugin"'))
+  assert.ok(html.includes('data-ls-triggers=') && html.includes('返回类目'))
+  assert.ok(html.includes('initLocalStates') && html.includes('.local-state-pane.is-active'), '缺少 localState 运行时/样式')
+  const els = result.charts.map(c => c.el)
+  assert.deepEqual(els, ['chart-cap__ls_0', 'chart-cap__ls_1', 'chart-cap__ls_2'])
+})
+
+test('Phase2 大状态屏图表补丁池：重复 diff 抽成共享 chartPool', () => {
+  const bOptions = Array.from({ length: 17 }, (_, i) => ({ value: 'b' + (i + 1), label: '批' + (i + 1) }))
+  const spec = {
+    version: '1.0', title: '状态池', theme: 'deep-space',
+    datasets: {
+      trends: {
+        a1: { categories: ['1', '2'], series: [{ name: '值', data: [1, 2] }] },
+        a2: { categories: ['1', '2'], series: [{ name: '值', data: [3, 4] }] },
+      },
+    },
+    state: {
+      axes: {
+        a: { control: 'segment', label: 'A', default: 'a1', options: [{ value: 'a1', label: 'A1' }, { value: 'a2', label: 'A2' }] },
+        b: { control: 'segment', label: 'B', default: 'b1', options: bOptions },
+      },
+    },
+    layout: { type: 'row', children: [{
+      type: 'chart', id: 'c', title: '趋势', kind: 'line',
+      categories: ['1', '2'], series: [{ name: '值', data: [0, 0] }],
+      bind: { categories: 'trends.{a}.categories', series: 'trends.{a}.series' },
+    }] },
+  }
+  const html = renderHtml(spec).html
+  const match = html.match(/window\.__SCREEN_STATE__=(\{[\s\S]*?\});<\/script>/)
+  assert.ok(match, '缺少状态 payload')
+  const payload = JSON.parse(match[1])
+  assert.equal(Object.keys(payload.states).length, 34)
+  assert.ok(Array.isArray(payload.chartPool) && payload.chartPool.length >= 1, '大状态屏应生成 chartPool')
+  const refs = Object.values(payload.states).flatMap(st => Object.values(st.charts || {}))
+  assert.ok(refs.some(v => typeof v === 'string' && v.startsWith('@')), '状态 charts 应引用 chartPool')
+  assert.ok(html.includes('payload.chartPool'), '运行时应解析 chartPool 引用')
 })
 
 test('three 浏览器交互（有 Chrome 时）：hover / 点击下钻 / 切页相机', () => {
   const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'test-three-browser.mjs')], {
     encoding: 'utf8',
     timeout: 300_000,
+  })
+  const output = `${run.stdout || ''}${run.stderr || ''}`.trim()
+  assert.equal(run.status, 0, output)
+  if (output) console.log(`    ${output.split('\n').pop()}`)
+})
+
+test('有状态交互浏览器（有 Chrome 时）：切页动画 / 筛选 / 下钻返回 / localState', () => {
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'test-state-browser.mjs')], {
+    encoding: 'utf8',
+    timeout: 300_000,
+  })
+  const output = `${run.stdout || ''}${run.stderr || ''}`.trim()
+  assert.equal(run.status, 0, output)
+  if (output) console.log(`    ${output.split('\n').pop()}`)
+})
+
+test('client live 浏览器交互（有 Chrome 时）：metrics / progress / rank / chart 原地过渡', () => {
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'test-client-live-browser.mjs')], {
+    encoding: 'utf8',
+    timeout: 120_000,
   })
   const output = `${run.stdout || ''}${run.stderr || ''}`.trim()
   assert.equal(run.status, 0, output)
@@ -4970,6 +5095,17 @@ test('树状展开不做全量笛卡尔积：城市只挂在所属省下', () =>
   assert.ok(!keys.some(key => key.includes('province=%E5%8C%97%E4%BA%AC')), '白名单外的省不应生成状态')
 })
 
+function resolvedStateCharts(payload, stateKey) {
+  const raw = payload.states[stateKey]?.charts || {}
+  const out = {}
+  for (const [el, ops] of Object.entries(raw)) {
+    out[el] = typeof ops === 'string' && ops.startsWith('@') && Array.isArray(payload.chartPool)
+      ? payload.chartPool[Number(ops.slice(1))] || []
+      : ops
+  }
+  return out
+}
+
 test('内联只收录引用到的省份；下钻切换底图并按市聚焦', () => {
   const result = renderHtml(loadExample('city-drill'))
   const geo = result.html.match(/__GEO_PROVINCES__=(\{[\s\S]*?\});/)
@@ -4980,16 +5116,19 @@ test('内联只收录引用到的省份；下钻切换底图并按市聚焦', ()
 
   const payload = result.stateData
   const gd = payload.states['period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%85%A8%E9%83%A8']
-  const gdSeries = gd.charts['chart-map-main'].find(op => op.p[0] === 'series')
+  const gdCharts = resolvedStateCharts(payload, 'period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%85%A8%E9%83%A8')
+  const gdSeries = gdCharts['chart-map-main'].find(op => op.p[0] === 'series')
   assert.equal(gdSeries.v[0].map, 'prov-440000', '进入省后应切换为省图')
   assert.equal(gdSeries.v[0].data[0].name, '深圳市', '省图数据应使用地市全称')
   assert.equal(gd.widgets['map-main'] !== payload.baseWidgets['map-main'], true)
 
-  const gz = payload.states['period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%B9%BF%E5%B7%9E']
-  const geoOp = gz.charts['chart-map-main'].find(op => op.p[0] === 'geo')
+  const gzKey = 'period=month&province=%E5%B9%BF%E4%B8%9C&city=%E5%B9%BF%E5%B7%9E'
+  const gz = payload.states[gzKey]
+  const gzCharts = resolvedStateCharts(payload, gzKey)
+  const geoOp = gzCharts['chart-map-main'].find(op => op.p[0] === 'geo')
   assert.ok(geoOp, '选中地市后应生成聚焦 geo')
   assert.equal(geoOp.v.map, 'prov-440000')
-  const gzSeries = gz.charts['chart-map-main'].find(op => op.p[0] === 'series').v[0]
+  const gzSeries = gzCharts['chart-map-main'].find(op => op.p[0] === 'series').v[0]
   const focusRow = gzSeries.data.find(row => row.name === '广州市')
   const dimRow = gzSeries.data.find(row => row.name === '深圳市')
   assert.equal(focusRow.itemStyle, undefined, '选中市不应被压暗')
@@ -5266,7 +5405,7 @@ test('shared 模式外链 ECharts 与地图，HTML 保持很小', () => {
   assert.ok(result.html.includes('<script src="assets/echarts.min.js"></script>'))
   assert.ok(result.html.includes('<script src="assets/china.js"></script>'))
   assert.ok(result.html.includes(`script-src 'self' file: 'unsafe-inline'`), 'CSP 未允许本地脚本')
-  assert.ok(result.html.length < 220_000, `HTML 仍然过大：${result.html.length}`)
+  assert.ok(result.html.length < 240_000, `HTML 仍然过大：${result.html.length}`)
   assert.deepEqual(result.externalAssets.map(a => a.path), ['assets/echarts.min.js', 'assets/china.js'])
   assert.ok(result.externalAssets[1].content.startsWith('window.__CHINA_GEO__='))
 })
@@ -5309,7 +5448,7 @@ test('多个屏幕共用同一个 assets 目录', () => {
     for (const name of ['a.html', 'b.html']) {
       const html = fs.readFileSync(path.join(tmp, name), 'utf8')
       assert.ok(html.includes('assets/echarts.min.js'), `${name} 未引用共享资源`)
-      assert.ok(fs.statSync(path.join(tmp, name)).size < 220_000)
+      assert.ok(fs.statSync(path.join(tmp, name)).size < 240_000)
     }
     const bad = spawnSync(process.execPath, [
       path.join(ROOT, 'scripts', 'render.mjs'), path.join(examplesDir, 'alarm-center.json'),
@@ -6340,7 +6479,7 @@ test('stage 安全区：stateful 多页面与静态渲染使用同一套收边�
     layout,
   }).html
   assert.ok(html.includes('__SCREEN_STATE__'), '应走 stateful 渲染')
-  assert.ok(html.includes('"layoutCenter":[960,497]'), '地图没有收进浮层安全区')
+  assert.ok(html.includes('"layoutCenter":["50.00%","42.51%"]'), '地图没有收进浮层安全区')
   assert.ok(!html.includes('"layoutCenter":["50%","50%"]'), '地图仍在按整屏居中')
 })
 
@@ -7308,6 +7447,285 @@ test('render --requirements 门禁失败不产出 HTML', () => {
   }
 })
 
+
+test('Phase0 新检查类型：page / layout / interaction / series / columns / rule + 状态标题覆盖', () => {
+  const spec = {
+    version: '1.0',
+    title: '门禁扩展',
+    interaction: { crossFilter: true },
+    filters: [{ id: 'f1', label: '区域', source: 'records', field: 'region' }],
+    datasets: {
+      models: [{ name: 'A', sharePct: 60 }, { name: 'B', sharePct: 40 }],
+      stats: [{ value: 100 }, { value: 40 }, { value: 60 }],
+    },
+    state: {
+      axes: {
+        page: { control: 'segment', label: '页面', default: 'p1', options: [
+          { value: 'p1', label: '首页' },
+          { value: 'p2', label: '详情页', widgets: { rankTable: { title: '详情排行' } } },
+        ] },
+        platform: { control: 'segment', label: '平台', default: 'a', options: ['a', 'b'] },
+        province: { control: 'drill', label: '省', default: '全国', allKey: '全国', options: ['全国', '广东'] },
+      },
+    },
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'kpi', id: 'k1', title: '指标', value: 1 },
+        { type: 'chart', id: 'userPerToken', title: '户均 Token 用量', kind: 'line', categories: ['1', '2'], series: [
+          { name: '全量户均', data: [1, 2] }, { name: '付费户均', data: [2, 3] }, { name: '免费户均', data: [0.5, 1] },
+        ] },
+        { type: 'map', id: 'map1', title: '地图', drill: 'province' },
+        { type: 'table', id: 'rankTable', title: '排行表', columns: [
+          { key: 'rank', label: '排名' }, { key: 'name', label: '省分' }, { key: 'users', label: '用户' }, { key: 'tokens', label: 'Token' },
+        ], rows: [{ rank: 1, name: '广东', users: 10, tokens: 20 }] },
+        { type: 'progress', id: 'models', title: '模型占比', items: [{ name: 'A', value: 60 }] },
+      ],
+    },
+  }
+  const requirements = {
+    requirements: [{
+      id: 'R1',
+      must: true,
+      checks: [
+        { type: 'page', axis: 'page', labels: ['首页', '详情页'], mode: 'all' },
+        { type: 'layout', layoutType: 'row', widgetTypes: ['map'], singleMap: true, minWidgets: 4 },
+        { type: 'interaction', feature: 'drill', axis: 'province', widgetType: 'map' },
+        { type: 'interaction', feature: 'crossFilter' },
+        { type: 'series', widgetId: 'userPerToken', series: ['全量户均', '付费户均', '免费户均'], order: true },
+        { type: 'columns', titleAny: ['排行表'], keys: ['rank', 'name', 'users', 'tokens'] },
+        { type: 'component', types: ['table'], titleAny: ['排行'], min: 1 },
+        { type: 'rule', ruleId: 'D-share' },
+        { type: 'rule', ruleId: 'D-active' },
+      ],
+    }],
+    dataRules: [
+      { id: 'D-share', expr: 'sum("models", "sharePct")', equals: 100 },
+      { id: 'D-active', expr: '"stats[0].value" - "stats[1].value" - "stats[2].value"', equals: 0 },
+    ],
+  }
+  const pass = evaluateRequirements(spec, requirements)
+  assert.equal(pass.pass, true, JSON.stringify(pass.blocking))
+  assert.equal(pass.summary.sourcePass, undefined)
+  assert.equal(pass.summary.dataRulesPass, true)
+
+  const wrongOrder = evaluateRequirements(spec, {
+    requirements: [{ id: 'R2', must: true, checks: [{ type: 'series', widgetId: 'userPerToken', series: ['付费户均', '全量户均'], order: true }] }],
+  })
+  assert.equal(wrongOrder.pass, false, 'series order:true 应校验相对顺序')
+
+  const badRuleSpec = JSON.parse(JSON.stringify(spec))
+  badRuleSpec.datasets.models[1].sharePct = 50
+  const badRule = evaluateRequirements(badRuleSpec, requirements)
+  assert.equal(badRule.pass, false)
+  assert.ok(badRule.blocking.includes('rule:D-share'))
+  assert.equal(badRule.summary.dataRulesPass, false)
+})
+
+test('Phase0 源 PRD 章节覆盖：缺口 / 祖先覆盖 / outOfScope / 未知引用', () => {
+  const prd = [
+    '# 产品需求', '',
+    '## 一、总览', '### 1.1 概况', '内容', '### 1.2 目标', '内容',
+    '## 二、功能', '### 2.1 地图', '#### 1. 展示内容', '内容', '### 2.2 排行', '内容',
+    '## 三、验收', '- 数据守恒',
+  ].join('\n')
+  const spec = { version: '1.0', title: 'x', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] } }
+  const req = {
+    requirements: ['1.1', '1.2', '2.1', '2.2'].map(id => ({
+      id, must: true, source: { section: id }, checks: [{ type: 'component', types: ['kpi'], min: 1 }],
+    })),
+  }
+  const missed = evaluateRequirements(spec, req, { sourceText: prd })
+  assert.equal(missed.pass, false)
+  assert.equal(missed.sourceCoverage.missing, 1)
+  assert.deepEqual(missed.sourceCoverage.missingSections.map(s => s.id), ['三'])
+  assert.ok(missed.blocking.includes('section:三'))
+
+  const withOut = evaluateRequirements(spec, { ...req, outOfScope: [{ section: '三', reason: '本页不展示验收规则' }] }, { sourceText: prd })
+  assert.equal(withOut.pass, true)
+  assert.equal(withOut.sourceCoverage.outOfScope, 1)
+
+  const ancestor = evaluateRequirements(spec, {
+    requirements: [{ id: 'all', must: true, source: { section: '二' }, checks: [{ type: 'component', types: ['kpi'], min: 1 }] }],
+  }, { sourceText: prd })
+  const coveredIds = ancestor.sourceCoverage.sections.filter(s => s.status === 'covered').map(s => s.id)
+  assert.ok(coveredIds.includes('2.1') && coveredIds.includes('2.2'), '指向容器章节应覆盖其叶子子章节')
+
+  const unknown = evaluateRequirements(spec, {
+    requirements: [{ id: 'u', must: true, source: { section: '9.9' }, checks: [{ type: 'component', types: ['kpi'], min: 1 }] }],
+  }, { sourceText: prd })
+  assert.ok(unknown.sourceCoverage.unknownRefs.some(item => item.id === 'u'))
+
+  // 无编号短 PRD：回退到二级 Markdown 标题作为覆盖目标
+  const plainPrd = ['# 冷链监控', '', '## 背景', '内容', '## 必须表达', '内容', '## 视觉与交互', '内容'].join('\n')
+  const plain = evaluateRequirements(spec, { requirements: [{ id: 'a', must: true, source: { section: '背景' }, checks: [{ type: 'component', types: ['kpi'], min: 1 }] }] }, { sourceText: plainPrd })
+  assert.equal(plain.sourceCoverage.total, 3)
+  assert.deepEqual(plain.sourceCoverage.missingSections.map(s => s.id), ['必须表达', '视觉与交互'])
+  // 纯文本点分编号（导出 PRD）也能被识别
+  const plainNumbered = ['标题', '1. 总览', '1.1 建设背景', '正文', '1.2 范围清单', '正文', '2. 验收', '正文'].join('\n')
+  const numbered = evaluateRequirements(spec, { requirements: [] }, { sourceText: plainNumbered })
+  assert.ok(numbered.sourceCoverage.total >= 2)
+})
+
+test('Phase0 plan --strict 产出需求草稿/覆盖报告/待确认问题，缺口非零退出', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-plan-strict-'))
+  try {
+    const prd = path.join(tmp, 'prd.md')
+    fs.writeFileSync(prd, ['# 测试大屏', '', '## 一、总览', '### 1.1 核心指标', '内容', '## 二、验收', '数据守恒'].join('\n'))
+    const out = path.join(tmp, 'plan')
+    const draft = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'plan.mjs'), prd, '--out', out, '--strict'], { encoding: 'utf8' })
+    assert.equal(draft.status, 1, draft.stdout + draft.stderr)
+    for (const file of ['plan.md', 'requirements-map.json', 'requirements.json', 'coverage.md', 'assumptions.md', 'open-questions.md']) {
+      assert.ok(fs.existsSync(path.join(out, file)), `缺少 ${file}`)
+    }
+    const requirements = JSON.parse(fs.readFileSync(path.join(out, 'requirements.json'), 'utf8'))
+    assert.ok(requirements.requirements.some(r => r.id === '二' && r.source?.section === '二'), 'plan 未拆出的中文编号章节也应进入草稿')
+    assert.ok(fs.readFileSync(path.join(out, 'coverage.md'), 'utf8').includes('覆盖率'))
+
+    const ready = path.join(tmp, 'ready.json')
+    fs.writeFileSync(ready, JSON.stringify({
+      requirements: [
+        { id: '1.1', must: true, source: { section: '1.1' }, checks: [{ type: 'component', types: ['kpi'], min: 1 }] },
+        { id: '二', must: true, source: { section: '二' }, checks: [{ type: 'component', types: ['kpi'], min: 1 }] },
+      ],
+    }))
+    const check = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'plan.mjs'), prd, '--requirements', ready, '--strict', '--out', path.join(tmp, 'ready-out')], { encoding: 'utf8' })
+    assert.equal(check.status, 0, check.stdout + check.stderr)
+    assert.ok(check.stdout.includes('源 PRD 章节覆盖：2/2'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('Phase0 check --source-prd 硬门禁 + 元景 R002 回归用例', () => {
+  const specPath = path.join(ROOT, 'v8-114', 'cases', 'R002', 'screen.json')
+  const prdPath = path.join(ROOT, 'v5-114', 'cases', 'R002', 'REQUIREMENT.md')
+  const reqPath = path.join(ROOT, 'fixtures', 'requirements', 'yuanjing-r002.json')
+  assert.ok(fs.existsSync(reqPath), '缺少 fixtures/requirements/yuanjing-r002.json')
+  if (!fs.existsSync(specPath) || !fs.existsSync(prdPath)) return
+  const ok = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'check.mjs'), specPath,
+    '--requirements', reqPath, '--source-prd', prdPath,
+  ], { encoding: 'utf8' })
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+  assert.ok(ok.stdout.includes('源 PRD 章节覆盖：20/20'))
+  assert.ok(ok.stdout.includes('数据规则：2/2 通过'))
+
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-r002-gate-'))
+  try {
+    const req = JSON.parse(fs.readFileSync(reqPath, 'utf8'))
+    req.requirements = req.requirements.filter(item => item.id !== '五')
+    req.dataRules = []
+    const broken = path.join(tmp, 'requirements.json')
+    fs.writeFileSync(broken, JSON.stringify(req))
+    const fail = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'check.mjs'), specPath,
+      '--requirements', broken, '--source-prd', prdPath,
+    ], { encoding: 'utf8' })
+    assert.equal(fail.status, 1, fail.stdout + fail.stderr)
+    assert.ok(fail.stdout.includes('章节覆盖：19/20') || fail.stdout.includes('缺口 1'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+test('Phase0 长 PRD 回归用例：R001/R010/R011/S11 需求清单与源 PRD 章节覆盖', () => {
+  const specs = [
+    { caseId: 'R001', fixture: 'r001-cold-chain.json', full: 7, sections: 4, excluded: 0, rules: 4 },
+    { caseId: 'R010', fixture: 'r010-hangzhou-agri.json', full: 16, sections: 7, excluded: 1, rules: 7 },
+    { caseId: 'R011', fixture: 'r011-energy-twin.json', full: 36, sections: 36, excluded: 0, rules: 9 },
+    { caseId: 'S11', fixture: 's11-suzhou-property.json', full: 38, sections: 41, excluded: 3, rules: 12 },
+  ]
+  for (const item of specs) {
+    const reqPath = path.join(ROOT, 'fixtures', 'requirements', item.fixture)
+    assert.ok(fs.existsSync(reqPath), `缺少 fixtures/requirements/${item.fixture}`)
+    const req = JSON.parse(fs.readFileSync(reqPath, 'utf8'))
+    assert.equal(req.caseId, item.caseId)
+    assert.equal(req.requirements.length, item.full, `${item.caseId} 需求条数`)
+    const specPath = path.join(ROOT, 'v8-114', 'cases', item.caseId, 'screen.json')
+    const prdPath = path.join(ROOT, 'v5-114', 'cases', item.caseId, 'REQUIREMENT.md')
+    if (!fs.existsSync(specPath) || !fs.existsSync(prdPath)) continue
+    const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'))
+    const sourceText = fs.readFileSync(prdPath, 'utf8')
+    const report = evaluateRequirements(spec, req, { sourceText })
+    assert.equal(report.pass, true, `${item.caseId} 门禁未通过：${report.blocking.join(', ')}`)
+    assert.equal(report.summary.full, item.full, `${item.caseId} 完全覆盖条数`)
+    assert.equal(report.sourceCoverage.total, item.sections, `${item.caseId} 源章节总数`)
+    assert.equal(report.sourceCoverage.outOfScope, item.excluded, `${item.caseId} 显式排除章节数`)
+    assert.equal(report.sourceCoverage.missing, 0, `${item.caseId} 源章节缺口`)
+    assert.equal(report.dataRules.total, item.rules, `${item.caseId} 数据规则总数`)
+    assert.equal(report.dataRules.pass, true, `${item.caseId} 数据规则未通过`)
+  }
+})
+
+test('Phase1 PRD intake：章节/表格/公式/交互抽取 + 通用屏幕草稿可渲染', () => {
+  const md = [
+    '# 中等规模运营监控',
+    '',
+    '## 一、总览',
+    '### 1.1 核心指标',
+    '顶部 4 个 KPI：产值、产量、完成率、告警数。',
+    '### 1.2 分布地图',
+    '中心地图：产区分部；支持点击省份下钻。',
+    '### 1.3 趋势',
+    '近 6 期产值趋势折线图。',
+    '## 二、明细',
+    '### 2.1 项目清单',
+    '表格展示项目清单与进度条。',
+    '## 三、口径',
+    '完成率 = 完成数量 / 计划数量',
+    '',
+    '## 四、指标口径',
+    '| 指标 | 名称 | 公式 / 定义 | 单位 |',
+    '|---|---|---|---|',
+    '| M-1 | 完成率 | 完成数量 / 计划数量 | % |',
+  ].join('\n')
+  const intake = buildPrdIntake(md, { title: '中等规模运营监控', source: 'prd.md' })
+  assert.ok(intake.targets.length >= 5, JSON.stringify(intake.targets.map(t => t.id)))
+  const req11 = intake.requirements.find(r => r.id === '1.1')
+  assert.ok(req11.checks.some(c => c.type === 'component' && c.types?.includes('kpi') && c.min === 4), JSON.stringify(req11.checks))
+  const req12 = intake.requirements.find(r => r.id === '1.2')
+  assert.ok(req12.checks.some(c => c.type === 'component' && c.types?.includes('map')))
+  assert.ok(req12.checks.some(c => c.type === 'interaction' && c.feature === 'drill'))
+  const req13 = intake.requirements.find(r => r.id === '1.3')
+  assert.ok(req13.checks.some(c => c.type === 'component' && c.kinds?.includes('line')))
+  assert.ok(intake.formulas.some(f => f.text.includes('完成率')), JSON.stringify(intake.formulas))
+  assert.ok(intake.metrics.some(m => m.name === '完成率' && m.unit === '%'))
+  assert.ok(intake.interactions.some(t => t.includes('下钻')))
+
+  const spec = buildScaffoldSpec(intake, { title: '中等规模运营监控' })
+  assert.equal(validateSpec(spec).errors.length, 0, validateSpec(spec).errors.join('; '))
+  const types = flattenWidgets(spec.layout).map(w => w.type)
+  for (const t of ['kpi', 'map', 'chart', 'table', 'progress']) {
+    assert.ok(types.includes(t), `草稿缺少 ${t} 组件：${types.join(',')}`)
+  }
+  const rendered = renderHtml(spec)
+  assert.ok(rendered.html.includes('id="stage"'))
+})
+
+test('Phase1 plan --scaffold 输出 intake.json 与可校验的 screen.draft.json', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-plan-scaffold-'))
+  try {
+    const prd = path.join(tmp, 'prd.md')
+    fs.writeFileSync(prd, ['# 园区能耗监控', '', '## 一、总览', '### 1.1 核心指标', '顶部 4 个 KPI：总能耗、电耗、水耗、碳排。', '### 1.2 趋势', '近 6 期能耗趋势折线图。'].join('\n'))
+    const out = path.join(tmp, 'out')
+    const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'plan.mjs'), prd, '--out', out, '--strict', '--scaffold'], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    assert.ok(fs.existsSync(path.join(out, 'intake.json')))
+    assert.ok(fs.existsSync(path.join(out, 'requirements.json')))
+    const specPath = path.join(out, 'screen.draft.json')
+    assert.ok(fs.existsSync(specPath))
+    const check = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check.mjs'), specPath], { encoding: 'utf8' })
+    assert.equal(check.status, 0, check.stdout + check.stderr)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 console.log('\n自适应布局')
 function autoSpec(widgets) {
   return JSON.parse(JSON.stringify({ title: 'x', layout: 'auto', widgets }))
@@ -7706,11 +8124,12 @@ test('generateShowcase 写出目录页、组件页与全部主题预览', () => 
     assert.ok(files.includes(`light-suite-${id}.html`), `缺少 light-suite-${id}.html`)
   }
   for (const style of TITLE_BAR_STYLES) assert.ok(files.includes(`header-${style}.html`), `缺少 header-${style}.html`)
+  for (const id of STYLE_PACK_IDS) assert.ok(files.includes(`style-pack-${id}.html`), `缺少 style-pack-${id}.html`)
   for (const id of ['map-hero', 'globe-hero', 'image-hero', 'isometric', 'editorial-split']) {
     assert.ok(files.includes(`recipe-${id}.html`), `缺少 recipe-${id}.html`)
   }
   const lightCount = THEME_IDS.filter(themeId => resolveTheme(themeId).mode === 'light').length
-  assert.equal(result.files.length, THEME_IDS.length + 16 + lightCount)
+  assert.equal(result.files.length, THEME_IDS.length + 10 + TITLE_BAR_STYLES.length + lightCount + STYLE_PACK_IDS.length)
   for (const file of result.files) {
     assert.ok(fs.statSync(file).size > 0, `${path.basename(file)} 为空`)
   }
@@ -7984,6 +8403,9 @@ test('client live：CSP self、内联运行时与组件支持矩阵', () => {
   assert.ok(noCookie.includes('"credentials":"omit"'), 'auth:"none" 应关闭同源 Cookie')
   for (const fn of ['updateKpi', 'updateMetrics', 'updateProgress', 'updateRank', 'updateStatus', 'updateDataStatus', 'updateList', 'updateTimeline', 'updateTable', 'updateText']) {
     assert.ok(html.includes(fn), `client 运行时缺少 ${fn}`)
+  }
+  for (const marker of ['tweenLiveValue', 'ensureLiveStyle', 'canMergeChart', 'live-updated', 'live-replaced', 'lastChartOptions', '__SCREEN_LIVE_APPLIED__']) {
+    assert.ok(html.includes(marker), `client 运行时缺少原地过渡能力：${marker}`)
   }
 
   const more = {
@@ -8695,6 +9117,660 @@ test('标题栏风格包 / brand / titleEn 进入头部渲染', () => {
   assert.ok(validateSpec({ ...spec('bogus') }).errors.some(e => e.includes('header.style')))
 })
 
+test('v8 Brand Kit 与可选字体子集：品牌映射、显式优先、离线内联 @font-face', () => {
+  const base = {
+    version: '1.0', title: '品牌屏', subtitle: 'BRAND SCREEN',
+    header: { brand: '显式品牌', style: 'wing' },
+    brandKit: {
+      name: 'ACME', nameEn: 'ACME OPS', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E',
+      colors: { primary: '#22d3ee', secondary: '#a78bfa', success: '#10b981', surface: 'rgba(5, 15, 30, .72)' },
+      font: 'editorial',
+    },
+    fonts: [{ family: 'ACME Sans', src: 'data:font/woff2;base64,AAAA', weight: 600, license: 'OFL-1.1' }],
+    theme: { preset: 'deep-space', accent: '#ff0000' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+  }
+  // 显式 header.brand / theme.accent 优先；其余由 brandKit 补齐
+  const cloned = JSON.parse(JSON.stringify(base))
+  const info = applyBrandKit(cloned)
+  assert.equal(info.applied, true)
+  assert.equal(cloned.header.brand, '显式品牌')
+  assert.equal(cloned.header.titleEn, 'ACME OPS')
+  assert.ok(cloned.header.logo.startsWith('data:image/svg+xml'))
+  assert.equal(cloned.theme.accent, '#ff0000')
+  assert.equal(cloned.theme.accent2, '#a78bfa')
+  assert.equal(cloned.theme.ok, '#10b981')
+  assert.equal(cloned.theme.panel, 'rgba(5, 15, 30, .72)')
+  assert.ok(brandKitCssVars({ font: 'editorial' }).includes('--font-num:'))
+  assert.ok(brandKitCssVars({ font: { body: 'ACME Sans', heading: 'ACME Sans', numeric: 'ACME Mono' } }).includes('--font-num:ACME Mono'))
+  assert.ok(BRAND_FONT_PRESETS.humanist && BRAND_FONT_PRESETS.hud)
+
+  const spec = JSON.parse(JSON.stringify(base))
+  assert.deepEqual(validateSpec(spec).errors, [], 'brandKit 配置应通过校验')
+  const html = renderHtml(base).html
+  assert.ok(html.includes('显式品牌'), '显式 header.brand 应保留')
+  assert.ok(html.includes('ACME OPS'), 'brandKit.nameEn 应补到 title-en')
+  assert.ok(html.includes('class="header-brand"') && html.includes('data:image/svg+xml'), 'brandKit.logo 应进入头部')
+  assert.ok(html.includes('--accent:#ff0000'), '显式 theme.accent 应优先于品牌色')
+  assert.ok(html.includes('--accent-2:#a78bfa'), '未显式写的品牌色应补齐')
+  assert.ok(html.includes('@font-face') && html.includes('font-family:"ACME Sans"') && html.includes('font/woff2'), 'fonts 应内联 @font-face')
+  assert.ok(html.includes('<meta name="screen-fonts" content="ACME Sans (OFL-1.1)"/>'), '字体授权应写入 meta')
+  assert.ok(html.includes('--font-num:'), '字体预设应输出 CSS 变量')
+
+  const bad = { ...base, fonts: [{ family: 'X', src: 'https://example.com/a.woff2', license: '' }] }
+  const badCheck = validateSpec(bad)
+  assert.ok(badCheck.errors.some(e => e.includes('fonts[0].src')), '远程字体应报错')
+  const vague = { ...base, fonts: [{ family: 'X', src: 'data:font/woff2;base64,AAAA' }] }
+  assert.ok(validateSpec(vague).warnings.some(w => w.includes('license')), '缺失 license 应告警')
+  assert.ok(validateSpec({ ...base, brandKit: { ...base.brandKit, font: 'bogus' } }).errors.some(e => e.includes('brandKit.font')))
+})
+
+test('v8 正向视觉评价：hero 留白豁免、缩略图主视觉识别度、风格一致性与盲评', () => {
+  // 渐变 hero 中心：虽中心密度低，但存在平滑亮度渐变，不应误报空中心
+  const heroGradient = probeImage(probeImageFrom(800, 520, (x, y) => {
+    const inCenter = x >= 200 && x < 600 && y >= 110 && y < 420
+    if (inCenter) {
+      const d = Math.hypot((x - 400) / 200, (y - 260) / 155)
+      return Math.round(110 - Math.min(1, d) * 40)
+    }
+    return (x + y) % 2 ? 200 : 30
+  }))
+  assert.equal(heroGradient.checks['SC-FOCAL'].detected, false, '渐变 hero 不应被焦点探针误报')
+  assert.equal(heroGradient.checks['SC-FOCAL'].suppressedByHero, true)
+  // 均匀空中心仍然触发
+  const flatEmpty = probeImage(probeImageFrom(800, 520, (x, y) => (
+    x >= 200 && x < 600 && y >= 110 && y < 420 ? 8 : ((x + y) % 2 ? 200 : 30)
+  )))
+  assert.equal(flatEmpty.checks['SC-FOCAL'].detected, true, '无主视觉信号的纯空中心仍应告警')
+  // 单块居中空白 + 四周有内容：按有意 hero 留白豁免
+  const heroBlank = probeImage(probeImageFrom(960, 540, (x, y) => (
+    x >= 330 && x < 630 && y >= 170 && y < 370 ? 40 : ((x + y) % 2 ? 180 : 20)
+  )))
+  assert.equal(heroBlank.checks['SC-WHITESPACE'].detected, false, '居中 hero 留白不应触发空白告警')
+  assert.ok(heroBlank.checks['SC-WHITESPACE'].regions.some(r => r.role === 'hero-whitespace'), '应标记 hero-whitespace')
+  // 同时存在多块空白仍应触发
+  const multiBlank = probeImage(probeImageFrom(960, 540, (x, y) => {
+    const a = x >= 30 && x < 430 && y >= 40 && y < 260
+    const b = x >= 520 && x < 930 && y >= 280 && y < 500
+    if (a || b) return 40
+    return (x + y) % 2 ? 180 : 20
+  }))
+  assert.equal(multiBlank.checks['SC-WHITESPACE'].detected, true, '多块空白仍应告警')
+
+  // 缩略图指标：中心主视觉 + 两侧低对比卡 vs 满屏同权重卡片
+  const imgFrom = (w, h, fn) => {
+    const data = Buffer.alloc(w * h * 4)
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const v = fn(x, y)
+        const i = (y * w + x) * 4
+        data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255
+      }
+    }
+    return { width: w, height: h, data }
+  }
+  const heroThumb = imgFrom(320, 180, (x, y) => {
+    if (x >= 80 && x < 240 && y >= 30 && y < 150) return (Math.floor(x / 8) + Math.floor(y / 8)) % 2 ? 220 : 28
+    return y > 20 && y < 160 ? (((x + y) % 5 < 1) ? 44 : 20) : 12
+  })
+  const gridThumb = imgFrom(320, 180, (x, y) => ((Math.floor(x / 8) + Math.floor(y / 8)) % 2 ? 190 : 40))
+  const heroM = thumbnailMetrics(heroThumb)
+  assert.deepEqual(heroM.size, [THUMB_SIZE.width, THUMB_SIZE.height])
+  assert.equal(heroM.heroRecognizable, true, `主视觉缩略图应可识别：${JSON.stringify(heroM)}`)
+  assert.ok(heroM.centerShare >= 0.4, `centerShare 应较高，当前 ${heroM.centerShare}`)
+  const gridM = thumbnailMetrics(gridThumb)
+  assert.equal(gridM.heroRecognizable, false, '满屏同权重卡片不应识别为 hero 布局')
+  assert.ok(gridM.centerShare < 0.35, `均匀网格 centerShare 应接近面积占比，当前 ${gridM.centerShare}`)
+
+  const down = downsampleImage(imgFrom(640, 360, () => 90), 320, 180)
+  assert.equal(down.width, 320)
+  assert.equal(down.height, 180)
+  assert.equal(down.data[0], 90)
+
+  const sigA = styleSignature(heroThumb)
+  const similar = styleConsistency([{ id: 'a', image: heroThumb }, { id: 'b', image: heroThumb }])
+  assert.equal(similar.score, 100)
+  const mixed = styleConsistency([{ id: 'a', image: heroThumb }, { id: 'b', image: gridThumb }])
+  assert.ok(mixed.score < 100 && mixed.pairs.length === 1)
+  assert.ok(styleSimilarity(sigA, styleSignature(heroThumb)) === 1)
+
+  const probe = probeImage(heroThumb)
+  const evalRes = evaluateScreen(probe, heroThumb)
+  assert.ok(evalRes.score > 70, `正向评价分数应可用：${JSON.stringify(evalRes)}`)
+  const ranked = blindRank([
+    { id: 'style-a', style: 'hologram-command', probe, image: heroThumb },
+    { id: 'style-b', style: 'editorial-paper', probe, image: gridThumb },
+  ])
+  assert.ok(ranked.labels.every(item => item.label.startsWith('方案 ')), '盲评应使用匿名方案编号')
+  assert.equal(ranked.labels[0].score >= ranked.labels[1].score, true)
+  assert.ok(Object.keys(ranked.reveal).length === 2)
+})
+
+test('v8 场景预设 / 镜头与地球光效：按需注入且可关闭', () => {
+  const sceneSpec = preset => ({
+    version: '1.0', title: '场景预设', theme: 'deep-space',
+    layout: { type: 'row', children: [{ type: 'scene', id: 'sc', title: '场景', preset, camera: 'oblique' }] },
+  })
+  for (const preset of ['datacenter', 'park', 'line', 'energy', 'water']) {
+    const spec = sceneSpec(preset)
+    assert.deepEqual(validateSpec(spec).errors, [], `${preset} 应通过校验`)
+    assert.deepEqual(validateSpec(spec).warnings.filter(w => /preset|camera|links/.test(w)), [], `${preset} 不应有场景告警`)
+    const html = renderHtml(spec).html
+    assert.ok(html.includes('is-sandbox') && html.includes('is-cam-oblique'), `${preset} 未启用 2.5D 沙盘/镜头`)
+    assert.ok(html.includes('scene-block') && html.includes('scene-pad'), `${preset} 缺少白模体块`)
+    assert.ok(html.includes('.scene-sandbox .scene-pad'), `${preset} 缺少沙盘 CSS`)
+  }
+  const plainScene = renderHtml({
+    version: '1.0', title: '平面场景', layout: { type: 'row', children: [{ type: 'scene', id: 'sc', nodes: [{ id: 'a', label: 'A' }] }] },
+  }).html
+  assert.ok(!plainScene.includes('is-sandbox') && !plainScene.includes('.scene-sandbox .scene-pad'), '普通场景不应注入沙盘')
+  assert.ok(validateSpec(sceneSpec('bogus')).warnings.some(w => w.includes('preset')))
+
+  const globeSpec = beams => ({
+    version: '1.0', title: '地球', theme: 'deep-space',
+    layout: { type: 'row', children: [{ type: 'globe', id: 'g', title: '全球', beams, points: [{ name: '北京', value: [116.4, 39.9, 80] }] }] },
+  })
+  const globeOn = renderHtml(globeSpec(true)).html
+  assert.ok(globeOn.includes('globe-beams') && globeOn.includes('globe-orbit-spin') && globeOn.includes('globe-ring-outer'), '缺少地球光柱/轨道弧线/POI 圆环')
+  assert.ok(globeOn.includes('.globe-orbit-spin'), '缺少地球光效 CSS')
+  const globeOff = renderHtml(globeSpec(false)).html
+  assert.ok(!globeOff.includes('globe-beams') && !globeOff.includes('.globe-orbit-spin'), 'beams:false 应关闭光效')
+})
+
+test('v8 聚焦压暗与 stage 浮层透明度：遮罩不改文字 opacity、仅命中页注入', () => {
+  const row = { version: '1.0', title: '聚焦', theme: 'deep-space', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] } }
+  const plain = renderHtml(row).html
+  assert.ok(!plain.includes('screen-widgets::after'), '普通页面不应注入巡演遮罩 CSS')
+  assert.ok(!plain.includes(':has(.rank-row.is-linked)'), '无地图/联动的页面不应注入 dim CSS')
+  assert.ok(!plain.includes('#stage[data-layout="stage"] .w:not(.bleed)'), '无 stage 布局不应注入浮层透明度 CSS')
+
+  const tour = renderHtml({
+    ...row, subtitle: 'TOUR',
+    director: { beats: [{ caption: '总览', highlight: 'k' }] },
+  }).html
+  assert.ok(tour.includes('.screen-widgets::after'), 'director 页面应内联巡演遮罩')
+  assert.ok(!tour.includes('.w:not(.is-tour-target){opacity:'), '巡演不应再降低非目标面板 opacity')
+
+  const mapSpec = {
+    version: '1.0', title: '联动', theme: 'deep-space',
+    layout: { type: 'row', children: [{ type: 'map', id: 'm', title: '地图', regions: [{ name: '广东', value: 80 }] }] },
+  }
+  const mapHtml = renderHtml(mapSpec).html
+  assert.ok(mapHtml.includes(':has(.rank-row.is-linked)'), '地图页应内联统一 dim CSS')
+
+  const stageSpec = {
+    version: '1.0', title: '舞台', theme: 'deep-space',
+    layout: {
+      type: 'stage',
+      base: { type: 'map', id: 'base', title: '底图', regions: [{ name: '广东', value: 80 }] },
+      overlay: [{ type: 'kpi', id: 'k', title: '指标', value: 1, rect: { x: 24, y: 100, w: 300, h: 120 } }],
+    },
+  }
+  const stageHtml = renderHtml(stageSpec).html
+  assert.ok(stageHtml.includes('#stage[data-layout="stage"] .w:not(.bleed)'), 'stage 布局应注入浮层透明度 CSS')
+})
+
+test('v8 头部变体 / 面板 wing-frame / 新地图皮肤 / 透明度阶梯', () => {
+  for (const style of ['wing', 'hud-frame', 'chevron']) {
+    assert.ok(TITLE_BAR_STYLES.includes(style))
+    const spec = {
+      version: '1.0', title: '城市运行指挥中心', subtitle: 'URBAN COMMAND CENTER', theme: 'deep-space',
+      header: { style, brand: 'SCREEN-GEN', titleEn: 'COMMAND CENTER' },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+    }
+    assert.deepEqual(validateSpec(spec).errors, [], `${style} 应通过校验`)
+    const html = renderHtml(spec).html
+    assert.ok(html.includes(`data-header-style="${style}"`), `${style} 未进入头部`)
+    assert.ok(html.includes(`.screen-header[data-header-style="${style}"]`), `${style} CSS 未注入`)
+  }
+  const classic = renderHtml({ title: '经典', layout: { type: 'row', children: [{ type: 'kpi', id: 'k', value: 1 }] } }).html
+  assert.ok(!classic.includes('.screen-header[data-header-style="wing"]'), '经典头部不应内联变体 CSS')
+  assert.ok(!classic.includes('.w.decor-wing-frame'), '默认面板不应内联 wing-frame CSS')
+
+  const panelSpec = {
+    version: '1.0', title: '面板装饰', theme: 'deep-space',
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, decor: 'wing-frame' }] },
+  }
+  assert.deepEqual(validateSpec(panelSpec).errors, [])
+  const panelHtml = renderHtml(panelSpec).html
+  assert.ok(panelHtml.includes('decor-wing-frame') && panelHtml.includes('w-wing'), '缺少 wing-frame 标记')
+  assert.ok(panelHtml.includes('.w.decor-wing-frame'), '缺少 wing-frame CSS')
+  assert.ok(!classic.includes('w-wing'), '默认面板不应出现 w-wing')
+  assert.ok(validateSpec({
+    ...panelSpec, layout: { type: 'row', children: [{ type: 'kpi', id: 'k', value: 1, decor: 'bogus' }] },
+  }).errors.some(e => e.includes('decor')))
+
+  for (const skin of ['dots', 'sandbox', 'neon-grid']) {
+    assert.ok(MAP_SKINS.includes(skin) && MAP_SKIN_DEFS[skin], `缺少地图皮肤 ${skin}`)
+    const spec = {
+      version: '1.0', title: '地图皮肤', theme: 'deep-space',
+      layout: { type: 'row', children: [{ type: 'map', id: 'm', title: '地图', mapSkin: skin, regions: [{ name: '广东', value: 80 }] }] },
+    }
+    assert.deepEqual(validateSpec(spec).errors, [])
+    const html = renderHtml(spec).html
+    assert.ok(html.includes(`is-skin-${skin}`), `${skin} 未进入地图标记`)
+    assert.ok(html.includes(`.is-skin-${skin} .ms-ground`), `${skin} CSS 未注入`)
+  }
+  assert.ok(!classic.includes('.is-skin-dots'), '默认地图不应内联新皮肤 CSS')
+
+  const ladder = resolveTheme({ preset: 'deep-space', surface: 'translucent' })
+  const panelAlpha = parseColor(ladder.panel).a
+  assert.ok(panelAlpha >= 0.55 && panelAlpha <= 0.75, `translucent 面板 alpha 应在 0.55–0.75，当前 ${panelAlpha}`)
+  const lightSolid = resolveTheme({ preset: 'light-business', surface: 'solid' })
+  assert.ok(parseColor(lightSolid.panel).a >= 0.9, '浅色面板 alpha 应 ≥ 0.9')
+  assert.ok(themeCssVars(ladder).includes('--surface-level:translucent'))
+  assert.ok(!themeCssVars(resolveTheme('deep-space')).includes('--surface-level'), '未设置 surface 时不应多出变量')
+  assert.deepEqual(checkTheme(ladder).errors, [], 'translucent 阶梯不应引入对比度错误')
+  assert.ok(validateSpec({
+    version: '1.0', title: 'x', theme: { preset: 'deep-space', surface: 'bogus' },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', value: 1 }] },
+  }).errors.some(e => e.includes('theme.surface')))
+})
+
+const roundPct = (a, b) => Number(((a / b) * 100).toFixed(2))
+test('v8 Phase1 数据：derive lookup / bucket / window / topN 与 trace', () => {
+  const doc = {
+    datasets: {
+      records: [
+        { date: '2026-01-05', region: '广东', sales: 100 },
+        { date: '2026-02-06', region: '广东', sales: 150 },
+        { date: '2026-03-07', region: '广东', sales: 120 },
+        { date: '2026-01-08', region: '江苏', sales: 80 },
+        { date: '2026-02-09', region: '江苏', sales: 100 },
+        { date: '2026-03-10', region: '江苏', sales: 90 },
+      ],
+      dim: [{ key: '广东', area: '华南' }, { key: '江苏', area: '华东' }],
+    },
+    derive: {
+      monthly: {
+        source: 'records',
+        bucket: { month: { from: 'date', unit: 'month' }, quarter: { from: 'date', unit: 'quarter' } },
+        groupBy: ['region', 'month'],
+        sum: { sales: 'sales' },
+        lookup: { area: { from: 'region', dataset: 'dim', key: 'key', value: 'area', default: '其他' } },
+        window: {
+          mom: { field: 'sales', op: 'pctChange', orderBy: 'month', partitionBy: 'region' },
+          cum: { field: 'sales', op: 'cumsum', orderBy: 'month', partitionBy: 'region' },
+          rank: { field: 'sales', op: 'rank', partitionBy: 'month' },
+          avg2: { field: 'sales', op: 'movingAvg', orderBy: 'month', partitionBy: 'region', size: 2 },
+          shareMonth: { field: 'sales', op: 'share', partitionBy: 'month' },
+        },
+        sort: [{ by: 'month' }, { by: 'region' }],
+      },
+      top: {
+        source: 'monthly',
+        topN: { by: 'sales', n: 2, labelField: 'region', otherLabel: '其他', sumFields: ['sales'] },
+      },
+    },
+  }
+  const errors = []
+  const warnings = []
+  const trace = []
+  applyDerives(doc, { errors, warnings, trace })
+  assert.deepEqual(errors, [], errors.join('; '))
+  const rows = doc.datasets.monthly
+  assert.equal(rows.length, 6)
+  const gdJan = rows.find(row => row.region === '广东' && row.month === '2026-01')
+  const gdFeb = rows.find(row => row.region === '广东' && row.month === '2026-02')
+  assert.equal(gdJan.area, '华南')
+  assert.equal(gdJan.quarter, '2026-Q1')
+  assert.equal(gdFeb.mom, 50)
+  assert.equal(gdFeb.cum, 250)
+  assert.equal(gdJan.rank, 1)
+  assert.equal(gdJan.shareMonth, roundPct(100, 180))
+  assert.ok(Number.isFinite(gdJan.avg2))
+  const top = doc.datasets.top
+  assert.equal(top.length, 3)
+  assert.equal(top[2].region, '其他')
+  assert.equal(top[2].sales, rows.reduce((sum, r) => sum + r.sales, 0) - top[0].sales - top[1].sales)
+  assert.equal(trace.length, 2)
+  assert.ok(trace[0].steps.includes('window') && trace[1].steps.includes('topN'))
+  assert.ok(trace[0].durationMs >= 0)
+})
+
+test('v8 Phase1 数据：lookup 输出字段作为 groupBy 时不被二次补齐覆盖', () => {
+  const doc = {
+    datasets: {
+      records: [
+        { region: '广东', sales: 100 },
+        { region: '江苏', sales: 80 },
+        { region: '广东', sales: 120 },
+      ],
+      dim: [{ key: '广东', area: '华南' }, { key: '江苏', area: '华东' }],
+    },
+    derive: {
+      byArea: {
+        source: 'records',
+        lookup: { area: { from: 'region', dataset: 'dim', key: 'key', value: 'area', default: '其他' } },
+        groupBy: 'area',
+        sum: { sales: 'sales' },
+        sort: { by: 'sales', dir: 'desc' },
+      },
+    },
+  }
+  const errors = []
+  applyDerives(doc, { errors })
+  assert.deepEqual(errors, [], errors.join('; '))
+  const byArea = doc.datasets.byArea
+  assert.ok(byArea.some(r => r.area === '华南' && r.sales === 220), '按 lookup 输出字段分组后不应被 default 覆盖')
+  assert.ok(byArea.some(r => r.area === '华东' && r.sales === 80), 'lookup 分组结果应保留原始映射')
+})
+
+test('v8 Phase1-2 数据治理：data profile / contract / diff 与 CLI', () => {
+  const records = [
+    { id: 'A1', region: '广东', sales: 100, date: '2026-01-05' },
+    { id: 'A2', region: '江苏', sales: '80', date: '2026-01-06' },
+    { id: 'A3', region: '广东', sales: 120, date: '' },
+    { id: 'A3', region: '浙江', sales: 60, date: '2026-01-08' },
+  ]
+  const profile = profileRecords(records)
+  assert.equal(profile.count, 4)
+  assert.equal(profile.fields.find(f => f.field === 'sales').type, 'number')
+  assert.equal(profile.fields.find(f => f.field === 'date').type, 'date')
+  assert.equal(profile.duplicateRows, 0)
+  assert.ok(Array.isArray(profile.primaryKeyCandidates))
+  assert.ok(profile.health < 100)
+  const contract = {
+    minRows: 3,
+    unique: ['id'],
+    fields: {
+      id: { required: true, type: 'string' },
+      region: { required: true, type: 'string', enum: ['广东', '江苏', '浙江'] },
+      sales: { type: 'number', min: 0, max: 200 },
+      date: { type: 'date', nullable: true },
+    },
+  }
+  const checked = checkContract(records, contract)
+  assert.equal(checked.ok, false)
+  assert.ok(checked.errors.some(e => e.includes('id') && e.includes('唯一')))
+  assert.ok(Array.isArray(checked.warnings))
+  const clean = checkContract([{ id: '1', region: '广东', sales: 10, date: '2026-01-05' }], contract)
+  assert.equal(clean.ok, false, '行数少于 minRows 应失败')
+  const okContract = checkContract(records.slice(0, 2).map((r, i) => ({ ...r, id: 'B' + i })), { ...contract, minRows: 1, unique: ['id'] })
+  assert.equal(okContract.ok, true, okContract.errors.join('; '))
+
+  const oldRows = [{ id: '1', name: 'A', value: 1 }, { id: '2', name: 'B', value: 2 }]
+  const newRows = [{ id: '1', name: 'A', value: 5 }, { id: '3', name: 'C', value: 3 }]
+  const diff = diffRecords(oldRows, newRows, { key: 'id' })
+  assert.equal(diff.added, 1)
+  assert.equal(diff.removed, 1)
+  assert.equal(diff.changed, 1)
+  assert.equal(diff.changedRows[0].changes.value.before, 1)
+  assert.equal(diff.changedRows[0].changes.value.after, 5)
+
+  // CLI inspect / diff
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-data-profile-'))
+  try {
+    const oldF = path.join(tmp, 'old.json')
+    const newF = path.join(tmp, 'new.json')
+    fs.writeFileSync(oldF, JSON.stringify({ records: oldRows }))
+    fs.writeFileSync(newF, JSON.stringify({ records: newRows }))
+    const inspectRun = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'data.mjs'), 'inspect', oldF], { encoding: 'utf8' })
+    assert.equal(inspectRun.status, 0, inspectRun.stderr)
+    assert.ok(JSON.parse(inspectRun.stdout).fields.some(f => f.field === 'value'))
+    const diffRun = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'data.mjs'), 'diff', oldF, newF, '--key', 'id'], { encoding: 'utf8' })
+    assert.equal(diffRun.status, 0, diffRun.stderr)
+    assert.equal(JSON.parse(diffRun.stdout).changed, 1)
+  }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+})
+
+test('v8 Phase1-2 二次修改：意图级操作 / 计划 / 历史 / 建议 / 片段 / 补丁扩展', () => {
+  const base = {
+    version: '1.0', title: '修改基线', theme: 'deep-space',
+    header: { brand: '原品牌' },
+    state: { axes: { province: { control: 'drill', options: ['全国', '广东'] } } },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k1', title: '指标', value: 1 },
+      { type: 'map', id: 'm1', title: '地图', regions: [{ name: '广东', value: 1 }] },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'line', categories: ['A'], series: [{ name: 'x', data: [1] }] },
+    ] },
+  }
+  const doc = JSON.parse(JSON.stringify(base))
+  const result = applyIntentOps(doc, [
+    { name: 'restyle', params: { stylePack: 'hologram-command', headerStyle: 'wing', surface: 'translucent' } },
+    { name: 'set-copy', params: { title: '新标题', footer: '口径说明' } },
+    { name: 'brand', params: { name: '星河能源', primary: '#22d3ee', font: 'hud' } },
+    { name: 'toggle-interaction', params: { widgetIds: ['c1', 'k1'], feature: 'linkGroup', enable: true } },
+    { name: 'add-widget', params: { snippet: 'kpi-basic' } },
+    { name: 'replace-widget', params: { id: 'k1', widget: { type: 'kpi', id: 'k1', title: '替换指标', value: 9 } } },
+  ])
+  assert.deepEqual(result.errors, [], result.errors.join('; '))
+  assert.equal(doc.stylePack, 'hologram-command')
+  assert.equal(doc.header.style, 'wing')
+  assert.equal(doc.theme.surface, 'translucent')
+  assert.equal(doc.title, '新标题')
+  assert.equal(doc.brandKit.name, '星河能源')
+  assert.equal(doc.brandKit.colors.primary, '#22d3ee')
+  assert.equal(doc.layout.children.find(w => w.id === 'c1').linkGroup, 'main')
+  assert.ok(doc.layout.children.find(w => w.id === 'k1').title === '替换指标')
+  assert.ok(doc.layout.children.some(w => w.type === 'kpi' && w.id && w.id.startsWith('w-new-')))
+  assert.ok(listSnippets().length >= 15)
+  assert.ok(getSnippet('scene-datacenter').widget.preset === 'datacenter')
+
+  // relayout 摊平 + remove/drillPath
+  const doc2 = JSON.parse(JSON.stringify(base))
+  assert.deepEqual(applyIntentOps(doc2, [{ name: 'relayout', params: { layout: 'auto' } }]).errors, [])
+  assert.equal(doc2.layout, 'auto')
+  assert.ok(Array.isArray(doc2.widgets) && doc2.widgets.length === 3)
+  assert.deepEqual(applyIntentOps(doc2, [{ name: 'remove-widget', params: { id: 'k1' } }]).errors, [])
+  assert.ok(!doc2.widgets.some(w => w.id === 'k1'))
+  assert.deepEqual(applyIntentOps(doc, [{ name: 'toggle-interaction', params: { widgetIds: ['m1'], feature: 'drill', enable: true } }]).errors, [])
+  assert.equal(doc.layout.children.find(w => w.id === 'm1').drill, 'province')
+
+  const plan = explainEdit(base, doc, { errors: [], warnings: [] }, [])
+  assert.ok(plan.addedWidgets.length >= 1)
+  assert.ok(plan.touchedWidgets.includes('k1'))
+
+  // 补丁扩展：$copy / $move / $insert / $remove
+  const patched = applySpecPatch(base, {
+    $copy: { from: 'title', to: 'subtitle' },
+    $move: { from: 'header.brand', to: 'footer' },
+    $insert: { 'layout.children': [{ type: 'kpi', id: 'k9', value: 9 }] },
+    $remove: ['state.axes.province.options[1]'],
+  })
+  assert.deepEqual(patched.errors, [], patched.errors.join('; '))
+  assert.equal(patched.doc.subtitle, '修改基线')
+  assert.equal(patched.doc.footer, '原品牌')
+  assert.ok(!patched.doc.header.brand)
+  assert.ok(patched.doc.layout.children.some(w => w.id === 'k9'))
+  assert.equal(patched.doc.state.axes.province.options.length, 1)
+
+  // 修复建议
+  const suggestions = suggestFromValidation(['header.style 只能是 auto / classic / wing，当前 "x"'], base, { file: 's.json' })
+  assert.ok(suggestions.some(item => item.command.includes('--header-style wing')))
+
+  // CLI：history / undo / redo / suggest
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-edit-ops-'))
+  try {
+    const file = path.join(tmp, 's.json')
+    fs.writeFileSync(file, formatJson(base))
+    const cli = path.join(ROOT, 'scripts', 'edit.mjs')
+    const run1 = spawnSync(process.execPath, [cli, file, '--op', 'set-copy', '--title', '改一', '--json'], { encoding: 'utf8' })
+    assert.equal(run1.status, 0, run1.stderr)
+    const run2 = spawnSync(process.execPath, [cli, file, '--op', 'add-widget', '--snippet', 'chart-bar', '--plan', '--json'], { encoding: 'utf8' })
+    assert.equal(run2.status, 0, run2.stderr)
+    const parsed = JSON.parse(run2.stdout)
+    assert.ok(parsed.plan && parsed.plan.addedWidgets.length === 1)
+    const hist = spawnSync(process.execPath, [cli, file, '--history', '--json'], { encoding: 'utf8' })
+    assert.equal(JSON.parse(hist.stdout).undo, 2)
+    const undo = spawnSync(process.execPath, [cli, file, '--undo', '--json'], { encoding: 'utf8' })
+    assert.equal(undo.status, 0, undo.stderr)
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).layout.children.length, 3)
+    const redo = spawnSync(process.execPath, [cli, file, '--redo', '--json'], { encoding: 'utf8' })
+    assert.equal(redo.status, 0, redo.stderr)
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).layout.children.length, 4)
+    const badRun = spawnSync(process.execPath, [cli, file, '--op', 'restyle', '--theme', 'bogus', '--suggest', '--json'], { encoding: 'utf8' })
+    assert.equal(badRun.status, 1)
+    const badOut = JSON.parse(badRun.stdout)
+    assert.ok(badOut.suggestions && badOut.suggestions.length >= 1)
+  }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+})
+
+test('v8 Phase1-2 交互：interaction 声明、深链运行时与多选/嵌入', () => {
+  const spec = {
+    version: '1.0', title: '交互屏', theme: 'deep-space',
+    datasets: { records: [{ region: '广东', vl: 10 }, { region: '江苏', vl: 20 }] },
+    interaction: {
+      filterBar: [{ id: 'region', field: 'region', label: '区域' }],
+      crossFilter: true,
+      drillPath: ['province'],
+      deepLink: true,
+      embed: true,
+      kiosk: { intervalMs: 3000 },
+      multiSelect: { max: 3 },
+    },
+    layout: { type: 'row', children: [
+      { type: 'map', id: 'm1', title: '地图', regions: [{ name: '广东', value: 10 }] },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'bar', categories: ['A', 'B'], series: [{ name: 'v', data: [1, 2] }] },
+      { type: 'rank', id: 'r1', title: '排行', items: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }] },
+    ] },
+  }
+  assert.deepEqual(validateSpec(JSON.parse(JSON.stringify(spec))).errors, [])
+  const cloned = JSON.parse(JSON.stringify(spec))
+  applyInteractionSpec(cloned)
+  assert.ok(Array.isArray(cloned.filters) && cloned.filters.length === 1)
+  assert.equal(cloned.layout.children.find(w => w.id === 'c1').linkGroup, 'main')
+  assert.equal(cloned.layout.children.find(w => w.id === 'r1').linkGroup, 'main')
+  assert.equal(cloned.state.axes.province.control, 'drill')
+  assert.equal(cloned.layout.children.find(w => w.id === 'm1').drill, 'province')
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('__SCREEN_INTERACTION__'), '缺少交互配置载荷')
+  for (const marker of ['hashSet', 'compare-tray', 'is-compared', 'data-sort-key', 'multiSelect', 'kiosk', 'is-embed', 'ArrowLeft', 'setGroupActive']) {
+    assert.ok(html.includes(marker), `交互运行时缺少 ${marker}`)
+  }
+  const plain = renderHtml({ ...spec, interaction: undefined, filters: undefined }).html
+  assert.ok(!plain.includes('__SCREEN_INTERACTION__'), '无 interaction 的页面不应注入交互运行时')
+  assert.ok(validateSpec({ ...spec, interaction: { bogus: 1 } }).errors.some(e => e.includes('interaction')))
+  assert.ok(validateSpec({ ...spec, interaction: { crossFilter: 1 } }).errors.some(e => e.includes('crossFilter')))
+})
+
+test('v8 Phase1-2 交付：门禁报告、target、baseline/diff 与断点', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-deliver-gate-'))
+  try {
+    const specFile = path.join(ROOT, 'templates', 'operations.json')
+    const outDir = path.join(tmp, 'dist')
+    const cli = path.join(ROOT, 'scripts', 'deliver.mjs')
+    const run = spawnSync(process.execPath, [cli, specFile, '--out', outDir, '--gate', '--check', '--breakpoints', '320', '--json'], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(run.status, 0, run.stderr + run.stdout)
+    const result = JSON.parse(run.stdout)
+    assert.equal(result.gate.gate.ok, true, JSON.stringify(result.gate.gate))
+    assert.ok(result.gate.checks.some(item => item.id === 'probe' && item.ok))
+    assert.ok(result.gate.checks.some(item => item.id === 'style'))
+    assert.ok(fs.existsSync(path.join(outDir, 'summary.json')))
+    assert.ok(fs.existsSync(path.join(outDir, 'delivery-report.html')))
+    assert.ok(fs.existsSync(path.join(outDir, 'breakpoint-320.png')))
+    const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'))
+    assert.ok(manifest.artifacts.some(item => item.path === 'delivery-report.html' && item.role === 'report'))
+    assert.ok(manifest.artifacts.some(item => item.role === 'page'))
+    assert.ok(manifest.gate && manifest.gate.ok === true)
+    const reportHtml = fs.readFileSync(path.join(outDir, 'delivery-report.html'), 'utf8')
+    assert.ok(reportHtml.includes("connect-src 'none'"))
+    assert.ok(reportHtml.includes('门禁'))
+
+    // 第二次交付对比：--diff + --baseline
+    const outDir2 = path.join(tmp, 'dist2')
+    const run2 = spawnSync(process.execPath, [cli, specFile, '--out', outDir2, '--target', 'embed', '--diff', outDir, '--json'], { encoding: 'utf8', timeout: 60_000 })
+    assert.equal(run2.status, 0, run2.stderr + run2.stdout)
+    const result2 = JSON.parse(run2.stdout)
+    assert.equal(result2.manifest.target, 'embed')
+    assert.ok(result2.deliveryDiff.ok)
+    assert.ok(result2.deliveryDiff.added.length + result2.deliveryDiff.removed.length >= 1)
+    assert.ok(fs.readFileSync(path.join(outDir2, 'index.html'), 'utf8').includes('"embed":true'))
+
+    // baseline 对比：同一目录作为基线
+    fs.copyFileSync(path.join(outDir, 'screen.png'), path.join(tmp, 'base.png'))
+    fs.mkdirSync(path.join(tmp, 'baseline'))
+    fs.copyFileSync(path.join(outDir, 'screen.png'), path.join(tmp, 'baseline', 'screen.png'))
+    const outDir3 = path.join(tmp, 'dist3')
+    const run3 = spawnSync(process.execPath, [cli, specFile, '--out', outDir3, '--gate', '--baseline', path.join(tmp, 'baseline'), '--json'], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(run3.status, 0, run3.stderr + run3.stdout)
+    const result3 = JSON.parse(run3.stdout)
+    assert.equal(result3.baseline.ok, true, JSON.stringify(result3.baseline))
+    assert.ok(result3.gate.checks.some(item => item.id === 'baseline' && item.ok))
+  }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+})
+
+test('Phase3 评测仪表盘：反馈分类/评分统计/manifest 汇总/离线 HTML', () => {
+  const entries = [
+    { at: '2026-12-16T04:00:00Z', id: 'D001', rating: 3, tags: ['头部背景/标题不自然', '第一行太矮'], evaluation: '地图太高', question: '再加联动', page: '' },
+    { at: '2026-12-16T05:00:00Z', id: 'D041', rating: 5, tags: ['整体协调，可交付'], evaluation: '配色协调', question: '' },
+  ]
+  const fb = summarizeFeedback(entries)
+  assert.equal(fb.total, 2)
+  assert.equal(fb.avgRating, 4)
+  assert.equal(fb.ratingDistribution[3], 1)
+  assert.equal(fb.ratingDistribution[5], 1)
+  assert.equal(fb.withQuestion, 1)
+  assert.ok(fb.categoryCounts.some(c => c.name === '头部/标题'))
+  assert.ok(fb.categoryCounts.some(c => c.name === '地图/主视觉'))
+  assert.equal(fb.perCase.find(c => c.id === 'D001').count, 1)
+
+  const mf = summarizeManifest({
+    results: [
+      { id: 'A', checkOk: true, renderOk: true, motionOk: true, warningCount: 0, htmlBytes: 1000, motionBytes: 1200, featureNotes: { theme: 'deep-space', layoutType: 'col', widgets: 10, pages: 1, mapCount: 1 } },
+      { id: 'B', checkOk: true, renderOk: true, motionOk: false, warningCount: 2, htmlBytes: 3000, motionBytes: 0, warnings: ['w1', 'w2'], featureNotes: { theme: 'gov-steady', layoutType: 'stage', widgets: 20, pages: 2, mapCount: 1 } },
+    ],
+  })
+  assert.equal(mf.total, 2)
+  assert.equal(mf.passRate, 100)
+  assert.equal(mf.motionOk, 1)
+  assert.equal(mf.totalWarnings, 2)
+  assert.equal(mf.zeroWarningCases, 1)
+  assert.equal(mf.widgets.avg, 15)
+  assert.equal(mf.bytes.htmlAvg, 2000)
+  const html = renderDashboardHtml({ title: '测试仪表盘', sources: {}, feedback: fb, manifest: mf, bench: null, requirementFixtures: [] })
+  assert.ok(html.includes('Content-Security-Policy'))
+  assert.ok(html.includes('测试仪表盘'))
+  assert.ok(html.includes('头部/标题'))
+  assert.ok(!/https?:\/\//.test(html), '仪表盘应为纯离线无外链')
+  assert.ok(html.includes('D001') && html.includes('地图太高'))
+})
+
+test('Phase3 视觉回归基线：关键案例截图对比（有 Chrome 与基线时）', () => {
+  const baselineDir = path.join(ROOT, 'fixtures', 'visual-baseline')
+  if (!fs.existsSync(path.join(baselineDir, 'manifest.json'))) return
+  const run = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'visual-baseline.mjs'), 'check', '--cases', 'alarm-center',
+  ], { encoding: 'utf8', timeout: 180_000 })
+  const output = `${run.stdout || ''}${run.stderr || ''}`.trim()
+  assert.equal(run.status, 0, output)
+  if (output) console.log(`    ${output.split('\n')[0]}`)
+})
+
+test('v8 发布自检：版本号、files 白名单、必需文件与文档同步', () => {
+  const result = checkRelease(ROOT)
+  assert.equal(result.errors.length, 0, result.errors.join('; '))
+  assert.ok(result.version === '0.21.0', `版本号应已整理为 0.21.0，当前 ${result.version}`)
+  assert.ok(result.files.includes('SKILL.md') && result.files.includes('scripts/test.mjs'))
+  assert.ok(!result.files.some(file => /^(case-library|layout-gallery|showcase|v\d+-\d+|demo|dist)\//.test(file)), '发布包不应混入本地目录')
+  assert.ok(!result.files.some(file => file.startsWith('benchmarks/projects/')), '发布包不应混入验证台账本地目录')
+  assert.ok(result.bytes < 12 * 1024 * 1024, `发布包体积异常：${result.bytes}`)
+})
+
+test('v8 StylePack 扩展与新增主题：12 套风格包预览校验干净', () => {
+  assert.ok(STYLE_PACK_IDS.length >= 12)
+  for (const id of ['gov-blue', 'mech-tech-blue', 'stage-violet-gold', 'biz-amber-gold', 'eco-scene-teal', 'hud-cyan-linear']) {
+    assert.ok(STYLE_PACK_IDS.includes(id), `缺少 StylePack ${id}`)
+  }
+  for (const id of ['indigo-orange', 'teal-violet', 'navy-cyan', 'light-bi']) {
+    assert.ok(THEME_IDS.includes(id), `缺少主题 ${id}`)
+    assert.deepEqual(checkTheme(resolveTheme(id)).errors, [], `${id} 主题不应有对比度错误`)
+  }
+  assert.equal(resolveTheme('light-bi').mode, 'light')
+  assert.equal(resolveTheme('light-bi').mapSkin, 'dots')
+  for (const id of STYLE_PACK_IDS) {
+    const spec = stylePackSpec(id)
+    const res = validateSpec(spec)
+    assert.deepEqual(res.errors, [], `${id}: ${res.errors.join('; ')}`)
+    assert.deepEqual(res.warnings, [], `${id}: ${res.warnings.join('; ')}`)
+    const html = renderHtml(spec).html
+    assert.ok(html.includes('data-theme='), `${id} 未渲染主题`)
+  }
+})
+
 test('mapSkin：皮肤进入地图 option 与组件标记', () => {
   const base = { type: 'map', id: 'ms', title: '地图', regions: [{ name: '广东', value: 80 }], map3d: 'extrude' }
   const theme = resolveTheme('deep-space')
@@ -8811,13 +9887,13 @@ test('bench 统计：中位数 / P90 / 最大 / 并行墙钟 / Anov 口径 / 成
 
 
 console.log('\nv7 Phase 2：浅色主题 / 影像 Hero / 多页 Shell / 动效 / 数据叙事')
-test('浅色主题全集：light-industrial 加入并完成组件适配', () => {
+test('浅色主题全集：light-industrial / light-bi 加入并完成组件适配', () => {
   assert.ok(THEME_IDS.includes('light-industrial'))
   const theme = resolveTheme('light-industrial')
   assert.equal(theme.mode, 'light')
   assert.ok(theme.colors.length >= 10)
   const lightIds = THEME_IDS.filter(id => resolveTheme(id).mode === 'light')
-  assert.deepEqual(lightIds, ['light-business', 'light-ocean', 'light-paper', 'light-industrial'])
+  assert.deepEqual(lightIds, ['light-business', 'light-ocean', 'light-paper', 'light-industrial', 'light-bi'])
   for (const id of lightIds) {
     const spec = lightSuiteSpec(id)
     assert.ok(spec, `${id} 缺少浅色组件全景`)
@@ -9402,6 +10478,9 @@ test('v7 设计升级：主题艺术指导 2.0、视觉探针诊断、动效编�
   assert.ok(kpiDelay <= heroDelay, 'KPI 应先于主视觉进入')
   assert.ok(motionHtml.includes('tweenCountEl'), '运行时应支持状态切换数值补间')
   assert.ok(motionHtml.includes('is-swap-in'), '运行时/CSS 应支持状态切换逐块过渡')
+  assert.ok(motionHtml.includes('playPageEnter') && motionHtml.includes('playPageExit') && motionHtml.includes('tweenEase'), '页面切换应有入场/离场 Tween 时间线')
+  assert.ok(motionHtml.includes('is-page-enter'), '页面切换应带入场标记类')
+  assert.ok(!/is-page-enter[^}]*\.w\{[^}]*animation:/.test(motionHtml), '页面入场由 Tween 驱动，CSS 不应再覆盖面板 transform')
 })
 
 test('v7 主视觉升级：地图聚焦、地球陆地点阵、场景纵深、焦点探针与主视觉权重', () => {

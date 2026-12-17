@@ -25,7 +25,7 @@ function Status(node, rect, ctx) {
       + `<div class="status-detail">${esc(item.detail || label)}</div>`
       + '</div>'
   }).join('')
-  return panel(node, rect, `<div class="status-grid${sparse ? ' is-sparse' : ''}" style="--cols:${cols}">${cards}</div>`, ctx, { className: 'w-status' })
+  return panel(node, rect, `<div class="status-grid${sparse ? ' is-sparse' : ''}" style="--cols:${cols}">${cards}</div>`, ctx, { className: 'w-status', linkGroup: node.linkGroup })
 }
 
 export default {

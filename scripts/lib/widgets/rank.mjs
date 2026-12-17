@@ -42,7 +42,8 @@ function Rank(node, rect, ctx) {
       const drill = node.drill && canDrillTo(targets, item.name)
         ? ` data-drill-axis="${esc(node.drill)}" data-drill-value="${esc(item.name)}" tabindex="0" role="button" aria-label="下钻到 ${esc(item.name)}"`
         : ''
-      return `<div class="rank-row"${drill}>`
+      const linkKey = node.linkGroup ? ` data-link-key="${esc(item.name)}"` : ''
+      return `<div class="rank-row"${linkKey}${drill}>`
         + `<span class="rank-no${badge}">${offset + i + 1}</span>`
         // 名称列窄时会省略号截断，title 让悬停仍能看到全名
         + `<span class="rank-name" title="${esc(item.name)}">${esc(item.name)}</span>`
@@ -70,7 +71,7 @@ function Rank(node, rect, ctx) {
     }).join('')}</div>`
     return panel(node, rect, body, ctx, { className: 'w-rank w-rank-groups' })
   }
-  return panel(node, rect, `<div class="rank${sparse ? ' is-sparse' : ''}">${rowsFor(node.items)}</div>`, ctx, { className: 'w-rank' })
+  return panel(node, rect, `<div class="rank${sparse ? ' is-sparse' : ''}">${rowsFor(node.items)}</div>`, ctx, { className: 'w-rank', linkGroup: node.linkGroup })
 }
 
 export default {

@@ -29,6 +29,9 @@ node bin/screen-gen.mjs dev examples/alarm-center.json --out dist --port 8080
 node bin/screen-gen.mjs serve examples/alarm-center.json --out dist --live --source <url|file|api> --interval 60
 node bin/screen-gen.mjs live examples/alarm-center.json --out dist --source data.json --once
 node bin/screen-gen.mjs verify examples/alarm-center.json --data data.json --audit-source data.md --out dist [--screenshot]
+node scripts/style-eval.mjs --spec examples/flagship-command.json --out eval.json --md eval.md
+node scripts/style-eval.mjs --spec examples/flagship-command.json --packs all --blind --out blind.json
+node scripts/release-check.mjs
 node bin/screen-gen.mjs plan requirements.md --out docs/plan   # numbered sections → page plan + requirements draft
 node bin/screen-gen.mjs plan 01-需求.md 02-详设.md --design-doc --out docs/plan   # FR 表 + 组件绑定表 → requirements-map
 node bin/screen-gen.mjs data raw.csv --out data.json

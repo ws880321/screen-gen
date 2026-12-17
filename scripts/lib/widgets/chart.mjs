@@ -5,7 +5,49 @@ import { MONTHS, ZONES, int, seriesValues } from '../demo-shared.mjs'
 import { isBlank, isNumericLike } from '../numbers.mjs'
 import { attr, chartEl, esc, formatNum, panel } from './shared.mjs'
 
+function LocalStateChart(node, rect, ctx) {
+  const local = node.localState
+  const options = (Array.isArray(local.options) ? local.options : []).filter(opt => opt && opt.value)
+  if (!options.length) return null
+  const defaultValue = options.some(opt => opt.value === local.default) ? local.default : options[0].value
+  const showTabs = local.tabs !== false
+  const backLabel = local.backLabel || '返回'
+  const chartH = Math.max(90, rect.h - 30)
+  const tabs = []
+  const panes = []
+  options.forEach((opt, idx) => {
+    const merged = { ...node, ...(opt.widget && typeof opt.widget === 'object' ? opt.widget : {}) }
+    delete merged.localState
+    delete merged.bind
+    const kind = resolveChartKind(merged)
+    const view = merged.kind === kind ? merged : { ...merged, kind }
+    const option = buildChartOption(view, ctx.theme, { w: rect.w, h: chartH })
+    const el = `chart-${node.id}__ls_${idx}`
+    const meta = merged.stateAxis ? { stateAxis: merged.stateAxis } : undefined
+    ctx.charts.push(meta ? { el, option, ...meta } : { el, option })
+    const active = opt.value === defaultValue
+    const label = opt.label || opt.value
+    if (showTabs) {
+      tabs.push(`<button type="button" class="local-state-tab${active ? ' is-active' : ''}" data-ls-go="${attr(opt.value)}" aria-pressed="${active}">${esc(label)}</button>`)
+    }
+    const triggers = opt.triggers && typeof opt.triggers === 'object' && !Array.isArray(opt.triggers)
+      ? ` data-ls-triggers="${attr(JSON.stringify(opt.triggers))}"`
+      : ''
+    panes.push(`<div class="local-state-pane${active ? ' is-active' : ''}" data-ls-pane="${attr(opt.value)}" aria-hidden="${!active}"${triggers}>`
+      + `<div class="echart" id="${attr(el)}" role="img" aria-label="${attr(merged.title || label || node.title || '图表')}"></div>`
+      + '</div>')
+  })
+  const back = `<button type="button" class="local-state-back" data-ls-back${defaultValue === options[0].value ? '' : ''}${' hidden'}>${esc(backLabel)}</button>`
+  const bar = `<div class="local-state-bar">${showTabs ? `<div class="local-state-tabs" role="group" aria-label="${attr(node.title || local.name || '面板视图')}">${tabs.join('')}</div>` : ''}${back}</div>`
+  const body = `<div class="local-state" data-ls-default="${attr(defaultValue)}" data-ls-active="${attr(defaultValue)}">${bar}<div class="local-state-panes">${panes.join('')}</div></div>`
+  return panel(node, rect, body, ctx, { className: 'w-chart', linkGroup: node.linkGroup })
+}
+
 function Chart(node, rect, ctx) {
+  if (node.localState && Array.isArray(node.localState.options) && node.localState.options.length) {
+    const local = LocalStateChart(node, rect, ctx)
+    if (local) return local
+  }
   const kind = resolveChartKind(node)
   const view = node.kind === kind ? node : { ...node, kind }
   if (kind === 'pie' || kind === 'donut') return Pie(view, rect, ctx)

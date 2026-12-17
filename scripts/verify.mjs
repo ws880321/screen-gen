@@ -86,6 +86,7 @@ function usage() {
   --patch <file>         spec 补丁（$set / $unset / 数组按 id 合并），优先级最高
   --out <dir>            输出目录（默认 ./dist）
   --requirements <file>  需求门禁：需求清单每条 must 必须完全覆盖，否则拒绝交付
+  --source-prd <file>    源 PRD 章节覆盖：校验每个叶子编号章节都被需求清单映射
   --requirements-out <file>  覆盖度产物 coverage.json（兼容 screen-score）
   --requirements-md <file>   覆盖度报告 report.md
   --audit-source <file>  原始数据文件（也可写在 spec.audit.source）
@@ -107,6 +108,7 @@ function parseArgs(argv) {
     patchFile: null,
     outDir: 'dist',
     requirementsFile: null,
+    sourcePrdFile: null,
     requirementsOut: null,
     requirementsMd: null,
     auditSourceFile: null,
@@ -132,6 +134,7 @@ function parseArgs(argv) {
       case '--patch': opts.patchFile = value('--patch'); break
       case '--out': opts.outDir = value('--out'); break
       case '--requirements': opts.requirementsFile = value('--requirements'); break
+      case '--source-prd': opts.sourcePrdFile = value('--source-prd'); break
       case '--requirements-out': opts.requirementsOut = value('--requirements-out'); break
       case '--requirements-md': opts.requirementsMd = value('--requirements-md'); break
       case '--audit-source': opts.auditSourceFile = value('--audit-source'); break
@@ -264,6 +267,10 @@ function main() {
     console.error('--requirements-out / --requirements-md 需要同时提供 --requirements')
     process.exit(2)
   }
+  if (opts.sourcePrdFile && !opts.requirementsFile) {
+    console.error('--source-prd 需要同时提供 --requirements')
+    process.exit(2)
+  }
   if (!fs.existsSync(path.resolve(opts.input))) {
     console.error(`找不到 spec：${path.resolve(opts.input)}`)
     process.exit(2)
@@ -297,7 +304,9 @@ function main() {
   if (opts.requirementsFile) {
     try {
       const gateSpec = specPatch ? applySpecPatch(spec, specPatch).doc : spec
-      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data })
+      let sourceText = null
+      if (opts.sourcePrdFile) sourceText = fs.readFileSync(path.resolve(opts.sourcePrdFile), 'utf8')
+      requirements = evaluateRequirements(gateSpec, loadRequirements(path.resolve(opts.requirementsFile)), { data, sourceText, sourceFile: opts.sourcePrdFile || '' })
     }
     catch (e) {
       console.error(e.message)

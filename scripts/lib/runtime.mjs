@@ -304,6 +304,9 @@ function bootScreen(options) {
     var ops = stateKey && payload && payload.states[stateKey]
       && payload.states[stateKey].charts
       && payload.states[stateKey].charts[elId];
+    if (typeof ops === 'string' && ops.charAt(0) === '@' && payload && Array.isArray(payload.chartPool)) {
+      ops = payload.chartPool[Number(ops.slice(1))];
+    }
     if (Array.isArray(ops)) {
       for (var i = 0; i < ops.length; i += 1) {
         var op = ops[i];
@@ -600,6 +603,99 @@ function bootScreen(options) {
     refreshTiles(elId);
   }
 
+  function localStateRoots(scope) {
+    var out = [];
+    if (!scope) return out;
+    if (scope.closest) {
+      var own = scope.closest('.local-state');
+      if (own) out.push(own);
+    }
+    if (scope.querySelectorAll) {
+      var list = scope.querySelectorAll('.local-state');
+      for (var i = 0; i < list.length; i += 1) {
+        if (out.indexOf(list[i]) < 0) out.push(list[i]);
+      }
+    }
+    return out;
+  }
+
+  function setLocalState(rootEl, value) {
+    if (!rootEl) return;
+    var panes = rootEl.querySelectorAll('[data-ls-pane]');
+    var found = false;
+    for (var i = 0; i < panes.length; i += 1) {
+      if (panes[i].getAttribute('data-ls-pane') === String(value)) { found = true; break; }
+    }
+    if (!found) return;
+    rootEl.setAttribute('data-ls-active', String(value));
+    var def = rootEl.getAttribute('data-ls-default');
+    for (var p = 0; p < panes.length; p += 1) {
+      var on = panes[p].getAttribute('data-ls-pane') === String(value);
+      panes[p].classList.toggle('is-active', on);
+      panes[p].setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (on) {
+        var chartNode = panes[p].querySelector('.echart');
+        if (chartNode) {
+          var inst = window.__SCREEN_GET_CHART__ ? window.__SCREEN_GET_CHART__(chartNode.id) : null;
+          if (inst && inst.resize) { try { inst.resize(); } catch (err) { /* ignore */ } }
+        }
+      }
+    }
+    var buttons = rootEl.querySelectorAll('[data-ls-go]');
+    for (var b = 0; b < buttons.length; b += 1) {
+      var active = buttons[b].getAttribute('data-ls-go') === String(value);
+      buttons[b].classList.toggle('is-active', active);
+      buttons[b].setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    var back = rootEl.querySelector('[data-ls-back]');
+    if (back) back.hidden = String(value) === String(def);
+  }
+
+  function bindLocalStateCharts(rootEl) {
+    var panes = rootEl.querySelectorAll('[data-ls-pane][data-ls-triggers]');
+    for (var i = 0; i < panes.length; i += 1) {
+      var pane = panes[i];
+      if (pane.__lsChartBound) continue;
+      var chartNode = pane.querySelector('.echart');
+      if (!chartNode) continue;
+      var inst = window.__SCREEN_GET_CHART__ ? window.__SCREEN_GET_CHART__(chartNode.id) : null;
+      if (!inst) continue;
+      pane.__lsChartBound = true;
+      (function (paneEl, chartInst) {
+        var triggers = {};
+        try { triggers = JSON.parse(paneEl.getAttribute('data-ls-triggers') || '{}'); } catch (err) { triggers = {}; }
+        chartInst.on('click', function (params) {
+          var name = params && params.name;
+          if (name === undefined || name === null) return;
+          var target = triggers[String(name)];
+          if (target) setLocalState(rootEl, target);
+        });
+      })(pane, inst);
+    }
+  }
+
+  function initLocalStates(scope) {
+    var roots = localStateRoots(scope || doc);
+    for (var i = 0; i < roots.length; i += 1) {
+      var rootEl = roots[i];
+      if (!rootEl.__lsBound) {
+        rootEl.__lsBound = true;
+        (function (boundRoot) {
+          boundRoot.addEventListener('click', function (event) {
+            var target = event.target;
+            var go = target && target.closest ? target.closest('[data-ls-go]') : null;
+            if (go && boundRoot.contains(go)) { setLocalState(boundRoot, go.getAttribute('data-ls-go')); return; }
+            var back = target && target.closest ? target.closest('[data-ls-back]') : null;
+            if (back && boundRoot.contains(back)) setLocalState(boundRoot, boundRoot.getAttribute('data-ls-default'));
+          });
+        })(rootEl);
+        var active = rootEl.getAttribute('data-ls-active') || rootEl.getAttribute('data-ls-default');
+        if (active) setLocalState(rootEl, active);
+      }
+      bindLocalStateCharts(rootEl);
+    }
+  }
+
   function initChart(elId, stateKey, presetOption) {
     var el = doc.getElementById(elId);
     if (!el || !echarts) return null;
@@ -620,6 +716,7 @@ function bootScreen(options) {
       bindChartState(elId, inst);
       bindMapHover(inst);
       bindChartLink(el, inst);
+      initLocalStates(el);
       return inst;
     }
     catch (err) {
@@ -1037,6 +1134,7 @@ function bootScreen(options) {
 
   if (!payload) {
     chartList.forEach(function (item) { initChart(item.el); });
+    initLocalStates(doc);
     if (stage) animateCounts(stage);
     var staticDirector = window.__SCREEN_DIRECTOR__ || null;
     if (staticDirector) {
@@ -1224,6 +1322,7 @@ function bootScreen(options) {
   var currentLayout = [];
   var applySeq = 0;
   var stateSwapTimer = null;
+  var pageEnterTimer = null;
 
   // 整块换布局：组件集合变化时只能重建容器，逐组件 diff 无法删除多出来的节点
   function swapLayout(ids, state) {
@@ -1272,12 +1371,271 @@ function bootScreen(options) {
     raf(frame);
   }
 
+  /* ---------------- 轻量 Tween：页面进出场时间线（无依赖，参考 GSAP 的 to / stagger / ease） ---------------- */
+  var pageTransitionSeq = 0;
+  var activePanelTween = null;
+
+  function panelRoleOf(el) {
+    var cls = ' ' + String(el.className || '').replace(/  +/g, ' ') + ' ';
+    if (cls.indexOf(' w-kpi ') >= 0 || cls.indexOf(' w-metrics ') >= 0) return 0;
+    if (cls.indexOf(' is-hero ') >= 0 || cls.indexOf(' w-hero ') >= 0 || cls.indexOf(' w-map ') >= 0 ||
+      cls.indexOf(' w-globe ') >= 0 || cls.indexOf(' w-scene ') >= 0 || cls.indexOf(' w-figure ') >= 0) return 1;
+    return 2;
+  }
+
+  function tweenEase(ease, t) {
+    if (ease === 'inQuad') return t * t;
+    if (ease === 'inCubic') return t * t * t;
+    if (ease === 'power3Out') return 1 - Math.pow(1 - t, 3);
+    if (ease === 'expoOut') return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+    return 1 - Math.pow(1 - t, 4);
+  }
+
+  function tweenWrite(el, st) {
+    if (!el || !el.style) return;
+    if (st.o !== undefined) el.style.opacity = String(st.o);
+    if (st.x !== undefined || st.y !== undefined || st.s !== undefined) {
+      el.style.transform = 'translate3d(' + (st.x || 0) + 'px,' + (st.y || 0) + 'px,0)' +
+        (st.s !== undefined ? ' scale(' + st.s + ')' : '');
+    }
+  }
+
+  function tweenClearStyles(tracks) {
+    for (var i = 0; i < tracks.length; i += 1) {
+      var el = tracks[i].el;
+      if (!el || !el.style) continue;
+      el.style.opacity = '';
+      el.style.transform = '';
+    }
+  }
+
+  function cancelPanelTween(restore) {
+    if (!activePanelTween) return;
+    var cur = activePanelTween;
+    activePanelTween = null;
+    if (cur.caf) { try { cur.caf(); } catch (err) { /* ignore */ } }
+    if (restore !== false) tweenClearStyles(cur.tracks);
+  }
+
+  function runPanelTween(tracks, options) {
+    cancelPanelTween(true);
+    var opts = options || {};
+    if (!tracks.length) {
+      if (opts.onComplete) opts.onComplete();
+      return;
+    }
+    var raf = window.requestAnimationFrame || function (fn) { return setTimeout(function () { fn(Date.now()); }, 16); };
+    var caf = window.cancelAnimationFrame || clearTimeout;
+    var state = { tracks: tracks, raf: 0, timer: 0, caf: null };
+    state.caf = function () { caf(state.raf); clearTimeout(state.timer); };
+    activePanelTween = state;
+    for (var ti = 0; ti < tracks.length; ti += 1) tweenWrite(tracks[ti].el, tracks[ti].from);
+    var start = null;
+    var startWall = Date.now();
+    var frameCount = 0;
+    var total = 0;
+    for (var tt = 0; tt < tracks.length; tt += 1) {
+      var tEnd = (tracks[tt].delay || 0) + tracks[tt].duration;
+      if (tEnd > total) total = tEnd;
+    }
+    var finished = false;
+    function finishTween() {
+      if (finished || activePanelTween !== state) return;
+      finished = true;
+      if (window.cancelAnimationFrame) { try { caf(state.raf); } catch (err) { /* ignore */ } }
+      else clearTimeout(state.raf);
+      clearTimeout(state.timer);
+      for (var fi = 0; fi < tracks.length; fi += 1) tweenWrite(tracks[fi].el, tracks[fi].to);
+      activePanelTween = null;
+      if (!opts.keep) tweenClearStyles(tracks);
+      if (opts.onComplete) opts.onComplete();
+    }
+    // 后台标签页 / headless 虚拟时间下 rAF 可能不推进：用定时器兜底收尾
+    state.timer = setTimeout(finishTween, total + 40);
+    function frame(now) {
+      if (activePanelTween !== state) return;
+      frameCount += 1;
+      if (typeof now !== 'number' || !isFinite(now)) now = Date.now();
+      if (start === null) start = now;
+      var elapsed = Math.max(now - start, Date.now() - startWall);
+      // 无头/后台环境下 rAF 时间戳与系统时钟都可能被冻结：连续多帧没有时间推进时按完成收尾，避免死循环
+      if (frameCount > 90 && elapsed < 1) elapsed = total;
+      var pending = false;
+      for (var i = 0; i < tracks.length; i += 1) {
+        var tr = tracks[i];
+        var local = tr.duration > 0 ? (elapsed - (tr.delay || 0)) / tr.duration : 1;
+        if (local <= 0) { tweenWrite(tr.el, tr.from); pending = true; continue; }
+        if (local >= 1) { tweenWrite(tr.el, tr.to); continue; }
+        pending = true;
+        var k = tweenEase(tr.ease || 'power4Out', local);
+        var fo = tr.from.o !== undefined ? tr.from.o : 1;
+        var to = tr.to.o !== undefined ? tr.to.o : fo;
+        var fx = tr.from.x !== undefined ? tr.from.x : 0;
+        var tx = tr.to.x !== undefined ? tr.to.x : fx;
+        var fy = tr.from.y !== undefined ? tr.from.y : 0;
+        var ty = tr.to.y !== undefined ? tr.to.y : fy;
+        var fs = tr.from.s !== undefined ? tr.from.s : 1;
+        var ts = tr.to.s !== undefined ? tr.to.s : fs;
+        tweenWrite(tr.el, {
+          o: fo + (to - fo) * k,
+          x: fx + (tx - fx) * k,
+          y: fy + (ty - fy) * k,
+          s: fs + (ts - fs) * k
+        });
+      }
+      if (pending) state.raf = raf(frame);
+      else finishTween();
+    }
+    state.raf = raf(frame);
+  }
+
+  function syncAxisControls() {
+    payload.axes.forEach(function (axis) {
+      var value = values[axis.name];
+      var btns = doc.querySelectorAll('[data-axis="' + axis.name + '"][data-value]');
+      for (var b = 0; b < btns.length; b += 1) {
+        var on = String(btns[b].getAttribute('data-value')) === String(value);
+        btns[b].classList.toggle('is-active', on);
+        btns[b].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      var sels = doc.querySelectorAll('select[data-axis="' + axis.name + '"]');
+      for (var s = 0; s < sels.length; s += 1) {
+        if (String(sels[s].value) !== String(value)) sels[s].value = value;
+      }
+    });
+  }
+
+  function pageHeaderNodes() {
+    var out = [];
+    var h1 = doc.querySelector('.screen-header .title-wrap h1');
+    if (h1) out.push(h1);
+    var p = doc.querySelector('.screen-header .title-wrap p');
+    if (p) out.push(p);
+    var huds = doc.querySelectorAll('.screen-header .hud');
+    for (var i = 0; i < huds.length; i += 1) out.push(huds[i]);
+    return out;
+  }
+
+  function pageDirectionOf(opts) {
+    if (!opts || !opts.axis || opts.fromValue === undefined || opts.toValue === undefined) return 0;
+    var axis = axisByName[opts.axis];
+    if (!axis || !axis.values) return 0;
+    var fromIdx = -1;
+    var toIdx = -1;
+    for (var i = 0; i < axis.values.length; i += 1) {
+      if (String(axis.values[i]) === String(opts.fromValue)) fromIdx = i;
+      if (String(axis.values[i]) === String(opts.toValue)) toIdx = i;
+    }
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return 0;
+    return toIdx > fromIdx ? 1 : -1;
+  }
+
+  function playPageExit(nodes, dir, done) {
+    var tracks = [];
+    for (var i = 0; i < nodes.length; i += 1) {
+      tracks.push({
+        el: nodes[i],
+        delay: Math.min(i * 8, 64),
+        duration: 160,
+        ease: 'inCubic',
+        from: { o: 1, x: 0, y: 0, s: 1 },
+        to: dir ? { o: 0, x: -dir * 36, y: 0, s: 0.985 } : { o: 0, x: 0, y: -14, s: 0.985 }
+      });
+    }
+    var hdr = pageHeaderNodes();
+    for (var h = 0; h < hdr.length; h += 1) {
+      tracks.push({
+        el: hdr[h],
+        delay: 0,
+        duration: 150,
+        ease: 'inQuad',
+        from: { o: 1, x: 0, y: 0 },
+        to: { o: 0, x: dir ? -dir * 14 : 0, y: dir ? 0 : -6 }
+      });
+    }
+    runPanelTween(tracks, { keep: true, onComplete: done });
+  }
+
+  function playPageEnter(dir) {
+    if (!stage) return;
+    var nodes = stage.querySelectorAll('.w');
+    var tracks = [];
+    var kpiCount = 0;
+    var otherCount = 0;
+    var maxDelay = 0;
+    for (var i = 0; i < nodes.length; i += 1) {
+      var role = panelRoleOf(nodes[i]);
+      var delay;
+      if (role === 0) { delay = 20 + Math.min(kpiCount * 26, 140); kpiCount += 1; }
+      else if (role === 1) { delay = 70; }
+      else { delay = 110 + Math.min(otherCount * 28, 220); otherCount += 1; }
+      if (delay > maxDelay) maxDelay = delay;
+      tracks.push({
+        el: nodes[i],
+        delay: delay,
+        duration: 520,
+        ease: 'power4Out',
+        from: dir ? { o: 0, x: dir * 42, y: 8, s: 0.988 } : { o: 0, x: 0, y: 24, s: 0.985 },
+        to: { o: 1, x: 0, y: 0, s: 1 }
+      });
+    }
+    var hdr = pageHeaderNodes();
+    for (var h = 0; h < hdr.length; h += 1) {
+      tracks.push({
+        el: hdr[h],
+        delay: h === 0 ? 20 : 40,
+        duration: 440,
+        ease: 'power3Out',
+        from: { o: 0, x: dir ? -dir * 14 : 0, y: dir ? 0 : -8 },
+        to: { o: 1, x: 0, y: 0 }
+      });
+    }
+    runPanelTween(tracks, { keep: false });
+    stage.classList.add('is-page-enter');
+    if (pageEnterTimer) clearTimeout(pageEnterTimer);
+    pageEnterTimer = setTimeout(function () {
+      if (stage) stage.classList.remove('is-page-enter');
+      pageEnterTimer = null;
+    }, maxDelay + 520 + 80);
+  }
+
   function applyState(key, options) {
     var opts2 = options || {};
+    if (!payload.states[key]) key = payload.base;
+    var preState = payload.states[key] || {};
+    var preIds = preState.ids || payload.widgetIds;
+    var preSame = preIds.length === currentLayout.length;
+    if (preSame) {
+      for (var ps = 0; ps < preIds.length; ps += 1) {
+        if (preIds[ps] !== currentLayout[ps]) { preSame = false; break; }
+      }
+    }
+    var pageSwitch = opts2.initial !== true && (opts2.axis === 'page' || opts2.page === true || !preSame);
+    var pageDir = pageDirectionOf(opts2);
+    if (pageSwitch && opts2.skipExit !== true && stage && !prefersStill()) {
+      var exitNodes = stage.querySelectorAll('.w');
+      if (exitNodes.length) {
+        var exitSeq = ++pageTransitionSeq;
+        cancelPanelTween(true);
+        syncAxisControls();
+        var exitList = Array.prototype.slice.call(exitNodes);
+        playPageExit(exitList, pageDir, function () {
+          if (exitSeq !== pageTransitionSeq) return;
+          var nextOpts = {};
+          for (var ok in opts2) nextOpts[ok] = opts2[ok];
+          nextOpts.skipExit = true;
+          applyState(key, nextOpts);
+        });
+        return;
+      }
+    }
+    if (opts2.skipExit !== true) {
+      pageTransitionSeq += 1;
+      cancelPanelTween(true);
+    }
     // 首屏之后不再重放入场动画：切状态时每个面板重新 rise 一次会拖到 1 秒以上
     if (opts2.initial !== true && stage) stage.classList.add('is-live');
     if (opts2.initial !== true) closeDrawer();
-    if (!payload.states[key]) key = payload.base;
     var state = payload.states[key] || {};
     currentKey = key;
     var token = ++applySeq;
@@ -1447,17 +1805,25 @@ function bootScreen(options) {
     });
     restoreMapMetrics();
     restoreTableSorts();
-    // 切状态时给整块组件一个很短的淡入上浮，避免画面硬切；首屏与 still 不触发
+    // 切页/换布局：先离场（旧面板淡出位移），换完状态后按 KPI → 主视觉 → 其余面板错峰入场；
+    // 普通筛选切换保留轻量淡入，避免每次筛选都整屏重排
     if (stage && opts2.initial !== true && !prefersStill()) {
-      stage.classList.remove('is-state-swap');
-      // 强制回流，确保连续切换也能重放过渡
-      void stage.offsetWidth;
-      stage.classList.add('is-state-swap');
-      if (stateSwapTimer) clearTimeout(stateSwapTimer);
-      stateSwapTimer = setTimeout(function () {
+      if (pageSwitch) {
         stage.classList.remove('is-state-swap');
-        stateSwapTimer = null;
-      }, 400);
+        playPageEnter(pageDir);
+        animateCounts(stage);
+      }
+      else {
+        stage.classList.remove('is-page-enter');
+        stage.classList.remove('is-state-swap');
+        void stage.offsetWidth;
+        stage.classList.add('is-state-swap');
+        if (stateSwapTimer) clearTimeout(stateSwapTimer);
+        stateSwapTimer = setTimeout(function () {
+          stage.classList.remove('is-state-swap');
+          stateSwapTimer = null;
+        }, 400);
+      }
     }
     // client-live 等外部运行时可在状态切换后把最新数据重新贴到新 DOM
     if (typeof window.__SCREEN_ON_STATE__ === 'function') {
@@ -1498,8 +1864,9 @@ function bootScreen(options) {
     }
     var key = stateKeyOf(next);
     if (!payload.states[key]) return;
+    var previousValue = values[axisName];
     values = next;
-    applyState(key, { updateHash: true });
+    applyState(key, { updateHash: true, axis: axisName, fromValue: previousValue, toValue: resolved });
   }
 
   function applyMapMetric(widget, field) {

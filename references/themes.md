@@ -19,6 +19,10 @@
 | `light-ocean` | 浅海蓝 | 浅色 | 水务、海洋、物流、清新浅蓝大屏 |
 | `light-paper` | 纸感编辑 | 浅色 | 汇报、编辑风、结论优先的浅色屏 |
 | `light-industrial` | 浅灰工业 | 浅色 | 工业、制造、设备、浅色监控 |
+| `indigo-orange` | 蓝紫橙光 | 深色 | 2.5D 沙盘/数字孪生、紫白橙蓝科技屏（904 配色） |
+| `teal-violet` | 蓝绿淡紫 | 深色 | 园区/能源/综合态势，蓝绿 + 淡紫柔和科技感（905 配色） |
+| `navy-cyan` | 暗蓝青紫 | 深色 | 密集图表的暗蓝科技屏，暗蓝底 + 青 + 紫（906 配色） |
+| `light-bi` | 浅色 BI | 浅色 | 白底卡片 + 蓝紫图表 + 细灰描边的正式汇报 / 园区 BI（2569 启发） |
 
 选择原则：
 
@@ -53,7 +57,7 @@
 | `emerald` | `carbon-green-energy` |
 | `light` | `light-business` |
 
-新写的 spec 直接用上表的 13 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
+新写的 spec 直接用上表的 17 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
 
 ## 主题 token 2.0
 
@@ -61,9 +65,10 @@ v7 起每套预设都带成套视觉 token：
 
 - 图表色板 10 色（`colors`），语义色 `ok / bad / warn / info / neutral` 独立于系列色。
 - `family`：`dark-command` / `light-editorial` / `digital-twin`。
-- `mapSkin`：默认地图皮肤（`neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert`）。
-- `titleBar`：该主题推荐的标题栏风格（`banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay`）。默认渲染保持经典头部；写 `header.style:"auto"` 跟随主题推荐，或显式写 `header.style` / `titleStyle` 风格包启用（左标题布局会自动收紧为紧凑块，不抢页签）。
+- `mapSkin`：默认地图皮肤（`neon` / `terrain` / `glass` / `light` / `paper` / `industrial` / `hologram` / `alert` / `dots` 浅色点阵 / `sandbox` 斜视沙盘 / `neon-grid` 霓虹路网）。
+- `titleBar`：该主题推荐的标题栏风格（`banner-wing` / `bevel-ribbon` / `line-glow` / `metal` / `light-clean` / `twin-overlay` / `wing` / `hud-frame` / `chevron`）。默认渲染保持经典头部；写 `header.style:"auto"` 跟随主题推荐，或显式写 `header.style` / `titleStyle` 风格包启用（左标题布局会自动收紧为紧凑块，不抢页签）。v8 新增 3 种纯 CSS 变体：`wing` 切角徽章 + 两侧对称翼/刻度、`hud-frame` HUD 框 + 切角外框 + 刻度轨、`chevron` 斜切底板 + 底部双线刻度条；只在显式选用时注入，经典头部与既有风格包字节不变。
 - `panelFrame`：`glass` / `hud` / `minimal` / `print` / `industrial`，写入舞台 `data-panel-frame`。
+- `surface`：透明度阶梯 `solid` / `translucent` / `glass`（v8）：统一驱动 `panel` / `panel2` / `border` / `grid` / `glow` 的 alpha。暗色下 translucent 面板 alpha 0.55–0.75、glass 更通透（0.55/0.40），实色 0.94；浅色主题面板 alpha 保持 ≥0.9 防止底纹污染文字。未设置时不改变主题原色；对比度校验会把 `panel2` 叠在 `panel` 上的嵌套有效 alpha 合成后再算 WCAG。
 - `iconColors`：`primary` / `secondary` / `warn` / `muted`，供图标与图标底座消费。
 - `motion`：`calm` / `standard` / `intense`，对应 `--motion-level`。
 - `material`：`glass`（玻璃高光）/ `metal`（金属拉丝边）/ `paper`（纸张柔影）/ `organic`（有机径向光）/ `minimal`（极简平面），写入舞台 `data-material` 并生成 CSS 变量 `--mat-bg` / `--mat-edge`。
@@ -73,7 +78,7 @@ v7 起每套预设都带成套视觉 token：
 - `data-art`：舞台同时输出 `data-art`（`space/paper/print/industrial/organic/emergency/violet/minimal/banner`），驱动标题字重/序号形状/标题锚点/芯片圆角等版式细节差异。
 - 浅色主题主视觉：`light` / `glass` 地图皮肤加深底色与色阶（`#dce9fa` / `#dbeafe` 起，蓝到橙高对比）；浅色地球使用 `#e6f2ff → #a9c9e8` 球体并加深陆地与城市标签描边；影像 hero 叠层保持深色玻璃卡与暗角，避免白底发灰。
 
-地图组件可用 `mapSkin` 单独换肤；标题栏可加 `header.brand` / `header.logo` / `header.titleEn` 做品牌分层——但只能使用需求原文给出的机构名/品牌名，不要自行虚构。默认保持 `classic` 头部，风格包的背景装饰会自动铺满整条头部宽度。
+地图组件可用 `mapSkin` 单独换肤；v8 新增 `dots`（浅色点阵，浅底 + 点阵网格，适合浅色 BI）、`sandbox`（斜视沙盘，透视地面网格 + 金属边框）、`neon-grid`（霓虹路网，青紫路网 + 透视地面）。标题栏可加 `header.brand` / `header.logo` / `header.titleEn` 做品牌分层——但只能使用需求原文给出的机构名/品牌名，不要自行虚构。默认保持 `classic` 头部，风格包的背景装饰会自动铺满整条头部宽度。
 
 ## 自定义主题
 
@@ -151,4 +156,4 @@ v7 起每套预设都带成套视觉 token：
 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif
 ```
 
-标题用宋体（`"Songti SC", "Noto Serif SC", "STSong", "SimSun", serif`）拉开层次，数字用窄体等宽。离线环境不加载网络字体。需要品牌字体时，在产物 HTML 的 `<style>` 里加 `@font-face`，并把字体文件放到输出目录（或改用 data URI）。
+标题用宋体（`"Songti SC", "Noto Serif SC", "STSong", "SimSun", serif`）拉开层次，数字用窄体等宽。离线环境不加载网络字体。v8 起可用顶层 `brandKit.font`（预设 `modern/editorial/industrial/hud/humanist` 或自定义字体栈）+ `fonts[]` 内联本地/data URI 字体子集，自动生成 `@font-face` 并写授权 meta；详见 [fonts.md](fonts.md)。

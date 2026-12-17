@@ -28,6 +28,12 @@
 | `city-one-map` | 城市一张图 | carbon-green-energy + terrain + glass | line-glow | grid + brush |
 | `launch-stage` | 科技发布会 | graphite-green + neon + minimal | line-glow | none + scan |
 | `editorial-paper` | 轻奢数据编辑风 | light-paper + paper + print | light-clean | none + fade |
+| `gov-blue` | 政务蓝（2456） | light-business + light + glass | wing | grid + fade |
+| `mech-tech-blue` | 机械科技蓝（2456） | deep-space + sandbox + industrial | hud-frame | mechanical + scan |
+| `stage-violet-gold` | 舞台紫金（2456） | violet + neon-grid + glass | chevron | star + scan |
+| `biz-amber-gold` | 商务琥珀金（2456） | deep-blue-gold + industrial + hud | bevel-ribbon | grid + brush |
+| `eco-scene-teal` | 环保实景青（2456） | carbon-green-energy + terrain + glass | line-glow | grid + brush |
+| `hud-cyan-linear` | 线性 HUD 青（2456） | deep-sea-cyan + hologram + hud | hud-frame | grid + scan |
 
 显式写了 `theme` / `header.style` / `fx` / `decor` / `motion` 时保留显式值；例如 `theme:{preset:"light-paper"}` 只覆盖主题 preset，其余材质仍来自风格包。
 

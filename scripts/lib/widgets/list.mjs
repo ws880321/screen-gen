@@ -15,7 +15,7 @@ function List(node, rect, ctx) {
       + '</div>'
   }).join('')
   const sparse = items.length > 0 && items.length * 44 < Math.max(0, rect.h - 50) * 0.72
-  return panel(node, rect, `<div class="list${sparse ? ' is-sparse' : ''}">${rows}</div>`, ctx, { className: 'w-list' })
+  return panel(node, rect, `<div class="list${sparse ? ' is-sparse' : ''}">${rows}</div>`, ctx, { className: 'w-list', linkGroup: node.linkGroup })
 }
 
 export default {

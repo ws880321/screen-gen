@@ -96,7 +96,7 @@ function weigh(node, value) {
 }
 
 /** KPI 条：最多 6 个一行，更多时折成多行，避免每张卡被压到最小宽度以下 */
-function kpiBand(buckets, weight = 0.55) {
+function kpiBand(buckets, weight = 0.5) {
   const items = buckets.kpi.splice(0)
   if (!items.length) return null
   if (items.length <= 6) return row(items, weight)
@@ -253,48 +253,48 @@ function buildEditorialSplit(signals, b) {
 
 function buildOps(signals, b) {
   const kpi = kpiBand(b)
-  const center = weigh(shift(b.map) || shift(b.trend) || shift(b.smallChart), 1.7)
-  const left = weigh(stack([shift(b.list), shift(b.rank)]), 0.95)
-  const right = weigh(stack([shift(b.smallChart), shift(b.status)]), 0.95)
-  const main = row([left, center, right], 1.9)
+  const center = weigh(shift(b.map) || shift(b.trend) || shift(b.smallChart), 2.0)
+  const left = weigh(stack([shift(b.list), shift(b.rank)]), 0.85)
+  const right = weigh(stack([shift(b.smallChart), shift(b.status)]), 0.85)
+  const main = row([left, center, right], 1.95)
   const bottom = row([
     shift(b.timeline), shift(b.flow), shift(b.table), shift(b.list), shift(b.rank),
     ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
     ...b.status.splice(0), ...b.progress.splice(0), ...b.timeline.splice(0),
     ...b.table.splice(0), ...b.list.splice(0), ...b.rank.splice(0), ...b.decor.splice(0),
-  ], 0.95)
+  ], 0.72)
   return col([kpi, main, bottom].filter(Boolean))
 }
 
 function buildBusiness(signals, b) {
   const kpi = kpiBand(b)
-  const hero = weigh(shiftHeroChart(b) || shift(b.map) || shift(b.table), 1.8)
+  const hero = weigh(shiftHeroChart(b) || shift(b.map) || shift(b.table), 2.0)
   // 侧栏只放 2 个：再多就会低于图表/排行的最小高度
-  const side = weigh(stack([...take(b.trend, 1), ...take(b.smallChart, 1)]), 1)
-  const main = row([hero, side], 1.9)
+  const side = weigh(stack([...take(b.trend, 1), ...take(b.smallChart, 1)]), 0.9)
+  const main = row([hero, side], 1.95)
   const bottom = row([
     shift(b.table), shift(b.list), shift(b.timeline), shift(b.progress),
     ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
     ...b.rank.splice(0), ...b.status.splice(0), ...b.flow.splice(0),
     ...b.table.splice(0), ...b.list.splice(0), ...b.timeline.splice(0), ...b.progress.splice(0),
     ...b.decor.splice(0),
-  ], 0.95)
+  ], 0.72)
   return col([kpi, main, bottom].filter(Boolean))
 }
 
 function buildMapCenter(signals, b) {
-  const kpi = kpiBand(b, 0.5)
-  const center = weigh(shift(b.map) || shiftHeroChart(b), 1.9)
-  const left = weigh(stack([shift(b.rank), shift(b.list)]), 0.95)
-  const right = weigh(stack([shift(b.smallChart), shift(b.status)]), 0.95)
-  const main = row([left, center, right], 2)
+  const kpi = kpiBand(b, 0.48)
+  const center = weigh(shift(b.map) || shiftHeroChart(b), 2.2)
+  const left = weigh(stack([shift(b.rank), shift(b.list)]), 0.82)
+  const right = weigh(stack([shift(b.smallChart), shift(b.status)]), 0.82)
+  const main = row([left, center, right], 2.0)
   const bottom = row([
     shift(b.table), shift(b.timeline), shift(b.flow), shift(b.progress),
     ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
     ...b.rank.splice(0), ...b.list.splice(0), ...b.status.splice(0),
     ...b.table.splice(0), ...b.timeline.splice(0), ...b.flow.splice(0), ...b.progress.splice(0),
     ...b.decor.splice(0),
-  ], 0.9)
+  ], 0.70)
   return col([kpi, main, bottom].filter(Boolean))
 }
 
@@ -311,7 +311,7 @@ function buildMonitor(signals, b) {
     ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
     ...b.rank.splice(0), ...b.table.splice(0), ...b.timeline.splice(0),
     ...b.decor.splice(0),
-  ], 0.9)
+  ], 0.70)
   return col([kpi, wall, bottom].filter(Boolean))
 }
 
@@ -347,14 +347,14 @@ function buildProduction(signals, b) {
     flow,
     weigh(stacked, 1.2),
     ...take(b.smallChart, 1),
-  ], 1.6)
+  ], 1.9)
   const bottom = row([
     shift(b.table), shift(b.rank), shift(b.list), shift(b.timeline),
     ...b.trend.splice(0), ...b.smallChart.splice(0), ...b.map.splice(0),
     ...b.status.splice(0), ...b.progress.splice(0),
     ...b.table.splice(0), ...b.rank.splice(0), ...b.list.splice(0),
     ...b.timeline.splice(0), ...b.decor.splice(0),
-  ], 1)
+  ], 0.72)
   return col([kpi, hero, bottom].filter(Boolean))
 }
 

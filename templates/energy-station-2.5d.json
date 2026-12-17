@@ -1,0 +1,209 @@
+{
+  "version": "1.0",
+  "title": "综合能源站 · 源网荷储",
+  "subtitle": "INTEGRATED ENERGY HUB",
+  "theme": {
+    "preset": "teal-violet"
+  },
+  "header": {
+    "style": "chevron"
+  },
+  "brandKit": {
+    "name": "绿能枢纽",
+    "nameEn": "GREEN ENERGY HUB",
+    "font": "modern"
+  },
+  "fx": "standard",
+  "layout": {
+    "type": "col",
+    "gap": 12,
+    "children": [
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.24,
+        "children": [
+          {
+            "type": "kpi",
+            "id": "en-k1",
+            "title": "今日发电",
+            "value": 2860,
+            "unit": "kWh",
+            "delta": 4.2,
+            "deltaLabel": "较昨日"
+          },
+          {
+            "type": "kpi",
+            "id": "en-k2",
+            "title": "储能 SOC",
+            "value": 72,
+            "unit": "%",
+            "delta": 3,
+            "deltaLabel": "较昨日"
+          },
+          {
+            "type": "kpi",
+            "id": "en-k3",
+            "title": "充电负荷",
+            "value": 1.46,
+            "unit": "MW",
+            "delta": 8.5,
+            "deltaLabel": "较上周"
+          },
+          {
+            "type": "kpi",
+            "id": "en-k4",
+            "title": "碳减排",
+            "value": 32.6,
+            "unit": "t",
+            "delta": 5.1,
+            "deltaLabel": "较昨日"
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 1,
+        "children": [
+          {
+            "type": "scene",
+            "id": "en-scene",
+            "title": "能源站 2.5D 沙盘",
+            "weight": 1.5,
+            "preset": "energy",
+            "camera": "iso"
+          },
+          {
+            "type": "col",
+            "weight": 0.85,
+            "gap": 12,
+            "children": [
+              {
+                "type": "chart",
+                "id": "en-chart",
+                "title": "源网荷储曲线",
+                "kind": "area",
+                "weight": 0.62,
+                "categories": [
+                  "00",
+                  "04",
+                  "08",
+                  "12",
+                  "16",
+                  "20"
+                ],
+                "series": [
+                  {
+                    "name": "光伏",
+                    "data": [
+                      0,
+                      0,
+                      18,
+                      42,
+                      36,
+                      12
+                    ]
+                  },
+                  {
+                    "name": "负荷",
+                    "data": [
+                      22,
+                      20,
+                      28,
+                      36,
+                      34,
+                      26
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "progress",
+                "id": "en-prog",
+                "title": "储能单元",
+                "weight": 0.38,
+                "items": [
+                  {
+                    "name": "储能舱 A",
+                    "value": 78,
+                    "max": 100,
+                    "unit": "%"
+                  },
+                  {
+                    "name": "储能舱 B",
+                    "value": 64,
+                    "max": 100,
+                    "unit": "%"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "gap": 12,
+        "weight": 0.3,
+        "children": [
+          {
+            "type": "rank",
+            "id": "en-rank",
+            "title": "站点发电排行",
+            "weight": 1,
+            "items": [
+              {
+                "name": "光伏车棚",
+                "value": 92
+              },
+              {
+                "name": "屋顶光伏",
+                "value": 86
+              },
+              {
+                "name": "储能放电",
+                "value": 74
+              },
+              {
+                "name": "市电补充",
+                "value": 52
+              }
+            ]
+          },
+          {
+            "type": "status",
+            "id": "en-status",
+            "title": "设备状态",
+            "weight": 1,
+            "items": [
+              {
+                "name": "并网柜",
+                "status": "online",
+                "detail": "运行正常"
+              },
+              {
+                "name": "储能变流器",
+                "status": "warning",
+                "detail": "温度偏高"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "id": "en-list",
+            "title": "调度事件",
+            "weight": 1,
+            "items": [
+              {
+                "level": "info",
+                "time": "09:20",
+                "text": "储能系统进入放电模式"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

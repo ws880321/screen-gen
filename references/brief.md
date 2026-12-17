@@ -87,9 +87,20 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 
 这让“KPI 简写、KPI 放错栏、标题不跟状态切、没有数据口径”在 `check` 阶段直接失败。
 
+### PRD intake 与草稿（`plan --scaffold`）
+
+`plan 需求.md --strict --scaffold --out docs/plan` 会确定性抽取并输出：
+
+- `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单与待确认问题；
+- `requirements.json`：按叶子章节生成的草稿，带来源引用与**建议检查项**（component / interaction / state 等，可在 `suggested` 标记中识别，需人工核对）；
+- `coverage.md` / `assumptions.md` / `open-questions.md`；
+- `screen.draft.json`（仅 `--scaffold`）：按页面与模块关键词生成的结构合法草稿，支持多页 `state.axes.page`、全屏地图 stage 布局、KPI/地图/趋势/表格/进度/状态等推断；**不包含真实数据与业务口径，不能直接当最终交付**。
+
+无编号短 PRD 会回退到二级 Markdown 标题；R011 这类纯文本编号 PRD 也能识别点分章节。
+
 ### 检查类型与判定
 
-需求清单也可以手写；`checks` 支持 9 种类型（与 screen-score `coverage_check.py` 对齐）：
+需求清单也可以手写；`checks` 支持 15 种类型（基础 9 种与 screen-score `coverage_check.py` 对齐，另含 v8.3 需求门禁扩展）：
 
 | type | 必填字段 | 判定 |
 |---|---|---|
@@ -101,8 +112,17 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 | `source` | 可选 `requires` / `require` | `dataStatus` 的字段都非空；默认要求 `asOf` 与 `version`，`null` / `""` 均算缺失 |
 | `state` | `axis`；可选 `values` / `mode` | 省略 `values` 时只要求轴已声明；有 `values` 时按 axis options + scene.when 比对 |
 | `manual` | 无 | 永不判为完全覆盖，需人工确认 |
+| `page` | 可选 `axis`（默认 `page`）/ `labels` / `values` / `mode` | 校验页面轴存在且标签/取值命中 |
+| `layout` | 可选 `layoutType` / `widgetTypes` / `forbidTypes` / `minWidgets` / `singleMap` / `mapHero` | 任一布局（含状态 option/scene layout）满足结构约束 |
+| `interaction` | `feature`（drill / filters / crossFilter / deepLink / multiSelect / panelTabs / embed / kiosk 等） | 校验下钻轴/组件或 `interaction` 配置、面板控件 |
+| `series` | `widgetId` 或 `titleAny`；可选 `series`/`names`、`order:true`、`min`、`mode` | 图表系列名称与相对顺序（如 全量→付费→免费） |
+| `columns` | `widgetId` 或 `titleAny`；可选 `keys`/`columns`/`labels`、`order:true`、`min` | 表格列 key/label 与数量 |
+| `rule` | `ruleId` | 引用 `dataRules` 的规则结果，必须通过 |
 
 - `partial` / `none` 都不通过；需求 `mode:"any"` 时任一 check 通过即 `full`，默认 `"all"` 要求全部通过。
+- `source-prd`：`check/verify/deliver --requirements ... --source-prd prd.md` 额外校验源 PRD 的叶子编号章节覆盖率（必须 100% 映射或在 `outOfScope` 说明）；缺章节会进入 `blocking`（`section:<id>`）。
+- `dataRules`：顶层规则用安全表达式校验数据勾稽，例如 `{ "id": "D-share", "expr": "sum(\"models-employee-month\", \"sharePct\")", "equals": 100, "tolerance": 0.5 }`；失败以 `rule:<id>` 阻断。
+- 组件 `component` / `series` / `columns` 检查会读取状态轴 option 与 scene 的 `widgets` 标题/列覆盖。
 - `text` / `field` 在给了 `--data` 时会同时搜索数据文件内容；screen-score 只搜索结果文档，这是本实现的扩展。
 - 组件池比 screen-score 宽：会摊平 `stage` / `orbit`，并扫描状态 option/scene 布局与顶层 `widgets`；暂不支持平台的 `--screen` / `components` 输入形态。
 - 清单结构问题（空 `checks`、未知类型、空 `terms`、缺 `widgetId`/`slot`/`axis`）只输出 ⚠ 告警，不改变退出码。

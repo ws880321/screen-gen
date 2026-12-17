@@ -17,11 +17,12 @@ import { CONTAINER_TYPES, MAX_DEPTH, applyLayoutProfile, analyzeGrid, analyzeOrb
 import { findRangeIssues } from './range-check.mjs'
 import { HEADER_TAB_OVERFLOW, HEADER_TAB_POSITIONS, HEADER_TAB_STYLES, resolveHeaderLayout } from './header.mjs'
 import { analyzeState, resolveStateDoc } from './state.mjs'
-import { CHROME_MODES, THEME_ID_ALIASES, TITLE_BAR_STYLES, isKnownTheme, resolveTheme } from './themes.mjs'
+import { CHROME_MODES, THEME_ID_ALIASES, TITLE_BAR_STYLES, SURFACE_LEVELS, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
 import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
 import { STYLE_PACK_IDS, SCENE_PACK_IDS, applyPacks, isKnownStylePack, isKnownScenePack, sceneRecipes } from './packs.mjs'
 import { IMMERSION_LEVELS, applyImmersion } from './immersion.mjs'
+import { BRAND_FONT_PRESETS, isKnownBrandFont, applyBrandKit } from './brand-kit.mjs'
 
 export { isKnownWidgetField } from './schema.mjs'
 
@@ -94,6 +95,7 @@ function validateDirector(spec, err) {
 
 export function validateSpec(spec, options = {}) {
   applyPacks(spec)
+  applyBrandKit(spec)
   applyImmersion(spec)
   spec = applyLayoutProfile(spec)
   const resolve = options.resolve !== false
@@ -156,6 +158,84 @@ export function validateSpec(spec, options = {}) {
   if (spec.scene !== undefined && !isKnownScenePack(spec.scene)) {
     const hint = typeof spec.scene === 'string' && spec.scene ? `，是否想写 "${nearestField(spec.scene, SCENE_PACK_IDS)}"` : ''
     err(`scene 未知："${spec.scene}"，可选：${SCENE_PACK_IDS.join(', ')}${hint}`)
+  }
+  if (spec.brandKit !== undefined) {
+    const kit = spec.brandKit
+    if (!kit || typeof kit !== 'object' || Array.isArray(kit)) err('brandKit 必须是对象')
+    else {
+      for (const key of Object.keys(kit)) {
+        if (!['name', 'nameEn', 'logo', 'mode', 'colors', 'font'].includes(key)) err(`brandKit: 未知字段 "${key}"（可用：name / nameEn / logo / mode / colors / font）`)
+      }
+      for (const key of ['name', 'nameEn', 'logo']) {
+        if (kit[key] !== undefined && typeof kit[key] !== 'string') err(`brandKit.${key} 必须是字符串`)
+      }
+      if (kit.mode !== undefined && !['dark', 'light'].includes(kit.mode)) err('brandKit.mode 只能是 dark / light')
+      if (kit.colors !== undefined) {
+        if (!kit.colors || typeof kit.colors !== 'object' || Array.isArray(kit.colors)) err('brandKit.colors 必须是对象')
+        else {
+          for (const [key, value] of Object.entries(kit.colors)) {
+            if (typeof value !== 'string' || !value.trim()) err(`brandKit.colors.${key} 必须是颜色字符串`)
+          }
+        }
+      }
+      if (kit.font !== undefined) {
+        if (typeof kit.font === 'string') {
+          if (!isKnownBrandFont(kit.font)) err(`brandKit.font 只能是 ${Object.keys(BRAND_FONT_PRESETS).join(' / ')} 或 {body,heading,numeric,display}，当前 "${kit.font}"`)
+        }
+        else if (!kit.font || typeof kit.font !== 'object' || Array.isArray(kit.font)) err('brandKit.font 必须是预设名或对象')
+        else {
+          for (const [key, value] of Object.entries(kit.font)) {
+            if (!['body', 'heading', 'numeric', 'display'].includes(key)) err(`brandKit.font: 未知字段 "${key}"（可用：body / heading / numeric / display）`)
+            else if (typeof value !== 'string' || !value.trim()) err(`brandKit.font.${key} 必须是非空字符串`)
+          }
+        }
+      }
+    }
+  }
+  if (spec.fonts !== undefined) {
+    if (!Array.isArray(spec.fonts)) err('fonts 必须是数组')
+    else {
+      spec.fonts.forEach((entry, i) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { err(`fonts[${i}] 必须是对象`); return }
+        for (const key of Object.keys(entry)) {
+          if (!['family', 'src', 'weight', 'style', 'license', 'unicodeRange'].includes(key)) err(`fonts[${i}]: 未知字段 "${key}"`)
+        }
+        if (typeof entry.family !== 'string' || !entry.family.trim()) err(`fonts[${i}].family 必须是非空字符串`)
+        if (typeof entry.src !== 'string' || !/^(data:|[^:]+$)/i.test(entry.src.trim())) err(`fonts[${i}].src 只支持本地相对路径或 data: URI（离线产物不加载远程字体）`)
+        if (entry.style !== undefined && !['normal', 'italic', 'oblique'].includes(entry.style)) err(`fonts[${i}].style 只能是 normal / italic / oblique`)
+        if (!entry.license || typeof entry.license !== 'string') warn(`fonts[${i}] 建议填写 license（如 OFL-1.1），产物会用 meta 记录字体授权`)
+      })
+    }
+  }
+  if (spec.interaction !== undefined) {
+    const it = spec.interaction
+    if (!it || typeof it !== 'object' || Array.isArray(it)) err('interaction 必须是对象')
+    else {
+      const allowed = ['filterBar', 'crossFilter', 'drillPath', 'deepLink', 'embed', 'kiosk', 'multiSelect']
+      for (const key of Object.keys(it)) {
+        if (!allowed.includes(key)) err(`interaction: 未知字段 "${key}"（可用：${allowed.join(' / ')}）`)
+      }
+      if (it.filterBar !== undefined && typeof it.filterBar !== 'boolean' && !Array.isArray(it.filterBar)) {
+        err('interaction.filterBar 必须是布尔值或 filters 数组')
+      }
+      if (it.crossFilter !== undefined && typeof it.crossFilter !== 'boolean' && typeof it.crossFilter !== 'string' && (typeof it.crossFilter !== 'object' || it.crossFilter === null || Array.isArray(it.crossFilter))) {
+        err('interaction.crossFilter 必须是布尔值 / 组名 / { group, targets? }')
+      }
+      if (it.drillPath !== undefined) {
+        const okArray = Array.isArray(it.drillPath) && it.drillPath.every(item => typeof item === 'string')
+        const okObj = it.drillPath && typeof it.drillPath === 'object' && !Array.isArray(it.drillPath) && Array.isArray(it.drillPath.axes)
+        if (!okArray && !okObj) err('interaction.drillPath 必须是轴名数组或 { axes: [...] }')
+      }
+      for (const key of ['deepLink', 'embed']) {
+        if (it[key] !== undefined && typeof it[key] !== 'boolean') err(`interaction.${key} 必须是布尔值`)
+      }
+      if (it.kiosk !== undefined && typeof it.kiosk !== 'boolean' && (typeof it.kiosk !== 'object' || it.kiosk === null || Array.isArray(it.kiosk))) {
+        err('interaction.kiosk 必须是布尔值或 { intervalMs }')
+      }
+      if (it.multiSelect !== undefined && typeof it.multiSelect !== 'boolean' && (typeof it.multiSelect !== 'object' || it.multiSelect === null || Array.isArray(it.multiSelect))) {
+        err('interaction.multiSelect 必须是布尔值或 { max }')
+      }
+    }
   }
   if (spec.director !== undefined) validateDirector(spec, err)
 
@@ -363,6 +443,9 @@ export function validateSpec(spec, options = {}) {
   }
   if (spec.theme && typeof spec.theme === 'object' && spec.theme.chrome !== undefined && !CHROME_MODES.includes(spec.theme.chrome)) {
     err(`theme.chrome 只能是 ${CHROME_MODES.join(' / ')}，当前 "${spec.theme.chrome}"`)
+  }
+  if (spec.theme && typeof spec.theme === 'object' && spec.theme.surface !== undefined && !SURFACE_LEVELS.includes(spec.theme.surface)) {
+    err(`theme.surface 只能是 ${SURFACE_LEVELS.join(' / ')}，当前 "${spec.theme.surface}"`)
   }
 
   if (spec.stage !== undefined) {
@@ -577,7 +660,9 @@ export function validateSpec(spec, options = {}) {
         for (const key of ['center', 'ring', 'startAngle']) {
           if (node[key] !== undefined) err(`${path}: 只有 orbit 容器支持 "${key}"`)
         }
-        if (node.children.length > 6 && resolveStage(spec).width < 2400) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
+        const allKpiRow = node.type === 'row' && node.children.every(c => c.type === 'kpi')
+        const maxChildren = allKpiRow ? 10 : 6
+        if (node.children.length > maxChildren && resolveStage(spec).width < 2400) warn(`${path} 有 ${node.children.length} 个子项，横向可能过挤`)
       }
       node.children.forEach((child, i) => walk(child, `${path}.children[${i}]`, depth + 1))
       return
@@ -688,6 +773,9 @@ export function validateSpec(spec, options = {}) {
     }
     if (node.panel !== undefined && !['solid', 'translucent', 'none'].includes(node.panel)) {
       err(`${label}: panel 只能是 solid / translucent / none，当前 "${node.panel}"`)
+    }
+    if (node.decor !== undefined && !['default', 'wing-frame'].includes(node.decor)) {
+      err(`${label}: decor 只能是 default / wing-frame，当前 "${node.decor}"`)
     }
     if (node.bleed !== undefined && typeof node.bleed !== 'boolean') {
       err(`${label}: bleed 必须是布尔值`)

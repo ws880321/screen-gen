@@ -25,10 +25,14 @@ export const PROBE_THRESHOLDS = {
   // 无容器文字块：暗色模式 3 处以上才触发；浅色仅作候选
   'SC-NO-CONTAINER': { maxRegions: 2, minDiff: 20, candidateCode: 'V08' },
   // 以下为视觉质量诊断项（默认只报告，不单独触发 P0）：空白占比 / 内容密度 / 文本左缘对齐
-  'SC-WHITESPACE': { minWidth: 260, minHeight: 110, maxRegions: 3, candidateCode: 'C04' },
+  'SC-WHITESPACE': {
+    minWidth: 260, minHeight: 110, maxRegions: 3,
+    // hero 留白判定：单块居中空白且四周有内容时视为有意负空间；带渐变的 hero 光晕不计入空白
+    heroSpread: 8, heroCenterCover: 0.55, maxHeroRegions: 1, minContentAround: 0.05, candidateCode: 'C04',
+  },
   'SC-DENSITY': { minContentRatio: 0.055, maxImbalance: 7, cell: 40, candidateCode: 'V05' },
   'SC-ALIGN': { minSegments: 12, clusterGap: 10, maxSingletonRatio: 0.65, candidateCode: 'V09' },
-  'SC-FOCAL': { cell: 40, minCenterRatio: 0.35, maxCenterDensity: 0.18, candidateCode: 'V10' },
+  'SC-FOCAL': { cell: 40, minCenterRatio: 0.35, maxCenterDensity: 0.18, heroSpread: 10, heroBrightDelta: 30, candidateCode: 'V10' },
 }
 
 const quantile = (values, q) => {
@@ -470,6 +474,8 @@ function probeWhitespace(lum, width, height, light, thresholds = {}) {
   const gh = Math.floor(height / cell)
   if (gh < 8 || gw < 12) return { detected: false, regions: [], blankRatio: 0, candidateCode: null }
   const flat = new Uint8Array(gw * gh)
+  const cellMeans = new Float32Array(gw * gh)
+  let contentCells = 0
   for (let cy = 0; cy < gh; cy += 1) {
     for (let cx = 0; cx < gw; cx += 1) {
       let sum = 0
@@ -484,11 +490,18 @@ function probeWhitespace(lum, width, height, light, thresholds = {}) {
       }
       const mean = sum / (cell * cell)
       const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      cellMeans[cy * gw + cx] = mean
+      if (std >= 5.5) contentCells += 1
       // 浅色主题画布本身也接近白色：只把更亮的纯白面板区域当留白，排除页面底色
       const inBand = light ? (mean > 247 && mean < 254.5) : (mean > 24 && mean < 62)
       flat[cy * gw + cx] = std < 2.0 && inBand ? 1 : 0
     }
   }
+  const heroSpread = thresholds?.heroSpread ?? 8
+  const heroCenterCover = thresholds?.heroCenterCover ?? 0.55
+  const maxHeroRegions = thresholds?.maxHeroRegions ?? 1
+  const minContentAround = thresholds?.minContentAround ?? 0.05
+  const contentRatio = contentCells / Math.max(1, gw * gh)
   const seen = new Uint8Array(gw * gh)
   const regions = []
   let flatCount = 0
@@ -503,6 +516,8 @@ function probeWhitespace(lum, width, height, light, thresholds = {}) {
     let minY = gh
     let maxY = 0
     let cells = 0
+    let meanMin = Infinity
+    let meanMax = -Infinity
     while (head < queue.length) {
       const cur = queue[head]
       head += 1
@@ -513,6 +528,9 @@ function probeWhitespace(lum, width, height, light, thresholds = {}) {
       if (cx > maxX) maxX = cx
       if (cy < minY) minY = cy
       if (cy > maxY) maxY = cy
+      const m = cellMeans[cur]
+      if (m < meanMin) meanMin = m
+      if (m > meanMax) meanMax = m
       const nexts = []
       if (cy > 0) nexts.push(cur - gw)
       if (cy < gh - 1) nexts.push(cur + gw)
@@ -526,23 +544,45 @@ function probeWhitespace(lum, width, height, light, thresholds = {}) {
     const bh = (maxY - minY + 1) * cell
     if (bw >= minW && bh >= minH && cells >= 80) {
       const area = bw * bh
+      const x0 = minX * cell
+      const y0 = minY * cell
+      const ox = Math.max(0, Math.min(x0 + bw, width * 0.75) - Math.max(x0, width * 0.25))
+      const oy = Math.max(0, Math.min(y0 + bh, height * 0.82) - Math.max(y0, height * 0.18))
+      const centerCover = (ox * oy) / Math.max(1, area)
+      const spread = Math.round((meanMax - meanMin) * 10) / 10
       regions.push({
-        bbox: [minX * cell, minY * cell, bw, bh],
+        bbox: [x0, y0, bw, bh],
         cells,
         areaRatio: Math.round((area / (width * height)) * 1000) / 1000,
+        spread,
+        centerCover: Math.round(centerCover * 100) / 100,
+        kind: spread >= heroSpread ? 'gradient' : 'flat',
       })
     }
   }
   regions.sort((a, b) => b.areaRatio - a.areaRatio)
   const significant = regions.filter(region => region.areaRatio >= 0.04)
+  // hero 留白：带渐变的 hero 光晕不算空白；单块居中空白 + 四周有内容时视为有意负空间
+  const flatSignificant = significant.filter(region => region.kind === 'flat')
+  for (const region of significant) {
+    if (region.kind === 'gradient') region.role = 'hero-glow'
+    else if (flatSignificant.length <= maxHeroRegions
+      && region.centerCover >= heroCenterCover
+      && contentRatio >= minContentAround) region.role = 'hero-whitespace'
+  }
+  const defect = significant.filter(region => !region.role)
+  const detected = defect.length >= 2 || (defect.length >= 1 && defect[0].areaRatio >= 0.12)
   return {
-    detected: significant.length >= 2 || (significant.length >= 1 && significant[0].areaRatio >= 0.12),
+    detected,
     regions: regions.slice(0, 16),
+    heroRegions: significant.filter(region => region.role).length,
     blankRatio: Math.round((flatCount / Math.max(1, gw * gh)) * 1000) / 1000,
-    candidateCode: (significant.length >= 2 || (significant.length >= 1 && significant[0].areaRatio >= 0.12)) ? 'C04' : null,
+    candidateCode: detected ? 'C04' : null,
     severity: '一般',
     needsManualReview: true,
-    note: '大面积低方差空白区域（可能是面板内容过少或留白失衡）；结合题图确认是否为有意的负空间设计。',
+    note: detected
+      ? '大面积低方差空白区域（可能是面板内容过少或留白失衡）；结合题图确认是否为有意的负空间设计。'
+      : '检测到大块空白，但位于画面中心且带渐变/四周有内容，按有意 hero 留白处理。',
   }
 }
 
@@ -662,6 +702,9 @@ function probeFocal(lum, width, height, thresholds = {}) {
   let centerAll = 0
   let frameOn = 0
   let frameAll = 0
+  let centerMin = Infinity
+  let centerMax = -Infinity
+  const frameMeans = []
   for (let cy = 0; cy < gh; cy += 1) {
     for (let cx = 0; cx < gw; cx += 1) {
       let sum = 0
@@ -678,23 +721,46 @@ function probeFocal(lum, width, height, thresholds = {}) {
       const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
       const on = std >= 5.5 ? 1 : 0
       const inCenter = cx >= gw * 0.25 && cx < gw * 0.75 && cy >= gh * 0.2 && cy < gh * 0.8
-      if (inCenter) { centerAll += 1; centerOn += on }
-      else { frameAll += 1; frameOn += on }
+      if (inCenter) {
+        centerAll += 1
+        centerOn += on
+        if (!on) {
+          if (mean < centerMin) centerMin = mean
+          if (mean > centerMax) centerMax = mean
+        }
+      }
+      else {
+        frameAll += 1
+        frameOn += on
+        frameMeans.push(mean)
+      }
     }
   }
   const centerDensity = centerOn / Math.max(1, centerAll)
   const frameDensity = frameOn / Math.max(1, frameAll)
   const ratio = centerDensity / Math.max(0.02, frameDensity)
-  const detected = frameDensity >= 0.12 && centerDensity < (thresholds?.maxCenterDensity ?? 0.18) && ratio < (thresholds?.minCenterRatio ?? 0.35)
+  const centerSpread = isFinite(centerMin) ? centerMax - centerMin : 0
+  const frameMedian = frameMeans.length ? median(frameMeans) : 0
+  // hero 信号：中心存在跨尺度的平滑亮度渐变（光晕/主视觉），或局部高亮明显高于边栏底色
+  const heroSpread = thresholds?.heroSpread ?? 10
+  const heroBrightDelta = thresholds?.heroBrightDelta ?? 30
+  const heroSignal = centerSpread >= heroSpread || (centerMax - frameMedian >= heroBrightDelta && centerSpread >= 4)
+  const rawDetected = frameDensity >= 0.12 && centerDensity < (thresholds?.maxCenterDensity ?? 0.18) && ratio < (thresholds?.minCenterRatio ?? 0.35)
+  const detected = rawDetected && !heroSignal
   return {
     detected,
+    suppressedByHero: rawDetected && heroSignal,
+    heroSignal,
     centerDensity: Math.round(centerDensity * 1000) / 1000,
     frameDensity: Math.round(frameDensity * 1000) / 1000,
     ratio: Math.round(ratio * 100) / 100,
+    centerSpread: Math.round(centerSpread * 10) / 10,
     candidateCode: detected ? 'V10' : null,
     severity: '一般',
     needsManualReview: true,
-    note: '中心区域内容密度明显低于四周，主视觉可能偏空或被边栏抢走焦点；结合题图复核。',
+    note: detected
+      ? '中心区域内容密度明显低于四周，主视觉可能偏空或被边栏抢走焦点；结合题图复核。'
+      : (rawDetected ? '中心密度偏低，但检测到主视觉渐变/高亮信号，按有意 hero 留白处理。' : '中心区域有足够视觉焦点或整体密度均衡。'),
   }
 }
 

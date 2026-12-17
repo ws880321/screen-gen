@@ -38,13 +38,15 @@ import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
 import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
-import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
+import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, HEADER_VARIANT_CSS, PANEL_DECOR_CSS, MAP_SKIN_VARIANT_CSS, LINK_DIM_CSS, STAGE_PANEL_CSS, SCENE_SANDBOX_CSS, GLOBE_FX_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars, themeMaterial, TITLE_BAR_STYLES } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
 import { resolveMediaAssets } from './lib/media.mjs'
 import { applyPacks, sceneRecipes } from './lib/packs.mjs'
 import { applyImmersion } from './lib/immersion.mjs'
+import { applyBrandKit, brandKitCssVars, fontFacesCss, fontLicenseMeta } from './lib/brand-kit.mjs'
+import { interactionTag } from './lib/interaction-runtime.mjs'
 import { resolveDirector } from './lib/director.mjs'
 import { TOUR_CSS } from './lib/styles.mjs'
 import { buildViewSpecs, injectViewNav, renderViewIndex } from './lib/split-views.mjs'
@@ -544,19 +546,49 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     + '</header>'
 }
 
+function hasStageLayout(node) {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'stage') return true
+  for (const key of ['children', 'base', 'overlay', 'top', 'left', 'right', 'bottom', 'ring', 'center', 'rail']) {
+    const value = node[key]
+    if (Array.isArray(value)) {
+      if (value.some(hasStageLayout)) return true
+    }
+    else if (value && typeof value === 'object' && hasStageLayout(value)) return true
+  }
+  return false
+}
+
 function extraScreenCss(docs = []) {
   let light = false
   let shell = false
   let insight = false
   let imageOverlay = false
   let headerStyle = false
+  let headerVariant = false
+  let panelDecor = false
+  let mapSkinVariant = false
+  let linkDim = false
+  let stageLayout = false
+  let sceneSandbox = false
+  let globeFx = false
   let stateCss = false
   let extraWidgetCss = false
   let tourCss = false
+  const HEADER_VARIANT_STYLES = ['wing', 'hud-frame', 'chevron']
+  const MAP_SKIN_VARIANT_IDS = ['dots', 'sandbox', 'neon-grid']
   for (const doc of docs) {
     if (!doc) continue
-    try { if (resolveDocTheme(doc).mode === 'light') light = true } catch { /* ignore */ }
-    try { if (resolveHeaderStyle(doc) !== 'classic') headerStyle = true } catch { /* ignore */ }
+    try {
+      const docTheme = resolveDocTheme(doc)
+      if (docTheme.mode === 'light') light = true
+      if (MAP_SKIN_VARIANT_IDS.includes(docTheme.mapSkin)) mapSkinVariant = true
+    } catch { /* ignore */ }
+    try {
+      const style = resolveHeaderStyle(doc)
+      if (style !== 'classic') headerStyle = true
+      if (HEADER_VARIANT_STYLES.includes(style)) headerVariant = true
+    } catch { /* ignore */ }
     if (doc.director) tourCss = true
     if (!stateCss || !extraWidgetCss) {
       const axes = doc.state?.axes
@@ -583,15 +615,21 @@ function extraScreenCss(docs = []) {
       const cfg = resolveShell(doc)
       if (cfg.nav === 'left' || cfg.bottom) shell = true
     }
+    try { if (hasStageLayout(doc.layout)) stageLayout = true } catch { /* ignore */ }
     for (const widget of flattenWidgets(doc.layout)) {
       if (!widget) continue
+      if (widget.decor === 'wing-frame') panelDecor = true
+      if (MAP_SKIN_VARIANT_IDS.includes(widget.mapSkin)) mapSkinVariant = true
+      if (widget.type === 'map' || widget.linkGroup) linkDim = true
+      if (widget.type === 'scene' && (widget.preset || widget.camera !== undefined)) sceneSandbox = true
+      if (widget.type === 'globe' && widget.beams !== false) globeFx = true
       if (widget.type === 'insight') insight = true
       if (widget.type === 'image' && ((widget.scrim && widget.scrim !== 'none') || (Array.isArray(widget.overlays) && widget.overlays.length))) {
         imageOverlay = true
       }
     }
   }
-  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${tourCss ? TOUR_CSS : ''}`
+  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${headerVariant ? HEADER_VARIANT_CSS : ''}${panelDecor ? PANEL_DECOR_CSS : ''}${mapSkinVariant ? MAP_SKIN_VARIANT_CSS : ''}${linkDim ? LINK_DIM_CSS : ''}${stageLayout ? STAGE_PANEL_CSS : ''}${sceneSandbox ? SCENE_SANDBOX_CSS : ''}${globeFx ? GLOBE_FX_CSS : ''}${tourCss ? TOUR_CSS : ''}`
 }
 
 function shellNavModel(doc, state = null) {
@@ -865,8 +903,21 @@ export function applyStageSafeArea(doc, resolved) {
   if (!safe) return
   const base = doc.layout.base
   if (base?.type === 'map') {
-    const baseNode = resolved.find(({ node }) => node.id === base.id)?.node
-    if (baseNode) baseNode.safeRect = safe
+    const baseEntry = resolved.find(({ node }) => node.id === base.id)
+    const baseNode = baseEntry?.node
+    if (baseNode) {
+      // ECharts 的 layoutCenter / layoutSize 以地图组件自身盒子为坐标系，
+      // safe 是舞台屏幕坐标，必须先换算到组件局部坐标，否则地图会整体下移/偏右。
+      const box = baseEntry.rect || { x: 0, y: 0, w: stage.width, h: stage.height }
+      baseNode.safeRect = {
+        x: safe.x - box.x,
+        y: safe.y - box.y,
+        w: safe.w,
+        h: safe.h,
+        boxW: box.w,
+        boxH: box.h,
+      }
+    }
   }
   // 显式 safeArea 只约束地图；自动安全区才顺带收边 globe / hero 浮层
   if (explicit) return
@@ -988,6 +1039,7 @@ export function renderHtml(spec, options = {}) {
   const renderOptions = timing.enabled ? { ...options, timing } : options
   let work = jsonClone(spec)
   applyPacks(work)
+  applyBrandKit(work)
   applyImmersion(work)
   work = applyLayoutProfile(work)
   const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe, preferredRecipes: sceneRecipes(work) })
@@ -1236,10 +1288,10 @@ function renderStaticHtml(spec, options = {}) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="generator" content="screen-gen"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
+${fontLicenseMeta(spec.fonts)}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
-:root{${themeCssVars(theme)}${stageCssVars(stage)}}
+${fontFacesCss(spec.fonts, { baseDir: baseDir || process.cwd() })}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(spec.brandKit)}}
 ${SCREEN_CSS}${extraCss}
 </style>
 </head>
@@ -1263,7 +1315,7 @@ ${stageTag}
 ${fxTag}
 <script>${runtimeFn(!!staticDirector)}
 ;bootScreen();</script>
-${clientLive ? clientLiveTag(spec) : ''}
+${interactionTag(spec)}${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
 `
@@ -1619,6 +1671,29 @@ function renderStatefulHtml(spec, options, state) {
     }
     if (Object.keys(ops).length) states[item.key].charts = ops
   }
+  // 大状态屏：平台/周期等维度相同的图表补丁会跨省份状态重复，抽成共享池避免 payload 线性膨胀
+  let chartPool = null
+  if (Object.keys(states).length > 32) {
+    const poolOps = []
+    const poolIndex = new Map()
+    for (const key of Object.keys(states)) {
+      const charts = states[key].charts
+      if (!charts) continue
+      for (const el of Object.keys(charts)) {
+        const ops = charts[el]
+        if (!Array.isArray(ops)) continue
+        const sig = JSON.stringify(ops)
+        let idx = poolIndex.get(sig)
+        if (idx === undefined) {
+          idx = poolOps.length
+          poolOps.push(ops)
+          poolIndex.set(sig, idx)
+        }
+        charts[el] = `@${idx}`
+      }
+    }
+    if (poolOps.length) chartPool = poolOps
+  }
 
   timing?.add('render-states')
   if (bindingErrors.length) errors.unshift(...bindingErrors)
@@ -1692,6 +1767,7 @@ function renderStatefulHtml(spec, options, state) {
     baseWidgets,
     baseConnectors,
     states,
+    ...(chartPool ? { chartPool } : {}),
     stage: baseStage,
   }
   // 只有真的存在 three 地图时才追加，避免改变普通有状态屏的字节与黄金哈希
@@ -1781,10 +1857,10 @@ function renderStatefulHtml(spec, options, state) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="generator" content="screen-gen"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
+${fontLicenseMeta(spec.fonts)}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file: blob: https: http:; style-src 'unsafe-inline'; script-src ${scriptSrc}; font-src data:; connect-src ${connectSrc}"/>
 <title>${escapeHtml(base.doc.title || '数据大屏')}</title>
 <style>
-:root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}}
+${fontFacesCss(spec.fonts, { baseDir: baseDir || process.cwd() })}:root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}${brandKitCssVars(spec.brandKit)}}
 ${SCREEN_CSS}${extraCss}
 </style>
 </head>
@@ -1811,7 +1887,7 @@ ${stageTag}
 ${fxTag}
 <script>${runtimeFn(!!payload.director)}
 ;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
-${clientLive ? clientLiveTag(spec) : ''}
+${interactionTag(spec)}${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
 `
@@ -1963,7 +2039,7 @@ onBeforeUnmount(() => {
 </script>`
 
   const style = `<style>
-:root{${themeCssVars(theme)}${stageCssVars(stage)}}
+${fontFacesCss(doc.fonts)}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(doc.brandKit)}}
 ${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
@@ -2017,7 +2093,7 @@ onBeforeUnmount(() => {
 </script>`
 
   const style = `<style>
-:root{${themeCssVars(theme)}${stageCssVars(stage)}}
+${fontFacesCss(doc.fonts)}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(doc.brandKit)}}
 ${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
