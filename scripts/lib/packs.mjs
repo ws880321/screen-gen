@@ -127,6 +127,47 @@ export const STYLE_PACKS = {
     decor: 'grid',
     motion: { preset: 'scan' },
   },
+  // v8.2：为 2.5D / 浅色 BI / 暗蓝青紫主题补齐风格包
+  'twin-indigo': {
+    id: 'twin-indigo',
+    label: '2.5D 智算孪生',
+    description: '蓝紫橙光 + HUD 框头部 + 斜视沙盘 + 机械边框 + 扫描式动效',
+    theme: { preset: 'indigo-orange', chrome: 'hud', mapSkin: 'sandbox', panelFrame: 'hud' },
+    headerStyle: 'hud-frame',
+    fx: 'standard',
+    decor: 'mechanical',
+    motion: { preset: 'scan' },
+  },
+  'twin-teal-violet': {
+    id: 'twin-teal-violet',
+    label: '2.5D 能源孪生',
+    description: '蓝绿淡紫 + 斜切底板头部 + 全息地图 + 玻璃面板 + 扫描式动效',
+    theme: { preset: 'teal-violet', chrome: 'hud', mapSkin: 'hologram', panelFrame: 'glass' },
+    headerStyle: 'chevron',
+    fx: 'standard',
+    decor: 'grid',
+    motion: { preset: 'scan' },
+  },
+  'light-bi-clean': {
+    id: 'light-bi-clean',
+    label: '浅色 BI 简报',
+    description: '浅色 BI 白底 + 斜切底板头部 + 纸感面板 + 浅色点阵地图 + 淡入动效',
+    theme: { preset: 'light-bi', chrome: 'classic', mapSkin: 'dots', panelFrame: 'print' },
+    headerStyle: 'chevron',
+    fx: 'calm',
+    decor: 'grid',
+    motion: { preset: 'fade' },
+  },
+  'navy-cyan-grid': {
+    id: 'navy-cyan-grid',
+    label: '暗蓝青紫网格',
+    description: '暗蓝青紫 + HUD 框头部 + 霓虹路网地图 + 切角面板 + 扫描式动效',
+    theme: { preset: 'navy-cyan', chrome: 'hud', mapSkin: 'neon-grid', panelFrame: 'hud' },
+    headerStyle: 'hud-frame',
+    fx: 'intense',
+    decor: 'grid',
+    motion: { preset: 'scan' },
+  },
 }
 
 export const SCENE_PACKS = {

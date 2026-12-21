@@ -282,6 +282,70 @@ export function resolveBindings(input, options = {}) {
     if (touched) bound.push(node)
   }
 
+  // localState 各视图的 widget 也支持 bind（按当前 state 插值），
+  // 用于「能力生态类目 → TOP 明细」这类面板内下钻随平台/周期/省分收敛。
+  for (const node of flattenWidgets(doc.layout)) {
+    if (!node || typeof node !== 'object' || !node.localState || !Array.isArray(node.localState.options)) continue
+    const label = node.id || node.type || '组件'
+    for (const opt of node.localState.options) {
+      if (!opt || typeof opt !== 'object' || !opt.widget || typeof opt.widget !== 'object' || opt.widget.bind === undefined) continue
+      const optLabel = `${label}.localState.${opt.value || '?'}`
+      const widget = opt.widget
+      const bind = widget.bind
+      const assignOpt = (field, value, path) => {
+        if (!WIDGET_KEYS.has(field)) {
+          errors.push(`${optLabel}: bind 目标字段 "${field}" 不是图表视图字段`)
+          return
+        }
+        if (BIND_FORBIDDEN_FIELDS.has(field)) {
+          errors.push(`${optLabel}: 不能通过 bind 设置 "${field}"`)
+          return
+        }
+        widget[field] = value
+        applied.push({ id: node.id, field: `localState.${opt.value || '?'}.${field}`, path })
+      }
+      if (typeof bind === 'string') {
+        const interpolated = withState(bind)
+        if (interpolated.errors.length) {
+          errors.push(`${optLabel}: bind ${interpolated.errors.join('；')}`)
+        }
+        else {
+          const resolved = resolvePath(datasets, interpolated.path)
+          if (resolved.error) errors.push(`${optLabel}: bind ${resolved.error}`)
+          else if (!resolved.value || typeof resolved.value !== 'object' || Array.isArray(resolved.value)) {
+            errors.push(`${optLabel}: bind "${interpolated.path}" 必须指向对象（整块绑定）`)
+          }
+          else {
+            for (const [field, value] of Object.entries(resolved.value)) assignOpt(field, value, `${interpolated.path}.${field}`)
+          }
+        }
+      }
+      else if (bind && typeof bind === 'object' && !Array.isArray(bind)) {
+        for (const [field, path] of Object.entries(bind)) {
+          if (typeof path !== 'string') {
+            errors.push(`${optLabel}: bind.${field} 必须是路径字符串`)
+            continue
+          }
+          const interpolated = withState(path)
+          if (interpolated.errors.length) {
+            errors.push(`${optLabel}: bind.${field} ${interpolated.errors.join('；')}`)
+            continue
+          }
+          const resolved = resolvePath(datasets, interpolated.path)
+          if (resolved.error) {
+            errors.push(`${optLabel}: bind.${field} ${resolved.error}`)
+            continue
+          }
+          assignOpt(field, resolved.value, interpolated.path)
+        }
+      }
+      else {
+        errors.push(`${optLabel}: widget.bind 必须是路径字符串或 { 字段: 路径 } 对象`)
+      }
+      delete widget.bind
+    }
+  }
+
   return { doc, errors, applied, bound }
 }
 

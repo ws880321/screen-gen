@@ -23,6 +23,7 @@ import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
 import { STYLE_PACK_IDS, SCENE_PACK_IDS, applyPacks, isKnownStylePack, isKnownScenePack, sceneRecipes } from './packs.mjs'
 import { IMMERSION_LEVELS, applyImmersion } from './immersion.mjs'
 import { BRAND_FONT_PRESETS, isKnownBrandFont, applyBrandKit } from './brand-kit.mjs'
+import { normalizeI18nConfig, validateI18nConfig, injectLocaleAxis, resolveI18nDoc } from './i18n.mjs'
 
 export { isKnownWidgetField } from './schema.mjs'
 
@@ -104,9 +105,18 @@ export function validateSpec(spec, options = {}) {
   const infos = []
   const err = msg => errors.push(msg)
   const warn = msg => warnings.push(msg)
+  const i18nErrors = validateI18nConfig(spec)
+  errors.push(...i18nErrors)
 
   if (!spec || typeof spec !== 'object') {
     return { errors: ['spec 不是对象'], warnings, infos, bindingErrors: [], applied: [], resolved: spec, theme: null }
+  }
+  const i18nConfig = normalizeI18nConfig(spec)
+  if (i18nConfig) {
+    // 校验用本地化副本，不能把调用方 spec 里的其他语言内容抹掉
+    spec = JSON.parse(JSON.stringify(spec))
+    injectLocaleAxis(spec, i18nConfig)
+    resolveI18nDoc(spec, i18nConfig, i18nConfig.defaultLocale)
   }
 
   if (spec.mode !== undefined && !['contract', 'guided', 'free'].includes(spec.mode)) {
@@ -602,6 +612,21 @@ export function validateSpec(spec, options = {}) {
         }
         if (!Array.isArray(node.children) || !node.children.length) err(`${path}: rail 缺少 children 主区`)
         else node.children.forEach((child, i) => walk(child, `${path}.children[${i}]`, depth + 1))
+        return
+      }
+      if (node.type === 'layers') {
+        if (node.coord !== undefined && !['body', 'stage'].includes(node.coord)) {
+          err(`${path}: layers.coord 只能是 body / stage`)
+        }
+        if (!Array.isArray(node.children) || !node.children.length) {
+          err(`${path}: layers 缺少 children`)
+          return
+        }
+        if (node.children.length > 24) err(`${path}: layers 子项最多 24 个`)
+        node.children.forEach((child, i) => {
+          if (!child?.rect) err(`${path}.children[${i}]: layers 子项缺少 rect`)
+          walk(child, `${path}.children[${i}]`, depth + 1)
+        })
         return
       }
       if (node.type === 'stage') {

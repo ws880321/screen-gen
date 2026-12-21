@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { auditDoc } from './lib/audit.mjs'
 import { loadAuditConfig } from './lib/audit-config.mjs'
 import { structuredErrors } from './lib/errors.mjs'
@@ -37,8 +38,9 @@ import { evaluateRequirements, formatRequirementsGate, loadRequirements } from '
 import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus } from './lib/state.mjs'
 
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
+import { normalizeI18nConfig, injectLocaleAxis, resolveI18nDoc, i18nHiddenAxes } from './lib/i18n.mjs'
 import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
-import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, HEADER_VARIANT_CSS, PANEL_DECOR_CSS, MAP_SKIN_VARIANT_CSS, LINK_DIM_CSS, STAGE_PANEL_CSS, SCENE_SANDBOX_CSS, GLOBE_FX_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS } from './lib/styles.mjs'
+import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, HEADER_VARIANT_CSS, PANEL_DECOR_CSS, MAP_SKIN_VARIANT_CSS, LINK_DIM_CSS, STAGE_PANEL_CSS, SCENE_SANDBOX_CSS, GLOBE_FX_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS, SURFACE_CSS, ATMOSPHERE_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars, themeMaterial, TITLE_BAR_STYLES } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
@@ -448,6 +450,12 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
   const location = `<span class="sep" id="hud-location-sep"${hud.location ? '' : ' hidden'}></span>`
     + `<span id="hud-location">${escapeHtml(hud.location || '')}</span>`
   const right = hud.right ? `<span id="hud-right">${escapeHtml(hud.right)}</span><span class="sep"></span>` : ''
+  const i18nCfg = normalizeI18nConfig(spec)
+  const i18nSwitch = i18nCfg && i18nCfg.locales.length > 1
+    ? '<span class="seg is-chip i18n-switch" role="group" aria-label="Language">'
+      + i18nCfg.locales.map(code => `<button type="button" class="seg-btn i18n-btn${code === i18nCfg.defaultLocale ? ' is-active' : ''}" data-axis="${escapeHtml(i18nCfg.axis)}" data-value="${escapeHtml(code)}" aria-pressed="${code === i18nCfg.defaultLocale ? 'true' : 'false'}"><span>${escapeHtml(i18nCfg.labels[code] || code)}</span></button>`).join('')
+      + '</span><span class="sep"></span>'
+    : ''
   const weather = weatherOf(spec)
   const weatherHtml = weather
     ? `<span class="hud-weather" id="hud-weather"${weather.demo ? ' title="天气为演示值，可用 hud.weather 覆盖"' : ''}>`
@@ -483,8 +491,8 @@ function renderHeader(spec, state = null, hiddenAxes = []) {
     ? `${weatherHtml}<span id="hud-left">${escapeHtml(left)}</span>${location}`
     : `${date}<span id="hud-left">${escapeHtml(left)}</span>${location}`
   const rightHud = metaSplit
-    ? `${scope}${actionHtml}${chipsHtml}${right}${date}${clockHtml}`
-    : `${scope}${actionHtml}${chipsHtml}${weatherHtml}${right}${clockHtml}`
+    ? `${scope}${actionHtml}${chipsHtml}${i18nSwitch}${right}${date}${clockHtml}`
+    : `${scope}${actionHtml}${chipsHtml}${i18nSwitch}${weatherHtml}${right}${clockHtml}`
   const titleStyle = spec.header && spec.header.titleMaxWidth
     ? ` style="max-width:${Math.max(200, Math.min(900, Number(spec.header.titleMaxWidth)))}px"`
     : ''
@@ -575,6 +583,8 @@ function extraScreenCss(docs = []) {
   let stateCss = false
   let extraWidgetCss = false
   let tourCss = false
+  let surfaceCss = false
+  let atmosphereCss = false
   const HEADER_VARIANT_STYLES = ['wing', 'hud-frame', 'chevron']
   const MAP_SKIN_VARIANT_IDS = ['dots', 'sandbox', 'neon-grid']
   for (const doc of docs) {
@@ -590,6 +600,7 @@ function extraScreenCss(docs = []) {
       if (HEADER_VARIANT_STYLES.includes(style)) headerVariant = true
     } catch { /* ignore */ }
     if (doc.director) tourCss = true
+    if (doc.atmosphere && ['beam', 'vignette', 'grid', 'aurora', 'editorial'].includes(doc.atmosphere.preset)) atmosphereCss = true
     if (!stateCss || !extraWidgetCss) {
       const axes = doc.state?.axes
       const hasAxes = Array.isArray(axes) ? axes.length > 0 : !!(axes && typeof axes === 'object' && Object.keys(axes).length)
@@ -618,6 +629,7 @@ function extraScreenCss(docs = []) {
     try { if (hasStageLayout(doc.layout)) stageLayout = true } catch { /* ignore */ }
     for (const widget of flattenWidgets(doc.layout)) {
       if (!widget) continue
+      if (widget.surface || widget.type === 'art') surfaceCss = true
       if (widget.decor === 'wing-frame') panelDecor = true
       if (MAP_SKIN_VARIANT_IDS.includes(widget.mapSkin)) mapSkinVariant = true
       if (widget.type === 'map' || widget.linkGroup) linkDim = true
@@ -629,7 +641,7 @@ function extraScreenCss(docs = []) {
       }
     }
   }
-  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${headerVariant ? HEADER_VARIANT_CSS : ''}${panelDecor ? PANEL_DECOR_CSS : ''}${mapSkinVariant ? MAP_SKIN_VARIANT_CSS : ''}${linkDim ? LINK_DIM_CSS : ''}${stageLayout ? STAGE_PANEL_CSS : ''}${sceneSandbox ? SCENE_SANDBOX_CSS : ''}${globeFx ? GLOBE_FX_CSS : ''}${tourCss ? TOUR_CSS : ''}`
+  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${headerVariant ? HEADER_VARIANT_CSS : ''}${panelDecor ? PANEL_DECOR_CSS : ''}${mapSkinVariant ? MAP_SKIN_VARIANT_CSS : ''}${linkDim ? LINK_DIM_CSS : ''}${stageLayout ? STAGE_PANEL_CSS : ''}${sceneSandbox ? SCENE_SANDBOX_CSS : ''}${globeFx ? GLOBE_FX_CSS : ''}${tourCss ? TOUR_CSS : ''}${surfaceCss ? SURFACE_CSS : ''}${atmosphereCss ? ATMOSPHERE_CSS : ''}`
 }
 
 function shellNavModel(doc, state = null) {
@@ -1042,6 +1054,8 @@ export function renderHtml(spec, options = {}) {
   applyBrandKit(work)
   applyImmersion(work)
   work = applyLayoutProfile(work)
+  const i18nConfig = normalizeI18nConfig(work)
+  if (i18nConfig) injectLocaleAxis(work, i18nConfig)
   const layoutPlan = expandAutoLayout(work, { layoutRecipe: options.layoutRecipe, preferredRecipes: sceneRecipes(work) })
   timing.add('layout-plan')
   assignIds(work)
@@ -1061,6 +1075,70 @@ export function renderScreen(spec, options = {}) {
   return renderHtml(spec, options)
 }
 
+function compressInlineGeo(chinaJson, provinceGeo, threshold) {
+  const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : 1500000
+  if (!(limit > 0)) return null
+  const provincesPart = provinceGeo
+    ? `,"provinces":${JSON.stringify(provinceGeo).replace(/</g, '\\u003c')}`
+    : ''
+  const raw = `{"china":${chinaJson}${provincesPart}}`
+  if (raw.length < limit) return null
+  const gz = gzipSync(Buffer.from(raw, 'utf8'), { level: 9 })
+  return {
+    enc: 'gzip+b64',
+    bytes: Buffer.byteLength(raw),
+    data: gz.toString('base64'),
+  }
+}
+
+function geoLoaderScript(callExpression) {
+  return `<script>
+(function () {
+  var boot = function () { ${callExpression} };
+  var gz = window.__SCREEN_GEO_GZ__;
+  if (!gz || !gz.data) { boot(); return; }
+  if (typeof DecompressionStream === 'undefined' || typeof atob === 'undefined' || typeof Blob === 'undefined' || typeof Response === 'undefined') {
+    console.error('[screen-gen] 当前浏览器不支持 DecompressionStream，无法加载压缩的地图资源');
+    boot();
+    return;
+  }
+  try {
+    var bin = atob(gz.data);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function (text) {
+      var geo = JSON.parse(text);
+      window.__CHINA_GEO__ = geo.china;
+      if (geo.provinces) {
+        window.__GEO_PROVINCES__ = window.__GEO_PROVINCES__ || {};
+        for (var key in geo.provinces) window.__GEO_PROVINCES__[key] = geo.provinces[key];
+      }
+      window.__SCREEN_GEO__ = { loaded: true, bytes: gz.bytes || 0 };
+      boot();
+    }, function (err) {
+      console.error('[screen-gen] 地图资源解压失败', err);
+      boot();
+    });
+  } catch (err) {
+    console.error('[screen-gen] 地图资源解码失败', err);
+    boot();
+  }
+})();
+</script>`
+}
+
+function atmosphereOf(doc) {
+  const a = doc?.atmosphere
+  if (!a || typeof a !== 'object' || !['beam', 'vignette', 'grid', 'aurora', 'editorial'].includes(a.preset)) return null
+  const intensity = Number.isFinite(Number(a.intensity)) ? Math.max(0, Math.min(2, Number(a.intensity))) : 0.85
+  return { preset: a.preset, intensity }
+}
+
+function atmosphereAttrs(doc) {
+  const atmo = atmosphereOf(doc)
+  return atmo ? ` data-atmosphere="${atmo.preset}" style="--atmo-intensity:${atmo.intensity}"` : ''
+}
+
 function renderStaticHtml(spec, options = {}) {
   const {
     data = null,
@@ -1077,6 +1155,7 @@ function renderStaticHtml(spec, options = {}) {
     cache = null,
     baseDir = null,
     tilesEnabled = false,
+    geoCompressThreshold = 1500000,
   } = options
 
   // 先合并 --data.datasets、解析 bind、打组件补丁，再做校验：
@@ -1104,6 +1183,8 @@ function renderStaticHtml(spec, options = {}) {
     err.code = 'E_PATCH'
     throw err
   }
+  const staticI18n = normalizeI18nConfig(prepared.doc)
+  if (staticI18n) resolveI18nDoc(prepared.doc, staticI18n, staticI18n.defaultLocale)
   const validation = validateSpec(prepared.doc, { resolve: false })
   if (prepared.errors.length) {
     validation.errors.unshift(...prepared.errors)
@@ -1229,6 +1310,7 @@ function renderStaticHtml(spec, options = {}) {
   const autoProvinces = hasMap ? collectAutoProvinces(mergeResult.doc, []) : []
   let provinceGeo = null
   let geoTag = ''
+  let geoCompressed = false
   if (hasMap) {
     if (assetMode === 'shared') {
       geoTag = `<script src="${assetBase}/china.js"></script>`
@@ -1248,16 +1330,24 @@ function renderStaticHtml(spec, options = {}) {
       }
     }
     else {
-      let inline = `window.__CHINA_GEO__=${inlineScript('china.json')};`
+      const chinaJson = inlineScript('china.json')
       if (autoProvinces.length) {
         provinceGeo = {}
         for (const province of autoProvinces) {
           const entry = provinceEntry(province)
           provinceGeo[entry.adcode] = provinceGeoJson(province)
         }
-        inline += `window.__GEO_PROVINCES__=${JSON.stringify(provinceGeo).replace(/</g, '\\u003c')};`
       }
-      geoTag = `<script>${inline}</script>`
+      const compressed = !hasThree ? compressInlineGeo(chinaJson, provinceGeo, geoCompressThreshold) : null
+      if (compressed) {
+        geoTag = `<script>window.__SCREEN_GEO_GZ__=${safeJson(compressed)};</script>`
+        geoCompressed = true
+      }
+      else {
+        let inline = `window.__CHINA_GEO__=${chinaJson};`
+        if (provinceGeo) inline += `window.__GEO_PROVINCES__=${JSON.stringify(provinceGeo).replace(/</g, '\\u003c')};`
+        geoTag = `<script>${inline}</script>`
+      }
     }
   }
   const customKeys = customGeoKeys(widgetList)
@@ -1296,7 +1386,7 @@ ${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-material="${themeMaterial(theme)}" data-art="${escapeHtml(theme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(theme.chartSkin || 'tech')}" data-layout="${escapeHtml(mergeResult.doc.layout?.type || 'col')}" data-chrome="${theme.chrome || 'classic'}" data-panel-frame="${escapeHtml(theme.panelFrame || 'glass')}" data-map-skin="${escapeHtml(theme.mapSkin || 'neon')}"${stageNavClass(mergeResult.doc, null)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(mergeResult.doc.title || '数据大屏')}"${stageTitleAttr(mergeResult.doc)} data-fx="${theme.fx}" data-material="${themeMaterial(theme)}" data-art="${escapeHtml(theme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(theme.chartSkin || 'tech')}" data-layout="${escapeHtml(mergeResult.doc.layout?.type || 'col')}" data-chrome="${theme.chrome || 'classic'}" data-panel-frame="${escapeHtml(theme.panelFrame || 'glass')}" data-map-skin="${escapeHtml(theme.mapSkin || 'neon')}"${stageNavClass(mergeResult.doc, null)}${atmosphereAttrs(mergeResult.doc)}>
 ${renderHeader(mergeResult.doc)}
 <div class="header-band"></div>
 ${renderShell(mergeResult.doc, null)}
@@ -1313,8 +1403,10 @@ ${chartsTag}
 ${directorTag}
 ${stageTag}
 ${fxTag}
-<script>${runtimeFn(!!staticDirector)}
-;bootScreen();</script>
+${geoCompressed
+    ? `<script>${runtimeFn(!!staticDirector, false)}</script>${geoLoaderScript('bootScreen();')}`
+    : `<script>${runtimeFn(!!staticDirector, false)}
+;bootScreen();</script>`}
 ${interactionTag(spec)}${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
@@ -1373,6 +1465,7 @@ function renderStatefulHtml(spec, options, state) {
     cache = null,
     baseDir = null,
     tilesEnabled = false,
+    geoCompressThreshold = 1500000,
   } = options
 
   if (state.errors.length && !force) {
@@ -1695,6 +1788,36 @@ function renderStatefulHtml(spec, options, state) {
     if (poolOps.length) chartPool = poolOps
   }
 
+  // 大状态屏按需加载：状态条目、图表补丁池与非基线组件池压缩成单个 gzip 块，
+  // 首屏只内联默认状态，切到其他状态时由运行时按需解压（>32 状态自动启用，小屏字节不变）
+  let lazyState = null
+  let payloadStates = states
+  let payloadWidgetPool = pool
+  let payloadStateKeys = null
+  if (Object.keys(states).length > 32) {
+    const basePoolIndices = new Set(Object.values(baseWidgets))
+    const extraWidgets = {}
+    pool.forEach((html, index) => {
+      if (!basePoolIndices.has(index)) extraWidgets[index] = html
+    })
+    const extraStates = {}
+    for (const key of Object.keys(states)) {
+      if (key !== defaultKey) extraStates[key] = states[key]
+    }
+    const lazyBlob = { states: extraStates, chartPool: chartPool || null, widgetPool: extraWidgets }
+    const raw = JSON.stringify(lazyBlob)
+    const gz = gzipSync(Buffer.from(raw, 'utf8'), { level: 9 })
+    lazyState = {
+      v: 1,
+      enc: 'gzip+b64',
+      count: Object.keys(states).length,
+      bytes: Buffer.byteLength(raw),
+      data: gz.toString('base64'),
+    }
+    payloadStates = { [defaultKey]: states[defaultKey] || {} }
+    payloadWidgetPool = pool.map((html, index) => (basePoolIndices.has(index) ? html : null))
+    payloadStateKeys = Object.keys(states)
+  }
   timing?.add('render-states')
   if (bindingErrors.length) errors.unshift(...bindingErrors)
   if (errors.length && !force) {
@@ -1724,6 +1847,7 @@ function renderStatefulHtml(spec, options, state) {
       }
     : null
 
+  const baseI18n = normalizeI18nConfig(base.doc)
   const payload = {
     axes: state.axes.map(axis => ({
       name: axis.name,
@@ -1746,6 +1870,7 @@ function renderStatefulHtml(spec, options, state) {
     })),
     defaults: state.defaults,
     base: defaultKey,
+    ...(baseI18n ? { i18n: { axis: baseI18n.axis, locales: baseI18n.locales, default: baseI18n.defaultLocale } } : {}),
     doc: baseSummary,
     theme: {
       vars: themeCssVars(baseTheme),
@@ -1763,11 +1888,12 @@ function renderStatefulHtml(spec, options, state) {
       maps: provinceMaps.map(province => provinceEntry(province)?.adcode).filter(Boolean),
     },
     widgetIds,
-    widgetPool: pool,
+    widgetPool: payloadWidgetPool,
     baseWidgets,
     baseConnectors,
-    states,
-    ...(chartPool ? { chartPool } : {}),
+    states: payloadStates,
+    ...(chartPool && !lazyState ? { chartPool } : {}),
+    ...(lazyState ? { stateKeys: payloadStateKeys, lazyState } : {}),
     stage: baseStage,
   }
   // 只有真的存在 three 地图时才追加，避免改变普通有状态屏的字节与黄金哈希
@@ -1775,12 +1901,26 @@ function renderStatefulHtml(spec, options, state) {
   const directorPayload = resolveDirector(spec, state, { hasKey: key => Object.prototype.hasOwnProperty.call(states, key) })
   if (directorPayload) payload.director = directorPayload
 
+  // 供工具/测试/Vue 使用完整逻辑状态；HTML 内联仍是按需加载的紧凑 payload
+  const fullStateData = lazyState
+    ? {
+        ...payload,
+        widgetPool: pool,
+        states,
+        ...(chartPool ? { chartPool } : {}),
+      }
+    : payload
+  if (lazyState) {
+    delete fullStateData.lazyState
+    delete fullStateData.stateKeys
+  }
+
   const widgetsHtml = widgetIds.map(id => pool[baseWidgets[id]]).join('\n')
   const hasConnectors = baseConnectors.length > 0
     || Object.values(states).some(entry => entry.connectors && entry.connectors.length)
   const orbitLinks = hasConnectors ? renderOrbitLinks(baseConnectors, baseStage) : ''
   const themePanelHtml = panelConfig ? renderThemePanel(spec, state, base.doc, baseTheme) : ''
-  const headerHtml = renderHeader(base.doc, state, panelConfig ? [panelConfig.axis] : [])
+  const headerHtml = renderHeader(base.doc, state, [...(panelConfig ? [panelConfig.axis] : []), ...i18nHiddenAxes(baseI18n)])
   const shellHtml = renderShell(base.doc, state)
   const extraCss = extraScreenCss(built.map(item => item.doc))
   const footerHtml = renderFooter(base.doc, footerStats)
@@ -1804,6 +1944,7 @@ function renderStatefulHtml(spec, options, state) {
 
   let geoTag = ''
   let provinceGeo = null
+  let geoCompressed = false
   if (hasMap) {
     const chinaJson = inlineScript('china.json')
     if (assetMode === 'shared') {
@@ -1821,17 +1962,25 @@ function renderStatefulHtml(spec, options, state) {
       }
     }
     else {
-      let inline = `window.__CHINA_GEO__=${chinaJson};`
+      let maps = null
       if (provinceMaps.length) {
-        const maps = {}
+        maps = {}
         for (const province of provinceMaps) {
           const entry = provinceEntry(province)
           maps[entry.adcode] = provinceGeoJson(province)
         }
         provinceGeo = maps
-        inline += `window.__GEO_PROVINCES__=${JSON.stringify(maps).replace(/</g, '\\u003c')};`
       }
-      geoTag = `<script>${inline}</script>`
+      const compressed = !hasThree ? compressInlineGeo(chinaJson, maps, geoCompressThreshold) : null
+      if (compressed) {
+        geoTag = `<script>window.__SCREEN_GEO_GZ__=${safeJson(compressed)};</script>`
+        geoCompressed = true
+      }
+      else {
+        let inline = `window.__CHINA_GEO__=${chinaJson};`
+        if (maps) inline += `window.__GEO_PROVINCES__=${JSON.stringify(maps).replace(/</g, '\\u003c')};`
+        geoTag = `<script>${inline}</script>`
+      }
     }
   }
   const customKeys = customGeoKeys(built.flatMap(item => flattenWidgets(item.doc.layout)))
@@ -1865,7 +2014,7 @@ ${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
-<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-material="${themeMaterial(baseTheme)}" data-art="${escapeHtml(baseTheme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(baseTheme.chartSkin || 'tech')}" data-layout="${escapeHtml(base.doc.layout?.type || 'col')}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}>
+<div id="viewport"><div id="stage" role="region" aria-label="${escapeHtml(base.doc.title || '数据大屏')}"${stageTitleAttr(base.doc)} data-fx="${baseTheme.fx}" data-material="${themeMaterial(baseTheme)}" data-art="${escapeHtml(baseTheme.art?.art || 'tech')}" data-chart-skin="${escapeHtml(baseTheme.chartSkin || 'tech')}" data-layout="${escapeHtml(base.doc.layout?.type || 'col')}" data-chrome="${baseTheme.chrome || 'classic'}"${stageNavClass(base.doc, state)}${atmosphereAttrs(base.doc)}>
 ${headerHtml}
 <div class="header-band"></div>
 ${shellHtml}
@@ -1885,8 +2034,10 @@ ${chartsTag}
 ${stateTag}
 ${stageTag}
 ${fxTag}
-<script>${runtimeFn(!!payload.director)}
-;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>
+${geoCompressed
+    ? `<script>${runtimeFn(!!payload.director, !!payload.lazyState)}</script>${geoLoaderScript('bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });')}`
+    : `<script>${runtimeFn(!!payload.director, !!payload.lazyState)}
+;bootScreen({ payload: window.__SCREEN_STATE__, echarts: window.echarts });</script>`}
 ${interactionTag(spec)}${clientLive ? clientLiveTag(spec) : ''}
 </body>
 </html>
@@ -1932,7 +2083,7 @@ ${interactionTag(spec)}${clientLive ? clientLiveTag(spec) : ''}
     mediaAssets,
     mediaMissing,
     licenseMissing: [...licenseMissing],
-    stateData: payload,
+    stateData: fullStateData,
     headerHtml,
     shellHtml,
     baseWidgetsHtml: widgetsHtml,
@@ -2074,7 +2225,7 @@ const payload = ${safeJson(result.stateData)}
 const charts = ${safeJson(result.charts)}
 let cleanup = null
 
-${runtimeFn(false)}
+${runtimeFn(false, false)}
 
 onMounted(() => {
   window.__SCREEN_ERRORS__ = []

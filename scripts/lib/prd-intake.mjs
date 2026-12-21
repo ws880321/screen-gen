@@ -10,6 +10,7 @@
  */
 
 import { extractPrdSections, coverageTargetSections } from './prd-source.mjs'
+import { linkScaffoldProvince, scaffoldProvinceOptionCount, shouldScaffoldProvinceDrill } from './scaffold-link.mjs'
 
 function clean(text) {
   return String(text ?? '').replace(/\*\*?/g, '').replace(/`/g, '').replace(/\s+/g, ' ').trim()
@@ -774,6 +775,145 @@ function pickTheme(text) {
   return 'deep-space'
 }
 
+const AXIS_DEFS = [
+  { name: 'time', label: '时间范围', re: /时间范围|时间维度|时间周期|时间筛选|时段|周期|时间|年度|季度|月度|日度/ },
+  { name: 'crop', label: '作物', re: /作物/ },
+  { name: 'region', label: '区县', re: /区县|区域|地区|城市/ },
+  { name: 'province', label: '省分', re: /省分|省份/ },
+  { name: 'project', label: '项目', re: /项目/ },
+  { name: 'energy', label: '能源品种', re: /能源品种|品种|能源/ },
+  { name: 'platform', label: '平台', re: /系统|平台/ },
+  { name: 'dept', label: '主管部门', re: /部门|主管/ },
+  { name: 'channel', label: '渠道', re: /渠道/ },
+]
+
+function axisDefFor(label) {
+  const text = clean(label)
+  if (!text || text.length > 16) return null
+  return AXIS_DEFS.find(def => def.re.test(text)) || null
+}
+
+function parseAxisOptions(raw) {
+  let text = clean(raw)
+  text = text.replace(/[（(][^）)]*[）)]/g, '').trim()
+  text = text.replace(/^(?:仅含|仅包括|包括|包含|支持|可选|为|：|:)\s*/, '').trim()
+  text = text.replace(/[一二三四五六七八九十\d]+\s*(?:档|类|项|种|个)$/, '').trim()
+  if (!/[、,，/／|]/.test(text)) return []
+  const tokens = text
+    .split(/\s*[、,，/／|]\s*/)
+    .map(clean)
+    .map(item => item.replace(/^["'「『]|["'」』]$/g, '').replace(/(?:等|档|类|项)$/, '').trim())
+    .filter(item => item.length >= 1 && item.length <= 10)
+    .filter(item => !/(?:后|的|与|和|或|等$|及$|所有|卡片|面板|指标|切换|选择|刷新|更新|联动)/.test(item))
+  const unique = [...new Set(tokens)]
+  return unique.length >= 2 && unique.length <= 15 ? unique : []
+}
+
+function isAxisNameList(tokens) {
+  const axisNames = new Set(AXIS_DEFS.flatMap(def => def.label.split('|')).concat(['作物', '区县', '区域', '地区', '省分', '省份', '项目', '能源品种', '品种', '系统', '平台', '部门', '渠道', '时间', '时间范围', '时间维度']))
+  if (!tokens.length) return false
+  return tokens.every(token => [...axisNames].some(name => token === name || token.startsWith(name) || token.endsWith(name)))
+}
+
+/**
+ * 从 PRD 文本里抽取显式列出的筛选/时间轴（带枚举选项）。
+ * 只识别原文明确写出的选项，不猜测业务枚举；未列选项的筛选维度记入 hints 供人工补全。
+ */
+export function extractStateAxes(text) {
+  const raw = String(text ?? '')
+  const axes = []
+  const hints = []
+  const addAxis = (label, optionText) => {
+    const def = axisDefFor(label)
+    if (!def) return
+    const options = parseAxisOptions(optionText)
+    if (options.length < 2) return
+    const existing = axes.find(item => item.name === def.name)
+    if (existing) {
+      const merged = [...new Set([...existing.options.map(o => o.value), ...options])]
+      if (merged.length <= 15) {
+        existing.options = merged.map(value => ({ value, label: value }))
+        existing.default = existing.options[0].value
+      }
+      return
+    }
+    axes.push({
+      name: def.name,
+      label: def.label,
+      control: 'segment',
+      default: options[0],
+      options: options.map(value => ({ value, label: value })),
+    })
+  }
+  const addHint = (label) => {
+    for (const part of clean(label).split(/[与和、/／]/).map(item => item.trim()).filter(Boolean)) {
+      const def = axisDefFor(part)
+      if (!def) continue
+      if (axes.some(item => item.name === def.name)) continue
+      if (!hints.some(item => item.name === def.name)) {
+        hints.push({ name: def.name, label: def.label, source: part })
+      }
+    }
+  }
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n')
+  let prevLine = ''
+  for (const line of lines) {
+    if (!line.trim() || /^\s*\|/.test(line)) continue
+    // 1) 按时间（白天/夜间）切换 / 切换时间范围（今日/本月/本季/本年）
+    for (const m of line.matchAll(/(?:按|支持|提供|选择|切换|默认)\s*([一-龥A-Za-z]{1,10})\s*[（(]([^）)]{2,80})[）)]/g)) {
+      const label = m[1]
+      if (!axisDefFor(label)) continue
+      if (/(?:明细|分布|占比|趋势|排名|排行|统计|情况|列表|面板|视图|指标)/.test(label)) continue
+      addAxis(label, m[2])
+    }
+    // 2) 时间范围仅含今日/本月/本季/本年；时间范围：今日/本月/
+    for (const m of line.matchAll(/([一-龥A-Za-z]{1,8}(?:范围|维度|周期|筛选))\s*(?:仅含|仅包括|包括|包含|可选|支持|为|：|:)\s*([^\n。；;，,（(]{2,40})/g)) {
+      addAxis(m[1], m[2])
+    }
+    // 3) 支持切换年度、季度、月度（选项不带括注）
+    for (const m of line.matchAll(/(?:支持)?(?:切换|选择)\s*([一-龥A-Za-z0-9]{1,6}(?:\s*[、/／|]\s*[一-龥A-Za-z0-9]{1,6}){1,11})/g)) {
+      const tokens = m[1].split(/\s*[、,，/／|]\s*/).map(clean).filter(Boolean)
+      if (isAxisNameList(tokens)) {
+        for (const token of tokens) addHint(token)
+        continue
+      }
+      const before = line.slice(0, m.index)
+      let label = ''
+      for (const def of AXIS_DEFS) {
+        const hit = before.match(new RegExp(def.re.source, 'g'))
+        if (hit) label = hit[hit.length - 1]
+      }
+      if (!label) {
+        const context = `${prevLine} ${before}`
+        let bestIndex = -1
+        for (const def of AXIS_DEFS) {
+          const hit = context.match(new RegExp(def.re.source, 'g'))
+          if (hit && context.search(def.re) > bestIndex) {
+            bestIndex = context.search(def.re)
+            label = hit[hit.length - 1]
+          }
+        }
+      }
+      if (!label && tokens.every(token => /^(?:年度|季度|月度|日度|周度|年度|今日|本月|本季|本年|月|季|年|日)$/.test(token))) label = '时间'
+      if (!label) continue
+      addAxis(label, tokens.join('/'))
+    }
+    // 4) 轴名（枚举值列表）严格形式
+    for (const m of line.matchAll(/([一-龥A-Za-z]{1,8})\s*[（(]([^）)]{2,80})[）)]/g)) {
+      const label = m[1]
+      if (!/^(?:按|全部|选择)?(?:作物|区县|区域|地区|省分|省份|项目|能源品种|品种|系统|平台|部门|渠道|时间范围|时间段|周期)(?:类型|筛选)?$/.test(label)) continue
+      addAxis(label, m[2])
+    }
+    // 5) 只有筛选维度、没有枚举选项：记为 hints 并写进 openQuestions
+    for (const m of line.matchAll(/([一-龥A-Za-z]{1,6}(?:作物|区县|区域|地区|省分|省份|项目|能源品种|品种|系统|平台|部门|渠道|时间范围|时间维度))\s*(?:与\s*([一-龥A-Za-z]{1,6}))?\s*(?:筛选|切换|联动)/g)) {
+      addHint(m[1])
+      if (m[2]) addHint(m[2])
+    }
+    prevLine = line
+  }
+  return { axes, hints: hints.filter(h => !axes.some(a => a.name === h.name)) }
+}
+
 export function suggestChecksForText(text, intake = {}) {
   const t = String(text || '')
   const checks = []
@@ -788,7 +928,12 @@ export function suggestChecksForText(text, intake = {}) {
   if (kpiCount > 0) add({ type: 'component', types: ['kpi'], min: Math.min(10, kpiCount) })
   else if (/KPI|指标卡/i.test(t)) add({ type: 'component', types: ['kpi'], min: 1 })
   if (/地图|GIS/.test(t)) add({ type: 'component', types: ['map'], min: 1 })
-  if (/下钻|穿透|点击.{0,8}(?:省份|省分|地市|区域|地图)|返回全国/.test(t)) add({ type: 'interaction', feature: 'drill' })
+  if (/下钻|穿透|点击.{0,8}(?:省份|省分|地市|区域|地图)|返回全国/.test(t)) {
+    add({ type: 'interaction', feature: 'drill' })
+    if (/(?:全屏|所有|全部).{0,10}(?:指标|业务|数据).{0,10}(?:联动|更新|收敛|变化)|(?:下钻|切换).{0,12}(?:全屏|所有|全部).{0,8}(?:联动|更新|收敛)/.test(t)) {
+      add({ type: 'interaction', feature: 'drill', linkAll: true })
+    }
+  }
   if (/筛选|联动过滤/.test(t)) add({ type: 'interaction', feature: 'drill' })
   if (/(趋势|走势|折线|曲线)/.test(t)) add({ type: 'component', types: ['chart'], kinds: ['line', 'area', 'combo'], min: 1 })
   if (/(柱状|柱图|柱形|条形|横条|对比)/.test(t)) add({ type: 'component', types: ['chart'], kinds: ['bar', 'horizontalBar', 'stackedBar', 'combo'], min: 1 })
@@ -805,6 +950,12 @@ export function suggestChecksForText(text, intake = {}) {
   if (/(页面|页签|导航).{0,8}(?:切换|标签)|四个一级导航|两页|多页/.test(t) && intake.pages?.length >= 2) {
     add({ type: 'state', axis: 'page', values: intake.pages.map(p => p.value), mode: 'all' })
   }
+  for (const axis of intake.stateAxes || []) {
+    const mentioned = new RegExp(axis.label).test(t) || axis.options.some(option => t.includes(String(option.value)))
+    if (mentioned && /(筛选|切换|联动|收敛|范围|选择|点击)/.test(t)) {
+      add({ type: 'state', axis: axis.name, values: axis.options.map(option => String(option.value)), mode: 'all' })
+    }
+  }
   return checks
 }
 
@@ -818,6 +969,9 @@ export function buildPrdIntake(text, options = {}) {
   const interactions = extractInteractions(raw)
   const dataSources = extractDataSources(raw)
   const pages = extractPages(raw)
+  const stateExtract = extractStateAxes(raw)
+  const stateAxes = stateExtract.axes
+  const filterHints = stateExtract.hints
   const frModules = extractFrModules(tables)
   const modules = extractModules(raw, sections, targets, tables, pages)
   const byIndex = new Map(sections.map(s => [s.index, s]))
@@ -827,7 +981,7 @@ export function buildPrdIntake(text, options = {}) {
     const full = sectionContentWithChildren(target, byIndex)
     const quote = clean(full.split('\n').slice(0, 3).join(' ')).slice(0, 180) || target.title
     const reqText = `${target.title}${full ? '：' + clean(full).slice(0, 180) : ''}`
-    const checks = suggestChecksForText(`${target.title}\n${full}`, { pages })
+    const checks = suggestChecksForText(`${target.title}\n${full}`, { pages, stateAxes })
     return {
       id: target.id,
       section: `${target.id} ${target.title}`,
@@ -847,6 +1001,8 @@ export function buildPrdIntake(text, options = {}) {
   if (formulaHints.length) openQuestions.push(`识别到 ${formulaHints.length} 条公式/勾稽规则，需转成 dataRules 并在 requirements 中增加 rule 检查`)
   if (interactions.length) openQuestions.push(`识别到 ${interactions.length} 条交互规则，需确认已映射到 state / interaction / 面板控件`)
   if (pages.length >= 2) openQuestions.push(`识别到 ${pages.length} 个页面：${pages.map(p => p.label).join(' / ')}，请确认是否使用 state.axes.page 分页`)
+  if (stateAxes.length) openQuestions.push(`识别到筛选轴：${stateAxes.map(a => `${a.label}（${a.options.map(o => o.label).join('/')}）`).join('、')}，请核对默认值与联动范围`)
+  if (filterHints.length) openQuestions.push(`识别到筛选维度：${filterHints.map(h => h.label).join('、')}，PRD 未列出完整枚举选项，请补充 options`)
   for (const warning of []) openQuestions.push(warning)
   return {
     version: '1.0',
@@ -858,6 +1014,8 @@ export function buildPrdIntake(text, options = {}) {
     tables: tables.map(t => ({ ...t, kind: classifyTable(t) })),
     frRows: frModules,
     pages,
+    stateAxes,
+    filterHints,
     metrics,
     formulas,
     interactions,
@@ -866,6 +1024,111 @@ export function buildPrdIntake(text, options = {}) {
     requirements,
     openQuestions,
   }
+}
+
+/** 清空 scaffold 中的模板演示数据/占位文案，输出「干净草稿」供接入真实或 mock 数据 */
+export function cleanScaffoldSpec(spec) {
+  const out = JSON.parse(JSON.stringify(spec || {}))
+  const cleanWidget = (w) => {
+    if (!w || typeof w !== 'object') return
+    if (w.bind !== undefined) delete w.bind
+    if (w.localState && Array.isArray(w.localState.options)) {
+      for (const opt of w.localState.options) {
+        if (opt && opt.widget && typeof opt.widget === 'object' && opt.widget.bind !== undefined) delete opt.widget.bind
+      }
+    }
+    const id = w.id || w.type || '组件'
+    const clear = (keys) => { for (const key of keys) delete w[key] }
+    switch (w.type) {
+      case 'kpi':
+        w.value = null
+        clear(['delta', 'deltaLabel', 'spark', 'trend'])
+        w.emptyHint = '待接入数据与口径'
+        w.hint = w.hint && /待补齐/.test(w.hint) ? w.hint : '待接入数据与口径'
+        break
+      case 'metrics':
+        w.items = []
+        w.emptyHint = '待接入数据'
+        break
+      case 'chart':
+        clear(['categories', 'series', 'items', 'nodes', 'links', 'indicators', 'hierarchy', 'value', 'markPoint', 'markLine'])
+        w.emptyHint = '待接入数据'
+        break
+      case 'map':
+        clear(['regions', 'points', 'pulse', 'links', 'heatmap', 'callout', 'bars'])
+        w.emptyHint = '待接入数据'
+        break
+      case 'rank':
+      case 'progress':
+      case 'list':
+      case 'status':
+      case 'flow':
+      case 'timeline':
+      case 'selector':
+      case 'ticker':
+      case 'dock':
+      case 'insight':
+        clear(['items', 'groups', 'rows'])
+        w.emptyText = w.emptyText || '待接入数据'
+        w.emptyHint = '待接入数据'
+        break
+      case 'table':
+        w.rows = []
+        w.emptyText = w.emptyText || '待接入数据'
+        w.emptyHint = '待接入数据'
+        break
+      case 'text':
+        w.content = '待补充页面内容'
+        break
+      default:
+        break
+    }
+    if (w.title && /^(指标|图表卡片|区域排行|状态栏|模块)\s*\d+$/.test(String(w.title))) {
+      w.title = `待补充${w.type === 'chart' ? '图表' : '模块'} ${String(id).replace(/^[a-z-]+/, '') || ''}`.trim()
+    }
+  }
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'stage') {
+      walk(node.base)
+      for (const item of node.overlay || []) walk(item)
+      return
+    }
+    if (node.type === 'orbit') {
+      walk(node.center)
+      for (const item of node.ring || []) walk(item)
+      return
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) walk(child)
+      if (Array.isArray(node.rows)) for (const row of node.rows) if (Array.isArray(row)) row.forEach(walk)
+    }
+    if (node.type && !CONTAINER_TYPES.has(node.type)) cleanWidget(node)
+  }
+  const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails', 'rail'])
+  if (out.layout) walk(out.layout)
+  for (const cfg of Object.values(out.state?.axes || {})) {
+    for (const option of cfg?.options || []) {
+      if (option && typeof option === 'object' && option.layout) walk(option.layout)
+    }
+  }
+  for (const scene of out.state?.scenes || []) if (scene?.layout) walk(scene.layout)
+  clearData(out)
+  out.subtitle = 'PRD SCAFFOLD · CLEAN（已清理演示数据，待接入真实/mock 数据）'
+  out.footer = '草稿（已清理演示数据）：按 PRD 接入真实或 mock 数据，并补齐口径与交互后运行 check/verify'
+  out.footerRight = 'SCREEN-GEN · PRD SCAFFOLD (CLEAN)'
+  if (out.dataStatus) {
+    out.dataStatus = { asOf: out.dataStatus.asOf || '', versionLabel: '待接入数据 · 待确认口径', sources: [] }
+  }
+  return out
+}
+function clearData(out) {
+  delete out.datasets
+  delete out.derive
+  delete out.live
+  delete out.audit
+  delete out.filters
+  delete out.director
 }
 
 export function buildScaffoldSpec(intake, options = {}) {
@@ -917,36 +1180,86 @@ export function buildScaffoldSpec(intake, options = {}) {
   }
   let baseLayout
   let state
+  const stateAxes = {}
+  const builtLayouts = []
   if (pages.length) {
     const built = pages.map(p => ({ page: p, ...buildPage(p) }))
     baseLayout = built[0].layout
-    state = {
-      axes: {
-        page: {
-          control: 'segment', label: '页面', default: pages[0].value, nav: 'center',
-          options: built.map((item, i) => ({
-            value: item.page.value,
-            label: item.page.label,
-            ...(i > 0 ? { layout: item.layout } : {}),
-          })),
-        },
-      },
+    for (const item of built) builtLayouts.push(item.layout)
+    stateAxes.page = {
+      control: 'segment', label: '页面', default: pages[0].value, nav: 'center',
+      options: built.map((item, i) => ({
+        value: item.page.value,
+        label: item.page.label,
+        ...(i > 0 ? { layout: item.layout } : {}),
+      })),
     }
   }
   else {
     const built = buildPage(null)
     baseLayout = built.layout
+    builtLayouts.push(built.layout)
   }
+  // PRD 提到省分/省份且有地图时，自动接入省分下钻联动（derive scope + {province} 绑定）
+  const provinceDrill = !options.clean && shouldScaffoldProvinceDrill(intake, builtLayouts)
+  const provinceOptionCount = provinceDrill ? scaffoldProvinceOptionCount(intake) : 0
+  const explicitProvinceAxis = (intake.stateAxes || []).find(axis => axis && axis.name === 'province')
+  // 合入 PRD 显式筛选轴；组合数受预算约束（普通 64，带省分下钻 128），避免草稿一生成就超出状态预算
+  const maxCombos = Number.isFinite(Number(options.maxStateCombos))
+    ? Number(options.maxStateCombos)
+    : (provinceDrill ? 128 : 64)
+  let comboCount = pages.length ? pages.length : 1
+  const skippedAxes = []
+  let provinceLinked = false
+  if (provinceDrill && provinceOptionCount > 0 && comboCount * provinceOptionCount <= maxCombos) {
+    // 占位轴，随后由 linkScaffoldProvince 按省份索引重写 options 与数据绑定
+    stateAxes.province = {
+      control: 'drill',
+      label: explicitProvinceAxis?.label && explicitProvinceAxis.label !== '省分' ? explicitProvinceAxis.label : '空间',
+      default: '全国',
+      backLabel: '返回全国',
+      options: [{ value: '全国', label: '全国' }],
+    }
+    comboCount *= provinceOptionCount
+    provinceLinked = true
+  }
+  else if (provinceDrill) {
+    skippedAxes.push('空间（省分下钻）')
+  }
+  for (const axis of intake.stateAxes || []) {
+    if (provinceLinked && axis.name === 'province') continue
+    const optionsList = Array.isArray(axis.options) ? axis.options.filter(option => option && option.value !== undefined) : []
+    if (optionsList.length < 2) continue
+    if (comboCount * optionsList.length > maxCombos) {
+      skippedAxes.push(axis.label || axis.name)
+      continue
+    }
+    stateAxes[axis.name] = {
+      control: axis.control || 'segment',
+      label: axis.label || axis.name,
+      default: axis.default !== undefined ? axis.default : optionsList[0].value,
+      options: optionsList.map(option => ({ ...option })),
+    }
+    comboCount *= optionsList.length
+  }
+  if (Object.keys(stateAxes).length) state = { axes: stateAxes }
+  const footerNote = skippedAxes.length ? `；筛选轴 ${skippedAxes.join('/')} 超出状态组合预算未展开` : ''
   const spec = {
     version: '1.0',
     title: cleanTitleForWeb(options.title || intake.title),
     subtitle: 'PRD SCAFFOLD · 自动生成草稿（待补数据与验收）',
     theme: defaultTheme,
     dataStatus: { asOf: '2026-12-16 09:30:00', versionLabel: 'PRD 草稿 · 模拟数据' },
-    footer: '草稿：由 PRD 自动生成，需按 requirements 门禁补齐数据、交互与验收',
+    footer: `草稿：由 PRD 自动生成，需按 requirements 门禁补齐数据、交互与验收${footerNote}`,
     footerRight: 'SCREEN-GEN · PRD SCAFFOLD',
     ...(state ? { state } : {}),
     layout: baseLayout,
+  }
+  if (options.clean) return cleanScaffoldSpec(spec)
+  if (provinceLinked) {
+    // 传递显式省分选项（若有），再由 linkScaffoldProvince 生成完整选项 + 数据/绑定
+    if (explicitProvinceAxis?.options?.length) spec.state.axes.province.options = explicitProvinceAxis.options.map(o => ({ ...o }))
+    linkScaffoldProvince(spec, { useExistingOptions: true })
   }
   return spec
 }

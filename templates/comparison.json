@@ -2,6 +2,8 @@
   "version": "1.0",
   "title": "经营对比分析",
   "subtitle": "BUSINESS COMPARISON",
+  "stylePack": "editorial-paper",
+  "scene": "editorial-report",
   "theme": "gov-steady",
   "hud": {
     "left": "经营看板",

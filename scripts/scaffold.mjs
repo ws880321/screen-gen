@@ -3,14 +3,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildPlan } from './plan.mjs'
+import { cleanScaffoldSpec } from './lib/prd-intake.mjs'
 const [input, ...rest] = process.argv.slice(2)
-let out = null; let pageLevel = null; let title = ''
+let out = null; let pageLevel = null; let title = ''; let clean = false
 for (let i = 0; i < rest.length; i += 1) {
   if (rest[i] === '--out') out = rest[++i]
   else if (rest[i] === '--page-level') pageLevel = Number(rest[++i])
   else if (rest[i] === '--title') title = rest[++i]
+  else if (rest[i] === '--clean') clean = true
 }
-if (!input) { console.error('用法：screen-gen scaffold <需求.md> --out screen.json [--page-level N]'); process.exit(2) }
+if (!input) { console.error('用法：screen-gen scaffold <需求.md> --out screen.json [--page-level N] [--clean]'); process.exit(2) }
 const text = fs.readFileSync(path.resolve(input), 'utf8')
 const plan = buildPlan(text, { pageLevel: Number.isFinite(pageLevel) ? pageLevel : undefined, title })
 if (!plan?.pages?.length) { console.error('没有识别到页面小节，请用 --page-level 指定页面层级'); process.exit(1) }
@@ -46,7 +48,7 @@ const pages = plan.pages.map((page, pi) => {
   for (let i = 0; i < widgets.length; i += 3) rows.push({ type: 'row', gap: 12, weight: 1, children: widgets.slice(i, i + 3) })
   return { value: `p${pi + 1}`, label: page.label, layout: { type: 'col', gap: 12, children: rows } }
 })
-const spec = {
+let spec = {
   version: '1.0',
   title: title || plan.title,
   subtitle: 'SCAFFOLD FROM REQUIREMENTS',
@@ -59,6 +61,7 @@ const spec = {
 }
 delete spec.state
 if (pages.length > 1) spec.state = { axes: { page: { control: 'segment', label: '页面', default: 'p1', nav: 'center', options: pages } } }
+if (clean) spec = cleanScaffoldSpec(spec)
 const target = out ? path.resolve(out) : path.resolve(input.replace(/\.(md|txt)$/i, '') + '.screen.json')
 fs.mkdirSync(path.dirname(target), { recursive: true })
 fs.writeFileSync(target, `${JSON.stringify(spec, null, 2)}\n`)

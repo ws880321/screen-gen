@@ -2,11 +2,8 @@
   "version": "1.0",
   "title": "三维区域指挥中心",
   "subtitle": "3D REGION COMMAND CENTER",
-  "theme": {
-    "preset": "deep-space",
-    "chrome": "hud"
-  },
-  "fx": "standard",
+  "stylePack": "mech-tech-blue",
+  "scene": "digital-twin-stage",
   "hud": {
     "left": "实时监测",
     "location": "北京",
@@ -17,7 +14,7 @@
     "base": {
       "type": "map",
       "id": "map-3d",
-      "title": "",
+      "title": "三维区域态势",
       "chrome": false,
       "engine": "three",
       "scope": "province",

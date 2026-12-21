@@ -16,7 +16,7 @@
 }
 ```
 
-完整示例：`examples/flagship-command.json`。
+完整示例：`examples/flagship-command.json`（全息指挥 + 巡演）、`examples/flagship-command-2.json`（`navy-cyan-grid` + `layers` 自由构图 + `art` 数据艺术层 + 2.5D 场景 + 光束氛围 + 导览，旗舰 2.0）、`examples/flagship-hud.json`（`navy-cyan-grid + city-command-hero`，自动布局）、`examples/flagship-light.json`（`light-bi-clean + executive-bento`，浅色 BI 简报）。
 
 ## 2. StylePack（怎么长）
 
@@ -34,8 +34,14 @@
 | `biz-amber-gold` | 商务琥珀金（2456） | deep-blue-gold + industrial + hud | bevel-ribbon | grid + brush |
 | `eco-scene-teal` | 环保实景青（2456） | carbon-green-energy + terrain + glass | line-glow | grid + brush |
 | `hud-cyan-linear` | 线性 HUD 青（2456） | deep-sea-cyan + hologram + hud | hud-frame | grid + scan |
+| `twin-indigo` | 2.5D 智算孪生 | indigo-orange + sandbox + hud | hud-frame | mechanical + scan |
+| `twin-teal-violet` | 2.5D 能源孪生 | teal-violet + hologram + glass | chevron | grid + scan |
+| `light-bi-clean` | 浅色 BI 简报 | light-bi + dots + print | chevron | grid + fade |
+| `navy-cyan-grid` | 暗蓝青紫网格 | navy-cyan + neon-grid + hud | hud-frame | grid + scan |
 
 显式写了 `theme` / `header.style` / `fx` / `decor` / `motion` 时保留显式值；例如 `theme:{preset:"light-paper"}` 只覆盖主题 preset，其余材质仍来自风格包。
+
+**模板已迁移到 StylePack × ScenePack**：`templates/` 下 17 个模板现在通过 `stylePack` / `scene` 驱动主题、头部、材质、地图皮肤与动效（`bento`/`group-command` → `gov-blue`，`carbon-command` → `eco-scene-teal`，`comparison` → `editorial-paper`，`datacenter-2.5d` → `twin-indigo`，`energy-station-2.5d` → `twin-teal-violet`，`light-bi-park` → `light-bi-clean`，`detail`/`rail` → `industrial-twin`，`operations`/`hero-rails`/`video-panel` → `hologram-command`，`hero-media` → `launch-stage`，`tech-command`/`three-command` → `mech-tech-blue`，`three-stage-hud` → `hud-cyan-linear`，`twin-overlay` → `editorial-paper`）；需要局部覆写时再写显式字段。
 
 ## 3. ScenePack（怎么排）
 
@@ -52,6 +58,11 @@
 | `chart-briefing` | 图表简报 | chart-matrix → business-overview | center |
 
 ScenePack 只在 `layout:"auto"` / 省略 layout 时给优先配方加权；显式 `layout` 对象与 `--layout <id>` 仍然优先。组件集合与优先配方不匹配时按现有配方得分兜底。
+
+## 3.5 氛围层与字体角色
+
+- 顶层 `atmosphere: { preset: "beam" | "vignette" | "grid" | "aurora" | "editorial", intensity?: number }` 注入纯 CSS 舞台氛围层（仅配置时注入，不影响旧产物字节）。
+- 主题对象可选 `fontDisplay` / `fontNum` / `fontBody` / `fontSerif` 覆盖字体族 CSS 变量；离线自定义字体仍用 `fonts[]` 内联 WOFF/TTF 子集。
 
 ## 4. Director / 巡演
 

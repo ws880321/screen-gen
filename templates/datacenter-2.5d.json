@@ -2,18 +2,14 @@
   "version": "1.0",
   "title": "智算中心 · 2.5D 数字孪生",
   "subtitle": "AI DATA CENTER TWIN",
-  "theme": {
-    "preset": "indigo-orange"
-  },
-  "header": {
-    "style": "hud-frame"
-  },
+  "stylePack": "twin-indigo",
+  "scene": "digital-twin-stage",
+  "header": {},
   "brandKit": {
     "name": "星河智算",
     "nameEn": "STELLAR AI",
     "font": "hud"
   },
-  "fx": "standard",
   "layout": {
     "type": "col",
     "gap": 12,

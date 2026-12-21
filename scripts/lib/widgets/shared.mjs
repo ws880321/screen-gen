@@ -176,7 +176,9 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const quiet = opts.quiet ?? (
     node.type !== 'kpi' && node.type !== 'text' && rect.w * rect.h < 1920 * 1080 * 0.06
   )
+  const surface = ['none', 'flat', 'edge', 'floating'].includes(node.surface) ? node.surface : null
   const classes = ['w', bare && 'bare', !chrome && 'no-chrome', !hasTitle && 'no-title',
+    surface && `surface-${surface}`,
     node.density === 'compact' && 'is-compact',
     (node.bleed || opts.bleed) && 'bleed',
     node.panel === 'translucent' && 'panel-translucent',
@@ -221,7 +223,8 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const iconName = hasTitle ? (opts.icon || inferPanelIcon(node)) : ''
   const iconVariant = opts.iconVariant || (node.iconVariant === 'duotone' ? 'duotone' : 'linear')
   const wing = !bare && chrome && node.decor === 'wing-frame' ? '<i class="w-wing" aria-hidden="true"></i>' : ''
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px;--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${node.decor === 'wing-frame' ? ' data-decor="wing-frame"' : ''}${linkGroup}>`
+  const zIndex = Number.isFinite(Number(node.z)) ? `;z-index:${Math.round(Number(node.z))}` : ''
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px${zIndex};--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${node.decor === 'wing-frame' ? ' data-decor="wing-frame"' : ''}${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>' + wing}`
     + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(iconName, iconVariant)}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
     + `<div class="w-body"${opts.bodyStyle ? ` style="${attr(opts.bodyStyle)}"` : ''}>${body}</div>`

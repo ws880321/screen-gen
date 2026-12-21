@@ -1,0 +1,173 @@
+{
+  "version": "1.0",
+  "updatedAt": "2026-12-21",
+  "note": "反馈闭环台账：feedback.jsonl → issue → 根因 → 修复 → 回归测试。每条带文字的有效反馈必须至少命中一个 issue。",
+  "issues": [
+    {
+      "id": "FB-001",
+      "title": "标题小背景 / 头部底板视觉不自然",
+      "category": "头部/标题",
+      "status": "fixed",
+      "signals": [
+        "标题.{0,4}小背景",
+        "头部背景",
+        "标题.{0,2}背景"
+      ],
+      "rootCause": "头部变体底板高度 94px 且 .title-wrap 带独立小背景与裁切，标题被封闭在局部色块里，视觉上像多余的小标签。",
+      "repro": "渲染使用 header.style（wing / hud-frame / chevron / 经典）的页面，查看标题区域与头部下边线。",
+      "fix": {
+        "commit": "78f42d9",
+        "files": [
+          "scripts/lib/styles.mjs",
+          "scripts/render.mjs"
+        ],
+        "summary": "头部底板高度 94→84px，移除 .title-wrap 小背景/裁切，标题与底板融合；同步黄金哈希与视觉基线。"
+      },
+      "tests": [
+        {
+          "file": "scripts/test.mjs",
+          "name": "标题栏风格包 / brand / titleEn 进入头部渲染"
+        },
+        {
+          "file": "scripts/test.mjs",
+          "name": "v8 头部变体 / 面板 wing-frame / 新地图皮肤 / 透明度阶梯"
+        }
+      ],
+      "antiPattern": "标题文字后面不要再加独立小色块/背景框或裁切容器。"
+    },
+    {
+      "id": "FB-002",
+      "title": "首行面板与头部下边线重合 / 缺少间距",
+      "category": "布局/间距",
+      "status": "fixed",
+      "signals": [
+        "第一行.{0,12}(重合|下边线|间距|线)",
+        "(标题|头部)下边线",
+        "与头部线重合"
+      ],
+      "rootCause": "头部变体底板高度与 frameForDoc 计算的内容区起点不一致，首行面板顶部紧贴头部 1px 下边线。",
+      "repro": "在 1920×1080 下渲染带 KPI 首行 + 经典/变体头部的页面，检查首行顶边与头部下边线间距。",
+      "fix": {
+        "commit": "78f42d9",
+        "files": [
+          "scripts/lib/styles.mjs",
+          "scripts/lib/layout.mjs"
+        ],
+        "summary": "头部底板高度统一为 84px，恢复头部与内容区 10px 间距，v7 头部回归用例覆盖默认经典头部与内容起点。"
+      },
+      "tests": [
+        {
+          "file": "scripts/test.mjs",
+          "name": "头部碰撞检查：首排过高压页签 / 内容压底部导航"
+        },
+        {
+          "file": "scripts/test.mjs",
+          "name": "v7 头部回归：默认经典、筛选轴自动排布、品牌内联、返回按钮在右侧 HUD"
+        }
+      ],
+      "antiPattern": "头部底板高度变更必须同步内容区起点与碰撞检查，不能只改 CSS。"
+    },
+    {
+      "id": "FB-003",
+      "title": "顶行过高 / 末行过高 / 指标展示不全",
+      "category": "布局/高度",
+      "status": "fixed",
+      "signals": [
+        "第一行.{0,8}高度",
+        "高度不最下面",
+        "最后一行",
+        "首行",
+        "指标压缩",
+        "展示不全",
+        "头部指标高度",
+        "最后一行太高"
+      ],
+      "rootCause": "KPI 行高度上限偏小（普通 118 / sparkline 140 / odometer 132）导致指标卡拥挤；自动布局 recipe 权重让底部行占用过多高度，顶行与末行失衡。",
+      "repro": "渲染带 4–6 个 KPI 首行 + 底部图表/表格的自动布局页面，比较首行与末行高度。",
+      "fix": {
+        "commit": "78f42d9",
+        "files": [
+          "scripts/lib/layout.mjs",
+          "scripts/lib/recipes.mjs"
+        ],
+        "summary": "kpiRowHeightCap 放宽为普通 138 / sparkline 160 / odometer 150；自动布局 recipe 提高主视觉权重、降低底部行权重，纯 KPI 行（≤10）放宽过挤提示。"
+      },
+      "tests": [
+        {
+          "file": "scripts/test.mjs",
+          "name": "纯 KPI 指标行自动收紧高度，剩余空间让给内容区"
+        },
+        {
+          "file": "scripts/test.mjs",
+          "name": "v7 主视觉升级：地图聚焦、地球陆地点阵、场景纵深、焦点探针与主视觉权重"
+        }
+      ],
+      "antiPattern": "不要用固定 104px/118px 网格行硬塞 KPI 卡；高度由组件类型与内容计算。"
+    },
+    {
+      "id": "FB-004",
+      "title": "地图高度被压缩 / 越出安全区 / 侧壁错位",
+      "category": "地图/主视觉",
+      "status": "fixed",
+      "signals": [
+        "地图高度",
+        "地图.{0,6}(高度|压缩|裁|矮)",
+        "地图被压"
+      ],
+      "rootCause": "自动布局主视觉权重不足导致地图区偏扁；stage 安全区把屏幕坐标直接当地图局部坐标；extrude 侧壁层与主图层中心未同步，地图越出安全区或被浮层遮挡。",
+      "repro": "渲染带地图主视觉或 stage 全屏地图的页面，检查地图高度、是否完整落在安全区、extrude 侧壁是否对齐。",
+      "fix": {
+        "commit": "78f42d9",
+        "files": [
+          "scripts/render.mjs",
+          "scripts/lib/chart.mjs",
+          "scripts/lib/recipes.mjs"
+        ],
+        "summary": "applyStageSafeArea 把 safeRect 从屏幕坐标换算为地图组件局部坐标并附带 boxW/boxH，mapLayout 使用百分比 layoutCenter/layoutSize；extrude 侧壁复用主层百分比中心向下偏移；recipe 提高主视觉权重。"
+      },
+      "tests": [
+        {
+          "file": "scripts/test.mjs",
+          "name": "stage 安全区：stateful 多页面与静态渲染使用同一套收边规则"
+        },
+        {
+          "file": "scripts/test.mjs",
+          "name": "map3d extrude：多层 geo 偏移形成伪 3D 厚度"
+        }
+      ],
+      "antiPattern": "地图安全区/浮层偏移一律用局部坐标或百分比，不写死像素中心。"
+    },
+    {
+      "id": "FB-005",
+      "title": "重复出现两个地图 / 主视觉未使用地图",
+      "category": "组件/布局",
+      "status": "fixed",
+      "signals": [
+        "多地图",
+        "两个地图",
+        "地图做主视图"
+      ],
+      "rootCause": "批量生成器按通用模板补组件时无依据地放多张地图；自动布局 recipe 主视觉权重低，地图被降级为普通面板。",
+      "repro": "查看 v8-114 生成器中单地图架构需求的 screen.json，统计地图组件数与所在布局区域。",
+      "fix": {
+        "commit": "78f42d9",
+        "files": [
+          "v8-114/tools/generate.mjs",
+          "scripts/lib/recipes.mjs"
+        ],
+        "summary": "生成器改为显式布局并限制每页最多 1 个地图、无依据不补组件；自动布局 recipe 提高主视觉权重，需求为地图主视图时优先 stage/主区放置地图。"
+      },
+      "tests": [
+        {
+          "file": "scripts/test.mjs",
+          "name": "v7 主视觉升级：地图聚焦、地球陆地点阵、场景纵深、焦点探针与主视觉权重"
+        },
+        {
+          "file": "scripts/test.mjs",
+          "name": "Phase0 长 PRD 回归用例：R001/R010/R011/S11 需求清单与源 PRD 章节覆盖"
+        }
+      ],
+      "antiPattern": "单屏多地图、无需求依据堆地图；主视觉需求优先地图时不要把地图塞进角落面板。"
+    }
+  ]
+}

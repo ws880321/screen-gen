@@ -386,7 +386,8 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 - 要突出重点城市/节点时加 `points`：`{ "name": "深圳", "value": 86 }` 会自动查内置城市坐标，表里没有的再写 `[经度, 纬度, 数值]`；别手画散点图。
 - 点位默认只标权重最高的 3 个名称，避免密集处糊成一片；用 `labelTop` 改数量（`0` 关闭），下钻到省份时会全标。
 - 需要流光飞线时写 `links`（仅全国视图显示，下钻后自动隐藏）：`{ "from": "北京", "to": "深圳", "value": 1.8 }`，端点写城市名或 `[经度, 纬度]`；`value` 可选，控制线宽 1–2.4。
-- 需要突出告警热点时写 `pulse`（写法同 `points`）：默认用主题异常色 + 更快的涟漪，和普通点位分成两个系列，一眼能分开。告警类大屏优先 `pulse`，`points` 留给普通分布。
+- 需要突出告警热点时写 `pulse`（写法同 `points`）：默认用主题异常色 + 更快的涟漪，和普通点位分成两个系列，一眼能分开。告警类大屏优先 `pulse`，`points` 留给普通分布；活跃光斑类需求可用 `pulseColor` 改成主题强调色，并用 `valueOpacity: true` / `[min,max]` 让透明度也随权重映射（单点 `opacity` 优先）。
+- `localState.options[].widget` 支持 `bind`（字符串或 `{字段: 路径}`）：按当前 `state` 插值解析，用于面板内下钻 TOP 明细随平台/周期/省分联动，避免手写静态数组；`lint` 的 `DSL030` 会提示未绑定的手写大数组。
 - 需要下钻到省分时，地图和排行都写 `"drill": "province"`（轴名对应 `state.axes`），并在 `state` 里声明 `control: "drill"` 的轴。树状数据里有该省地市时，进入省后地图自动换省图；`regions` 还绑在 `nation.全部` 聚合路径上时，会跟着当前省份换到该省的地市列表。
 - 需要省 → 市二级下钻时，`state` 里再加一个 `parent: "province"`、`fromGeo: true` 的 `city` 轴；地图会自动切底图并按所选地市聚焦，其余地市压暗。数据用 `derive` 的 `shape: "tree"`，`regions` / KPI / 排行统一按 `{province}` / `{city}` 绑定。完整示例见 `examples/city-drill.json`。
 - 下钻场景里只有省级汇总（城市列写成「全省」）时不会切成省图，会退回全国底图并聚焦该省（没有 `drill` 时见上面的自动范围）。
@@ -432,7 +433,7 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
   ```
   `three` 可写 `height`（全局挤出高度）/ `tilt`（俯仰角 0–90）/ `material`（`standard` / `metal` / `chrome` / `gloss`）/ `legend` / `legendTitle` / `colors` / `controls`（`both` / `rotate` / `zoom` / `none`）/ `heightRange`（heightField 输出区间）/ `effects` / `poi` / `bar`。
   - `heightField` 按字段值映射区县高度，默认全局 `height` 的 0.25–1.6 倍，可用 `heightRange` 指定世界单位区间；`colorField` 着色，`colorBy:"delta"` 用发散色阶。
-  - `points` 渲染为 3D 打点：`three.poi` 支持 `shape` / `plane`（`billboard` / `ground`）/ `size` / `color` / `label` / `hover`，其余写法同 three-map-3d POI。
+  - `points` 渲染为 3D 打点：`three.poi` 支持 `shape` / `plane`（`billboard` / `ground`）/ `size` / `color` / `label` / `hover`，其余写法同 three-map-3d POI。默认使用 DOM 标注层（`three.overlayLabels: true`）：标签始终在 3D 画面之上、边缘自动收边、重叠自动避让；`label` 可配 `text` / `position`（top/bottom/left/right/center）/ `fontSize` / `color` / `backgroundColor` / `maxWidth` / `gap` / `offset`，`label:false` 关闭标注，`overlayLabels:false` 退回内置 3D 精灵标签。
   - `bars` 渲染为 3D 柱图：`three.bar` 支持 `heightField` / `heightRange` / `shape`（`cylinder` / `box`）/ `width` / `color` / `topColor` / `scale`。
   - `three.effects` 直接使用 three-map-3d 效果插件：`hexgrid`（蜂窝背景）、`contour`（轮廓高亮 + 点阵）、`outline`、`mirror`、`aura`、`grid`，传 `false` 关闭。
   - `links` → 3D 飞线（`flyline`）、`pulse` → 告警圆环 POI（`three.pulse`）、`heatmap` → 地面热力层（`effects.heatmap` / `three.heatmap`）、`callout` → 常驻标注 POI（`three.callout`）；WebGL 不可用/初始化失败/上下文丢失时降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）；`metrics` / `pieces` / `topChange` / `basemap:"tiles"` 仍会告警并忽略；实例与相机在状态切换间保留，换省图时复用实例并恢复俯仰。
@@ -546,8 +547,16 @@ KPI 卡没有标题栏，涨跌请用 KPI 自己的 `delta` / `deltaGood`；`tre
 ## custom
 
 - 只在需要拓扑图、示意图、品牌标识时使用。
-- `html` / `svg` 原样插入，**只放可信内容**，不要拼接用户输入。
+- `html` / `svg` 原样插入，**只放可信内容**，不要拼接用户输入；默认净化，`--allow-html` 可关闭净化。
 - 尽量用 `viewBox` + `width:100%` 让 SVG 自适应。
+- 支持 `data` / `vars` 与 `bind`，模板里可写 `{{path}}` 插值、`{{#each path}}...{{/each}}` 循环、`{{#if path}}...{{/if}}`；循环内可用 `{{this}}`、`{{@index}}`。
+
+## art
+
+- 声明式 SVG/HTML 数据艺术层：`type:"art"`，字段 `svg` / `html`、`data`（可 `bind`）、`vars`、`surface`、`z`。
+- 与 `custom` 一样支持 `{{path}}` 插值、`{{#each}}` 循环、`{{#if}}` 条件；适合主视觉光环、刻度环、轨道弧线、背景几何与流线。
+- 默认透明直出不带卡片外壳；`svg` 内可写 class `art-dash` / `art-spin` / `art-spin-rev` / `art-pulse` 做轻量循环动效（`?still` / reduced-motion 自动停）。
+- 放进 `layers` 做整屏底图（`z:0`）或局部装饰；`--allow-html` 仅对可信模板关闭净化。
 
 ## image
 

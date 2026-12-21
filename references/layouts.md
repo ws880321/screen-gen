@@ -370,6 +370,32 @@
 - 浮层默认不压地图安全区；确实要地图铺在浮层下面时写 `safeArea: false`。关键地图操作区（右下角控制条）仍不要被盖住。
 
 
+## 9.2 自由画布（layers）
+
+需要打破卡片墙、做压边浮层 / 重叠 / 出血 / 超大主视觉时，用 `layers`：子项按 `rect` 自由摆放，允许重叠与跨区。
+
+```json
+{
+  "layout": {
+    "type": "layers", "coord": "stage",
+    "children": [
+      { "type": "art", "id": "bg", "rect": { "x": 0, "y": 0, "w": 1920, "h": 1080 }, "z": 0, "svg": "<svg viewBox=\"0 0 1920 1080\">...</svg>" },
+      { "type": "scene", "id": "core", "preset": "datacenter", "camera": "oblique",
+        "rect": { "x": 620, "y": 196, "w": 680, "h": 620 }, "z": 2, "surface": "none", "titleBar": false },
+      { "type": "kpi", "id": "k1", "title": "在线算力节点", "value": 1286, "unit": "个",
+        "rect": { "x": 430, "y": 112, "w": 250, "h": 104 }, "z": 3, "surface": "none" },
+      { "type": "list", "id": "alerts", "title": "实时告警",
+        "rect": { "x": 1542, "y": 250, "w": 330, "h": 290 }, "z": 3, "surface": "floating" }
+    ]
+  }
+}
+```
+
+- `coord`：`body`（默认，`rect` 相对内容区）/ `stage`（相对 1920×1080 整屏，可做全屏出血背景）。
+- 子项 `rect` 支持 px 或百分比字符串；`z` 控制叠放层级；子项可以是任意 layoutNode（含 row/col/rail/grid）。
+- 组件级 `surface`：`none`（透明直出）/ `flat`（纯色细边）/ `edge`（左侧强调线浮层）/ `floating`（悬浮毛玻璃）+ `z`，只在需要去卡片化时注入样式。
+- 参考 `examples/flagship-command-2.json`。
+
 ## 9.5 左轨 + 主画布（rail）
 
 适合左侧固定导航/状态栏 + 右侧全画布的参考屏构图：

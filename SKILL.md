@@ -64,7 +64,7 @@ Gate 4 交付：deliver --gate，并分开汇报「结构 / 需求覆盖 / 数�
    # 或业务屏骨架
    cp <skill>/examples/alarm-center.json screen.json
    ```
-   新生成优先先选 `stylePack`（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper`）和 `scene`（`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`），再写组件；需要投屏演示时加 `director` 并用 `render --reel` 产出巡演版。详见 `references/packs.md`。
+   新生成优先先选 `stylePack`（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` / `gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear` / `twin-indigo` / `twin-teal-violet` / `light-bi-clean` / `navy-cyan-grid`，完整表见 `references/packs.md`）和 `scene`（`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`），再写组件；需要投屏演示时加 `director` 并用 `render --reel` 产出巡演版。详见 `references/packs.md`。
 3. 一次 `Write` 改标题、主题、组件与数据。
 4. 一条命令完成校验 + 渲染（`render` 内含校验，失败会报错并打印尺寸警告，**不要单独再跑 `check`**）：
    ```bash
@@ -177,13 +177,16 @@ node bin/screen-gen.mjs deliver demo/screen.json --out demo/dist --gzip
 ```bash
 # Gate 0：拆页 + 抽取 PRD（章节/表格/指标/公式/交互/模块）+ 生成草稿
 node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan --strict --scaffold
+node <skill>/bin/screen-gen.mjs plan 需求.md --out docs/plan --strict --scaffold --clean   # 清理草稿演示数据
+node <skill>/bin/screen-gen.mjs init demo --clean --name "大屏标题"                 # 空白起始骨架
 # 有「FR 表 + 组件与图表清单」的设计文档：把需求和详设一起传，直接用表驱动拆解
 node <skill>/bin/screen-gen.mjs plan 01-需求文档.md 02-详设文档.md --design-doc --out docs/plan --strict --scaffold
 # 补齐/核对 checks 后校验源 PRD 章节覆盖（0 退出才允许进入 Gate 1）
 node <skill>/bin/screen-gen.mjs plan 需求.md --requirements docs/plan/requirements.json --strict
 ```
 
-- 产出 `plan.md`、`requirements-map.json`、`requirements.json`、`coverage.md`、`assumptions.md`、`open-questions.md`、`intake.json`；`--scaffold` 额外生成 `screen.draft.json`（按章节/模块/关键词自动推断布局与组件，**只是结构草稿**，仍要补真实数据、交互、指标口径并通过 Gate 3）。
+- `plan.md` 开头输出「页面结构清单（生成前确认）」表（页面 × 核心指标 × 主视觉 × 辅助组件 × 数据/交互），先确认结构再写 `screen.json`。
+- 产出 `plan.md`、`requirements-map.json`、`requirements.json`、`coverage.md`、`assumptions.md`、`open-questions.md`、`intake.json`；`--scaffold` 额外生成 `screen.draft.json`（按章节/模块/关键词自动推断布局与组件，**只是结构草稿**，仍要补真实数据、交互、指标口径并通过 Gate 3）；加 `--clean` 会清空演示数据/占位值，避免残留旧行业内容。
 - 源 PRD 的每个叶子编号章节（如 `3.1`、`五、`）都必须被 requirements 引用，或在 `outOfScope` 写原因；`open-questions.md` 不为空时停下确认，不猜。
 - 每条 must 需求必须有可机检 `checks`；`manual` 只提示人工确认，**永不算 full**。
 - `--design-doc`（或文档里存在 FR/F 表时自动）会读取「展示内容清单」和「组件与图表清单」，按 `绑定需求` 列自动生成 `component` 检查。
@@ -474,6 +477,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 沉浸度旋钮：顶层 `immersion: "2d" | "2.5d" | "3d"` 自动给地图主视觉补 `map3d:"extrude"`（2.5d）或 `engine:"three"`（3d），显式组件字段优先；不需要逐个手写三维光照/性能参数。
 - 导演层（v8）：顶层 `stylePack` + `scene` 用少量字段选择完整风格包与场景构图（映射现有主题/配方/材质/动效，显式字段优先）；`director` 按 state 轴或 beats 编排讲解节拍（字幕 + 高亮 + 状态切换），`?tour` / `render --reel` 触发自动巡演，`?still` / reduced-motion 自动关闭，普通页面不增加巡演字节。详见 `references/packs.md`。
 - 视觉语言（v8）：`header.style` 新增 `wing` / `hud-frame` / `chevron` 3 种纯 CSS 头部变体；组件 `decor:"wing-frame"` 提供切角包边 + 侧向光带面板；地图皮肤新增 `dots` / `sandbox` / `neon-grid`；`theme.surface`（`solid` / `translucent` / `glass`）统一面板透明度阶梯，对比度校验按嵌套有效 alpha 合成；巡演聚焦改为遮罩压暗（不降低文字 opacity），地图/联动高亮统一 dim 规则，stage 主视觉页贴边浮层更通透。three 地图在 WebGL 不可用 / 初始化失败 / 上下文丢失时自动降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）；`scene` 支持行业预设（`datacenter`/`park`/`line`/`energy`/`water`）+ 2.5D 沙盘镜头（`camera: iso|oblique|front|top`），`globe` 默认增加边缘放射光柱 / 轨道弧线 / POI 外圈（`beams:false` 关闭）。`links`/`pulse`/`heatmap`/`callout` 已接入 three 3D 渲染（`three.flyline` / `pulse` / `heatmap` / `callout`）。`brandKit`（品牌名/Logo/品牌色/字体预设）与 `fonts[]`（离线内联 `@font-face` + license meta）用于品牌化交付，只填空缺不覆盖显式 theme/header；详见 `references/fonts.md`。
+- 双语内容层（v8 P0）：顶层 `i18n` 开启 LText `{zh,en}` 内容层；多语言自动生成 `locale` 状态轴与顶栏语言切换，图表/表格/地图/页脚随语言更新，深链带 `locale=en`。未配置时产物字节不变。
 - 交付/交互/数据/修改增强（v8）：`deliver --gate` 统一门禁 + `delivery-report.html`/`summary.json`、`--target`/`--baseline`/`--diff`/`--breakpoints`/`--data-contract`；`interaction` 声明式筛选/联动/下钻路径/深链/multiSelect/embed/kiosk；`derive` 支持 lookup/bucket/window/topN 与 trace（`derive --explain`）；`data inspect/contract/diff`；`edit --op` 意图级修改、`--plan/--suggest/--list-snippets/--history/--undo/--redo`，`--patch` 支持 `$copy/$move/$insert/$remove`。新增 4 套主题（`indigo-orange` / `teal-violet` / `navy-cyan` / `light-bi`）与 6 套 2456 风格包（`gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear`）；showcase 自动生成 `style-pack-*.html` 与 ScenePack 卡片，模板新增 2.5D 数据中心/能源站与浅色 BI 园区。未显式启用时产物字节不变。
 - 主视觉增强（v7）：`mapHero`/满屏地图在数据只覆盖部分省份时自动聚焦数据范围（`map.autoFocus` 默认 true，可用 false 关闭），底图保持全屏铺满；地球自动生成陆地点阵/轨道/星空/重点城市标签；`scene` 增加纵深地面、节点序号/进度条与连线数据包；`image` 叠层卡片/进度/热点自动加强描边、聚光与暗角；`hero` 中心件默认裸视觉并带刻度环/轨道/卫星。主视觉布局权重上调（map-hero / globe-hero / image-hero / isometric / hero-orbit 优先），`check` 会对 stage/hero-rails/orbit 的主视觉面积占比和是否被次大面板抢焦点给出布局警告。
 - 新增 `scene`（中心平台 + 节点连线）和 `figure`（人物轮廓 + 周边指标）；`media.items` 做 2×2 视频墙；`metrics.variant:"icon"` / `layout:"strip"`、`rank.groups` 双列、`kpi.variant:"cylinder"`、`chart.labelMode:"callout"|"outside"`、`chart.bubble`、`map.rail` / `map.popovers`、`table.captionStat` / `tone:"risk"` 都是可选项，不写保持旧行为。
@@ -525,6 +529,8 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 示例：
 
 - `examples/flagship-command.json` — 旗舰样板（`stylePack` + `scene` + `director` 巡演 + 地图主视觉）
+- `examples/flagship-hud.json` — 暗蓝青紫网格 + 城市指挥自动布局（`navy-cyan-grid + city-command-hero`）
+- `examples/flagship-light.json` — 浅色 BI 简报 + 经营总览（`light-bi-clean + executive-bento`）
 - `examples/alarm-center.json` — 运维告警（地图 + 列表 + 状态墙）
 - `examples/production-monitor.json` — 生产监控（堆叠柱 + 雷达 + 漏斗 + 表格）
 - `examples/city-operations.json` — 城市运行（浅色主题 + 地图 + 进度）

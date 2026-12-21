@@ -254,14 +254,67 @@ export function buildPlan(text, options = {}) {
       modules: page.modules.map(module => ({ id: module.id, label: module.label })),
     })),
     requirements,
+    inventory: buildPageInventory({ pages }),
     warnings: requirements.some(req => !req.checks.length)
       ? ['checks 为空的需求在门禁中会被判为未覆盖，请按页面内容补齐 component / field / state 检查项']
       : [],
   }
 }
 
+/** 页面结构清单：每页核心指标 / 主视觉 / 辅助组件 / 数据交互，供生成前确认 */
+export function buildPageInventory(plan) {
+  const pages = Array.isArray(plan?.pages) ? plan.pages : []
+  return pages.map(page => {
+    const labels = (page.modules || []).map(m => `${m.id} ${m.label}`)
+    if (!labels.length) labels.push(`${page.id} ${page.label}`)
+    const kpis = []
+    const main = []
+    const support = []
+    const notes = []
+    for (const label of labels) {
+      const text = String(label).replace(/^\S+\s+/, '')
+      if (/地图|沙盘|主视图|空间分布|地球|3D|中央|拓扑/.test(text)) main.push(label)
+      else if (/指标|KPI|概览|总览|态势|核心|数据卡/.test(text)) kpis.push(label)
+      else if (/交互|验收|口径|数据|权限|范围|背景|目标|规则|刷新|异常|待确认|功能点|非功能/.test(text)) notes.push(label)
+      else support.push(label)
+    }
+    return {
+      id: page.id,
+      label: page.label,
+      kpis,
+      main,
+      support,
+      notes,
+      sourceModules: labels,
+    }
+  })
+}
+
+function inventoryCell(list) {
+  return list && list.length ? list.join('、').replace(/\|/g, '/') : '—'
+}
+
+export function formatPageInventory(inventory) {
+  const list = Array.isArray(inventory) ? inventory : []
+  if (!list.length) return []
+  const lines = [
+    '## 页面结构清单（生成前确认）',
+    '',
+    '| 页面 | 核心指标 | 主视觉 | 辅助组件 | 数据/交互 |',
+    '|---|---|---|---|---|',
+  ]
+  for (const item of list) {
+    lines.push(`| ${item.id} ${item.label} | ${inventoryCell(item.kpis)} | ${inventoryCell(item.main)} | ${inventoryCell(item.support)} | ${inventoryCell(item.notes)} |`)
+  }
+  lines.push('', '> 先确认页面数量、页面名称、每页核心指标、主视觉与辅助组件，再写 `screen.json`；缺项请补充或调整页面拆解。', '')
+  return lines
+}
+
 export function formatPlan(plan) {
   const lines = [`# ${plan.title} · 页面拆解`, '']
+  const inventory = Array.isArray(plan.inventory) ? plan.inventory : buildPageInventory(plan)
+  const invLines = formatPageInventory(inventory)
+  if (invLines.length) lines.push(...invLines, '---', '')
   lines.push(`共识别 ${plan.pages.length} 个页面（页面层级 ${plan.pageLevel ?? '-'}）：`, '')
   plan.pages.forEach((page, i) => {
     const requirementCount = (plan.requirements || []).filter(req => req.section === page.label).length
@@ -300,7 +353,7 @@ export function writePlan(plan, outDir) {
 }
 
 function parseArgs(argv) {
-  const args = { file: null, files: [], out: null, pageLevel: null, json: false, designDoc: false, strict: false, requirementsFile: null, scaffold: false }
+  const args = { file: null, files: [], out: null, pageLevel: null, json: false, designDoc: false, strict: false, requirementsFile: null, scaffold: false, clean: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--out') args.out = argv[++i]
@@ -309,6 +362,7 @@ function parseArgs(argv) {
     else if (arg === '--design-doc') args.designDoc = true
     else if (arg === '--strict') args.strict = true
     else if (arg === '--scaffold') args.scaffold = true
+    else if (arg === '--clean') args.clean = true
     else if (arg === '--requirements') args.requirementsFile = argv[++i]
     else if (!arg.startsWith('-')) args.files.push(arg)
   }
@@ -383,7 +437,7 @@ function strictGaps(requirementsSpec, coverage) {
 function main() {
   const args = parseArgs(process.argv.slice(2))
   if (!args.file) {
-    console.error('用法：screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--strict] [--scaffold] [--requirements <requirements.json>] [--json]')
+    console.error('用法：screen-gen plan <需求.md> [详设.md ...] [--out <dir>] [--page-level N] [--design-doc] [--strict] [--scaffold] [--clean] [--requirements <requirements.json>] [--json]')
     process.exit(2)
   }
   let text
@@ -426,6 +480,7 @@ function main() {
     console.error('没有识别到带编号的小节（例如 "4.1 综合态势"）。请确认文档编号格式，或用 --page-level 指定层级；无编号 PRD 可用 --strict 按 Markdown 标题生成章节覆盖草稿。')
     process.exit(1)
   }
+  if (!plan.inventory) plan.inventory = buildPageInventory(plan)
   const strictMode = args.strict || !!args.requirementsFile
   let intake = null
   if (strictMode || args.scaffold) {
@@ -481,7 +536,7 @@ function main() {
     gaps = strictGaps(requirementsSpec, coverage)
   }
   if (args.scaffold) {
-    scaffoldSpec = buildScaffoldSpec(intake || buildPrdIntake(text, { id, title: plan.title, source: args.file }), { title: plan.title })
+    scaffoldSpec = buildScaffoldSpec(intake || buildPrdIntake(text, { id, title: plan.title, source: args.file }), { title: plan.title, clean: args.clean })
   }
 
   if (args.json) {
@@ -497,7 +552,11 @@ function main() {
       console.log(`· PRD 抽取：章节 ${intake.targets.length} · 页面 ${intake.pages.length} · 表格 ${intake.tables.length} · 指标 ${intake.metrics.length} · 公式 ${intake.formulas.length} · 交互 ${intake.interactions.length} · 模块 ${intake.modules.length}`)
     }
     if (scaffoldSpec) {
-      console.log(`· 草稿布局：${scaffoldSpec.layout?.type || '-'} · 页面轴 ${scaffoldSpec.state?.axes?.page?.options?.length || 1} 页`)
+      const extraAxes = Object.entries(scaffoldSpec.state?.axes || {}).filter(([name]) => name !== 'page')
+      const axisNote = extraAxes.length
+        ? ` · 筛选轴 ${extraAxes.map(([, axis]) => `${axis.label}(${axis.options?.length || 0})`).join(' / ')}`
+        : ''
+      console.log(`· 草稿布局：${scaffoldSpec.layout?.type || '-'} · 页面轴 ${scaffoldSpec.state?.axes?.page?.options?.length || 1} 页${axisNote}${args.clean ? ' · 已清理演示数据（--clean）' : ''}`)
     }
     if (strictMode) {
       console.log('')
@@ -536,6 +595,8 @@ function main() {
         title: intake.title,
         source: intake.source,
         pages: intake.pages,
+        stateAxes: intake.stateAxes || [],
+        filterHints: intake.filterHints || [],
         metrics: intake.metrics,
         formulas: intake.formulas,
         interactions: intake.interactions,

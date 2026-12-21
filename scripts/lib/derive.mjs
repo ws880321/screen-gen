@@ -488,7 +488,105 @@ function resolveSource(name, datasets, derived) {
   const short = name.startsWith('datasets.') ? name.slice('datasets.'.length) : name
   if (derived.has(short)) return derived.get(short)
   if (Object.prototype.hasOwnProperty.call(datasets, short)) return datasets[short]
+  // 支持点号路径（如 ranking-2026.全国）读取嵌套数据集
+  if (short.includes('.')) {
+    const nested = readField(datasets, short)
+    if (nested !== undefined) return nested
+    for (const [key, value] of derived.entries()) {
+      if (short === key || short.startsWith(`${key}.`)) {
+        const hit = readField({ [key]: value }, short)
+        if (hit !== undefined) return hit
+      }
+    }
+  }
   return undefined
+}
+
+function parseScaleSegments(pattern) {
+  const text = String(pattern ?? '').trim()
+  if (!text) return null
+  const parts = text.split('.').map(part => part.trim()).filter(Boolean)
+  if (!parts.length) return null
+  const segments = []
+  for (const part of parts) {
+    if (part === '*') { segments.push({ type: 'wild' }); continue }
+    if (part === '[]') { segments.push({ type: 'any' }); continue }
+    const index = /^\[(\d+)\]$/.exec(part)
+    if (index) { segments.push({ type: 'index', index: Number(index[1]) }); continue }
+    if (part.endsWith('[]')) {
+      const key = part.slice(0, -2)
+      if (!key) { segments.push({ type: 'any' }); continue }
+      segments.push({ type: 'key', key, array: true })
+      continue
+    }
+    segments.push({ type: 'key', key: part, array: false })
+  }
+  return segments
+}
+
+function applyScaleSegments(node, segments, idx, share, roundTo, counter) {
+  if (node == null || idx >= segments.length) return
+  const seg = segments[idx]
+  const last = idx === segments.length - 1
+  const scaleNumberAt = (container, key) => {
+    const value = container[key]
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      container[key] = roundTo(value * share)
+      counter.n += 1
+    }
+  }
+  if (seg.type === 'any') {
+    if (!Array.isArray(node)) return
+    if (last) {
+      for (let i = 0; i < node.length; i += 1) {
+        if (typeof node[i] === 'number' && Number.isFinite(node[i])) {
+          node[i] = roundTo(node[i] * share)
+          counter.n += 1
+        }
+        else if (node[i] && typeof node[i] === 'object') applyScaleSegments(node[i], segments, idx + 1, share, roundTo, counter)
+      }
+    }
+    else {
+      for (let i = 0; i < node.length; i += 1) applyScaleSegments(node[i], segments, idx + 1, share, roundTo, counter)
+    }
+    return
+  }
+  if (seg.type === 'index') {
+    if (!Array.isArray(node) || seg.index >= node.length) return
+    if (last) scaleNumberAt(node, seg.index)
+    else applyScaleSegments(node[seg.index], segments, idx + 1, share, roundTo, counter)
+    return
+  }
+  if (typeof node !== 'object' || Array.isArray(node)) return
+  if (seg.type === 'wild') {
+    for (const key of Object.keys(node)) {
+      if (last) scaleNumberAt(node, key)
+      else applyScaleSegments(node[key], segments, idx + 1, share, roundTo, counter)
+    }
+    return
+  }
+  if (seg.type === 'key') {
+    if (!Object.prototype.hasOwnProperty.call(node, seg.key)) return
+    const value = node[seg.key]
+    if (seg.array) {
+      if (!Array.isArray(value)) return
+      if (last) {
+        for (let i = 0; i < value.length; i += 1) {
+          if (typeof value[i] === 'number' && Number.isFinite(value[i])) {
+            value[i] = roundTo(value[i] * share)
+            counter.n += 1
+          }
+          else if (value[i] && typeof value[i] === 'object') applyScaleSegments(value[i], segments, idx + 1, share, roundTo, counter)
+        }
+      }
+      else {
+        for (let i = 0; i < value.length; i += 1) applyScaleSegments(value[i], segments, idx + 1, share, roundTo, counter)
+      }
+      return
+    }
+    if (last) scaleNumberAt(node, seg.key)
+    else applyScaleSegments(value, segments, idx + 1, share, roundTo, counter)
+  }
 }
 
 /* ---------------- 查询 / 时间分桶 / 窗口 / TopN（v8 Phase 1） ---------------- */
@@ -1062,33 +1160,47 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
       errors.push(`derive.${name}: shape 为 scope 时必须指定 key（键字段）`)
       return result
     }
-    if (typeof node.national !== 'string' || !node.national) {
-      errors.push(`derive.${name}: shape 为 scope 时必须指定 national（全国汇总数据集名）`)
+    const templateName = typeof node.template === 'string' && node.template ? node.template : node.national
+    if (typeof templateName !== 'string' || !templateName) {
+      errors.push(`derive.${name}: shape 为 scope 时必须指定 national（全国汇总数据集名）或 template（任意结构模板）`)
       return result
     }
-    const national = resolveSource(node.national, datasets, derived)
-    if (!isPlainObject(national)) {
-      errors.push(`derive.${name}: national "${node.national}" 必须是单行对象（先用 shape=object 汇总）`)
+    const template = resolveSource(templateName, datasets, derived)
+    const arrayTemplate = Array.isArray(template)
+    if (template === undefined || (!isPlainObject(template) && !arrayTemplate)) {
+      errors.push(`derive.${name}: national/template "${templateName}" 必须是对象或数组数据集`)
       return result
     }
     let scaleFields
     if (node.scale === undefined) {
-      scaleFields = Object.keys(national).filter(key => truthyNumber(national[key]) != null)
+      if (arrayTemplate) {
+        errors.push(`derive.${name}: template 为数组时必须指定 scale 路径（如 [].value 或 series[].data[]）`)
+        return result
+      }
+      scaleFields = Object.keys(template).filter(key => truthyNumber(template[key]) != null)
     }
     else if (!Array.isArray(node.scale) || node.scale.some(field => typeof field !== 'string')) {
-      errors.push(`derive.${name}.scale 必须是字段名数组`)
+      errors.push(`derive.${name}.scale 必须是字段名/路径数组`)
       return result
     }
     else {
       scaleFields = node.scale.slice()
     }
+    const parsedScales = []
+    for (const field of scaleFields) {
+      const segments = parseScaleSegments(field)
+      if (!segments) errors.push(`derive.${name}.scale 路径无效：${JSON.stringify(field)}`)
+      else parsedScales.push({ field, segments })
+    }
     const carryFields = Array.isArray(node.carry) ? node.carry.filter(field => typeof field === 'string') : []
     if (node.carry !== undefined && !Array.isArray(node.carry)) {
       errors.push(`derive.${name}.carry 必须是字段名数组`)
     }
-    const shareBy = typeof node.shareBy === 'string' && node.shareBy ? node.shareBy : scaleFields[0]
+    const shareBy = typeof node.shareBy === 'string' && node.shareBy
+      ? node.shareBy
+      : (isPlainObject(template) ? scaleFields[0] : null)
     if (!shareBy) {
-      errors.push(`derive.${name}: 无法确定份额字段，请设置 shareBy 或 scale`)
+      errors.push(`derive.${name}: 无法确定份额字段，请设置 shareBy`)
       return result
     }
     const digits = Math.max(0, Math.min(6, Number.isInteger(node.round) ? node.round : 2))
@@ -1096,8 +1208,8 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
       const factor = 10 ** digits
       return Math.round(value * factor) / factor
     }
-    let nationalShare = truthyNumber(national[shareBy])
-    // national 常是 KPI 汇总（k1..kn），不一定带 shareBy 字段。这时退回
+    let nationalShare = isPlainObject(template) ? truthyNumber(template[shareBy]) : null
+    // national 常是 KPI 汇总（k1..kn）或数组模板，不一定带 shareBy 字段。这时退回
     // 各分组 shareBy 之和做分母，否则所有地区都会乘 0。
     if (nationalShare == null) {
       const total = result.reduce((sum, row) => {
@@ -1107,7 +1219,21 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
       if (total > 0) nationalShare = total
       else warnings.push(`derive.${name}: 全国汇总与分组数据都没有份额字段 "${shareBy}"，份额按 0 处理`)
     }
-    const out = { nation: { ...national, share: 1 } }
+    let variation = null
+    if (node.variation !== undefined) {
+      const value = Number(node.variation)
+      if (!Number.isFinite(value) || value < 0 || value > 1) errors.push(`derive.${name}.variation 必须是 0–1 的数字`)
+      else variation = value
+    }
+    const avgShare = result.length ? 1 / result.length : 1
+    const cloneTemplate = () => JSON.parse(JSON.stringify(template))
+    const allKey = typeof node.allKey === 'string' && node.allKey ? node.allKey : null
+    const out = {}
+    const nation = cloneTemplate()
+    if (isPlainObject(nation)) nation.share = 1
+    out.nation = nation
+    if (allKey && allKey !== 'nation' && !Object.prototype.hasOwnProperty.call(out, allKey)) out[allKey] = nation
+    const matched = { n: 0 }
     for (const row of result) {
       const key = readField(row, node.key)
       if (key === undefined || key === null || key === '') continue
@@ -1116,16 +1242,24 @@ function evaluateNode(name, node, datasets, derived, errors, warnings, stateCont
         warnings.push(`derive.${name}: 行 "${key}" 缺少份额字段 "${shareBy}"，按 0 处理`)
       }
       const share = nationalShare ? (groupShare ?? 0) / nationalShare : 0
-      const scoped = { ...national }
-      for (const field of scaleFields) {
-        const value = truthyNumber(national[field])
-        if (value != null) scoped[field] = roundTo(value * share)
+      // variation：用于人均/比率类指标——围绕全国均值做相对波动，而不是按份额缩小
+      const factor = variation == null
+        ? share
+        : Math.max(0.5, Math.min(1.5, 1 + (share / avgShare - 1) * variation))
+      const scoped = cloneTemplate()
+      for (const item of parsedScales) {
+        applyScaleSegments(scoped, item.segments, 0, factor, roundTo, matched)
       }
-      for (const field of carryFields) {
-        if (readField(row, field) !== undefined) scoped[field] = readField(row, field)
+      if (isPlainObject(scoped)) {
+        for (const field of carryFields) {
+          if (readField(row, field) !== undefined) scoped[field] = readField(row, field)
+        }
+        scoped.share = roundTo(share)
       }
-      scoped.share = roundTo(share)
       if (!FORBIDDEN_NAMES.has(String(key))) out[String(key)] = scoped
+    }
+    if (parsedScales.length && matched.n === 0) {
+      errors.push(`derive.${name}: scale 路径在模板 "${templateName}" 上没有匹配到任何数值（${scaleFields.join(', ')}）`)
     }
     return out
   }

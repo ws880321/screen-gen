@@ -2,7 +2,8 @@
   "version": "1.0",
   "title": "明细追踪台",
   "subtitle": "DETAIL TRACKER",
-  "theme": "industrial-energy",
+  "stylePack": "industrial-twin",
+  "scene": "chart-briefing",
   "hud": {
     "left": "实时明细",
     "location": "生产环境",

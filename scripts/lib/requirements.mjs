@@ -13,10 +13,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { applyLayoutProfile, flattenWidgets } from './layout.mjs'
-import { createDatasetStore, evaluateDataRules, resolveDataPath } from './data-rules.mjs'
+import { createDatasetStore, evaluateDataRules, resolveDataPath, sumValue } from './data-rules.mjs'
+import { drillLinkage } from './state-linkage.mjs'
 import { evaluateSourceCoverage, formatSourceCoverageMarkdown } from './prd-source.mjs'
 
-export const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual', 'page', 'layout', 'interaction', 'series', 'columns', 'rule']
+export const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual', 'page', 'layout', 'interaction', 'series', 'columns', 'rule', 'widgetField', 'relation']
 
 export function loadRequirements(file) {
   try {
@@ -145,6 +146,22 @@ export function lintRequirements(requirements) {
       }
       else if (type === 'rule' && !check.ruleId && !check.rule && !check.id) {
         warnings.push(`${label}: checks[${j}] rule 缺少 ruleId`)
+      }
+      else if (type === 'widgetField') {
+        if (!check.widgetId && !check.titleAny?.length && !check.title) {
+          warnings.push(`${label}: checks[${j}] widgetField 缺少 widgetId / titleAny`)
+        }
+        if (!check.path && !check.field) warnings.push(`${label}: checks[${j}] widgetField 缺少 path（如 unit / title）`)
+        const hasExpectation = Object.prototype.hasOwnProperty.call(check, 'equals')
+          || Object.prototype.hasOwnProperty.call(check, 'text')
+          || check.oneOf !== undefined || check.notEquals !== undefined
+          || check.contains !== undefined || check.pattern !== undefined
+        if (!hasExpectation) warnings.push(`${label}: checks[${j}] widgetField 缺少 equals / oneOf / pattern / contains`)
+      }
+      else if (type === 'relation') {
+        if (check.left === undefined) warnings.push(`${label}: checks[${j}] relation 缺少 left`)
+        if (check.right === undefined) warnings.push(`${label}: checks[${j}] relation 缺少 right`)
+        if (!check.op && !check.operator) warnings.push(`${label}: checks[${j}] relation 缺少 op（如 >= / == / <）`)
       }
     })
   })
@@ -296,6 +313,91 @@ function runCheck(check, ctx) {
     return { pass, detail: pass ? `「${expected}」精确匹配` : `实际「${actual ?? ''}」≠ 期望「${expected ?? ''}」` }
   }
 
+  if (type === 'widgetField') {
+    const widget = findWidget(ctx.widgets, check, check.types || [])
+    if (!widget) return { pass: false, detail: `找不到组件 ${check.widgetId || (check.titleAny || []).join('/') || check.title || ''}` }
+    const path = String(check.path || check.field || 'title')
+    const actual = resolveDataPath({ root: widget }, path === '' ? 'root' : `root.${path}`)
+    const problems = []
+    const normalize = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, '').trim()
+    if (Object.prototype.hasOwnProperty.call(check, 'equals') || Object.prototype.hasOwnProperty.call(check, 'text')) {
+      const expected = Object.prototype.hasOwnProperty.call(check, 'equals') ? check.equals : check.text
+      if (normalize(actual) !== normalize(expected)) problems.push(`期望「${expected}」，实际「${actual ?? ''}」`)
+    }
+    if (check.notEquals !== undefined && normalize(actual) === normalize(check.notEquals)) {
+      problems.push(`不应等于「${check.notEquals}」`)
+    }
+    if (Array.isArray(check.oneOf) && !check.oneOf.some(item => normalize(actual) === normalize(item))) {
+      problems.push(`实际「${actual ?? ''}」不在 ${JSON.stringify(check.oneOf)} 中`)
+    }
+    if (check.contains !== undefined && !String(actual ?? '').includes(String(check.contains))) {
+      problems.push(`实际「${actual ?? ''}」不包含「${check.contains}」`)
+    }
+    if (typeof check.pattern === 'string') {
+      let re = null
+      try { re = new RegExp(check.pattern, check.flags || '') }
+      catch (e) { problems.push(`pattern 正则无效：${e.message}`) }
+      if (re && !re.test(String(actual ?? ''))) problems.push(`实际「${actual ?? ''}」不匹配 /${check.pattern}/`)
+    }
+    return {
+      pass: problems.length === 0,
+      detail: problems.length
+        ? `${widget.id || widget.title || widget.type}.${path}：${problems.join('；')}`
+        : `${widget.id || widget.title || widget.type}.${path} = 「${actual ?? ''}」`,
+    }
+  }
+
+  if (type === 'relation') {
+    const resolveOperand = (operand) => {
+      if (typeof operand === 'number' || typeof operand === 'boolean') return operand
+      if (typeof operand === 'string') return resolveDataPath(ctx.store, operand)
+      if (!operand || typeof operand !== 'object') return undefined
+      let value
+      if (operand.widgetId || operand.id) {
+        const id = operand.widgetId || operand.id
+        const widget = ctx.widgets.find(w => w.id === id)
+        if (!widget) return undefined
+        value = operand.path ? resolveDataPath({ root: widget }, `root.${operand.path}`) : widget
+      }
+      else if (operand.path) value = resolveDataPath(ctx.store, operand.path)
+      else return undefined
+      if (operand.sum) return sumValue(value, operand.field)
+      if (operand.field) return resolveDataPath({ root: value }, `root.${operand.field}`)
+      return value
+    }
+    const left = resolveOperand(check.left)
+    const right = resolveOperand(check.right)
+    const op = String(check.op || check.operator || '==')
+    const tolerance = Number.isFinite(Number(check.tolerance)) ? Number(check.tolerance) : 0.01
+    if (left === undefined || right === undefined) {
+      return { pass: false, detail: `relation ${op} 无法取值：left=${JSON.stringify(left)}，right=${JSON.stringify(right)}` }
+    }
+    let pass = false
+    const bothNumeric = typeof left !== 'string' || left.trim() !== ''
+      ? [Number(left), Number(right)]
+      : [NaN, NaN]
+    const numeric = Number.isFinite(bothNumeric[0]) && Number.isFinite(bothNumeric[1])
+    if (op === '==' || op === '!=') {
+      let equal
+      if (typeof left === 'boolean' || typeof right === 'boolean') equal = left === right
+      else if (numeric) equal = Math.abs(bothNumeric[0] - bothNumeric[1]) <= tolerance
+      else equal = String(left) === String(right)
+      pass = op === '==' ? equal : !equal
+    }
+    else if (numeric) {
+      const a = bothNumeric[0]
+      const b = bothNumeric[1]
+      if (op === '>') pass = a > b
+      else if (op === '>=') pass = a >= b
+      else if (op === '<') pass = a < b
+      else if (op === '<=') pass = a <= b
+    }
+    return {
+      pass,
+      detail: `relation：${JSON.stringify(left)} ${op} ${JSON.stringify(right)} → ${pass ? '通过' : '不通过'}${numeric && (op === '==' || op === '!=') ? `（容差 ${tolerance}）` : ''}`,
+    }
+  }
+
   if (type === 'slot') {
     const slot = String(check.slot || '')
     const types = check.types || []
@@ -415,6 +517,7 @@ function runCheck(check, ctx) {
       const axes = ctx.spec?.state?.axes || {}
       const dripAxes = Object.values(axes).filter(a => a && a.control === 'drill')
       const drillWidgets = ctx.widgets.filter(w => w && (w.drill || w.rowDrill))
+      const linkAll = check.linkAll === true || check.scope === 'all' || check.allWidgets === true
       if (check.axis) {
         const cfg = axes[check.axis]
         const axisOk = !!cfg && cfg.control === 'drill'
@@ -422,12 +525,29 @@ function runCheck(check, ctx) {
           ? true
           : drillWidgets.some(w => (!check.widgetType || w.type === check.widgetType)
             && (!check.titleAny || check.titleAny.some(t => String(w.title || '').includes(t))))
-        return {
-          pass: axisOk && widgetOk,
-          detail: axisOk
-            ? `下钻轴 ${check.axis} 已声明${widgetOk ? '，且有点击下钻组件' : '，但未找到对应下钻组件'}`
-            : `下钻轴 ${check.axis || '（未指定）'} 未声明`,
+        let linkOk = true
+        let linkDetail = ''
+        if (linkAll) {
+          const report = drillLinkage(ctx.spec, { axis: check.axis, widgets: ctx.widgets, exempt: check.exempt })
+          const row = report.reports[0]
+          linkOk = !!row && row.unlinked.length === 0
+          linkDetail = row
+            ? `；全屏联动 ${row.linked.length}/${row.total}${row.unlinked.length ? `，未绑定 {${check.axis}}：${row.unlinked.slice(0, 8).join(', ')}${row.unlinked.length > 8 ? ' 等' : ''}` : ''}`
+            : ''
         }
+        return {
+          pass: axisOk && widgetOk && linkOk,
+          detail: (axisOk
+            ? `下钻轴 ${check.axis} 已声明${widgetOk ? '，且有点击下钻组件' : '，但未找到对应下钻组件'}`
+            : `下钻轴 ${check.axis || '（未指定）'} 未声明`) + linkDetail,
+        }
+      }
+      if (linkAll) {
+        const report = drillLinkage(ctx.spec, { widgets: ctx.widgets, exempt: check.exempt })
+        if (!report.reports.length) return { pass: false, detail: '未声明 control:"drill" 状态轴' }
+        const bad = report.reports.filter(row => row.unlinked.length)
+        const detail = report.reports.map(row => `${row.axis} ${row.linked.length}/${row.total}${row.unlinked.length ? `（未绑定：${row.unlinked.slice(0, 6).join(', ')}）` : ''}`).join('；')
+        return { pass: bad.length === 0, detail: `下钻全屏联动：${detail}` }
       }
       return {
         pass: dripAxes.length > 0 || drillWidgets.length > 0,

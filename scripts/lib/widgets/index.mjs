@@ -6,6 +6,7 @@
  * 渲染、演示数据、校验、审计都从这里取，不再各自 switch。
  */
 
+import art from './art.mjs'
 import chart from './chart.mjs'
 import custom from './custom.mjs'
 import dock from './dock.mjs'
@@ -34,7 +35,7 @@ import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, image, media, dock, selector, insight]
+const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, art, image, media, dock, selector, insight]
 
 const BY_TYPE = new Map()
 const TYPES = []

@@ -1,8 +1,9 @@
 import { sanitizeHtml } from '../sanitize.mjs'
 import { nonEmpty, panel } from './shared.mjs'
+import { renderArtTemplate } from './art-render.mjs'
 
 function Custom(node, rect, ctx) {
-  const raw = node.html || node.svg || ''
+  const raw = renderArtTemplate(node.html || node.svg || '', node)
   const inner = ctx.allowHtml ? raw : sanitizeHtml(raw)
   return panel(node, rect, `<div class="custom">${inner}</div>`, ctx, { className: 'w-custom' })
 }

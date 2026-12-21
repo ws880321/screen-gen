@@ -47,6 +47,7 @@ const REQUIRED = [
   'templates/operations.json',
   'templates/datacenter-2.5d.json',
   'fixtures/golden.json',
+  'fixtures/feedback-ledger.json',
   'benchmarks/README.md',
   'benchmarks/visual-eval.md',
 ]

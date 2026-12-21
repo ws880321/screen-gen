@@ -103,7 +103,7 @@ node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
 - `filter` 的值可以写状态轴占位：`"filter": { "stage_id": "{stage}" }`。每个状态各算一份派生；轴值等于 `allKey`（或 `*`）时该条件自动丢弃，聚合态不用另写一份 derive。屏幕没有 `state` 却写了 `{轴名}` 会报错，不会静默当字面量。支持复合写法如 `"area-{province}"`，只有恰好是 `{轴名}` 时才走聚合态丢弃逻辑。
 - 表达式只支持四则运算、括号、`{字段}` 和 `round/abs/min/max`，不执行任意代码。
 - **不再需要手工把派生值列进 `--audit-allow`**：derive 算出的值会被审计自动放行，手写数字仍逐个核对。
-- 需要「全国汇总 + 各省份额」时用 `"shape": "scope"`：以 `national`（`shape: "object"` 的结果）为基数，按 `shareBy` 字段的占比缩放 `scale` 字段，`carry` 字段原样带出，结果额外包含 `nation` 键。配合 `state` 的 `{轴名}` 插值，KPI 可以随省分切换（见 [spec.md](spec.md#交互状态) 和 `examples/state-operations.json`）。
+- 需要「全国汇总 + 各省份额」时用 `"shape": "scope"`：以 `national`（`shape: "object"` 的结果）或 `template`（任意对象/数组模板，如 `{k1:{value,delta}}`、趋势 `{categories,series}`、进度 items 数组）为基数，按 `shareBy` 字段的占比缩放 `scale` 路径（支持 `*.value`、`[].value`、`[].max`、`series[].data[]` 等），`carry` 字段原样带出，结果额外包含 `nation` 与 `allKey`（如 `全国`）别名；人均/比率类指标可加 `variation` 做围绕均值的相对波动。配合 `state` 的 `{轴名}` 插值，整屏 KPI/趋势/模型/面板内下钻都可以随省分联动（见 [spec.md](spec.md#交互状态) 和 `examples/state-operations.json`）。
 - 需要「全国 → 省 → 市」三层时用 `"shape": "tree"`，见下。
 
 ### 树状派生（tree）

@@ -55,7 +55,7 @@ export function resolveDataPath(store, path) {
   return cur
 }
 
-function sumValue(value, field) {
+export function sumValue(value, field) {
   if (value == null) return null
   if (Array.isArray(value)) {
     let total = 0

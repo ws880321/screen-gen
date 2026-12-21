@@ -3,20 +3,15 @@
  * 客户端 live 浏览器回归：轮询收到第二帧后验证 metrics / progress / rank / chart 原地过渡。
  *
  * 零依赖：本地 HTTP 服务提供页面与 /api/dashboard，两次响应返回不同数据；
- * 用 Chrome/Chromium --dump-dom 读取注入脚本写出的 DOM 复用与数值结果。
+ * 用 CDP 真实时间等待注入脚本写出的 DOM 复用与数值结果（独立 profile）。
  * 找不到浏览器时跳过（退出码 0）。
  */
 
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
-import path from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { renderHtml } from './render.mjs'
 import { findChromes } from './verify.mjs'
-
-const execFileAsync = promisify(execFile)
+import { withCdpPage } from './lib/cdp-shot.mjs'
 
 const SPEC = {
   version: '1.0',
@@ -159,18 +154,17 @@ async function main() {
   let lastError = null
   try {
     for (const chrome of chromes) {
-      const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-live-chrome-'))
       try {
-        const run = await execFileAsync(chrome, [
-          '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-          '--run-all-compositor-stages-before-draw', '--disable-background-timer-throttling',
-          '--window-size=1600,900', '--virtual-time-budget=5000', '--dump-dom',
-          `http://127.0.0.1:${port}/?still`,
-        ], { encoding: 'utf8', timeout: 10_000, maxBuffer: 32 * 1024 * 1024 })
-        const dom = run.stdout || ''
-        const match = dom.match(/<pre id="live-test-result" hidden="">([\s\S]*?)<\/pre>/) || dom.match(/<pre id="live-test-result">([\s\S]*?)<\/pre>/)
-        if (!match) throw new Error('页面没有输出测试结果：' + dom.slice(-400))
-        const result = JSON.parse(match[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'))
+        const raw = await withCdpPage({ chrome, url: `http://127.0.0.1:${port}/?still`, width: 1600, height: 900, timeoutMs: 20000 }, async ({ evaluate, sleep }) => {
+          const deadline = Date.now() + 15000
+          while (Date.now() < deadline) {
+            const text = await evaluate(`(document.getElementById('live-test-result') || {}).textContent || ''`)
+            if (text && String(text).trim()) return String(text)
+            await sleep(100)
+          }
+          throw new Error('页面没有输出测试结果（等待超时）')
+        })
+        const result = JSON.parse(raw)
         if (result.error) throw new Error(result.error)
         if (result.applied < 1) throw new Error(`未收到 live 数据：${JSON.stringify(result)}`)
         if (!result.sameMetricCell || !result.sameMetricTextNode) throw new Error(`metrics 未原地更新：${JSON.stringify(result)}`)
@@ -192,9 +186,6 @@ async function main() {
       }
       catch (e) {
         lastError = e
-      }
-      finally {
-        fs.rmSync(profile, { recursive: true, force: true })
       }
     }
     throw lastError || new Error('浏览器测试失败')

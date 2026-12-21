@@ -239,6 +239,7 @@ function threeMapPayload(node, { mapName, nameOf, rootAxis, childAxis, theme = n
       borderColor: typeof cfg.borderColor === 'string' ? cfg.borderColor : (skin?.threeBorder || '#7fd4ff'),
       borderOpacity: Number.isFinite(Number(cfg.borderOpacity)) ? Number(cfg.borderOpacity) : 0.55,
       hoverColor: typeof cfg.hoverColor === 'string' ? cfg.hoverColor : (skin?.threeHover || '#7dd3fc'),
+      ...(cfg.overlayLabels === false ? { overlayLabels: false } : {}),
       skin: skin?.id || null,
     },
   }

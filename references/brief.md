@@ -91,16 +91,18 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 
 `plan 需求.md --strict --scaffold --out docs/plan` 会确定性抽取并输出：
 
-- `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单与待确认问题；
+- `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单、筛选轴（`stateAxes`）、未列选项的筛选维度提示（`filterHints`）与待确认问题；筛选轴只识别原文明确列出的枚举（时间范围仅含今日/本月/本季/本年、按时间（白天/夜间）切换、支持切换年度/季度/月度等），不猜测业务枚举；
 - `requirements.json`：按叶子章节生成的草稿，带来源引用与**建议检查项**（component / interaction / state 等，可在 `suggested` 标记中识别，需人工核对）；
 - `coverage.md` / `assumptions.md` / `open-questions.md`；
-- `screen.draft.json`（仅 `--scaffold`）：按页面与模块关键词生成的结构合法草稿，支持多页 `state.axes.page`、全屏地图 stage 布局、KPI/地图/趋势/表格/进度/状态等推断；**不包含真实数据与业务口径，不能直接当最终交付**。
+- `screen.draft.json`（仅 `--scaffold`）：按页面与模块关键词生成的结构合法草稿，支持多页 `state.axes.page`、全屏地图 stage 布局、KPI/地图/趋势/表格/进度/状态等推断；显式筛选轴会自动并入 `state.axes`（默认状态组合预算 ≤64，带省分下钻 128，超出的轴写进 footer 提示）；**不包含真实数据与业务口径，不能直接当最终交付**。
+- **省分下钻自动联动**：PRD 提到省分/省份且草稿包含地图时，`plan --scaffold` 会自动添加 `control:"drill"` 的 `province` 轴（全国 + 31 省），生成省份份额/地图（全国省界 + 各省地市边界）与每个数据组件的模板数据集 + `derive shape:"scope"`，并把组件 `bind` 自动改成 `{province}` 插值；KPI、趋势、排行、表格、地图、面板内 `localState` 视图都会随省分切换。`--clean` 不生成演示派生，并会移除草稿上的 `bind`。
+- requirements 草稿：筛选轴被需求原文提到且包含筛选/切换/联动/范围等语义时，自动建议 `{type:"state", axis, values, mode:"all"}` 检查项；只有维度名没有枚举选项时写入 `filterHints` 与待确认问题，不生成假选项。
 
 无编号短 PRD 会回退到二级 Markdown 标题；R011 这类纯文本编号 PRD 也能识别点分章节。
 
 ### 检查类型与判定
 
-需求清单也可以手写；`checks` 支持 15 种类型（基础 9 种与 screen-score `coverage_check.py` 对齐，另含 v8.3 需求门禁扩展）：
+需求清单也可以手写；`checks` 支持 17 种类型（基础 9 种与 screen-score `coverage_check.py` 对齐，另含 v8.3 需求门禁扩展）：
 
 | type | 必填字段 | 判定 |
 |---|---|---|
@@ -118,6 +120,8 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 | `series` | `widgetId` 或 `titleAny`；可选 `series`/`names`、`order:true`、`min`、`mode` | 图表系列名称与相对顺序（如 全量→付费→免费） |
 | `columns` | `widgetId` 或 `titleAny`；可选 `keys`/`columns`/`labels`、`order:true`、`min` | 表格列 key/label 与数量 |
 | `rule` | `ruleId` | 引用 `dataRules` 的规则结果，必须通过 |
+| `widgetField` | `widgetId` 或 `titleAny`；`path`（支持点号/数组下标，如 `unit`、`title`、`series.0.name`）；`equals` / `text` / `oneOf` / `notEquals` / `contains` / `pattern` | 校验组件字段展示值/单位/格式，支持正则（`pattern`+`flags`） |
+| `relation` | `left` + `op`（`>=`/`>`/`<=`/`<`/`==`/`!=`）+ `right`；可选 `tolerance` | 跨数据集/组件字段勾稽；操作数可写路径字符串、字面量，或 `{ path, field?, sum?:true }` / `{ widgetId, path, field?, sum?:true }`（如模型占比合计 `== 100`、月峰值 `>=` 日峰值） |
 
 - `partial` / `none` 都不通过；需求 `mode:"any"` 时任一 check 通过即 `full`，默认 `"all"` 要求全部通过。
 - `source-prd`：`check/verify/deliver --requirements ... --source-prd prd.md` 额外校验源 PRD 的叶子编号章节覆盖率（必须 100% 映射或在 `outOfScope` 说明）；缺章节会进入 `blocking`（`section:<id>`）。
@@ -139,3 +143,8 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 
 Contract 适合重复交付、多人评审、跨 agent 对齐的屏；Free 保留给一次性视觉探索、GIS、异形屏。  
 不要强制所有需求走 brief，否则会限制结构上限。
+
+
+`interaction` 的 `drill` 检查可加 `linkAll: true`（可选 `exempt`）：要求所有数据组件绑定 `{轴名}`，对应 lint 规则 `DSL070`。
+
+地图皮肤与主题模式不匹配（深色主题配浅色 `mapSkin` / 浅色主题配深色 `mapSkin`）会触发 `lint` 规则 `DSL071`；推荐省略 `mapSkin` 让地图跟随主题。

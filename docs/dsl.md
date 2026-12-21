@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`ee29ae2496eb5decf595fe8f5708bf97f5f9225db265ce75c023425b9b032788`
+> DSL 版本：`1.0` · schema sha256：`d8f63bff71f0ebfdbeea3b1c0d661a2df6c4f1bb7e86d71ca82e5084e32a3a47`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -62,6 +62,8 @@
 | `scene` | 否 | `city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing` | 场景包：按业务场景优先选择自动布局配方与头部对齐方式 |
 | `director` | 否 | `object` | 导演/巡演配置：按 state 轴或 beats 编排演示节奏；?tour / --reel 触发，?still 与 reduced-motion 下关闭 |
 | `immersion` | 否 | `2d` / `2.5d` / `3d` | 主视觉/地图沉浸度旋钮：2d 平面 / 2.5d 伪三维挤出 / 3d three 引擎（只补地图默认值，显式字段优先） |
+| `i18n` | 否 | `boolean` \| `object` | 中英双语内容层：可在任意文本字段写 { zh, en }，多语言时自动生成语言切换按钮与隐藏 locale 状态轴 |
+| `atmosphere` | 否 | `object` | 可选舞台氛围层（纯 CSS 程序化光场/暗角/网格，仅使用该字段时注入 CSS） |
 
 布局在 `layout` 里递归描述；也可以把组件平铺到顶层 `widgets` 并写 `"layout": "auto"`。
 
@@ -113,7 +115,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `scene` / `figure` / `hero` / `text` / `custom` / `image` / `globe` / `media` / `dock` / `selector` / `ticker` / `profile` / `insight` |  |
+| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `scene` / `figure` / `hero` / `text` / `custom` / `image` / `globe` / `media` / `dock` / `selector` / `ticker` / `profile` / `insight` / `art` |  |
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
 | `titleBar` | 否 | `boolean` | 是否显示面板标题栏。globe 与 bleed 底图默认不显示（标题仍用于 aria-label），写 true 可恢复 |
@@ -144,6 +146,8 @@
 | `iconVariant` | 否 | `linear` / `duotone` | 图标形态：linear 线性（默认）/ duotone 双色 |
 | `badge` | 否 | `string` | 标题旁视觉原子徽章文案 |
 | `badgeTone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` | 徽章语义色，默认 accent |
+| `surface` | 否 | `none` / `flat` / `edge` / `floating` | 非卡片表面：none 透明直出 / flat 纯色细边卡片 / edge 左侧强调线透明浮层 / floating 悬浮毛玻璃浮层（配合 layers 自由构图使用） |
+| `z` | 否 | `number` | 叠放层级（z-index）；在 layers / stage 重叠布局中使用，数值越大越靠上 |
 
 ## 组件类型
 
@@ -317,6 +321,8 @@
 | `minZoom` | 否 | `number` | 最小缩放倍数 |
 | `maxZoom` | 否 | `number` | 最大缩放倍数 |
 | `labelTop` | 否 | `integer` | 地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标 |
+| `valueOpacity` | 否 | `boolean` \| array<`number`> | 点位与脉冲透明度按权重线性映射；true 等价 [0.35, 0.95]，也支持 [min, max]；单点 opacity 优先 |
+| `pulseColor` | 否 | `string` | pulse 脉冲点默认颜色；省略用主题 bad（告警语义），活跃热点可写 accent/accent2 色值；单点 color 优先 |
 | `tooltip` | 否 | `mapTooltip` |  |
 | `pieces` | 否 | array<`object`> | 分段 visualMap：ECharts pieces 数组；写入后图例改为分段 |
 | `metrics` | 否 | array<`object`> | 地图头部指标切换：regions[].fields 中可切换着色的字段 |
@@ -356,6 +362,7 @@
 | `borderColor` | 否 | `string` | 区域边界线颜色，省略跟随 mapSkin |
 | `borderOpacity` | 否 | `number` | 区域边界线透明度，默认 0.55 |
 | `hoverColor` | 否 | `string` | 悬停高亮颜色，省略跟随 mapSkin |
+| `overlayLabels` | 否 | `boolean` | POI/callout 标签使用 DOM 屏幕空间标注层（默认 true：始终在最上层、边缘收边不裁切、自动碰撞避让、清晰可读）；false 退回 three-map-3d 内置 3D 精灵标签 |
 
 #### map.source
 
@@ -799,6 +806,20 @@
 | `type` | 是 | `"custom"` |  |
 | `html` | 否 | `string` |  |
 | `svg` | 否 | `string` |  |
+| `data` | 否 | `object` | 模板插值数据（{{path}} 占位符 / {{#each path}} 循环）；可用 bind 到数据集 |
+| `vars` | 否 | `object` | 模板插值变量（同 data，优先级低于 data） |
+
+### art
+
+> 最小尺寸 60×40
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"art"` |  |
+| `svg` | 否 | `string` | 声明式 SVG 图形模板；支持 {{path}} 插值、{{#each path}}...{{/each}} 循环、{{#if path}}...{{/if}} 条件；默认净化后内联 |
+| `html` | 否 | `string` | 声明式 HTML 图形模板；默认净化后内联（--allow-html 可关闭净化） |
+| `data` | 否 | `object` | 模板插值数据；可用 bind 绑定数据集 |
+| `vars` | 否 | `object` | 模板插值变量 |
 
 ### image
 
@@ -1342,6 +1363,23 @@
 | `highlight` | 否 | `string` | 需要高亮的组件 id |
 | `focus` | 否 | `string` | highlight 的别名 |
 
+### i18n
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `locales` | 否 | array<`string`> | 语言代码列表，默认 ["zh","en"] |
+| `default` | 否 | `string` | 默认语言代码，必须是 locales 之一 |
+| `labels` | 否 | `object` | 语言切换按钮显示名，如 { zh: "中文", en: "EN" } |
+| `axis` | 否 | `string` | 内部语言状态轴名，默认 locale |
+| `axisLabel` | 否 | `string` | 语言轴标签，默认「语言」 |
+
+### atmosphere
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `preset` | 否 | `beam` / `vignette` / `grid` / `aurora` / `editorial` | 舞台氛围层：beam 顶部光束 / vignette 暗角聚焦 / grid 透视网格地面 / aurora 极光色场 / editorial 纸感版式线 |
+| `intensity` | 否 | `number` | 氛围强度，默认 0.85 |
+
 ### hud
 
 | 字段 | 必填 | 类型 | 说明 |
@@ -1394,6 +1432,10 @@
 | `motion` | 否 | `calm` / `standard` / `intense` | 推荐动效强度 |
 | `font` | 否 | `string` |  |
 | `colors` | 否 | array<`string`> |  |
+| `fontDisplay` | 否 | `string` | 展示/标题字体族（CSS font-family 栈），默认跟随主题字体预设 |
+| `fontNum` | 否 | `string` | 数字字体族（CSS font-family 栈），默认跟随主题字体预设 |
+| `fontBody` | 否 | `string` | 正文字体族（CSS font-family 栈） |
+| `fontSerif` | 否 | `string` | 衬线标题字体族（CSS font-family 栈） |
 
 ### stageRect
 
@@ -1414,6 +1456,7 @@
 | `base` | 是 | `layoutNode` | 铺满内容区的底图/主组件 |
 | `overlay` | 否 | array<`layoutNode`> | 浮层组件；每项用 rect 指定屏幕坐标（px 或 %） |
 | `safeArea` | 否 | object \| boolean | 地图主显示区（px 或 %，相对舞台）；写对象时既作渲染安全区也作遮挡校验，推荐值 18.75%/9.63%/62.5%/59.26%。省略时按浮层自动计算安全区；写 false 关闭自动收边。浮层覆盖显式 safeArea 时 check 直接报错 |
+| `rect` | 否 | `stageRect` | layers 容器子项的矩形；x/y/w/h 支持 px 或百分比（相对父 layers 的区域） |
 
 #### stageContainer.safeArea
 
@@ -1455,6 +1498,7 @@
 | `value` | 是 | array<`number`> \| `number` |  |
 | `province` | 否 | `string` | 城市名有歧义时指定省份（如「市辖区」） |
 | `color` | 否 | `string` |  |
+| `opacity` | 否 | `number` | 点位/脉冲的透明度；省略时按 valueOpacity 由权重线性映射 |
 | `category` | 否 | `string` | 点位分类；同名分类使用同一主题色 |
 
 ### link
@@ -1559,6 +1603,7 @@
 | `rightWidth` | 否 | `number` | 右栏占内容区宽度比例，默认 0.18 |
 | `topHeight` | 否 | `number` | 顶部条占内容区高度比例，默认 0.12 |
 | `bottomHeight` | 否 | `number` | 底部条占内容区高度比例，默认 0.20 |
+| `rect` | 否 | `stageRect` | layers 容器子项的矩形；x/y/w/h 支持 px 或百分比（相对父 layers 的区域） |
 
 ### hierarchyNode
 
@@ -1601,6 +1646,17 @@
 | `axis` | 是 | `string` | 绑定的状态轴名 |
 | `label` | 否 | `string` | 下拉 aria-label，默认取轴 label |
 | `allLabel` | 否 | `string` | 聚合项文案，默认沿用轴选项 |
+
+### layersContainer
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"layers"` |  |
+| `id` | 否 | `string` |  |
+| `weight` | 否 | `number` | 父容器内的比例权重 |
+| `rect` | 否 | `stageRect` | 在父 layers 中的矩形 |
+| `coord` | 否 | `body` / `stage` | 子项 rect 的坐标基准：body 内容区（默认，0,0 为内容区左上）/ stage 整屏（0,0 为 1920×1080 舞台左上） |
+| `children` | 是 | array<`layoutNode`> | 自由画布子项；每项必须写 rect（px 或 %），按声明顺序叠放，可重叠/出血/跨区 |
 
 ## 主题
 
@@ -1665,4 +1721,4 @@ screen-gen deliver --check --out dist
 screen-gen dev screen.json --out dist [--port 8080]
 ```
 
-组件共 24 类；字段以本页与 `schemas/screen.schema.json` 为准。
+组件共 25 类；字段以本页与 `schemas/screen.schema.json` 为准。

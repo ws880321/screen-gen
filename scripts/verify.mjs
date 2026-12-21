@@ -11,7 +11,7 @@
  * 退出码：0 = 可以交付；1 = 有错误或审计失败；2 = 参数/文件问题。
  */
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -196,7 +196,42 @@ export function findChromes() {
   return list
 }
 
-export function takeScreenshot(htmlPath, target, size = null, hash = '') {
+const CDP_RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib', 'cdp-shot.mjs')
+
+function tryCdpScreenshot(chrome, htmlPath, target, width, height, hash = '', options = {}) {
+  const config = {
+    chrome,
+    htmlPath,
+    target,
+    width,
+    height,
+    hash,
+    waitMs: Number.isFinite(Number(options.waitMs))
+      ? Number(options.waitMs)
+      : (Number(process.env.SCREEN_SHOT_WAIT_MS) || 300),
+  }
+  const res = spawnSync(process.execPath, [CDP_RUNNER], {
+    input: JSON.stringify(config),
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+  let parsed = null
+  try { parsed = JSON.parse(String(res.stdout || '').trim() || '{}') } catch { /* ignore */ }
+  if (res.status === 0 && parsed?.ok && fs.existsSync(target)) {
+    return {
+      ok: true,
+      file: target,
+      bytes: fs.statSync(target).size,
+      chrome,
+      method: 'cdp',
+      consoleErrors: Array.isArray(parsed.consoleErrors) ? parsed.consoleErrors : [],
+    }
+  }
+  const err = parsed?.error || (res.error ? res.error.message : (String(res.stderr || '').trim() || 'CDP 截图未生成文件'))
+  return { ok: false, error: err }
+}
+
+export function takeScreenshot(htmlPath, target, size = null, hash = '', options = {}) {
   const width = Number(size?.outputWidth) || Number(size?.width) || 1920
   const height = Number(size?.outputHeight) || Number(size?.height) || 1080
   const chromes = findChromes()
@@ -204,9 +239,16 @@ export function takeScreenshot(htmlPath, target, size = null, hash = '') {
     return { ok: false, error: '没有找到 Chrome/Chromium，可用 CHROME_PATH 指定可执行文件' }
   }
   fs.mkdirSync(path.dirname(target), { recursive: true })
+  let lastError = null
+  // 1) 首选 CDP（--remote-debugging-pipe）：等加载/字体/动画稳定再截图，并收集 console 报错
+  for (const chrome of chromes) {
+    const cdp = tryCdpScreenshot(chrome, htmlPath, target, width, height, hash, options)
+    if (cdp.ok) return cdp
+    lastError = new Error(cdp.error || 'CDP 截图失败')
+  }
+  // 2) CDP 不可用（旧版 Chrome / pipe 受限）时退回 --screenshot + virtual-time
   // ?still 关闭进场/滚动等装饰动效，避免无头浏览器在动画中途截图（虚化/空面板）
   const url = pathToFileURL(htmlPath).href + '?still' + (hash ? `#${hash}` : '')
-  // 动画多的大屏在软件光栅化下可能要一分钟以上；compositor 相关开关能让截图稳定退出
   const args = [
     '--headless=new',
     '--disable-gpu',
@@ -220,7 +262,6 @@ export function takeScreenshot(htmlPath, target, size = null, hash = '') {
     `--screenshot=${target}`,
     url,
   ]
-  let lastError = null
   // 系统 Chrome 在 Rosetta 下经常起不来（allocator 报错），逐个换可执行文件重试
   for (const chrome of chromes) {
     fs.rmSync(target, { force: true })
@@ -235,7 +276,7 @@ export function takeScreenshot(htmlPath, target, size = null, hash = '') {
       lastError = new Error('截图命令结束但没有生成文件')
       continue
     }
-    return { ok: true, file: target, bytes: fs.statSync(target).size, chrome }
+    return { ok: true, file: target, bytes: fs.statSync(target).size, chrome, method: 'cli', consoleErrors: [] }
   }
   return { ok: false, error: `截图失败：${lastError ? lastError.message : '未知错误'}` }
 }
@@ -374,6 +415,9 @@ function main() {
   if (screenshotTarget && renderResult) {
     screenshot = takeScreenshot(htmlPath, screenshotTarget, renderResult.stage)
     if (!screenshot.ok && !errors.length) warnings.push(screenshot.error)
+    if (screenshot.ok && Array.isArray(screenshot.consoleErrors) && screenshot.consoleErrors.length) {
+      warnings.push(`页面控制台报错 ${screenshot.consoleErrors.length} 条：${screenshot.consoleErrors.slice(0, 3).join('；')}`)
+    }
     const pageAxis = spec.state?.axes?.page
     if (opts.pages && pageAxis?.options?.length > 1) {
       const parsed = path.parse(screenshotTarget)

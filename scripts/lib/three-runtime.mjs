@@ -248,6 +248,7 @@ export const THREE_RUNTIME_FN = `(function () {
     if (!host || !data || data.__error) return false;
     var html = fallbackMarkup(data);
     if (!html) { showError(host, message); return false; }
+    clearLabelTimers(host.id);
     if (instances[host.id]) {
       rememberCamera(host.id, instances[host.id]);
       try { instances[host.id].dispose(); } catch (err) { /* ignore */ }
@@ -275,6 +276,7 @@ export const THREE_RUNTIME_FN = `(function () {
     if (!host || !data || data.__error) return false;
     var html = fallbackMarkup(data);
     if (!html) return false;
+    clearLabelTimers(host.id);
     host.innerHTML = html;
     fallbackState[host.id] = { data: data };
     mapData[host.id] = data;
@@ -617,6 +619,7 @@ export const THREE_RUNTIME_FN = `(function () {
       }
     }
     if (!list.length) return null;
+    var overlayLabels = (data.three && data.three.overlayLabels !== false)
     var base = {
       data: list,
       idField: 'name',
@@ -624,10 +627,12 @@ export const THREE_RUNTIME_FN = `(function () {
       plane: 'billboard',
       size: { field: 'value', range: [0, 100], min: 8, max: 20 },
       colorHeat: { field: 'value', colors: data.three.colors, legend: false },
-      label: { text: '{name}', position: 'top', fontSize: 12 },
+      label: overlayLabels ? false : { text: '{name}', position: 'top', fontSize: 12 },
       hover: { color: '#fbbf24', scale: 1.4 },
     };
-    return Object.assign(base, cfg && typeof cfg === 'object' ? cfg : {});
+    var merged = Object.assign(base, cfg && typeof cfg === 'object' ? cfg : {});
+    if (overlayLabels) merged.label = false;
+    return merged;
   }
 
   /** links → flyline；three.flyline 可覆盖颜色/宽度/尾迹/时长/曲率等。 */
@@ -687,6 +692,271 @@ export const THREE_RUNTIME_FN = `(function () {
       topColor: '#67e8f9',
     };
     return Object.assign(base, cfg);
+  }
+
+  /* ---------- DOM 标注层：屏幕空间投影 + 边缘收边 + 碰撞避让，解决 3D 精灵标签遮挡与裁切 ---------- */
+
+  var labelTimers = {};
+  var labelDataRev = {};
+
+  function overlayLabelCfg(data) {
+    if (!data) return null;
+    var cfg = data.three || {};
+    if (cfg.overlayLabels === false) return null;
+    var poiCfg = cfg.poi;
+    if (poiCfg === false) return null;
+    if (poiCfg && typeof poiCfg === 'object' && Object.prototype.hasOwnProperty.call(poiCfg, 'label')) {
+      if (poiCfg.label === false) return null;
+      return typeof poiCfg.label === 'object' && poiCfg.label ? poiCfg.label : {};
+    }
+    return { text: '{name}', position: 'top', fontSize: 12 };
+  }
+
+  function overlayLabelText(props, forced, tpl) {
+    if (forced) return String(forced);
+    var p = props || {};
+    if (p.label || p.text) return String(p.label || p.text);
+    var t = typeof tpl === 'string' && tpl ? tpl : '{name}';
+    var value = p.value;
+    if ((value === undefined || value === null || value === '') && p.fields) value = p.fields.value;
+    return t.replace(/\{name\}/g, p.name == null ? '' : String(p.name))
+      .replace(/\{value\}/g, value == null ? '' : String(value))
+      .replace(/\{unit\}/g, p.unit ? String(p.unit) : '')
+      .trim();
+  }
+
+  function overlayLabelItems(data) {
+    var cfg = overlayLabelCfg(data);
+    if (!cfg) return [];
+    var tpl = typeof cfg.text === 'string' && cfg.text ? cfg.text : '{name}';
+    var items = [];
+    var points = data.points || [];
+    for (var i = 0; i < points.length; i += 1) {
+      var p = points[i];
+      var pprops = p.properties || p;
+      var ptext = overlayLabelText(pprops, pprops.label || pprops.text, tpl);
+      if (!ptext) continue;
+      var plng = Number(p.lng);
+      var plat = Number(p.lat);
+      if (!isFinite(plng) || !isFinite(plat)) continue;
+      items.push({ lng: plng, lat: plat, text: ptext, priority: 1000 - i, kind: 'point' });
+    }
+    var pulseCfg = data.three && data.three.pulse;
+    if (pulseCfg !== false) {
+      var pulseList = data.pulse || [];
+      for (var j = 0; j < pulseList.length; j += 1) {
+        var pp = pulseList[j];
+        var qprops = pp.properties || pp;
+        var qtext = overlayLabelText(qprops, qprops.label || qprops.text, tpl);
+        if (!qtext) continue;
+        var qlng = Number(pp.lng);
+        var qlat = Number(pp.lat);
+        if (!isFinite(qlng) || !isFinite(qlat)) continue;
+        items.push({ lng: qlng, lat: qlat, text: qtext, priority: 600 - j, kind: 'pulse' });
+      }
+    }
+    var calloutCfg = data.three && data.three.callout;
+    if (calloutCfg !== false) {
+      var calloutList = data.callout || [];
+      for (var k = 0; k < calloutList.length; k += 1) {
+        var cp = calloutList[k];
+        var cprops = cp.properties || {};
+        var forced = cprops.text || cprops.label || '';
+        if (!forced) {
+          forced = String(cprops.name || '');
+          if (cprops.value !== undefined && cprops.value !== null) {
+            forced += (forced ? ' ' : '') + cprops.value + (cprops.unit || '');
+          }
+        }
+        if (!forced) continue;
+        var clng = Number(cp.lng);
+        var clat = Number(cp.lat);
+        if (!isFinite(clng) || !isFinite(clat)) continue;
+        items.push({ lng: clng, lat: clat, text: String(forced), priority: 2000 + (calloutList.length - k), kind: 'callout' });
+      }
+    }
+    return items;
+  }
+
+  function labelKey(lng, lat) {
+    return Number(lng).toFixed(5) + ',' + Number(lat).toFixed(5);
+  }
+
+  function styleOverlaySpan(span, cfg) {
+    var fontSize = Number(cfg.fontSize) > 0 ? Number(cfg.fontSize) : 12;
+    var light = document.body && document.body.getAttribute('data-mode') === 'light';
+    var color = cfg.color || (light ? '#0f172a' : '#f8fafc');
+    var bg = cfg.backgroundColor;
+    if (bg === undefined) bg = light ? 'rgba(255,255,255,.9)' : 'rgba(6,16,32,.82)';
+    if (bg === null) bg = 'transparent';
+    var maxWidth = Number(cfg.maxWidth) > 0 ? Number(cfg.maxWidth) : 150;
+    var radius = Number.isFinite(Number(cfg.borderRadius)) ? Number(cfg.borderRadius) : 4;
+    var pad = Array.isArray(cfg.padding) ? cfg.padding : (cfg.padding !== undefined ? [cfg.padding, cfg.padding] : [2, 6]);
+    var padX = Number(Array.isArray(pad) ? pad[1] : 6);
+    var padY = Number(Array.isArray(pad) ? pad[0] : 2);
+    span.style.cssText = 'position:absolute;left:0;top:0;display:none;pointer-events:none;white-space:nowrap;overflow:hidden;'
+      + 'text-overflow:ellipsis;box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;'
+      + 'font-weight:' + (cfg.fontWeight || 600) + ';font-size:' + fontSize + 'px;line-height:' + (Number(cfg.lineHeight) > 0 ? Number(cfg.lineHeight) : 1.35) + ';'
+      + 'color:' + color + ';background:' + bg + ';border-radius:' + radius + 'px;padding:' + padY + 'px ' + padX + 'px;max-width:' + maxWidth + 'px;'
+      + (bg === 'transparent' ? 'text-shadow:0 1px 2px rgba(2,6,23,.95),0 0 4px rgba(2,6,23,.9);' : '');
+  }
+
+  function ensureLabelLayer(host) {
+    var layer = host.querySelector('.three-labels');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.className = 'three-labels';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = 'position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;';
+      host.appendChild(layer);
+    }
+    return layer;
+  }
+
+  function updateOverlayLabels(host, inst) {
+    if (!host || !inst || fallbackState[host.id] || instances[host.id] !== inst) return;
+    var data = mapData[host.id];
+    var cfg = overlayLabelCfg(data);
+    var oldLayer = host.querySelector('.three-labels');
+    if (!cfg) {
+      if (oldLayer) oldLayer.style.display = 'none';
+      return;
+    }
+    var items = overlayLabelItems(data);
+    var nodes = inst.poiLayer && inst.poiLayer.nodes ? inst.poiLayer.nodes : [];
+    if (!items.length || !nodes.length) {
+      if (oldLayer) oldLayer.style.display = 'none';
+      window.__SCREEN_THREE_LABELS__ = window.__SCREEN_THREE_LABELS__ || {};
+      window.__SCREEN_THREE_LABELS__[host.id] = { total: items.length, shown: 0, clamped: 0, hidden: items.length, enabled: true };
+      return;
+    }
+    var layer = ensureLabelLayer(host);
+    layer.style.display = '';
+    var spans = layer.__labelSpans || (layer.__labelSpans = []);
+    while (spans.length < items.length) {
+      var span = document.createElement('span');
+      span.className = 'three-label';
+      layer.appendChild(span);
+      spans.push(span);
+    }
+    var byKey = {};
+    for (var n = 0; n < nodes.length; n += 1) {
+      var nd = nodes[n];
+      var it = nd.item || {};
+      var key = labelKey(it.lng, it.lat);
+      if (!byKey[key]) byKey[key] = [];
+      byKey[key].push(nd);
+    }
+    for (var m = 0; m < items.length; m += 1) {
+      var sp = spans[m];
+      sp.style.display = 'none';
+      sp.removeAttribute('data-clamped');
+    }
+    var box = host.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) return;
+    var position = cfg.position || 'top';
+    var gap = Number.isFinite(Number(cfg.gap)) ? Number(cfg.gap) : 6;
+    var offset = Array.isArray(cfg.offset) ? cfg.offset : [0, 0];
+    var padEdge = 4;
+    var order = items.map(function (_item, idx) { return idx; }).sort(function (a, b) { return items[b].priority - items[a].priority; });
+    var placed = [];
+    var shown = 0;
+    var clamped = 0;
+    var vec = new window.THREE.Vector3();
+    for (var o = 0; o < order.length; o += 1) {
+      var idx = order[o];
+      var item = items[idx];
+      var sp2 = spans[idx];
+      if (sp2.textContent !== item.text) sp2.textContent = item.text;
+      sp2.className = 'three-label three-label-' + item.kind;
+      styleOverlaySpan(sp2, cfg);
+      var bucket = byKey[labelKey(item.lng, item.lat)];
+      var node = bucket && bucket.length ? bucket.shift() : null;
+      if (!node || !node.group || !inst.camera) { sp2.style.display = 'none'; continue; }
+      vec.copy(node.group.position).project(inst.camera);
+      if (!isFinite(vec.x) || !isFinite(vec.y) || vec.z < -1 || vec.z > 1) { sp2.style.display = 'none'; continue; }
+      var px = (vec.x + 1) / 2 * box.width + Number(offset[0] || 0);
+      var py = (1 - vec.y) / 2 * box.height + Number(offset[1] || 0);
+      sp2.style.display = '';
+      var w = sp2.offsetWidth || 48;
+      var h = sp2.offsetHeight || 20;
+      var x = px - w / 2;
+      var y = py - h - gap;
+      if (position === 'bottom') y = py + gap;
+      else if (position === 'left') { x = px - w - gap - 4; y = py - h / 2; }
+      else if (position === 'right') { x = px + gap + 4; y = py - h / 2; }
+      else if (position === 'center') { y = py - h / 2; }
+      if (w > box.width - padEdge * 2 || h > box.height - padEdge * 2) { sp2.style.display = 'none'; continue; }
+      // 边缘收边：把标签整体约束在地图容器内，不能被 canvas 裁切
+      var cx = Math.max(padEdge, Math.min(box.width - w - padEdge, x));
+      var cy = Math.max(padEdge, Math.min(box.height - h - padEdge, y));
+      // 碰撞避让：高优先级（callout > point > pulse）先占位，重叠的低优先级标签隐藏
+      var rect = { l: cx - 2, t: cy - 2, r: cx + w + 2, b: cy + h + 2 };
+      var overlap = false;
+      for (var q = 0; q < placed.length; q += 1) {
+        var pr = placed[q];
+        if (rect.l < pr.r && rect.r > pr.l && rect.t < pr.b && rect.b > pr.t) { overlap = true; break; }
+      }
+      if (overlap) {
+        sp2.style.display = 'none';
+        sp2.setAttribute('data-hidden', 'overlap');
+        continue;
+      }
+      sp2.removeAttribute('data-hidden');
+      if (Math.abs(cx - x) > 0.5 || Math.abs(cy - y) > 0.5) {
+        sp2.setAttribute('data-clamped', '1');
+        clamped += 1;
+      }
+      sp2.style.left = Math.round(cx) + 'px';
+      sp2.style.top = Math.round(cy) + 'px';
+      placed.push(rect);
+      shown += 1;
+    }
+    for (var z = items.length; z < spans.length; z += 1) spans[z].style.display = 'none';
+    window.__SCREEN_THREE_LABELS__ = window.__SCREEN_THREE_LABELS__ || {};
+    window.__SCREEN_THREE_LABELS__[host.id] = { total: items.length, shown: shown, clamped: clamped, hidden: items.length - shown, enabled: true };
+  }
+
+  function clearLabelTimers(id) {
+    if (labelTimers[id]) {
+      try { window.clearTimeout(labelTimers[id]); } catch (err) { /* ignore */ }
+      delete labelTimers[id];
+    }
+  }
+
+  /** 事件驱动的标注刷新：相机拖动/缩放/程序化飞行后，在有限时间内跟进投影位置，空闲时不占用帧循环 */
+  function settleLabels(host, inst, durationMs) {
+    if (!host || !inst) return;
+    clearLabelTimers(host.id);
+    updateOverlayLabels(host, inst);
+    var duration = Number(durationMs) || 0;
+    if (duration <= 0) return;
+    var elapsed = 0;
+    function tick() {
+      if (!host || instances[host.id] !== inst || fallbackState[host.id] || !document.body.contains(host)) {
+        clearLabelTimers(host.id);
+        return;
+      }
+      updateOverlayLabels(host, inst);
+      elapsed += 80;
+      if (elapsed < duration) labelTimers[host.id] = window.setTimeout(tick, 80);
+      else delete labelTimers[host.id];
+    }
+    labelTimers[host.id] = window.setTimeout(tick, 80);
+  }
+
+  function bindLabelEvents(host, inst) {
+    if (!host || host.__labelInst === inst) return;
+    host.__labelInst = inst;
+    function onMove() { settleLabels(host, inst, 0); }
+    function onEnd() { settleLabels(host, inst, 700); }
+    function onClick() { settleLabels(host, inst, 1000); }
+    var types = ['pointermove', 'pointerdown', 'touchmove'];
+    for (var i = 0; i < types.length; i += 1) host.addEventListener(types[i], onMove, { passive: true });
+    host.addEventListener('wheel', onEnd, { passive: true });
+    var ends = ['pointerup', 'pointercancel', 'touchend'];
+    for (var j = 0; j < ends.length; j += 1) host.addEventListener(ends[j], onEnd, { passive: true });
+    host.addEventListener('click', onClick, { passive: true });
   }
 
   /* ---------- 实例生命周期 ---------- */
@@ -788,6 +1058,9 @@ export const THREE_RUNTIME_FN = `(function () {
         }, false);
       }
       host.setAttribute('data-three-ready', '1');
+      labelDataRev[host.id] = (labelDataRev[host.id] || 0) + 1;
+      bindLabelEvents(host, freshInst);
+      settleLabels(host, freshInst, 600);
       window.__SCREEN_THREE_READY__ = Math.round(performance.now());
       return freshInst;
     }
@@ -845,6 +1118,8 @@ export const THREE_RUNTIME_FN = `(function () {
         inst.setOption(next);
         applyHeights(inst, data, cfg);
         mapData[host.id] = data;
+        labelDataRev[host.id] = (labelDataRev[host.id] || 0) + 1;
+        updateOverlayLabels(host, inst);
         return;
       }
       catch (err) {
@@ -863,6 +1138,8 @@ export const THREE_RUNTIME_FN = `(function () {
     catch (err) { /* 老版本库没有增量能力时保持原色 */ }
     applyHeights(inst, data, cfg);
     mapData[host.id] = data;
+    labelDataRev[host.id] = (labelDataRev[host.id] || 0) + 1;
+    updateOverlayLabels(host, inst);
   }
 
   function initAll(root, key) {
@@ -878,6 +1155,7 @@ export const THREE_RUNTIME_FN = `(function () {
     for (var i = 0; i < maps.length; i += 1) {
       var host = maps[i];
       var inst = instances[host.id];
+      clearLabelTimers(host.id);
       if (inst) {
         rememberCamera(host.id, inst);
         try { inst.dispose(); } catch (err2) { /* ignore */ }
@@ -885,6 +1163,7 @@ export const THREE_RUNTIME_FN = `(function () {
       }
       delete mapData[host.id];
       delete fallbackState[host.id];
+      delete labelDataRev[host.id];
     }
   }
 
@@ -926,6 +1205,12 @@ export const THREE_RUNTIME_FN = `(function () {
       }
       refresh(key || currentStateKey());
     };
+    window.addEventListener('resize', function () {
+      for (var id in instances) {
+        var el = document.getElementById(id);
+        if (el) settleLabels(el, instances[id], 0);
+      }
+    });
     if (typeof window.MutationObserver !== 'function') return;
     new window.MutationObserver(function (records) {
       var i;

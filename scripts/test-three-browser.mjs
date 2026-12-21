@@ -2,16 +2,17 @@
 /**
  * three 引擎浏览器回归：hover tooltip、点击下钻写 state、切页实例/相机保持。
  *
- * 零依赖：用 Chrome/Chromium 的 --dump-dom + --virtual-time-budget 读取页面结果。
+ * 零依赖：通过 CDP 真实时间等待页面脚本结果（独立 profile），避免虚拟时间在 WebGL 场景下抖动。
  * 找不到浏览器时跳过（退出码 0），不影响纯 Node 环境/CI。
  */
 
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { renderHtml } from './render.mjs'
 import { findChromes } from './verify.mjs'
+import { withCdpPage } from './lib/cdp-shot.mjs'
 
 const INLINE_TEST = `
 <script>
@@ -51,7 +52,30 @@ const INLINE_TEST = `
     var result = { ready: ready, mode: document.getElementById('three-test-mode').textContent };
     if (!ready) { write(result); return; }
 
-    if (result.mode === 'drill') {
+    if (result.mode === 'labels') {
+      await sleep(400);
+      var layer = host.querySelector('.three-labels');
+      var spans = host.querySelectorAll('.three-labels .three-label');
+      var visible = [];
+      for (var s = 0; s < spans.length; s += 1) {
+        if (window.getComputedStyle(spans[s]).display !== 'none') visible.push(spans[s]);
+      }
+      var hostRect = host.getBoundingClientRect();
+      result.labels = {
+        hasLayer: !!layer,
+        total: spans.length,
+        visible: visible.length,
+        texts: visible.map(function (el) { return el.textContent; }),
+        within: visible.every(function (el) {
+          var r = el.getBoundingClientRect();
+          return r.left >= hostRect.left - 1 && r.right <= hostRect.right + 1 && r.top >= hostRect.top - 1 && r.bottom <= hostRect.bottom + 1;
+        }),
+        stats: (window.__SCREEN_THREE_LABELS__ || {})[mapId] || null,
+        builtinSprites: ((inst.poiLayer && inst.poiLayer.nodes) || []).filter(function (node) { return !!node.labelMesh; }).length,
+        layerPointer: layer ? window.getComputedStyle(layer).pointerEvents : '',
+      };
+    }
+    else if (result.mode === 'drill') {
       var point = regionPoint('广东');
       if (!point) { write({ error: '找不到广东区域' }); return; }
       fire('pointermove', point, 0);
@@ -125,28 +149,45 @@ function threeSpecs() {
       three: { height: 3, tilt: 50 },
     }] },
   }
-  return { drill, segment }
+  const label = {
+    version: '1.0',
+    title: '3D 标注测试',
+    theme: 'deep-space',
+    layout: { type: 'row', children: [{
+      type: 'map', id: 'map-main', title: '', engine: 'three', scope: 'province', province: '北京',
+      three: { height: 3, tilt: 50, poi: { label: { text: '{name}', fontSize: 12 } } },
+      regions: [{ name: '朝阳区', value: 88 }, { name: '海淀区', value: 84 }],
+      points: [
+        { name: '延庆', lng: 115.97, lat: 40.46, value: 74 },
+        { name: '密云', lng: 116.84, lat: 40.38, value: 86 },
+        { name: '朝阳', lng: 116.48, lat: 39.92, value: 81 },
+      ],
+      callout: [{ name: '朝阳重点', lng: 116.48, lat: 39.92, text: '重点区域', value: 72 }],
+    }] },
+  }
+  return { drill, segment, label }
 }
 
-function runPage(chrome, dir, name, mode) {
+async function runPage(chrome, dir, name, mode) {
   const html = renderHtml(threeSpecs()[name])
   const body = html.html.replace('</body>',
     `<div id="three-test-mode" hidden>${mode}</div><pre id="three-test-result" hidden></pre>${INLINE_TEST}</body>`)
   const file = path.join(dir, `${name}.html`)
   fs.writeFileSync(file, body)
-  const dom = execFileSync(chrome, [
-    '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-    '--run-all-compositor-stages-before-draw', '--disable-background-timer-throttling',
-    '--window-size=1600,900', '--virtual-time-budget=9000', '--dump-dom',
-    `file://${file}`,
-  ], { encoding: 'utf8', timeout: 120_000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
-  const match = dom.match(/<pre id="three-test-result" hidden="">([\s\S]*?)<\/pre>/)
-    || dom.match(/<pre id="three-test-result">([\s\S]*?)<\/pre>/)
-  if (!match) throw new Error(`${name}: 页面没有输出测试结果`)
-  return JSON.parse(match[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'))
+  const url = pathToFileURL(file).href
+  const raw = await withCdpPage({ chrome, url, width: 1600, height: 900, timeoutMs: 30000 }, async ({ evaluate, sleep }) => {
+    const deadline = Date.now() + 28000
+    while (Date.now() < deadline) {
+      const text = await evaluate(`(document.getElementById('three-test-result') || {}).textContent || ''`)
+      if (text && String(text).trim()) return String(text)
+      await sleep(100)
+    }
+    throw new Error(`${name}: 交互测试结果为空（页面脚本未执行完）`)
+  })
+  return JSON.parse(raw)
 }
 
-function main() {
+async function main() {
   const chromes = findChromes()
   if (!chromes.length) {
     console.log('· 跳过 three 浏览器交互测试（未找到 Chrome/Chromium，可用 CHROME_PATH 指定）')
@@ -157,19 +198,36 @@ function main() {
     let lastError = null
     for (const chrome of chromes) {
       try {
-        const drill = runPage(chrome, dir, 'drill', 'drill')
+        const drill = await runPage(chrome, dir, 'drill', 'drill')
         if (!drill.ready) throw new Error(`drill: 地图未就绪 ${JSON.stringify(drill)}`)
         if (!drill.tooltip) throw new Error(`drill: hover tooltip 未出现 ${JSON.stringify(drill)}`)
         if (!drill.drilled) throw new Error(`drill: 点击未写入 state ${JSON.stringify(drill)}`)
 
-        const segment = runPage(chrome, dir, 'segment', 'segment')
+        const segment = await runPage(chrome, dir, 'segment', 'segment')
         if (!segment.ready) throw new Error(`segment: 地图未就绪 ${JSON.stringify(segment)}`)
         if (!segment.sameInstance) throw new Error(`segment: 切页重建了地图实例 ${JSON.stringify(segment)}`)
         if (!segment.cameraStable) throw new Error(`segment: 切页后相机变化 ${JSON.stringify(segment)}`)
         if (Number(segment.valueAfter) === Number(segment.valueBefore)) {
           throw new Error(`segment: 切页后数据未更新 ${JSON.stringify(segment)}`)
         }
-        console.log(`✓ three 浏览器交互（hover / 点击下钻 / 切页相机保持）· ${path.basename(chrome)}`)
+
+        const label = await runPage(chrome, dir, 'label', 'labels')
+        if (!label.ready) throw new Error(`label: 地图未就绪 ${JSON.stringify(label)}`)
+        if (!label.labels?.hasLayer || label.labels?.visible < 2) {
+          throw new Error(`label: DOM 标注层未渲染 ${JSON.stringify(label.labels)}`)
+        }
+        if (!label.labels.texts.includes('延庆') || !label.labels.texts.includes('重点区域')) {
+          throw new Error(`label: 标注文案缺失 ${JSON.stringify(label.labels.texts)}`)
+        }
+        if (label.labels.builtinSprites !== 0) {
+          throw new Error(`label: 内置 3D 精灵标签未关闭（会与 DOM 标注重叠）${label.labels.builtinSprites}`)
+        }
+        if (!label.labels.within) throw new Error('label: 标注越出地图容器（未做边缘收边）')
+        if (label.labels.layerPointer !== 'none') throw new Error(`label: 标注层应不拦截交互 ${label.labels.layerPointer}`)
+        if (!label.labels.stats || Number(label.labels.stats.hidden) < 1) {
+          throw new Error(`label: 同位置标签未做碰撞避让 ${JSON.stringify(label.labels.stats)}`)
+        }
+        console.log(`✓ three 浏览器交互（hover / 点击下钻 / 切页相机保持 / DOM 标注收边避让）· ${path.basename(chrome)}`)
         return 0
       }
       catch (e) {
@@ -183,10 +241,9 @@ function main() {
   }
 }
 
-try {
-  process.exit(main())
-}
-catch (e) {
-  console.error(`✗ three 浏览器交互：${e.message}`)
-  process.exit(1)
-}
+main()
+  .then((code) => process.exit(code))
+  .catch((e) => {
+    console.error(`✗ three 浏览器交互：${e.message}`)
+    process.exit(1)
+  })

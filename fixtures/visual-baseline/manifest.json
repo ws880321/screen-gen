@@ -7,9 +7,39 @@
       "image": "flagship-command.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1270046,
-      "sha256": "713e924b33079ea37d86f3193a96bb529531ab027d29598439af7a69a9e21abd",
-      "htmlBytes": 1883129
+      "bytes": 1261437,
+      "sha256": "fdc277e8fe8d1fe675fb35a4eb71e9700118b494a2f17bb318954b632f1a6138",
+      "htmlBytes": 1884068
+    },
+    {
+      "name": "flagship-command-2",
+      "spec": "examples/flagship-command-2.json",
+      "image": "flagship-command-2.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 2087614,
+      "sha256": "2f50ee7614dd6a6902a2350c53db02e8bcb32fffd6ff895109e8553d5b465954",
+      "htmlBytes": 1314070
+    },
+    {
+      "name": "flagship-hud",
+      "spec": "examples/flagship-hud.json",
+      "image": "flagship-hud.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 2129282,
+      "sha256": "e8859dfe94a6ad9091ab7bff64d88438f9460803039ab502fe5567f2b0659f91",
+      "htmlBytes": 1852862
+    },
+    {
+      "name": "flagship-light",
+      "spec": "examples/flagship-light.json",
+      "image": "flagship-light.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1300145,
+      "sha256": "53db4f5a7676f0f0d41e5da131d955c26c90038154f884b56b0b90fbe9de6598",
+      "htmlBytes": 1272821
     },
     {
       "name": "alarm-center",
@@ -17,9 +47,9 @@
       "image": "alarm-center.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1716294,
-      "sha256": "4f72cbf5fbc8c05644a7261ef94f1cfa259c6ea4c09cd59542e2b5913f5d3ef6",
-      "htmlBytes": 1839826
+      "bytes": 1716065,
+      "sha256": "2a450c5beb8551e8478c9a198ce3db2945a0233398c1cb8949ca6b2990f24d20",
+      "htmlBytes": 1840554
     },
     {
       "name": "city-drill",
@@ -27,9 +57,9 @@
       "image": "city-drill.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1524543,
-      "sha256": "6181ba3000d937a6def9fb63561449bac938e46697648f979c7c026345ee1b74",
-      "htmlBytes": 2721703
+      "bytes": 1524301,
+      "sha256": "3c63da64171a81b1cdb3d0d91fd63912e1b4b4233ea6003a16419c6471c07427",
+      "htmlBytes": 2516298
     },
     {
       "name": "production-monitor",
@@ -37,9 +67,9 @@
       "image": "production-monitor.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1507550,
-      "sha256": "357c81c33e226001df240127e0e7b2b698ebc5f4c15fa865448c3d0aba9f7201",
-      "htmlBytes": 1255394
+      "bytes": 1507685,
+      "sha256": "557493833440e9149ee4d05647fb03d08bb799b02623acc591b809541cea6ee8",
+      "htmlBytes": 1256122
     },
     {
       "name": "header-inline",
@@ -47,9 +77,59 @@
       "image": "header-inline.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1467650,
-      "sha256": "85af589db2d9aa200a49c22f35742664254f610abcb2377afbf7fd0000d002ed",
-      "htmlBytes": 1265173
+      "bytes": 1467425,
+      "sha256": "d38e1c0006682fc1942f3ab9135e9bd62fc600d37fd8f827a42d4f56a0339849",
+      "htmlBytes": 1266169
+    },
+    {
+      "name": "components",
+      "spec": "showcase:components",
+      "image": "components.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1628515,
+      "sha256": "a3ba24e9335cd0d4a2ae45122b12c53f046136d8762a14889bf1f13756784f01",
+      "htmlBytes": 1929210
+    },
+    {
+      "name": "theme:light-bi",
+      "spec": "showcase:theme/light-bi",
+      "image": "theme-light-bi.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1415721,
+      "sha256": "601675c71f2967e2fb81fe32aba023028d16ae6efb2e3b04f16eee2ed2bd1312",
+      "htmlBytes": 1247962
+    },
+    {
+      "name": "header:wing",
+      "spec": "showcase:header/wing",
+      "image": "header-wing.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1359859,
+      "sha256": "a2a4cc105f9e558826f6315c684a2fba48ebb3b39f6b05977e3eb5f41fd393f6",
+      "htmlBytes": 1253563
+    },
+    {
+      "name": "header:hud-frame",
+      "spec": "showcase:header/hud-frame",
+      "image": "header-hud-frame.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1432667,
+      "sha256": "8f406c90c0da35c5c651268cfb1199f6c2364ce82f34af4583859a5eeb000d01",
+      "htmlBytes": 1253557
+    },
+    {
+      "name": "header:chevron",
+      "spec": "showcase:header/chevron",
+      "image": "header-chevron.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1332264,
+      "sha256": "bc36134119f0c399272a88a47e4ecc7f422d6f2a6d4091ab4f9406bf66dfaba9",
+      "htmlBytes": 1253585
     }
   ]
 }

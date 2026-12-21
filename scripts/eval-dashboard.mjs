@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { evaluateRequirements } from './lib/requirements.mjs'
+import { summarizeLedger } from './feedback-ledger.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -266,6 +267,7 @@ export function buildDashboardData({
   feedbackFile = path.join(root, 'v8-114', 'feedback.jsonl'),
   manifestFile = path.join(root, 'v8-114', 'manifest.json'),
   benchFile = path.join(root, 'benchmarks', 'bench.json'),
+  ledgerFile = path.join(root, 'fixtures', 'feedback-ledger.json'),
   feedbackEntries = null,
 } = {}) {
   const feedback = Array.isArray(feedbackEntries) ? feedbackEntries : readFeedbackJsonl(feedbackFile)
@@ -273,17 +275,25 @@ export function buildDashboardData({
   try { manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) } catch { manifest = null }
   let bench = null
   try { bench = JSON.parse(fs.readFileSync(benchFile, 'utf8')) } catch { bench = null }
+  let ledgerRaw = null
+  try { ledgerRaw = JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) } catch { ledgerRaw = null }
+  let ledger = null
+  if (ledgerRaw) {
+    try { ledger = summarizeLedger(ledgerRaw, feedback) } catch { ledger = null }
+  }
   return {
     title: 'screen-gen 评测仪表盘',
     sources: {
       feedback: path.relative(root, feedbackFile).split(path.sep).join('/'),
       manifest: path.relative(root, manifestFile).split(path.sep).join('/'),
       bench: path.relative(root, benchFile).split(path.sep).join('/'),
+      ledger: ledger ? path.relative(root, ledgerFile).split(path.sep).join('/') : '',
     },
     feedback: summarizeFeedback(feedback),
     manifest: summarizeManifest(manifest),
     bench: bench ? summarizeBench(bench) : null,
     requirementFixtures: evaluateRequirementFixtures(root),
+    ledger,
   }
 }
 
@@ -328,6 +338,17 @@ export function renderDashboardHtml(data, options = {}) {
     + `<td>${escapeHtml((row.tags || []).join('；'))}</td>`
     + `<td class="wrap">${escapeHtml([row.evaluation, row.question].filter(Boolean).join(' | ') || '—')}</td></tr>`
   )).join('')
+  const ledger = data.ledger || null
+  const ledgerRows = ledger?.issues?.length
+    ? ledger.issues.map(issue => (
+        `<tr><td class="nowrap">${escapeHtml(issue.id)}</td><td>${escapeHtml(issue.title)}</td><td>${escapeHtml(issue.category)}</td>`
+        + `<td>${issue.status === 'fixed' ? '✓ 已修复' : escapeHtml(issue.status)}</td>`
+        + `<td class="nowrap">${issue.feedbackCount} 条</td>`
+        + `<td class="wrap">${escapeHtml(issue.rootCause)}</td>`
+        + `<td class="wrap">${issue.fix.commit ? `<code>${escapeHtml(issue.fix.commit)}</code> ` : ''}${escapeHtml(issue.fix.summary)}</td>`
+        + `<td class="wrap">${(issue.tests || []).map(t => escapeHtml(`${t.file} :: ${t.name}`)).join('<br/>')}</td></tr>`
+      )).join('')
+    : '<tr><td colspan="8" class="muted">未找到 fixtures/feedback-ledger.json</td></tr>'
   const fixtureRows = fixtures.length
     ? fixtures.map(f => {
         if (!f.evaluated) return `<tr><td>${escapeHtml(f.id)}</td><td>${escapeHtml(f.title || '')}</td><td colspan="4" class="muted">${escapeHtml(f.error || '本地 spec 不在当前环境，仅登记清单')}</td></tr>`
@@ -421,6 +442,11 @@ footer{padding:18px clamp(16px,4vw,48px);color:var(--muted);font-size:11px;borde
   </div>
 
   <section class="panel">
+    <h2>反馈闭环台账 <small>${ledger ? `${ledger.total} 个 issue · 已修复 ${ledger.fixed} · 文字反馈覆盖 ${ledger.matchedFeedback}/${ledger.textFeedback}（${Math.round(ledger.coverageRate * 100)}%）` : '未登记'}</small></h2>
+    <table><thead><tr><th>Issue</th><th>问题</th><th>分类</th><th>状态</th><th>命中反馈</th><th>根因</th><th>修复</th><th>回归测试</th></tr></thead><tbody>${ledgerRows}</tbody></table>
+  </section>
+
+  <section class="panel">
     <h2>需求门禁 fixture <small>章节覆盖 / must 覆盖 / 数据规则</small></h2>
     <table><thead><tr><th>ID</th><th>标题</th><th>判定</th><th>需求覆盖</th><th>章节覆盖</th><th>数据规则</th></tr></thead><tbody>${fixtureRows}</tbody></table>
   </section>
@@ -443,7 +469,7 @@ footer{padding:18px clamp(16px,4vw,48px);color:var(--muted);font-size:11px;borde
     <table><thead><tr><th>需求</th><th>标题</th><th>Screen 分</th><th>Anov 分</th><th>耗时</th><th>Tokens</th><th>模式</th></tr></thead><tbody>${benchRows || '<tr><td colspan="7" class="muted">暂无 bench 记录</td></tr>'}</tbody></table>
   </section>` : ''}
 </main>
-<footer>由 scripts/eval-dashboard.mjs 离线生成 · 无外部请求 · 数据来源：feedback.jsonl / manifest.json / bench.json / fixtures/requirements</footer>
+<footer>由 scripts/eval-dashboard.mjs 离线生成 · 无外部请求 · 数据来源：feedback.jsonl / manifest.json / bench.json / fixtures/requirements / fixtures/feedback-ledger.json</footer>
 </body></html>
 `
   return html
@@ -495,6 +521,7 @@ function main() {
   console.log(`✓ 评测仪表盘：${outFile}`)
   console.log(`  · 反馈 ${data.feedback.total} 条 · 平均 ${data.feedback.avgRating ?? '—'} 分 · 案例 ${data.manifest.total}（通过 ${data.manifest.passRate}%）`)
   if (data.bench) console.log(`  · Bench ${data.bench.done}/${data.bench.total} · 屏幕均分 ${data.bench.avgScreenScore ?? '—'} · Anov ${data.bench.avgAnovScore ?? '—'}`)
+  if (data.ledger) console.log(`  · 反馈台账 ${data.ledger.total} 个 issue · 已修复 ${data.ledger.fixed} · 文字反馈覆盖 ${data.ledger.matchedFeedback}/${data.ledger.textFeedback}`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

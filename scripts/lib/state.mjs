@@ -21,6 +21,7 @@ import { FX_LEVELS } from './effects.mjs'
 import { flattenWidgets } from './layout.mjs'
 import { normalizeProvince } from './map-names.mjs'
 import { THEME_ID_ALIASES, isKnownTheme } from './themes.mjs'
+import { normalizeI18nConfig, resolveI18nDoc, i18nLocaleFromValues, resolveI18nText, isI18nText } from './i18n.mjs'
 
 const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
 const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
@@ -79,7 +80,7 @@ export function buildCombos(axes) {
   return combos
 }
 
-function normalizeOption(raw, axisName, index, errors) {
+function normalizeOption(raw, axisName, index, errors, i18n = null) {
   if (typeof raw === 'string' || typeof raw === 'number') {
     return { value: raw, label: String(raw) }
   }
@@ -96,7 +97,11 @@ function normalizeOption(raw, axisName, index, errors) {
       errors.push(`state.axes.${axisName}.options[${index}] 不支持字段 "${key}"`)
     }
   }
-  return { ...raw, label: raw.label || String(raw.value) }
+  const rawLabel = raw.label
+  const label = isI18nText(rawLabel, i18n)
+    ? resolveI18nText(rawLabel, i18n, i18n.defaultLocale)
+    : (rawLabel || String(raw.value))
+  return { ...raw, label }
 }
 
 function checkTheme(value, label, errors) {
@@ -293,6 +298,7 @@ export function analyzeState(spec) {
   const errors = []
   const warnings = []
   const raw = spec?.state
+  const i18n = normalizeI18nConfig(spec)
   const ids = new Set(flattenWidgets(spec?.layout).map(w => w.id).filter(Boolean))
   // 状态可以整块换布局；覆盖布局里的组件 id 同样要能作为 widgets 补丁的目标
   const collectLayoutIds = (entry) => {
@@ -365,9 +371,16 @@ export function analyzeState(spec) {
     if (axisRaw.cities !== undefined && !parent) {
       errors.push(`state.axes.${name}.cities 只能用于带 parent 的地市轴`)
     }
+    const axisLabel = isI18nText(axisRaw.label, i18n)
+      ? resolveI18nText(axisRaw.label, i18n, i18n.defaultLocale)
+      : (axisRaw.label || name)
+    const rawBackLabel = axisRaw.backLabel
+    const axisBackLabel = isI18nText(rawBackLabel, i18n)
+      ? resolveI18nText(rawBackLabel, i18n, i18n.defaultLocale)
+      : rawBackLabel
     const axis = {
       name,
-      label: axisRaw.label || name,
+      label: axisLabel,
       control: AXIS_CONTROLS.has(control) ? control : 'segment',
       nav: ['left', 'center', 'right', 'bottom'].includes(axisRaw.nav) ? axisRaw.nav : null,
       tabsStyle: ['pill', 'bevel', 'underline', 'chip'].includes(axisRaw.tabsStyle) ? axisRaw.tabsStyle : null,
@@ -377,7 +390,7 @@ export function analyzeState(spec) {
       provinces: normalizeWhitelist(axisRaw.provinces, name, errors),
       cities: normalizeCityWhitelist(axisRaw.cities, name, errors),
       default: axisRaw.default,
-      backLabel: axisRaw.backLabel || (parent ? '返回省级' : '返回全国'),
+      backLabel: axisBackLabel || (parent ? '返回省级' : '返回全国'),
       resetDrill: axisRaw.resetDrill !== false,
       options: [],
       explicitOptions: false,
@@ -392,7 +405,7 @@ export function analyzeState(spec) {
         if (axisRaw.options.length > 64) errors.push(`state.axes.${name}.options 超过 64 项`)
         axis.explicitOptions = true
         axis.options = axisRaw.options
-          .map((option, index) => normalizeOption(option, name, index, errors))
+          .map((option, index) => normalizeOption(option, name, index, errors, i18n))
           .filter(Boolean)
         const seen = new Set()
         for (const option of axis.options) {
@@ -823,6 +836,8 @@ export function resolveStateDoc(spec, analysis, values) {
       applyOverride(doc, scene, scene.id || 'scene')
     }
   }
+  const i18n = normalizeI18nConfig(spec)
+  if (i18n) resolveI18nDoc(doc, i18n, i18nLocaleFromValues(i18n, values))
   interpolateStateText(doc, analysis, values)
   return doc
 }

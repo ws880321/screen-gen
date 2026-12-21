@@ -455,7 +455,7 @@ node scripts/render.mjs screen.json --out dist --motion
   ]
   ```
   `value` 可选，控制线宽（1–2.4）。两者同时写时以 `links` 为准；端点解析不到时 `check` 会告警并丢弃该条。
-- `engine: "three"`: 真 3D 区县挤出（three.js + three-map-3d）。默认 `echarts` 不变；开启后支持 `heightField`（区县高度，可配 `three.heightRange`）/ `colorField` / `colorBy:"delta"` / `three.height|tilt|material|colors|controls`；`points` 渲染为 3D POI（`three.poi`，含 `plane`），`bars` 渲染为 3D 柱图（`three.bar`），`three.effects` 支持 `hexgrid` / `contour` / `outline` / `mirror` / `aura` / `grid`。点击走与 ECharts 地图相同的 `drill` 轴。`links` 渲染为 3D 飞线（`three.flyline`）、`pulse` 为圆环 POI（`three.pulse`）、`heatmap` 为地面热力层（`three.heatmap`）、`callout` 为常驻标注 POI（`three.callout`）；WebGL 不可用/初始化失败/上下文丢失时自动降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）。`metrics` / `pieces` / `topChange` / 瓦片底图仍会告警忽略；`--assets inline` 单文件增加约 945 KB（上限 5 MB，超出用 shared；`deliver --assets shared` 可把 HTML 降到几百 KB），`--assets cdn` 与 `--vue` 明确报错。
+- `engine: "three"`: 真 3D 区县挤出（three.js + three-map-3d）。默认 `echarts` 不变；开启后支持 `heightField`（区县高度，可配 `three.heightRange`）/ `colorField` / `colorBy:"delta"` / `three.height|tilt|material|colors|controls`；`points` 渲染为 3D POI（`three.poi`，含 `plane`）；默认启用 **DOM 标注层**（`three.overlayLabels:true`）：POI/callout 标签按相机投影绘制在 canvas 之上的屏幕空间层，始终不被区县/柱体遮挡，靠近边缘自动收边不裁切，同屏重叠时按 `callout > point > pulse` 优先级避让（可用 `three.poi.label:{text,fontSize,color,backgroundColor,maxWidth,position,gap}` 定制；`three.overlayLabels:false` 退回 3D 精灵标签，`three.poi.label:false` 关闭标注），`bars` 渲染为 3D 柱图（`three.bar`），`three.effects` 支持 `hexgrid` / `contour` / `outline` / `mirror` / `aura` / `grid`。点击走与 ECharts 地图相同的 `drill` 轴。`links` 渲染为 3D 飞线（`three.flyline`）、`pulse` 为圆环 POI（`three.pulse`）、`heatmap` 为地面热力层（`three.heatmap`）、`callout` 为常驻标注 POI（`three.callout`）；WebGL 不可用/初始化失败/上下文丢失时自动降级为 2D 矢量地图（`window.__SCREEN_FALLBACKS__`）。`metrics` / `pieces` / `topChange` / 瓦片底图仍会告警忽略；`--assets inline` 单文件增加约 945 KB（上限 5 MB，超出用 shared；`deliver --assets shared` 可把 HTML 降到几百 KB），`--assets cdn` 与 `--vue` 明确报错。
 - `pieces`: 分段视觉映射（ECharts `pieces`），图例从连续条改为区间块。
 - `metrics`: 地图头部指标切换，形如 `[{ "field": "naturalGrowthRate", "label": "自然增长率", "unit": "‰", "pieces": [...] }]`；`regions[].fields` 提供候选值，点击只更新地图，不重建页面/不改变状态。
 - `tooltip.fields` 把地图悬浮窗从「名称 + 数值」扩展成多字段：
@@ -475,11 +475,15 @@ node scripts/render.mjs screen.json --out dist --motion
   - `{ "name": "某地", "value": [经度, 纬度, 数值] }` — 表里没有的坐标手写。
   - 城市名有歧义时加 `"province": "广东"`；内置表只覆盖常用城市，未命中的点会被丢弃并在 `check` 中提示。
   - `labelTop`: 只给权重最高的前 N 个点标注名称（`0` 关闭）。默认全国视图标 3 个，省内下钻时全标。
-- `pulse`: 告警热点脉冲点，写法与 `points` 相同，单独成一个 `effectScatter` 系列：默认用主题的 `bad` 色、涟漪更快更大，和普通点位区分。`points` 与 `pulse` 可以同时写；`?still` / `fx=off` / reduced-motion 下涟漪退化为悬停高亮。
+- `pulse`: 告警/活跃脉冲点，写法与 `points` 相同，单独成一个 `effectScatter` 系列：默认用主题的 `bad` 色、涟漪更快更大，和普通点位区分。`pulseColor` 可改默认颜色，单点 `color` 优先级更高；`points` 与 `pulse` 可以同时写；`?still` / `fx=off` / reduced-motion 下涟漪退化为悬停高亮。
+- `mapSkin` 建议省略跟随主题；显式指定时需与主题深浅一致（深色主题用 `neon` / `terrain` / `industrial` / `hologram` / `alert` / `sandbox` / `neon-grid`，浅色主题用 `light` / `glass` / `paper` / `dots`）；不匹配时 `lint` 给出 `DSL071` 告警，避免深色屏地图整块发白。
+- `valueOpacity`: 点位与脉冲透明度按权重线性映射：`true` 等价 `[0.35, 0.95]`，也可写 `[min, max]`；单点 `opacity`（0–1）优先。适合「气泡大小 + 透明度共同映射规模」的活跃热点。
+- 图表 `series[].color` 可覆盖主题系列色（例如双轴图指定柱=科技青、线=琥珀金）；若 `series` 由 `bind` 整块替换，颜色需写在数据集 series 项里。
 - `drill`: 下钻轴名。点击省份后切到该轴对应选项，例如 `"drill": "province"`，见 [交互状态](#交互状态)。只要树状数据里有该省的地市，进入省后地图就自动换成该省地市底图（不要求额外声明 `city` 轴）；`regions` 绑定到 `region.<allKey>.全部.regions` 这类聚合路径时，会按当前省份自动跟随到 `region.<省>.全部.regions`。
 - **二级下钻**：`province` 轴旁再声明一个 `parent: "province"` 的 `city` 轴（`control: "drill"`、`fromGeo: true`），地图同样自动切底图——全国视图用 `china`，进入省后用该省地市边界；选中地市后按该市聚焦，其余地市压暗。`regions` 用树状派生按 `{province}` / `{city}` 插值绑定即可，底图与名称转换由渲染器处理。
 - 数据里用「全省」这类聚合占位、没有地市明细时，地图保持全国底图并聚焦当前省份，不会切成空白的省图。
 - 默认 HTML 只内联实际会用到地市边界的省份（含自动判定为省图的省份）；`--assets shared` 会拆成 `assets/province-<adcode>.js`，进入该省时才 `<script>` 懒加载。
+- **大体积内联地图压缩**：内联模式的 china + 省界/地市边界原始 JSON 超过约 1.5 MB 时，自动压成 `gzip + base64` 的 `__SCREEN_GEO_GZ__`，运行时用 `DecompressionStream('gzip')` 解压后再 `bootScreen`（需要 Chrome 80+ / Firefox 113+ / Safari 16.4+；`three` 引擎页面不启用）；小图保持原明文内联，产物字节不变；`window.__SCREEN_GEO__ = { loaded, bytes }` 可探测加载完成。`renderHtml(spec, { geoCompressThreshold: n })` 可调整阈值（0 关闭）。
 
 **限制**：台湾暂无地市边界（`check` 会报未知省份）；直辖市 / 香港 / 澳门第二级是「区」，`assets/provinces/index.json` 里标为 `level: "district"`。
 
@@ -844,7 +848,10 @@ node scripts/render.mjs screen.json --out dist --motion
 - 省内有地市边界但源数据没覆盖的城市会补零行，保证市级状态的 `bind` 不中断；`regions` / `rank` 仍只含有数据的城市。
 - 省份同时给简称键与全称键，轴值写 `广东` 或 `广东省` 都能绑定。
 
-**`shape: "scope"`** 会输出 `{ nation: {...全国汇总, share: 1}, 广东: {...}, 江苏: {...} }`：每个地区的数值 = 全国值 × 该地区在 `shareBy` 上的占比，`carry` 字段原样保留。配合 `state` 的 `bind` 插值，一个 KPI 就能随「系统 + 省份」切换：
+**`shape: "scope"`** 会输出 `{ nation: {...全国汇总, share: 1}, 广东: {...}, 江苏: {...} }`：每个地区的数值 = 全国值 × 该地区在 `shareBy` 上的占比，`carry` 字段原样保留。配合 `state` 的 `bind` 插值，一个 KPI 就能随「系统 + 省份」切换。
+
+- `national` 也可以是数组或任意嵌套结构，此时推荐用 `template` 指向模板数据集（数组模板需显式写 `scale`）；`source` 支持点号路径（如 `ranking-month.全国`），`allKey` 可把聚合态额外输出为指定别名（例如 `全国`）。
+- `scale` 支持路径模式：`*.value`（所有顶层对象的 value）、`[].value` / `[].max`（数组元素字段）、`[1].value`（指定下标）、`series[].data[]`（嵌套数组数值）；`variation: 0–1` 用于人均/比率类指标，按省分相对全国均值的偏离缩放（`1 + (share/avgShare - 1) × variation`，限制在 0.5–1.5 倍），而不是按份额缩小。
 
 ```json
 {
@@ -878,6 +885,8 @@ node scripts/render.mjs screen.json --out dist --motion
 ## 交互状态
 
 系统切换、周期切换、地图下钻这类「同一张屏的多个状态」，写成顶层 `state`。构建期会把每个轴组合展开成一份完整组件集，运行期只替换变化的组件 HTML、图表补丁、主题和文字；产物仍是单个离线 HTML。
+
+> **大状态屏按需加载**：状态组合超过 32 个时，HTML 首屏只内联默认状态与基线组件；其余状态、`chartPool` 图表补丁池、非基线组件 HTML 会压缩进 `payload.lazyState`（gzip + base64），运行时在首次切到非默认状态时通过浏览器 `DecompressionStream` 异步解压并合并（需要现代浏览器：Chrome 80+ / Firefox 113+ / Safari 16.4+）。≤32 个状态的小屏不启用，产物字节不变；工具/测试读取的 `renderHtml().stateData` 仍是完整逻辑状态。折叠详情页参数/目录见渲染性能说明。
 
 ```json
 {
@@ -1089,7 +1098,7 @@ node scripts/render.mjs screen.json --out dist --motion
 }
 ```
 
-- `stylePack`：`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper`，映射主题、材质、标题栏、装饰与动效档位；显式字段优先。
+- `stylePack`：16 套风格包（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` / `gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear` / `twin-indigo` / `twin-teal-violet` / `light-bi-clean` / `navy-cyan-grid`），映射主题、材质、标题栏、装饰与动效档位；显式字段优先。
 - `scene`：`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`，为 `layout:"auto"` 提供优先配方与默认头部对齐。
 - `director`：`beats[{state,caption,highlight,dwell}]` 或省略 `beats` 按主 state 轴自动生成巡演；`render --reel` 产出 `index.reel.html`，`?tour` 启动，`?still` / reduced-motion 关闭。详见 `references/packs.md`。
 
@@ -1200,6 +1209,13 @@ node scripts/render.mjs screen.json --out dist --motion
 - `targets` 内的 `map` / `rank` / `list` 自动写 `drill`，`table` 自动写 `rowDrill`；`click: true` 时 `chart` 自动写 `stateAxis`。
 - 地图下钻时地图绑定的区域数据集不会被过滤，保证底图完整；需要额外排除的数据集写 `except: ["datasetName"]`。
 - 仍可用 `derive.filter` 的 `{轴名}` 做更细的二次过滤；两者可以叠加。
+
+## 中英双语（i18n）
+
+- 顶层 `i18n` 开启内容层：`"i18n": true`（默认 `zh` / `en`，默认语言 `zh`），或对象 `{ "locales": ["zh","en"], "default": "zh", "labels": { "zh": "中文", "en": "EN" }, "axis": "locale", "axisLabel": "语言" }`。
+- 任意文本字段可写 LText 对象 `{ "zh": "...", "en": "..." }`：标题、副标题、HUD、页脚、面板 title、KPI/指标标签与单位、图表 categories/series name/items、表格 columns/rows、列表/排行/状态/进度条目、地图 regions/points/tooltip、state 选项覆盖内容等。
+- 多语言（`locales.length > 1`）时自动追加隐藏的 `locale` 状态轴并复用状态矩阵：组件 HTML、图表 option、标题/页脚、`<html lang>` 随语言切换；顶栏右上角自动生成语言切换按钮（`i18n-switch`），URL hash 带 `locale=en` 可深链；切换不触发整屏晃动动画。
+- 未配置 `i18n` 时不影响既有产物；只写单一语言时按 `default` 静态解析 LText。`state.axes.*.options[].label` 也可写 LText（状态控件标签按默认语言解析）。
 
 ## 实时数据（live）
 

@@ -150,6 +150,7 @@ body[data-mode="light"] .stage-fx .fx-orb{opacity:calc(.1 * var(--fx-orb-opacity
 .screen-header[data-tabs-pos="split"] .state-nav.is-split-right{right:auto;left:calc(50% + var(--header-title-half,280px) + 18px);top:var(--header-tabs-top,18px)}
 .screen-header[data-tabs-pos="header-right"] .state-nav.is-center{right:6px;left:auto;transform:none;top:var(--header-tabs-top,42px)}
 .screen-header.is-tabs-header-right .slot-tabs-secondary .state-nav{right:6px;left:auto;transform:none;top:46px}
+.i18n-switch{display:inline-flex;align-items:center;gap:2px;margin-left:4px}.i18n-switch .seg-btn{height:22px;padding:0 8px;font-size:11px;line-height:22px}
 .screen-header[data-tabs-pos="split"] .title-wrap h1{font-size:calc(var(--title-size,42px) * .86)}
 .screen-header[data-tabs-pos="below-title"] .title-wrap h1{font-size:calc(var(--title-size,42px) * .8)}
 .screen-header.is-left[data-tabs-pos="below-title"] .title-wrap h1{font-size:calc(var(--title-size,42px) * .82)}
@@ -2057,3 +2058,45 @@ export const GLOBE_FX_CSS = minifyCss(RAW_GLOBE_FX_CSS)
 /** 视觉原子完整样式（showcase atoms.html 使用）；screen 只内联面板徽章的最小样式 */
 export const ATOMS_CSS = `.atom-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:12px;color:var(--text-2);border:1px solid var(--border);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent)}.atom-status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}.atom-status-dot.is-warn{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 20%,transparent)}.atom-status-dot.is-bad{background:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 20%,transparent)}.atom-status-dot.is-muted{background:var(--muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--muted) 20%,transparent)}.atom-icon-plate{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;flex:none;color:var(--icon-primary);border:1px solid color-mix(in srgb,var(--icon-primary) 32%,var(--border));background:linear-gradient(145deg,color-mix(in srgb,var(--icon-primary) 16%,transparent),transparent)}.atom-icon-plate.is-duotone{background:linear-gradient(145deg,color-mix(in srgb,var(--icon-primary) 22%,transparent),color-mix(in srgb,var(--icon-secondary) 14%,transparent))}.atom-icon-plate svg{width:18px;height:18px}.atom-divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11px;letter-spacing:1.4px;text-transform:uppercase}.atom-divider::before,.atom-divider::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,var(--border),transparent)}.atom-legend-chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-2)}.atom-legend-chip i{width:10px;height:10px;border-radius:3px;display:inline-block}.atom-progress-capsule{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-2)}.atom-progress-capsule .apc-track{position:relative;flex:1;height:7px;border-radius:999px;background:color-mix(in srgb,var(--text-2) 16%,transparent);overflow:hidden}.atom-progress-capsule .apc-fill{position:absolute;inset:0 auto 0 0;width:var(--pct,60%);border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2));box-shadow:0 0 10px var(--glow)}.atom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding:6px 4px}.atom-cell{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--panel) 78%,transparent)}.atom-cell h4{margin:0;font-size:11px;letter-spacing:1.4px;color:var(--muted);font-weight:500;text-transform:uppercase}`
 
+
+
+/** 非卡片表面 + 自由画布图形层（仅当 spec 使用 surface / art 时注入） */
+export const SURFACE_CSS = `
+.w.surface-none{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;clip-path:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.w.surface-none>.w-corner,.w.surface-none>.w-edge,.w.surface-none>.w-sheen,.w.surface-none>.w-wing{display:none!important}
+.w.surface-none .w-title{padding-left:0;color:var(--text-2);border-bottom-color:transparent;background:none}
+.w.surface-none .w-body{padding:0;overflow:visible}
+.w.surface-flat{background:var(--panel)!important;border:1px solid var(--border)!important;border-radius:8px!important;box-shadow:none!important;clip-path:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.w.surface-flat>.w-corner,.w.surface-flat>.w-edge,.w.surface-flat>.w-sheen,.w.surface-flat>.w-wing{display:none!important}
+.w.surface-edge{background:linear-gradient(90deg,color-mix(in srgb,var(--panel) 80%,transparent),color-mix(in srgb,var(--panel) 30%,transparent) 70%,transparent)!important;border:0!important;border-left:2px solid var(--accent)!important;border-radius:0!important;box-shadow:none!important;clip-path:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.w.surface-edge>.w-corner,.w.surface-edge>.w-edge,.w.surface-edge>.w-sheen,.w.surface-edge>.w-wing{display:none!important}
+.w.surface-edge .w-title{padding-left:12px;border-bottom-color:color-mix(in srgb,var(--accent) 22%,transparent)}
+.w.surface-floating{background:color-mix(in srgb,var(--panel) 78%,transparent)!important;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border))!important;box-shadow:0 24px 52px -26px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.08)!important;clip-path:none!important;-webkit-backdrop-filter:blur(16px) saturate(1.16)!important;backdrop-filter:blur(16px) saturate(1.16)!important}
+body[data-mode="light"] .w.surface-floating{background:rgba(255,255,255,.84)!important;box-shadow:0 18px 42px -28px rgba(15,23,42,.34),inset 0 1px 0 rgba(255,255,255,.85)!important}
+.w.w-art{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;clip-path:none!important;padding:0!important;overflow:visible!important}
+.w.w-art>.w-corner,.w.w-art>.w-edge,.w.w-art>.w-sheen,.w.w-art>.w-wing{display:none!important}
+.w.w-art .w-title{padding-left:0;background:none;border-bottom-color:transparent}
+.w.w-art .w-body{padding:0;height:100%;overflow:visible}
+.art-layer{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.art-layer svg{width:100%;height:100%;display:block;overflow:visible}
+.art-layer .art-fallback{font:12px/1.5 var(--font);color:var(--muted)}
+.art-layer .art-dash{animation:artDash 22s linear infinite}
+.art-layer .art-spin{transform-box:fill-box;transform-origin:center;animation:artSpin 40s linear infinite}
+.art-layer .art-spin-rev{transform-box:fill-box;transform-origin:center;animation:artSpin 56s linear infinite reverse}
+.art-layer .art-pulse{animation:artPulse 3.8s ease-in-out infinite}
+@keyframes artDash{to{stroke-dashoffset:-280}}
+@keyframes artSpin{to{transform:rotate(360deg)}}
+@keyframes artPulse{0%,100%{opacity:.35}50%{opacity:.92}}
+html.is-still .art-layer .art-dash,html.is-still .art-layer .art-spin,html.is-still .art-layer .art-spin-rev,html.is-still .art-layer .art-pulse{animation:none!important}
+@media (prefers-reduced-motion:reduce){.art-layer .art-dash,.art-layer .art-spin,.art-layer .art-spin-rev,.art-layer .art-pulse{animation:none}}
+`
+
+
+/** 舞台氛围层（仅当 spec 使用 atmosphere 时注入） */
+export const ATMOSPHERE_CSS = `
+#stage[data-atmosphere="beam"]::before{content:"";position:absolute;inset:-6% -4% auto;height:78%;z-index:0;pointer-events:none;background:radial-gradient(52% 68% at 50% 0%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 72%),conic-gradient(from 248deg at 50% -8%,transparent 0 9%,color-mix(in srgb,var(--accent-2) 13%,transparent) 14%,transparent 19% 31%,color-mix(in srgb,var(--accent) 10%,transparent) 36%,transparent 42% 56%,color-mix(in srgb,var(--accent-2) 9%,transparent) 62%,transparent 68%);opacity:calc(.9*var(--atmo-intensity,.85));mix-blend-mode:screen}
+#stage[data-atmosphere="vignette"]::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 95% at 50% 44%,transparent 48%,color-mix(in srgb,var(--bg) 70%,#000) 100%);opacity:var(--atmo-intensity,.85)}
+#stage[data-atmosphere="grid"]::before{content:"";position:absolute;left:-10%;right:-10%;bottom:-4%;height:52%;z-index:0;pointer-events:none;background:linear-gradient(color-mix(in srgb,var(--accent) 34%,transparent) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,color-mix(in srgb,var(--accent) 28%,transparent) 1px,transparent 1px) 0 0/44px 44px;transform:perspective(520px) rotateX(64deg);transform-origin:50% 100%;-webkit-mask-image:linear-gradient(transparent,#000 42%,#000 100%);mask-image:linear-gradient(transparent,#000 42%,#000 100%);opacity:calc(.55*var(--atmo-intensity,.85))}
+#stage[data-atmosphere="aurora"]::before{content:"";position:absolute;inset:-20%;z-index:0;pointer-events:none;background:radial-gradient(38% 34% at 18% 24%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 70%),radial-gradient(42% 36% at 82% 18%,color-mix(in srgb,var(--accent-2) 22%,transparent),transparent 72%),radial-gradient(48% 40% at 62% 92%,color-mix(in srgb,var(--glow) 30%,transparent),transparent 74%);filter:blur(30px) saturate(1.15);opacity:calc(.7*var(--atmo-intensity,.85))}
+#stage[data-atmosphere="editorial"]::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 47px,color-mix(in srgb,var(--border) 18%,transparent) 47px 48px),radial-gradient(80% 70% at 50% 30%,transparent 55%,color-mix(in srgb,var(--bg) 55%,#000) 100%);opacity:var(--atmo-intensity,.85)}
+`

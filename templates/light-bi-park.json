@@ -2,12 +2,9 @@
   "version": "1.0",
   "title": "轻量园区 · 运营总览",
   "subtitle": "SMART PARK OPERATIONS BI",
-  "theme": {
-    "preset": "light-bi"
-  },
-  "header": {
-    "style": "chevron"
-  },
+  "stylePack": "light-bi-clean",
+  "scene": "executive-bento",
+  "header": {},
   "brandKit": {
     "name": "星河园区",
     "nameEn": "STARLIGHT PARK",
@@ -17,7 +14,6 @@
       "secondary": "#0369a1"
     }
   },
-  "fx": "calm",
   "layout": {
     "type": "col",
     "gap": 12,

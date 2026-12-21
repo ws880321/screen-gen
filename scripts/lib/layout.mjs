@@ -5,6 +5,7 @@
  * 弹性容器：{ type: 'row' | 'col', gap?, weight?, children: [] }
  * 命名网格：{ type: 'grid', columns, rows, areas, children: [] }
  * 环绕容器：{ type: 'orbit', center, ring: [], startAngle?, gap? }
+ * 自由画布：{ type: 'layers', coord?: 'body'|'stage', children: [{ ...node, rect: { x, y, w, h } }] }
  * 组件：    { type: 'kpi' | 'chart' | ..., weight? }
  */
 
@@ -104,7 +105,7 @@ export function resolveDocLayout(doc, state = null) {
   return resolveLayout(doc.layout, frame.body, stage)
 }
 
-export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails', 'rail'])
+export const CONTAINER_TYPES = new Set(['row', 'col', 'grid', 'orbit', 'stage', 'hero-rails', 'rail', 'layers'])
 
 const DEFAULT_GAP = 14
 export const MAX_DEPTH = 6
@@ -468,6 +469,11 @@ function walk(node, rect, out, depth, meta) {
     return
   }
 
+  if (node.type === 'layers') {
+    walkLayers(node, rect, out, depth, meta)
+    return
+  }
+
   if (node.type === 'rail') {
     walkRail(node, rect, out, depth, meta)
     return
@@ -610,6 +616,29 @@ function walkHeroRails(node, rect, out, depth, meta) {
 }
 
 /** 满屏舞台：base 铺满内容区，overlay 用屏幕坐标（px 或 %）压在四周。 */
+/** 自由画布：子项用 rect 指定位置（px 或相对父区域百分比），允许重叠/出血/跨区；coord=stage 时以整屏为基准 */
+function walkLayers(node, rect, out, depth, meta) {
+  const children = Array.isArray(node.children) ? node.children.filter(Boolean) : []
+  const stage = meta.stage || STAGE
+  const base = node.coord === 'stage' ? { x: 0, y: 0, w: stage.width, h: stage.height } : rect
+  for (const child of children) {
+    const spec = child?.rect
+    if (!spec) throw new Error(`layers 子项 "${child?.id || child?.type || '未命名'}" 缺少 rect`)
+    const x = base.x + stageLength(spec.x, base.w)
+    const y = base.y + stageLength(spec.y, base.h)
+    const w = stageLength(spec.w, base.w)
+    const h = stageLength(spec.h, base.h)
+    if ([x, y, w, h].some(value => !Number.isFinite(value))) {
+      throw new Error(`layers 子项 "${child?.id || child?.type || '未命名'}" 的 rect 含非法数值`)
+    }
+    if (w <= 0 || h <= 0) throw new Error(`layers 子项 "${child?.id || child?.type || '未命名'}" 的 rect 宽高必须大于 0`)
+    if (x < 0 || y < 0 || x + w > stage.width + 1 || y + h > stage.height + 1) {
+      meta.notes.push(`layers 子项 "${child?.id || child?.type || '未命名'}" 超出 ${stage.width}×${stage.height} 舞台`)
+    }
+    walk(child, { x, y, w, h }, out, depth + 1, meta)
+  }
+}
+
 function walkStage(node, rect, out, depth, meta) {
   if (!node.base) throw new Error(`stage "${node.id || '未命名'}" 缺少 base（底图组件）`)
   walk(node.base, rect, out, depth + 1, meta)

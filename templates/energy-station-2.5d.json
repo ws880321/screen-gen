@@ -2,18 +2,14 @@
   "version": "1.0",
   "title": "综合能源站 · 源网荷储",
   "subtitle": "INTEGRATED ENERGY HUB",
-  "theme": {
-    "preset": "teal-violet"
-  },
-  "header": {
-    "style": "chevron"
-  },
+  "stylePack": "twin-teal-violet",
+  "scene": "digital-twin-stage",
+  "header": {},
   "brandKit": {
     "name": "绿能枢纽",
     "nameEn": "GREEN ENERGY HUB",
     "font": "modern"
   },
-  "fx": "standard",
   "layout": {
     "type": "col",
     "gap": 12,

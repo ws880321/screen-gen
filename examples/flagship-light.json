@@ -1,0 +1,69 @@
+{
+  "version": "1.0",
+  "title": "园区低碳运营简报",
+  "subtitle": "SMART PARK LOW-CARBON REVIEW",
+  "stylePack": "light-bi-clean",
+  "scene": "executive-bento",
+  "brandKit": { "name": "星河园区", "nameEn": "STARLIGHT PARK", "font": "humanist" },
+  "dataStatus": { "asOf": "2026-12-21 10:00:00", "versionLabel": "园区月报 · 演示数据" },
+  "footer": "园区 186 家企业 · 12 栋楼宇 · 能源与碳排实时采集",
+  "footerRight": "SCREEN-GEN · FLAGSHIP LIGHT BI",
+  "layout": "auto",
+  "widgets": [
+    { "type": "kpi", "id": "lt-k1", "title": "入驻企业", "value": 186, "unit": "家", "delta": 3.2, "deltaLabel": "较上月" },
+    { "type": "kpi", "id": "lt-k2", "title": "今日客流", "value": 12460, "unit": "人", "delta": 6.8, "deltaLabel": "较昨日" },
+    { "type": "kpi", "id": "lt-k3", "title": "综合能耗", "value": 4820, "unit": "kWh", "delta": -2.4, "deltaGood": true, "deltaLabel": "较昨日" },
+    { "type": "kpi", "id": "lt-k4", "title": "碳减排量", "value": 68.4, "unit": "吨", "delta": 8.1, "deltaLabel": "较上月" },
+    {
+      "type": "chart", "id": "lt-trend", "title": "近 12 月能耗与碳排趋势", "kind": "combo",
+      "categories": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+      "axisName": ["能耗（MWh）", "碳排（吨）"],
+      "series": [
+        { "name": "综合能耗", "type": "bar", "data": [320, 305, 286, 262, 248, 276, 312, 328, 296, 268, 252, 238] },
+        { "name": "碳排放", "type": "line", "axis": 1, "smooth": true, "data": [196, 188, 174, 160, 148, 166, 188, 198, 178, 162, 152, 144] }
+      ]
+    },
+    {
+      "type": "chart", "id": "lt-mix", "title": "能源结构占比", "kind": "donut",
+      "items": [
+        { "name": "光伏绿电", "value": 42 }, { "name": "市政电网", "value": 36 },
+        { "name": "储能放电", "value": 14 }, { "name": "其他", "value": 8 }
+      ]
+    },
+    {
+      "type": "chart", "id": "lt-building", "title": "楼栋能耗对比", "kind": "horizontalBar",
+      "categories": ["研发楼 A", "研发楼 B", "总部楼", "孵化楼", "配套楼"],
+      "series": [{ "name": "能耗（MWh）", "data": [820, 740, 662, 510, 386] }]
+    },
+    {
+      "type": "table", "id": "lt-table", "title": "重点企业能耗明细", "scroll": "none",
+      "columns": [
+        { "key": "name", "label": "企业" }, { "key": "energy", "label": "能耗（MWh）", "align": "right" },
+        { "key": "carbon", "label": "碳排（吨）", "align": "right" }, { "key": "status", "label": "状态" }
+      ],
+      "rows": [
+        { "name": "智算科技", "energy": 486, "carbon": 284, "status": "正常" },
+        { "name": "星河生物", "energy": 392, "carbon": 236, "status": "关注" },
+        { "name": "云图设计", "energy": 318, "carbon": 192, "status": "正常" },
+        { "name": "绿能装备", "energy": 264, "carbon": 158, "status": "关注" }
+      ]
+    },
+    {
+      "type": "progress", "id": "lt-target", "title": "年度降碳目标完成度",
+      "items": [
+        { "name": "综合能耗", "value": 78, "max": 100, "unit": "%" },
+        { "name": "碳减排量", "value": 86, "max": 100, "unit": "%" },
+        { "name": "绿电占比", "value": 64, "max": 100, "unit": "%" }
+      ]
+    },
+    {
+      "type": "status", "id": "lt-status", "title": "园区设施运行状态", "columns": 2,
+      "items": [
+        { "name": "光伏系统", "status": "online", "detail": "发电正常" },
+        { "name": "储能系统", "status": "online", "detail": "SOC 72%" },
+        { "name": "配电房", "status": "warning", "detail": "负荷偏高" },
+        { "name": "充电桩", "status": "online", "detail": "12/12 在线" }
+      ]
+    }
+  ]
+}

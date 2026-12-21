@@ -194,6 +194,15 @@ function canvasNode(type) {
           + '<rect x="8" y="8" width="144" height="64" rx="10" fill="none" stroke="currentColor" stroke-width="2"/>'
           + '<text x="80" y="47" text-anchor="middle" fill="currentColor" font-size="16">SVG</text></svg>',
       }
+    case 'art':
+      return {
+        type, id: type, title: '数据艺术 Art',
+        data: { label: 'ART', pct: 72 },
+        svg: '<svg viewBox="0 0 160 80" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">'
+          + '<defs><radialGradient id="ag" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="currentColor" stop-opacity=".5"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>'
+          + '<circle cx="80" cy="40" r="34" fill="url(#ag)"/><circle cx="80" cy="40" r="24" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" class="art-dash"/>'
+          + '<text x="80" y="45" text-anchor="middle" fill="currentColor" font-size="14">{{label}} {{pct}}%</text></svg>',
+      }
     case 'image':
       return {
         type, id: type, title: '图片 Image', fit: 'cover',
@@ -208,7 +217,7 @@ function canvasNode(type) {
 export function componentSpec() {
   const types = showcaseTypes()
   // 固定排布，保证类型齐全时布局稳定；缺类型时自动补空位
-  const order = ['kpi', 'chart', 'map', 'globe', 'rank', 'table', 'metrics', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'image', 'media', 'dock', 'selector', 'insight']
+  const order = ['kpi', 'chart', 'map', 'globe', 'rank', 'table', 'metrics', 'progress', 'timeline', 'status', 'list', 'flow', 'hero', 'text', 'custom', 'art', 'image', 'media', 'dock', 'selector', 'insight']
   const present = order.map(type => (types.includes(type) ? type : null)).filter(Boolean)
   const extra = types.filter(type => !order.includes(type))
   const all = [...present, ...extra]

@@ -1,0 +1,426 @@
+{
+  "version": "1.0",
+  "title": "全国算力网络运行指挥中心",
+  "subtitle": "NATIONAL COMPUTE NETWORK COMMAND · REALTIME DISPATCH",
+  "stylePack": "navy-cyan-grid",
+  "atmosphere": {
+    "preset": "beam",
+    "intensity": 0.9
+  },
+  "hud": {
+    "left": "中国电信 · 算力网络",
+    "location": "全国",
+    "right": "实时调度 · 2026-12-21"
+  },
+  "dataStatus": {
+    "asOf": "2026-12-21 10:00:00",
+    "versionLabel": "演示数据"
+  },
+  "footer": "算力节点 1,286 个 · 骨干链路 42 条 · 实时调度演示",
+  "footerRight": "SCREEN-GEN · FLAGSHIP COMMAND 2.0",
+  "director": {
+    "beats": [
+      {
+        "caption": "全局算力态势总览",
+        "highlight": "scene-core",
+        "dwell": 2800
+      },
+      {
+        "caption": "核心运行指标",
+        "highlight": "kpi-nodes",
+        "dwell": 2600
+      },
+      {
+        "caption": "区域负载排行",
+        "highlight": "rank-region",
+        "dwell": 2600
+      },
+      {
+        "caption": "实时调度告警",
+        "highlight": "list-alert",
+        "dwell": 2600
+      }
+    ]
+  },
+  "datasets": {
+    "fieldArt": {
+      "nodes": 1286,
+      "online": 99.2,
+      "arcs": [
+        42,
+        86,
+        63,
+        28
+      ]
+    }
+  },
+  "layout": {
+    "type": "layers",
+    "coord": "stage",
+    "children": [
+      {
+        "type": "art",
+        "id": "art-field",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080
+        },
+        "z": 0,
+        "bind": {
+          "data": "fieldArt"
+        },
+        "svg": "<svg viewBox=\"0 0 1920 1080\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\"><defs><radialGradient id=\"cg\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0\" stop-color=\"#22d3ee\" stop-opacity=\".22\"/><stop offset=\".55\" stop-color=\"#1d4ed8\" stop-opacity=\".10\"/><stop offset=\"1\" stop-color=\"#030712\" stop-opacity=\"0\"/></radialGradient><linearGradient id=\"rail\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#22d3ee\" stop-opacity=\"0\"/><stop offset=\".5\" stop-color=\"#22d3ee\" stop-opacity=\".45\"/><stop offset=\"1\" stop-color=\"#22d3ee\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"1920\" height=\"1080\" fill=\"url(#cg)\"/><g fill=\"none\" stroke=\"#22d3ee\"><ellipse cx=\"960\" cy=\"500\" rx=\"560\" ry=\"330\" stroke-opacity=\".16\" class=\"art-dash\"/><ellipse cx=\"960\" cy=\"500\" rx=\"690\" ry=\"410\" stroke-opacity=\".10\" class=\"art-dash\"/><ellipse cx=\"960\" cy=\"500\" rx=\"430\" ry=\"255\" stroke-opacity=\".12\"/><circle cx=\"960\" cy=\"500\" r=\"468\" stroke-opacity=\".08\" class=\"art-dash\"/><circle cx=\"960\" cy=\"500\" r=\"16\" stroke-opacity=\".5\" class=\"art-pulse\"/></g><g stroke=\"url(#rail)\" stroke-width=\"1\"><line x1=\"422\" y1=\"132\" x2=\"422\" y2=\"1032\"/><line x1=\"1498\" y1=\"132\" x2=\"1498\" y2=\"1032\"/></g><g fill=\"none\" stroke=\"#38bdf8\" stroke-opacity=\".28\" stroke-width=\"1.2\"><path d=\"M422 210h80M422 480h52M422 760h64M1498 210h-80M1498 480h-52M1498 760h-64\"/><path d=\"M680 844h560M720 866h480\" class=\"art-dash\"/></g><g fill=\"#22d3ee\" opacity=\".5\"><circle cx=\"420\" cy=\"480\" r=\"3\"/><circle cx=\"1500\" cy=\"480\" r=\"3\"/><circle cx=\"420\" cy=\"760\" r=\"3\"/><circle cx=\"1500\" cy=\"760\" r=\"3\"/></g></svg>"
+      },
+      {
+        "type": "scene",
+        "id": "scene-core",
+        "rect": {
+          "x": 620,
+          "y": 196,
+          "w": 680,
+          "h": 620
+        },
+        "z": 2,
+        "title": "算力调度中枢",
+        "titleBar": false,
+        "surface": "none",
+        "preset": "datacenter",
+        "camera": "oblique",
+        "center": {
+          "title": "算力调度中枢",
+          "subtitle": "DISPATCH CORE",
+          "icon": "cube"
+        }
+      },
+      {
+        "type": "kpi",
+        "id": "kpi-nodes",
+        "title": "在线算力节点",
+        "value": 1286,
+        "unit": "个",
+        "delta": 3.2,
+        "deltaLabel": "较昨日",
+        "rect": {
+          "x": 430,
+          "y": 112,
+          "w": 250,
+          "h": 104
+        },
+        "z": 3,
+        "surface": "none"
+      },
+      {
+        "type": "kpi",
+        "id": "kpi-task",
+        "title": "今日调度任务",
+        "value": 8420,
+        "unit": "次",
+        "delta": 6.8,
+        "deltaLabel": "较昨日",
+        "rect": {
+          "x": 700,
+          "y": 112,
+          "w": 250,
+          "h": 104
+        },
+        "z": 3,
+        "surface": "none"
+      },
+      {
+        "type": "kpi",
+        "id": "kpi-latency",
+        "title": "平均调度时延",
+        "value": 18.6,
+        "unit": "ms",
+        "delta": -6.2,
+        "deltaGood": true,
+        "deltaLabel": "较昨日",
+        "rect": {
+          "x": 970,
+          "y": 112,
+          "w": 250,
+          "h": 104
+        },
+        "z": 3,
+        "surface": "none"
+      },
+      {
+        "type": "kpi",
+        "id": "kpi-alert",
+        "title": "待处置告警",
+        "value": 7,
+        "unit": "条",
+        "delta": -2,
+        "deltaGood": true,
+        "deltaLabel": "较昨日",
+        "tone": "warning",
+        "rect": {
+          "x": 1240,
+          "y": 112,
+          "w": 250,
+          "h": 104
+        },
+        "z": 3,
+        "surface": "none"
+      },
+      {
+        "type": "status",
+        "id": "status-cluster",
+        "title": "核心集群运行状态",
+        "columns": 2,
+        "rect": {
+          "x": 48,
+          "y": 250,
+          "w": 330,
+          "h": 258
+        },
+        "z": 3,
+        "surface": "floating",
+        "items": [
+          {
+            "name": "通算集群",
+            "status": "online",
+            "detail": "运行正常 · 负载 76%"
+          },
+          {
+            "name": "智算集群",
+            "status": "online",
+            "detail": "运行正常 · 负载 88%"
+          },
+          {
+            "name": "边缘集群",
+            "status": "warning",
+            "detail": "2 节点离线"
+          },
+          {
+            "name": "存储集群",
+            "status": "online",
+            "detail": "容量 72%"
+          }
+        ]
+      },
+      {
+        "type": "rank",
+        "id": "rank-region",
+        "title": "区域算力负载排行",
+        "rect": {
+          "x": 48,
+          "y": 528,
+          "w": 330,
+          "h": 272
+        },
+        "z": 3,
+        "surface": "edge",
+        "items": [
+          {
+            "name": "华东枢纽",
+            "value": 96
+          },
+          {
+            "name": "华南枢纽",
+            "value": 88
+          },
+          {
+            "name": "华北枢纽",
+            "value": 82
+          },
+          {
+            "name": "西南枢纽",
+            "value": 71
+          },
+          {
+            "name": "西北枢纽",
+            "value": 64
+          }
+        ]
+      },
+      {
+        "type": "progress",
+        "id": "progress-load",
+        "title": "算力资源利用率",
+        "rect": {
+          "x": 48,
+          "y": 820,
+          "w": 330,
+          "h": 194
+        },
+        "z": 3,
+        "surface": "floating",
+        "showPercent": true,
+        "items": [
+          {
+            "name": "通算资源池",
+            "value": 82,
+            "max": 100,
+            "unit": "%"
+          },
+          {
+            "name": "智算资源池",
+            "value": 88,
+            "max": 100,
+            "unit": "%"
+          },
+          {
+            "name": "边缘资源池",
+            "value": 64,
+            "max": 100,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "type": "list",
+        "id": "list-alert",
+        "title": "实时调度告警",
+        "rect": {
+          "x": 1542,
+          "y": 250,
+          "w": 330,
+          "h": 290
+        },
+        "z": 3,
+        "surface": "floating",
+        "items": [
+          {
+            "level": "major",
+            "time": "09:42",
+            "text": "华东节点池利用率超过 92%"
+          },
+          {
+            "level": "minor",
+            "time": "09:18",
+            "text": "华南调度队列积压 128 个任务"
+          },
+          {
+            "level": "info",
+            "time": "08:56",
+            "text": "华北边缘节点扩容完成"
+          },
+          {
+            "level": "minor",
+            "time": "08:31",
+            "text": "骨干链路 42 时延波动"
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "chart-mix",
+        "title": "算力资源结构",
+        "kind": "donut",
+        "rect": {
+          "x": 1542,
+          "y": 558,
+          "w": 330,
+          "h": 268
+        },
+        "z": 3,
+        "surface": "edge",
+        "items": [
+          {
+            "name": "通算",
+            "value": 46
+          },
+          {
+            "name": "智算",
+            "value": 32
+          },
+          {
+            "name": "超算",
+            "value": 14
+          },
+          {
+            "name": "边缘",
+            "value": 8
+          }
+        ]
+      },
+      {
+        "type": "metrics",
+        "id": "metrics-net",
+        "title": "骨干链路质量",
+        "columns": 2,
+        "rect": {
+          "x": 1542,
+          "y": 844,
+          "w": 330,
+          "h": 170
+        },
+        "z": 3,
+        "surface": "floating",
+        "items": [
+          {
+            "label": "骨干链路",
+            "value": 42,
+            "unit": "条"
+          },
+          {
+            "label": "在线率",
+            "value": 99.2,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "id": "chart-link",
+        "title": "骨干链路吞吐实时曲线",
+        "kind": "area",
+        "rect": {
+          "x": 430,
+          "y": 842,
+          "w": 1056,
+          "h": 170
+        },
+        "z": 3,
+        "surface": "floating",
+        "categories": [
+          "08:00",
+          "09:00",
+          "10:00",
+          "11:00",
+          "12:00",
+          "13:00",
+          "14:00",
+          "15:00",
+          "16:00",
+          "17:00"
+        ],
+        "series": [
+          {
+            "name": "东向流量",
+            "data": [
+              42,
+              48,
+              56,
+              61,
+              58,
+              66,
+              72,
+              69,
+              75,
+              78
+            ]
+          },
+          {
+            "name": "西向流量",
+            "data": [
+              36,
+              41,
+              47,
+              52,
+              50,
+              55,
+              61,
+              59,
+              63,
+              66
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

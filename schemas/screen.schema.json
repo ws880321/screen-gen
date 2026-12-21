@@ -1281,6 +1281,74 @@
         "3d"
       ],
       "description": "主视觉/地图沉浸度旋钮：2d 平面 / 2.5d 伪三维挤出 / 3d three 引擎（只补地图默认值，显式字段优先）"
+    },
+    "i18n": {
+      "oneOf": [
+        {
+          "type": "boolean",
+          "description": "true 启用内置 zh/en 双语内容层"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "locales": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 2
+              },
+              "description": "语言代码列表，默认 [\"zh\",\"en\"]"
+            },
+            "default": {
+              "type": "string",
+              "description": "默认语言代码，必须是 locales 之一"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "语言切换按钮显示名，如 { zh: \"中文\", en: \"EN\" }"
+            },
+            "axis": {
+              "type": "string",
+              "description": "内部语言状态轴名，默认 locale"
+            },
+            "axisLabel": {
+              "type": "string",
+              "description": "语言轴标签，默认「语言」"
+            }
+          }
+        }
+      ],
+      "description": "中英双语内容层：可在任意文本字段写 { zh, en }，多语言时自动生成语言切换按钮与隐藏 locale 状态轴"
+    },
+    "atmosphere": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "beam",
+            "vignette",
+            "grid",
+            "aurora",
+            "editorial"
+          ],
+          "description": "舞台氛围层：beam 顶部光束 / vignette 暗角聚焦 / grid 透视网格地面 / aurora 极光色场 / editorial 纸感版式线"
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "氛围强度，默认 0.85"
+        }
+      },
+      "description": "可选舞台氛围层（纯 CSS 程序化光场/暗角/网格，仅使用该字段时注入 CSS）"
     }
   },
   "additionalProperties": false,
@@ -1822,6 +1890,22 @@
                 "type": "string"
               },
               "minItems": 5
+            },
+            "fontDisplay": {
+              "type": "string",
+              "description": "展示/标题字体族（CSS font-family 栈），默认跟随主题字体预设"
+            },
+            "fontNum": {
+              "type": "string",
+              "description": "数字字体族（CSS font-family 栈），默认跟随主题字体预设"
+            },
+            "fontBody": {
+              "type": "string",
+              "description": "正文字体族（CSS font-family 栈）"
+            },
+            "fontSerif": {
+              "type": "string",
+              "description": "衬线标题字体族（CSS font-family 栈）"
             }
           },
           "additionalProperties": false
@@ -1850,6 +1934,9 @@
         },
         {
           "$ref": "#/$defs/widget"
+        },
+        {
+          "$ref": "#/$defs/layersContainer"
         }
       ]
     },
@@ -1967,6 +2054,10 @@
           },
           "additionalProperties": false,
           "description": "地图主显示区（px 或 %，相对舞台）；写对象时既作渲染安全区也作遮挡校验，推荐值 18.75%/9.63%/62.5%/59.26%。省略时按浮层自动计算安全区；写 false 关闭自动收边。浮层覆盖显式 safeArea 时 check 直接报错"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "layers 容器子项的矩形；x/y/w/h 支持 px 或百分比（相对父 layers 的区域）"
         }
       },
       "additionalProperties": false
@@ -2161,7 +2252,8 @@
             "selector",
             "ticker",
             "profile",
-            "insight"
+            "insight",
+            "art"
           ]
         },
         "id": {
@@ -2460,6 +2552,20 @@
             "info"
           ],
           "description": "徽章语义色，默认 accent"
+        },
+        "surface": {
+          "type": "string",
+          "enum": [
+            "none",
+            "flat",
+            "edge",
+            "floating"
+          ],
+          "description": "非卡片表面：none 透明直出 / flat 纯色细边卡片 / edge 左侧强调线透明浮层 / floating 悬浮毛玻璃浮层（配合 layers 自由构图使用）"
+        },
+        "z": {
+          "type": "number",
+          "description": "叠放层级（z-index）；在 layers / stage 重叠布局中使用，数值越大越靠上"
         }
       }
     },
@@ -3344,6 +3450,10 @@
                 "hoverColor": {
                   "type": "string",
                   "description": "悬停高亮颜色，省略跟随 mapSkin"
+                },
+                "overlayLabels": {
+                  "type": "boolean",
+                  "description": "POI/callout 标签使用 DOM 屏幕空间标注层（默认 true：始终在最上层、边缘收边不裁切、自动碰撞避让、清晰可读）；false 退回 three-map-3d 内置 3D 精灵标签"
                 }
               },
               "description": "three 引擎外观与相机配置"
@@ -3679,6 +3789,28 @@
               "minimum": 0,
               "maximum": 50,
               "description": "地图点位标注权重最高的前 N 个名称；0 = 不标，默认全国 3 / 省内全标"
+            },
+            "valueOpacity": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              ],
+              "description": "点位与脉冲透明度按权重线性映射；true 等价 [0.35, 0.95]，也支持 [min, max]；单点 opacity 优先"
+            },
+            "pulseColor": {
+              "type": "string",
+              "description": "pulse 脉冲点默认颜色；省略用主题 bad（告警语义），活跃热点可写 accent/accent2 色值；单点 color 优先"
             },
             "tooltip": {
               "$ref": "#/$defs/mapTooltip"
@@ -4522,6 +4654,14 @@
             },
             "svg": {
               "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "description": "模板插值数据（{{path}} 占位符 / {{#each path}} 循环）；可用 bind 到数据集"
+            },
+            "vars": {
+              "type": "object",
+              "description": "模板插值变量（同 data，优先级低于 data）"
             }
           },
           "required": [
@@ -4799,6 +4939,9 @@
         },
         {
           "$ref": "#/$defs/widgetInsight"
+        },
+        {
+          "$ref": "#/$defs/widgetArt"
         }
       ]
     },
@@ -4861,6 +5004,12 @@
         },
         "color": {
           "type": "string"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "点位/脉冲的透明度；省略时按 valueOpacity 由权重线性映射"
         },
         "category": {
           "type": "string",
@@ -5511,6 +5660,10 @@
           "minimum": 0,
           "maximum": 0.4,
           "description": "底部条占内容区高度比例，默认 0.20"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "layers 容器子项的矩形；x/y/w/h 支持 px 或百分比（相对父 layers 的区域）"
         }
       },
       "additionalProperties": false,
@@ -6195,6 +6348,82 @@
                   }
                 }
               }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "layersContainer": {
+      "type": "object",
+      "required": [
+        "type",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "const": "layers"
+        },
+        "id": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "父容器内的比例权重"
+        },
+        "rect": {
+          "$ref": "#/$defs/stageRect",
+          "description": "在父 layers 中的矩形"
+        },
+        "coord": {
+          "type": "string",
+          "enum": [
+            "body",
+            "stage"
+          ],
+          "description": "子项 rect 的坐标基准：body 内容区（默认，0,0 为内容区左上）/ stage 整屏（0,0 为 1920×1080 舞台左上）"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "自由画布子项；每项必须写 rect（px 或 %），按声明顺序叠放，可重叠/出血/跨区"
+        }
+      },
+      "additionalProperties": false
+    },
+    "widgetArt": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "art"
+            },
+            "svg": {
+              "type": "string",
+              "description": "声明式 SVG 图形模板；支持 {{path}} 插值、{{#each path}}...{{/each}} 循环、{{#if path}}...{{/if}} 条件；默认净化后内联"
+            },
+            "html": {
+              "type": "string",
+              "description": "声明式 HTML 图形模板；默认净化后内联（--allow-html 可关闭净化）"
+            },
+            "data": {
+              "type": "object",
+              "description": "模板插值数据；可用 bind 绑定数据集"
+            },
+            "vars": {
+              "type": "object",
+              "description": "模板插值变量"
             }
           },
           "required": [

@@ -6,13 +6,13 @@
  * 找不到浏览器时跳过（退出码 0）。
  */
 
-import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { renderHtml } from './render.mjs'
 import { findChromes } from './verify.mjs'
+import { withCdpPage } from './lib/cdp-shot.mjs'
 
 const STATE_SPEC = {
   version: '1.0',
@@ -177,54 +177,164 @@ const LOCAL_SCRIPT = `
 })();
 </script>`
 
-function runPage(chrome, dir, name, spec, script, { still = false, budget = 6000 } = {}) {
+const I18N_SPEC = {
+  version: '1.0',
+  i18n: { locales: ['zh', 'en'], default: 'zh' },
+  title: { zh: '双语回归', en: 'Bilingual Test' },
+  subtitle: { zh: '副标题', en: 'Subtitle' },
+  theme: 'deep-space',
+  layout: {
+    type: 'row', gap: 12,
+    children: [
+      { type: 'kpi', id: 'k1', title: { zh: '访客', en: 'Visitors' }, value: 1286, unit: { zh: '人', en: 'visits' }, weight: 1 },
+      { type: 'table', id: 't1', title: { zh: '明细', en: 'Details' }, weight: 1.4, scroll: 'none',
+        columns: [{ key: 'name', label: { zh: '区域', en: 'Region' } }, { key: 'value', label: { zh: '数值', en: 'Value' } }],
+        rows: [{ name: { zh: '北京', en: 'Beijing' }, value: 86 }, { name: { zh: '上海', en: 'Shanghai' }, value: 74 }] },
+    ],
+  },
+}
+
+const I18N_SCRIPT = `
+<pre id="state-test-result" hidden></pre>
+<script>
+(function () {
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function write(v) { var el = document.getElementById('state-test-result'); if (el) el.textContent = JSON.stringify(v); }
+  (async function () {
+    var result = { errors: window.__SCREEN_ERRORS__ || [] };
+    try {
+      await sleep(700);
+      var btn = document.querySelector('[data-axis="locale"][data-value="en"]');
+      if (!btn) throw new Error('找不到语言切换按钮');
+      var sawSwap = false;
+      var stage = document.getElementById('stage');
+      var observer = new MutationObserver(function () { if (stage.classList.contains('is-state-swap')) sawSwap = true; });
+      observer.observe(stage, { attributes: true, attributeFilter: ['class'] });
+      btn.click();
+      await sleep(650);
+      observer.disconnect();
+      result.en = {
+        lang: document.documentElement.lang,
+        dataLocale: document.documentElement.getAttribute('data-locale'),
+        title: (document.getElementById('screen-title') || {}).textContent || '',
+        widgetText: (document.getElementById('screen-widgets') || {}).textContent || '',
+        hash: decodeURIComponent(location.hash),
+        active: btn.classList.contains('is-active'),
+        noShake: !sawSwap && !stage.classList.contains('is-state-swap'),
+      };
+      document.querySelector('[data-axis="locale"][data-value="zh"]').click();
+      await sleep(500);
+      result.zh = {
+        title: (document.getElementById('screen-title') || {}).textContent || '',
+        widgetText: (document.getElementById('screen-widgets') || {}).textContent || '',
+      };
+      result.errors = window.__SCREEN_ERRORS__ || [];
+      write(result);
+    }
+    catch (err) {
+      result.error = String(err && err.stack ? err.stack : err);
+      result.errors = window.__SCREEN_ERRORS__ || [];
+      write(result);
+    }
+  })();
+})();
+</script>`
+
+const LAZY_SPEC = {
+  version: '1.0',
+  title: '大状态按需加载回归',
+  theme: 'deep-space',
+  state: {
+    axes: {
+      region: {
+        control: 'segment', label: '区域', default: 'R0',
+        options: Array.from({ length: 6 }, (_, i) => ({
+          value: `R${i}`, label: `区域 ${i}`, widgets: { k1: { title: `区域 ${i} 指标`, value: 100 + i } },
+        })),
+      },
+      period: {
+        control: 'segment', label: '周期', default: 'P0',
+        options: Array.from({ length: 6 }, (_, i) => ({ value: `P${i}`, label: `周期 ${i}` })),
+      },
+    },
+  },
+  layout: {
+    type: 'row', gap: 12,
+    children: [
+      { type: 'kpi', id: 'k1', title: '核心指标', value: 100, unit: '个', weight: 1 },
+      { type: 'list', id: 'l1', title: '实时事件', weight: 1, items: [{ level: 'info', time: '09:00', text: '事件 A' }] },
+    ],
+  },
+}
+
+const LAZY_SCRIPT = `
+<pre id="state-test-result" hidden></pre>
+<script>
+(function () {
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function write(v) { var el = document.getElementById('state-test-result'); if (el) el.textContent = JSON.stringify(v); }
+  (async function () {
+    var result = { errors: window.__SCREEN_ERRORS__ || [] };
+    try {
+      await sleep(400);
+      var payload = window.__SCREEN_STATE__;
+      result.before = {
+        hasLazy: !!(payload && payload.lazyState),
+        inlineStates: Object.keys((payload && payload.states) || {}).length,
+        loaded: !!(window.__SCREEN_STATE_LAZY__ && window.__SCREEN_STATE_LAZY__.loaded),
+      };
+      var btn = document.querySelector('[data-axis="region"][data-value="R5"]');
+      if (!btn) throw new Error('找不到区域按钮 R5');
+      btn.click();
+      await sleep(1000);
+      result.after = {
+        loaded: !!(window.__SCREEN_STATE_LAZY__ && window.__SCREEN_STATE_LAZY__.loaded),
+        statesCount: Object.keys((payload && payload.states) || {}).length,
+        titleUpdated: /区域 5 指标/.test(document.getElementById('screen-widgets').innerHTML),
+        active: btn.classList.contains('is-active'),
+        hash: decodeURIComponent(location.hash),
+      };
+      result.errors = window.__SCREEN_ERRORS__ || [];
+      write(result);
+    }
+    catch (err) {
+      result.error = String(err && err.stack ? err.stack : err);
+      result.errors = window.__SCREEN_ERRORS__ || [];
+      write(result);
+    }
+  })();
+})();
+</script>`
+
+async function runPage(chrome, dir, name, spec, script, { still = false, timeoutMs = 30000 } = {}) {
   const html = renderHtml(spec).html
   const idx = html.lastIndexOf('</body>')
   const injected = idx >= 0 ? html.slice(0, idx) + script + html.slice(idx) : html + script
   const file = path.join(dir, `${name}.html`)
-  const profile = path.join(dir, `${name}-profile`)
   fs.writeFileSync(file, injected)
   const url = pathToFileURL(file).href + (still ? '?still' : '')
-  const sleepSync = ms => {
-    try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ }
-  }
-  const cleanup = () => {
-    // Playwright 的 headless shell 在 dump-dom 后偶尔残留 GPU/renderer 子进程；按独立 profile 清理，避免下一次启动被拖死
-    if (process.platform !== 'win32') {
-      try { spawnSync('pkill', ['-f', profile], { stdio: 'ignore' }) } catch { /* ignore */ }
-    }
-  }
-  let dom = ''
   let lastError = null
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      cleanup()
-      sleepSync(300)
-      dom = execFileSync(chrome, [
-        '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-        '--no-first-run', `--user-data-dir=${profile}`,
-        '--run-all-compositor-stages-before-draw', '--disable-background-timer-throttling',
-        '--window-size=1600,900', `--virtual-time-budget=${budget}`, '--dump-dom',
-        url,
-      ], { encoding: 'utf8', timeout: 15_000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
-      break
+      const raw = await withCdpPage({ chrome, url, width: 1600, height: 900, timeoutMs }, async ({ evaluate, sleep }) => {
+        const deadline = Date.now() + timeoutMs
+        while (Date.now() < deadline) {
+          const text = await evaluate(`(document.getElementById('state-test-result') || {}).textContent || ''`)
+          if (text && String(text).trim()) return String(text)
+          await sleep(100)
+        }
+        throw new Error(`${name}: 页面没有输出交互测试结果`)
+      })
+      return JSON.parse(raw)
     }
     catch (e) {
       lastError = e
-      cleanup()
-      sleepSync(700)
     }
   }
-  cleanup()
-  sleepSync(300)
-  if (!dom) throw lastError || new Error(`${name}: 浏览器没有输出 DOM`)
-  const match = dom.match(/<pre id="state-test-result" hidden="">([\s\S]*?)<\/pre>/)
-    || dom.match(/<pre id="state-test-result">([\s\S]*?)<\/pre>/)
-  if (!match) throw new Error(`${name}: 页面没有输出交互测试结果`)
-  return JSON.parse(match[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'))
+  throw lastError || new Error(`${name}: 浏览器交互测试失败`)
 }
 
-function main() {
+async function main() {
   const chromes = findChromes()
   if (!chromes.length) {
     console.log('· 跳过有状态交互浏览器测试（未找到 Chrome/Chromium，可用 CHROME_PATH 指定）')
@@ -235,7 +345,7 @@ function main() {
     let lastError = null
     for (const chrome of chromes) {
       try {
-        const res = runPage(chrome, dir, 'state', STATE_SPEC, STATE_SCRIPT, { budget: 6000 })
+        const res = await runPage(chrome, dir, 'state', STATE_SPEC, STATE_SCRIPT)
         if (res.error) throw new Error(res.error)
         if (!res.pageSwitch?.sawEnter) throw new Error(`切页未观察到 is-page-enter：${JSON.stringify(res.pageSwitch)}`)
         if (!res.pageSwitch?.activeB || !res.pageSwitch?.titleB || !res.pageSwitch?.hashHasPageB || !res.pageSwitch?.enterCleared) {
@@ -248,13 +358,34 @@ function main() {
         if (!res.back?.hashNation || !res.back?.scopeHidden) throw new Error(`返回全国不正确：${JSON.stringify(res.back)}`)
         if (Array.isArray(res.errors) && res.errors.length) throw new Error(`浏览器运行错误：${JSON.stringify(res.errors)}`)
 
-        const localRes = runPage(chrome, dir, 'local', LOCAL_SPEC, LOCAL_SCRIPT, { still: true, budget: 3500 })
+        const localRes = await runPage(chrome, dir, 'local', LOCAL_SPEC, LOCAL_SCRIPT, { still: true })
         if (localRes.error) throw new Error(localRes.error)
         if (localRes.local?.initial !== 'categories' || !localRes.local?.backHidden || localRes.local?.afterTab !== 'skill' || localRes.local?.activePane !== 'skill' || !localRes.local?.backVisible || localRes.local?.afterBack !== 'categories') {
           throw new Error(`localState 面板切换不正确：${JSON.stringify(localRes.local)}`)
         }
         if (Array.isArray(localRes.errors) && localRes.errors.length) throw new Error(`localState 浏览器运行错误：${JSON.stringify(localRes.errors)}`)
-        console.log(`✓ 有状态交互浏览器回归（切页动画 / 筛选 / 下钻返回 / localState）· ${path.basename(chrome)}`)
+
+        const i18nRes = await runPage(chrome, dir, 'i18n', I18N_SPEC, I18N_SCRIPT)
+        if (i18nRes.error) throw new Error(i18nRes.error)
+        if (i18nRes.en?.title !== 'Bilingual Test' || !i18nRes.en?.widgetText?.includes('Visitors') || !i18nRes.en?.widgetText?.includes('Beijing') || !i18nRes.en?.widgetText?.includes('Region')
+          || i18nRes.en?.lang !== 'en' || i18nRes.en?.dataLocale !== 'en' || !i18nRes.en?.active || !i18nRes.en?.hash?.includes('locale=en') || !i18nRes.en?.noShake) {
+          throw new Error(`中英双语切换不正确：${JSON.stringify(i18nRes.en)}`)
+        }
+        if (i18nRes.zh?.title !== '双语回归' || !i18nRes.zh?.widgetText?.includes('访客') || !i18nRes.zh?.widgetText?.includes('北京')) {
+          throw new Error(`切回中文不正确：${JSON.stringify(i18nRes.zh)}`)
+        }
+        if (Array.isArray(i18nRes.errors) && i18nRes.errors.length) throw new Error(`i18n 浏览器运行错误：${JSON.stringify(i18nRes.errors)}`)
+
+        const lazyRes = await runPage(chrome, dir, 'lazy', LAZY_SPEC, LAZY_SCRIPT, { still: true })
+        if (lazyRes.error) throw new Error(lazyRes.error)
+        if (!lazyRes.before?.hasLazy || lazyRes.before?.inlineStates !== 1 || lazyRes.before?.loaded) {
+          throw new Error(`大状态首屏不满足按需加载：${JSON.stringify(lazyRes.before)}`)
+        }
+        if (!lazyRes.after?.loaded || lazyRes.after?.statesCount !== 36 || !lazyRes.after?.titleUpdated || !lazyRes.after?.active || !lazyRes.after?.hash?.includes('region=R5')) {
+          throw new Error(`大状态切换/懒加载不正确：${JSON.stringify(lazyRes.after)}`)
+        }
+        if (Array.isArray(lazyRes.errors) && lazyRes.errors.length) throw new Error(`懒加载浏览器运行错误：${JSON.stringify(lazyRes.errors)}`)
+        console.log(`✓ 有状态交互浏览器回归（切页动画 / 筛选 / 下钻返回 / localState / 中英双语 / 大状态按需加载）· ${path.basename(chrome)}`)
         return 0
       }
       catch (e) { lastError = e }
@@ -266,10 +397,9 @@ function main() {
   }
 }
 
-try {
-  process.exit(main())
-}
-catch (err) {
-  console.error(`✗ 有状态交互浏览器测试失败：${err.message}`)
-  process.exit(1)
-}
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error(`✗ 有状态交互浏览器测试失败：${err.message}`)
+    process.exit(1)
+  })

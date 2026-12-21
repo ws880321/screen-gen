@@ -2,7 +2,8 @@
   "version": "1.0",
   "title": "左轨运营监控",
   "subtitle": "RAIL LAYOUT · NAVIGATION + CANVAS",
-  "theme": "industrial-energy",
+  "stylePack": "industrial-twin",
+  "scene": "regional-command",
   "header": {
     "layout": "left",
     "chips": [

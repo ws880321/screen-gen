@@ -51,7 +51,7 @@ function usage() {
   console.log(`screen-gen — 生成 1920×1080 数据大屏
 
 用法:
-  screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase]
+  screen-gen init <dir> [--example <name> | --template operations|comparison|detail | --showcase | --clean [--name 标题]]
   screen-gen plan <需求.md> [--out <dir>] [--page-level N] [--json]
   screen-gen brief <brief.json> --out screen.json [--requirements requirements.json] [--check]
   screen-gen describe [type] [--json] [--out catalog.json]
@@ -127,6 +127,41 @@ function init(argv) {
     const out = path.resolve(dir)
     const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/showcase.mjs'), '--out', out], { stdio: 'inherit' })
     process.exit(result.status ?? 1)
+  }
+  if (argv.includes('--clean')) {
+    const outDir = path.resolve(dir)
+    fs.mkdirSync(outDir, { recursive: true })
+    const target = path.join(outDir, 'screen.json')
+    if (fs.existsSync(target)) {
+      console.error(`已存在：${target}（请先删除或换目录）`)
+      process.exit(1)
+    }
+    const nameIdx = argv.indexOf('--name')
+    const title = nameIdx >= 0 && argv[nameIdx + 1] ? String(argv[nameIdx + 1]) : '数据大屏'
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const kpi = (id, label) => ({ type: 'kpi', id, title: label, value: null, emptyHint: '待接入数据', hint: '待补齐口径与数据' })
+    const spec = {
+      version: '1.0',
+      title,
+      subtitle: 'CLEAN START · 空白骨架（待接入数据）',
+      theme: 'deep-space',
+      dataStatus: { asOf: `${now}:00`, versionLabel: '待接入数据 · 待确认口径', sources: [] },
+      footer: '草稿：空白起始页（--clean），按需求补充页面、数据与交互后运行 check/verify',
+      layout: {
+        type: 'col',
+        gap: 12,
+        children: [
+          { type: 'row', gap: 12, weight: 0.42, children: [kpi('kpi-1', '核心指标一'), kpi('kpi-2', '核心指标二'), kpi('kpi-3', '核心指标三'), kpi('kpi-4', '核心指标四')] },
+          { type: 'row', gap: 12, weight: 1.58, children: [
+            { type: 'text', id: 'placeholder', title: '空白骨架', content: '已清空模板示例内容：请按需求补充主视觉、图表、列表与数据口径', align: 'center', size: 'md' },
+          ] },
+        ],
+      },
+    }
+    fs.writeFileSync(target, `${JSON.stringify(spec, null, 2)}\n`)
+    console.log(`✓ 已创建干净骨架 ${target}（--clean，标题：${title}）`)
+    console.log(`  下一步：补充页面与数据后运行 screen-gen check ${path.relative(process.cwd(), target)}`)
+    return
   }
   const exampleIdx = argv.indexOf('--example')
   const templateIdx = argv.indexOf('--template')

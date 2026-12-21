@@ -148,6 +148,49 @@ function bootScreen(options) {
   var listeners = [];
   var tourController = null;
 
+  // 大状态屏按需加载：非默认状态 / 图表补丁池 / 非基线组件池在构建期压成 gzip+b64，
+  // 首次切到非默认状态时再异步解压并合并，首屏只解析默认状态
+  var lazyStateLoaded = !(payload && payload.lazyState);
+  var lazyStatePromise = null;
+
+  function hasState(key) {
+    if (!payload || !key) return false;
+    if (payload.states && payload.states[key]) return true;
+    return !!(payload.lazyState && Array.isArray(payload.stateKeys) && payload.stateKeys.indexOf(key) >= 0);
+  }
+
+  function loadLazyState() {
+    if (lazyStateLoaded) return Promise.resolve(true);
+    if (lazyStatePromise) return lazyStatePromise;
+    var cfg = payload && payload.lazyState;
+    if (!cfg) { lazyStateLoaded = true; return Promise.resolve(true); }
+    if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined' || typeof Response === 'undefined' || typeof atob === 'undefined') {
+      return Promise.reject(new Error('当前浏览器不支持 DecompressionStream，无法加载大屏状态数据'));
+    }
+    var bin = atob(cfg.data || '');
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    lazyStatePromise = new Response(
+      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    ).text().then(function (text) {
+      var blob = JSON.parse(text);
+      var extraStates = blob.states || {};
+      for (var key in extraStates) payload.states[key] = extraStates[key];
+      if (blob.chartPool) payload.chartPool = blob.chartPool;
+      var extraWidgets = blob.widgetPool || {};
+      for (var idx in extraWidgets) payload.widgetPool[Number(idx)] = extraWidgets[idx];
+      lazyStateLoaded = true;
+      lazyStatePromise = null;
+      window.__SCREEN_STATE_LAZY__ = { loaded: true, count: cfg.count || 0 };
+      return true;
+    }, function (err) {
+      lazyStatePromise = null;
+      console.error('[screen-gen] 状态数据按需加载失败', err);
+      throw err;
+    });
+    return lazyStatePromise;
+  }
+
   function add(target, type, handler) {
     if (!target) return;
     target.addEventListener(type, handler);
@@ -1601,7 +1644,14 @@ function bootScreen(options) {
 
   function applyState(key, options) {
     var opts2 = options || {};
-    if (!payload.states[key]) key = payload.base;
+    if (payload && payload.lazyState && !lazyStateLoaded && key !== payload.base) {
+      loadLazyState().then(function () {
+        applyState(hasState(key) ? key : payload.base, options);
+      }, function () { /* 错误已在 loadLazyState 中记录 */ });
+      return;
+    }
+    if (!hasState(key)) key = payload.base;
+    if (!payload.states[key]) payload.states[key] = {};
     var preState = payload.states[key] || {};
     var preIds = preState.ids || payload.widgetIds;
     var preSame = preIds.length === currentLayout.length;
@@ -1795,6 +1845,12 @@ function bootScreen(options) {
     renderOrbitLinks(state.connectors || payload.baseConnectors || []);
 
     doc.title = mergedDoc.title || doc.title;
+    if (payload.i18n) {
+      var locale = String(values[payload.i18n.axis] || payload.i18n.default);
+      doc.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale;
+      doc.documentElement.setAttribute('data-locale', locale);
+      try { window.__SCREEN_LOCALE__ = locale; } catch (localeErr) { /* ignore */ }
+    }
     if (opts2.updateHash !== false) writeHash(values);
     // 只有首屏滚动数字；切状态时直接换值，避免每次都从 0 数一遍
     if (stage && opts2.initial === true) animateCounts(stage);
@@ -1861,7 +1917,7 @@ function bootScreen(options) {
       resetDescendants(next, axisName);
     }
     var key = stateKeyOf(next);
-    if (!payload.states[key]) return;
+    if (!hasState(key)) return;
     var previousValue = values[axisName];
     values = next;
     applyState(key, { updateHash: true, axis: axisName, fromValue: previousValue, toValue: resolved });
@@ -2111,7 +2167,7 @@ function bootScreen(options) {
   add(window, 'hashchange', function () {
     var next = valuesFromHash();
     var key = stateKeyOf(next);
-    if (!payload.states[key]) return;
+    if (!hasState(key)) return;
     values = next;
     applyState(key, { updateHash: false });
   });
@@ -2132,7 +2188,7 @@ function bootScreen(options) {
     tourController = createTour(stateDirector, {
       onStart: function () { tourInitialKey = currentKey; tourInitialValues = copyValues(values); },
       applyBeat: function (beat) {
-        if (beat && beat.key && payload.states[beat.key] && beat.values) {
+        if (beat && beat.key && hasState(beat.key) && beat.values) {
           values = copyValues(beat.values);
           applyState(beat.key, { updateHash: false });
         }
@@ -2181,7 +2237,7 @@ const TOUR_SNIPPETS = [
     tourController = createTour(stateDirector, {
       onStart: function () { tourInitialKey = currentKey; tourInitialValues = copyValues(values); },
       applyBeat: function (beat) {
-        if (beat && beat.key && payload.states[beat.key] && beat.values) {
+        if (beat && beat.key && hasState(beat.key) && beat.values) {
           values = copyValues(beat.values);
           applyState(beat.key, { updateHash: false });
         }
@@ -2202,15 +2258,35 @@ const TOUR_SNIPPETS = [
   "    if (tourController) { try { tourController.destroy(); } catch (err) { /* ignore */ } tourController = null; }\n",
 ]
 
-/** 按是否启用 director 输出含/不含自动巡演代码的运行时源码，普通页面保持原有字节 */
-export function runtimeFn(withTour = false) {
-  if (withTour) return RUNTIME_FN
+/** 按是否启用 director / 大状态按需加载输出运行时源码，未启用的页面保持原有字节 */
+export function runtimeFn(withTour = false, withLazy = false) {
   let out = RUNTIME_FN
+  if (withTour) return withLazy ? out : stripLazyRuntime(out)
   const a = out.indexOf('  /* ---------------- Director / 自动巡演 ---------------- */')
   const b = out.indexOf('  /* ---------------- 无状态：直接初始化 ---------------- */')
   if (a >= 0 && b > a) out = out.slice(0, a) + out.slice(b)
   for (const snippet of TOUR_SNIPPETS) out = out.split(snippet).join('')
   // 移除状态巡演初始化后留下的多余空行，保证无 director 页面与旧运行时逐字节一致
   out = out.replace("initial: true });\n\n\n  return function cleanup()", "initial: true });\n\n  return function cleanup()")
+  return withLazy ? out : stripLazyRuntime(out)
+}
+
+function stripLazyRuntime(out) {
+  const a = out.indexOf('  // 大状态屏按需加载：')
+  const b = out.indexOf('  function add(target, type, handler) {', a)
+  if (a >= 0 && b > a) out = out.slice(0, a) + out.slice(b)
+  const guard = "    if (payload && payload.lazyState && !lazyStateLoaded && key !== payload.base) {\n"
+    + "      loadLazyState().then(function () {\n"
+    + "        applyState(hasState(key) ? key : payload.base, options);\n"
+    + "      }, function () { /* 错误已在 loadLazyState 中记录 */ });\n"
+    + "      return;\n"
+    + "    }\n"
+  out = out.replace(guard, '')
+  out = out.replace(
+    "    if (!hasState(key)) key = payload.base;\n    if (!payload.states[key]) payload.states[key] = {};\n",
+    "    if (!payload.states[key]) key = payload.base;\n",
+  )
+  out = out.split('if (!hasState(key)) return;').join('if (!payload.states[key]) return;')
+  out = out.split('beat && beat.key && hasState(beat.key) && beat.values').join('beat && beat.key && payload.states[beat.key] && beat.values')
   return out
 }

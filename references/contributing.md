@@ -36,6 +36,8 @@
 - 不虚构真实业务数字；演示数据页脚标注。
 - 运行 `node bin/screen-gen.mjs check examples/<name>.json` 0 error；截图验收（最多 2 张）。
 - 作为旗舰/关键示例时加入 `scripts/visual-baseline.mjs snapshot` 的案例清单并提交基线（fixtures/visual-baseline 仅本地保留，不进发布包）。
+- 默认视觉基线除 5 个关键案例外，还覆盖组件目录（`components`）、浅色主题（`theme:light-bi`）与 3 种头部风格（`header:wing` / `header:hud-frame` / `header:chevron`）；合成案例语法为 `components` / `theme:<id>` / `header:<style>`，可直接写进 `--cases`。
+- 视觉基线已接入 `.gitlab-ci.yml` 的 `visual` job（Linux 字体差异可能造成像素偏差，当前为非阻断 `allow_failure`）；改 CSS/头部/地图/主题时先跑 `npm run visual:baseline`。
 
 ## 4. 需求门禁 / PRD 解析变更
 
@@ -47,7 +49,8 @@
 
 ```bash
 node scripts/test.mjs                       # 全量自测（含浏览器交互）
-node scripts/visual-baseline.mjs check      # 关键案例视觉回归（需 Chrome，基线存在时）
+node scripts/visual-baseline.mjs check      # 关键案例/组件/主题/头部视觉回归（需 Chrome，基线存在时）
+node scripts/feedback-ledger.mjs check      # 反馈闭环台账（文字反馈 100% 映射 + 修复/测试可追溯）
 node scripts/eval-dashboard.mjs             # 本地评测仪表盘（有 v8-114/bench 数据时）
 node scripts/release-check.mjs              # 发布包白名单/版本/文档同步
 node ~/.claude/skills/screen-gen/scripts/test.mjs  # 同步后的安装目录回归
@@ -63,6 +66,8 @@ node ~/.claude/skills/screen-gen/scripts/test.mjs  # 同步后的安装目录回
 ## 6. 反馈闭环
 
 1. 来自评审画廊/用户的反馈写入 `feedback.jsonl`（tags + 评价/提问）。
-2. `node scripts/eval-dashboard.mjs --out v8-114/dashboard.html --json v8-114/dashboard.json` 自动归类问题、汇总评分与 bench 趋势。
-3. 每条高优反馈转成最小复现 → 定位公共 skill 或本地生成器 → 修复 → 添加回归测试（结构/需求/浏览器/视觉四类至少一类）→ 重生成关键案例 → 更新 CHANGELOG。
-4. 反模式（标题小背景、地图压缩、多地图、组件堆砌、长 PRD 漏章节等）沉淀到 `references/quality.md` 与需求/校验规则，不重复犯。
+2. 在 `fixtures/feedback-ledger.json` 登记 issue：`id`（`FB-001`）、`title`、`category`、`status`（`fixed / in_progress / known / deferred`）、`signals`（匹配反馈原文的正则）、`rootCause`、`repro`、`fix:{commit,files,summary}`、`tests:[{file,name}]`、`antiPattern`。
+3. 运行 `node scripts/feedback-ledger.mjs check`：校验每条带文字反馈至少命中一个 issue、`fixed` 的修复 commit 在 git 中存在、回归测试文件与用例名真实存在；缺口直接非零退出。
+4. `node scripts/eval-dashboard.mjs --out v8-114/dashboard.html --json v8-114/dashboard.json` 自动归类问题、汇总评分与 bench 趋势，并在仪表盘展示「反馈闭环台账」（命中反馈数/根因/修复/回归测试）。
+5. 每条高优反馈转成最小复现 → 定位公共 skill 或本地生成器 → 修复 → 添加回归测试（结构/需求/浏览器/视觉四类至少一类）→ 重生成关键案例 → 更新台账与 CHANGELOG。
+6. 反模式（标题小背景、地图压缩、多地图、组件堆砌、长 PRD 漏章节等）沉淀到 `references/quality.md` 与需求/校验规则，不重复犯。

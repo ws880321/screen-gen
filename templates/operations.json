@@ -2,7 +2,8 @@
   "version": "1.0",
   "title": "运营监控中心",
   "subtitle": "OPERATIONS COMMAND CENTER",
-  "theme": "deep-space",
+  "stylePack": "hologram-command",
+  "scene": "regional-command",
   "hud": {
     "left": "实时监控",
     "location": "全域",

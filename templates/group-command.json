@@ -2,7 +2,8 @@
   "version": "1.0",
   "title": "集团经营驾驶舱",
   "subtitle": "GROUP OPERATIONS · ESTIMATED CLOSE",
-  "theme": "light-business",
+  "stylePack": "gov-blue",
+  "scene": "city-command-hero",
   "header": {
     "layout": "left",
     "chips": [

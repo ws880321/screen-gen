@@ -16,3 +16,14 @@ test:
         node scripts/check.mjs "$f" --json > /dev/null
       done
   interruptible: true
+
+visual:
+  stage: test
+  image: node:20
+  # Linux 字体/光栅与本地 macOS 基线可能有细微差异，先作为非阻断回归信号
+  allow_failure: true
+  variables:
+    CHROME_PATH: /usr/bin/chromium
+  script:
+    - apt-get update -qq && apt-get install -y -qq chromium fonts-noto-cjk > /dev/null
+    - node scripts/visual-baseline.mjs check

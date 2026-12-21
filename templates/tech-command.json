@@ -2,10 +2,8 @@
   "version": "1.0",
   "title": "技术运营指挥台",
   "subtitle": "TECH OPS · TOPOLOGY / HIERARCHY / FLOW",
-  "theme": {
-    "preset": "deep-space",
-    "chrome": "hud"
-  },
+  "stylePack": "mech-tech-blue",
+  "scene": "regional-command",
   "header": {
     "layout": "left",
     "chips": [

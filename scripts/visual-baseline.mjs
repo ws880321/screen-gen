@@ -3,8 +3,13 @@
  * 视觉回归基线：对关键案例渲染 + ?still 截图，保存 PNG + manifest；
  * check 重新截图并用像素阈值与基线对比，可选 JSON 输出。
  *
+ * 案例可以是 examples/<name>.json，也可以是内置合成页：
+ *   components          组件目录（全部组件类型）
+ *   theme:<id>          主题预览（如 theme:light-bi）
+ *   header:<style>      头部风格（如 header:wing / header:hud-frame / header:chevron）
+ *
  * 用法：
- *   node scripts/visual-baseline.mjs snapshot [--dir fixtures/visual-baseline] [--cases flagship-command,alarm-center]
+ *   node scripts/visual-baseline.mjs snapshot [--dir fixtures/visual-baseline] [--cases flagship-command,header:wing]
  *   node scripts/visual-baseline.mjs check [--dir fixtures/visual-baseline] [--cases alarm-center] [--json]
  */
 
@@ -17,34 +22,66 @@ import { renderHtml } from './render.mjs'
 import { compareBaselineFile } from './lib/delivery-gate.mjs'
 import { decodePng } from './lib/png.mjs'
 import { findChromes, takeScreenshot } from './verify.mjs'
+import { componentSpec, headerStyleSpec, themeSpec } from './showcase.mjs'
+import { THEME_IDS, TITLE_BAR_STYLES } from './lib/themes.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const DEFAULT_VISUAL_CASES = ['flagship-command', 'alarm-center', 'city-drill', 'production-monitor', 'header-inline']
+export const DEFAULT_VISUAL_CASES = [
+  'flagship-command', 'flagship-command-2', 'flagship-hud', 'flagship-light',
+  'alarm-center', 'city-drill', 'production-monitor', 'header-inline',
+  'components', 'theme:light-bi', 'header:wing', 'header:hud-frame', 'header:chevron',
+]
+
+function safeCaseName(name) {
+  return String(name).replace(/[^A-Za-z0-9._-]+/g, '-')
+}
 
 function sha256(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
 function parseArgs(argv) {
-  const args = { cmd: argv[0] || 'check', dir: path.join(ROOT, 'fixtures', 'visual-baseline'), cases: DEFAULT_VISUAL_CASES, json: false }
+  const args = { cmd: argv[0] || 'check', dir: path.join(ROOT, 'fixtures', 'visual-baseline'), cases: DEFAULT_VISUAL_CASES, casesFilter: null, json: false }
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dir') args.dir = path.resolve(argv[++i])
-    else if (arg === '--cases') args.cases = String(argv[++i] || '').split(',').map(s => s.trim()).filter(Boolean)
+    else if (arg === '--cases') {
+      args.cases = String(argv[++i] || '').split(',').map(s => s.trim()).filter(Boolean)
+      args.casesFilter = args.cases.slice()
+    }
     else if (arg === '--json') args.json = true
   }
   if (!args.cases.length) args.cases = DEFAULT_VISUAL_CASES
   return args
 }
 
-function renderExampleToFile(name, dir) {
-  const specFile = path.join(ROOT, 'examples', `${name}.json`)
-  if (!fs.existsSync(specFile)) throw new Error(`找不到示例：examples/${name}.json`)
-  const spec = JSON.parse(fs.readFileSync(specFile, 'utf8'))
-  const html = renderHtml(spec).html
-  const file = path.join(dir, `${name}.html`)
+export function loadCaseSpec(name) {
+  if (typeof name !== 'string' || !name.trim()) throw new Error('视觉回归案例名不能为空')
+  const key = name.trim()
+  if (key === 'components') return { name: key, label: 'showcase:components', spec: componentSpec() }
+  if (key.startsWith('theme:')) {
+    const id = key.slice('theme:'.length)
+    if (!THEME_IDS.includes(id)) throw new Error(`未知主题：${id}（可选 ${THEME_IDS.join(' / ')}）`)
+    return { name: key, label: `showcase:theme/${id}`, spec: themeSpec(id) }
+  }
+  if (key.startsWith('header:')) {
+    const style = key.slice('header:'.length)
+    if (!TITLE_BAR_STYLES.includes(style)) throw new Error(`未知头部风格：${style}（可选 ${TITLE_BAR_STYLES.join(' / ')}）`)
+    return { name: key, label: `showcase:header/${style}`, spec: headerStyleSpec(style) }
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(key)) throw new Error(`非法案例名：${key}`)
+  const specFile = path.join(ROOT, 'examples', `${key}.json`)
+  if (!fs.existsSync(specFile)) throw new Error(`找不到示例：examples/${key}.json（或使用 components / theme:<id> / header:<style>）`)
+  return { name: key, label: `examples/${key}.json`, spec: JSON.parse(fs.readFileSync(specFile, 'utf8')) }
+}
+
+function renderCaseToFile(name, dir) {
+  const loaded = loadCaseSpec(name)
+  const html = renderHtml(loaded.spec).html
+  const stem = safeCaseName(name)
+  const file = path.join(dir, `${stem}.html`)
   fs.writeFileSync(file, html, 'utf8')
-  return { file, htmlBytes: Buffer.byteLength(html) }
+  return { file, stem, label: loaded.label, htmlBytes: Buffer.byteLength(html) }
 }
 
 export function snapshotBaselines({ dir = path.join(ROOT, 'fixtures', 'visual-baseline'), cases = DEFAULT_VISUAL_CASES } = {}) {
@@ -55,16 +92,16 @@ export function snapshotBaselines({ dir = path.join(ROOT, 'fixtures', 'visual-ba
   try {
     const entries = []
     for (const name of cases) {
-      if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new Error(`非法案例名：${name}`)
-      const { file, htmlBytes } = renderExampleToFile(name, tmp)
-      const image = path.join(dir, `${name}.png`)
+      const stem = safeCaseName(name)
+      const { file, label, htmlBytes } = renderCaseToFile(name, tmp)
+      const image = path.join(dir, `${stem}.png`)
       const shot = takeScreenshot(file, image)
       if (!shot.ok) throw new Error(`${name} 截图失败：${shot.error}`)
       const png = decodePng(image)
       entries.push({
         name,
-        spec: `examples/${name}.json`,
-        image: `${name}.png`,
+        spec: label,
+        image: `${stem}.png`,
         width: png.width,
         height: png.height,
         bytes: fs.statSync(image).size,
@@ -99,8 +136,9 @@ export function checkBaselines({ dir = path.join(ROOT, 'fixtures', 'visual-basel
         results.push({ name: entry.name, ok: false, error: `缺少基线图片 ${entry.image}` })
         continue
       }
-      const { file } = renderExampleToFile(entry.name, tmp)
-      const shotFile = path.join(tmp, `${entry.name}.png`)
+      const stem = safeCaseName(entry.name)
+      const { file } = renderCaseToFile(entry.name, tmp)
+      const shotFile = path.join(tmp, `${stem}.png`)
       const shot = takeScreenshot(file, shotFile)
       if (!shot.ok) {
         results.push({ name: entry.name, ok: false, error: shot.error })
@@ -131,7 +169,7 @@ function main() {
     result = snapshotBaselines({ dir: args.dir, cases: args.cases })
   }
   else if (args.cmd === 'check') {
-    result = checkBaselines({ dir: args.dir, cases: args.cases.length === DEFAULT_VISUAL_CASES.length ? null : args.cases })
+    result = checkBaselines({ dir: args.dir, cases: args.casesFilter })
   }
   else {
     console.error('用法：screen-gen visual-baseline snapshot|check [--dir <dir>] [--cases a,b,c] [--json]')

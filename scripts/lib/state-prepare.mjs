@@ -17,6 +17,7 @@ import { checkRects, validateSpec } from './validate.mjs'
 import { applyPacks, sceneRecipes } from './packs.mjs'
 import { applyImmersion } from './immersion.mjs'
 import { applyBrandKit } from './brand-kit.mjs'
+import { normalizeI18nConfig, injectLocaleAxis, resolveI18nDoc } from './i18n.mjs'
 
 /** 默认组合排第一（它同时充当图表与组件池的基线），其余按笛卡尔积顺序 */
 export function orderedCombos(state) {
@@ -90,6 +91,8 @@ export function prepareForCheck(spec, data, options = {}) {
   applyBrandKit(spec)
   applyImmersion(spec)
   spec = applyLayoutProfile(spec)
+  const i18nConfig = normalizeI18nConfig(spec)
+  if (i18nConfig) injectLocaleAxis(spec, i18nConfig)
   const demo = options.demo !== false
   let autoLayout = null
   try {
@@ -210,6 +213,7 @@ export function prepareForCheck(spec, data, options = {}) {
     result.layoutDoc = resultPatch.doc
     dataErrors.push(...resultPatch.errors.map(error => `patch: ${error}`))
   }
+  if (i18nConfig) resolveI18nDoc(result.layoutDoc, i18nConfig, i18nConfig.defaultLocale)
   result.validation = validateSpec(result.layoutDoc, { resolve: false })
   result.infos = result.validation.infos
   const rangeWarnings = scanSpecRanges(result.layoutDoc)

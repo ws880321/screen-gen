@@ -2,12 +2,9 @@
   "version": "1.0",
   "title": "区域三维数字孪生",
   "subtitle": "3D DIGITAL TWIN · STAGE HUD",
-  "theme": {
-    "preset": "deep-sea-cyan",
-    "chrome": "hud"
-  },
+  "stylePack": "hud-cyan-linear",
+  "scene": "digital-twin-stage",
   "header": {
-    "style": "bevel-ribbon",
     "brand": "SCREEN-GEN v7",
     "titleEn": "3D TWIN"
   },

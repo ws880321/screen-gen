@@ -2057,17 +2057,17 @@ function normalizePoint(point, focusValue, coord) {
     const [rawLng, rawLat, weight] = point.value.map(Number)
     if (!Number.isFinite(rawLng) || !Number.isFinite(rawLat) || !Number.isFinite(weight)) return null
     const [lng, lat] = toGcj02(rawLng, rawLat, coord)
-    return { name: point.name, lng, lat, weight, color: point.color, category: point.category }
+    return { name: point.name, lng, lat, weight, color: point.color, opacity: point.opacity, category: point.category }
   }
   const weight = Number(point.value)
   if (!Number.isFinite(weight)) return null
   if (Number.isFinite(Number(point.lng)) && Number.isFinite(Number(point.lat))) {
     const [lng, lat] = toGcj02(Number(point.lng), Number(point.lat), coord)
-    return { name: point.name, lng, lat, weight, color: point.color, category: point.category }
+    return { name: point.name, lng, lat, weight, color: point.color, opacity: point.opacity, category: point.category }
   }
   const city = findCityPoint(point.name, point.province || focusValue)
   if (!city) return null
-  return { name: point.name, lng: city.lng, lat: city.lat, weight, color: point.color, category: point.category }
+  return { name: point.name, lng: city.lng, lat: city.lat, weight, color: point.color, opacity: point.opacity, category: point.category }
 }
 
 function mapLayout(widget) {
@@ -2225,6 +2225,22 @@ function buildMapOptionBase(widget, theme, options = {}) {
   // 点位支持两种写法：[经度, 纬度, 权重]，或 { name, value } 按内置城市坐标解析，
   // 后者让省分下钻只写城市名和数值，不用手抄经纬度。
   const pointProvince = options.focusProvince || focusValue
+  const opacityRange = (() => {
+    const cfg = widget.valueOpacity
+    if (cfg === true) return [0.35, 0.95]
+    if (Array.isArray(cfg) && cfg.length === 2 && cfg.every(v => Number.isFinite(Number(v)))) {
+      const lo = Math.max(0, Math.min(1, Number(cfg[0])))
+      const hi = Math.max(0, Math.min(1, Number(cfg[1])))
+      return lo <= hi ? [lo, hi] : [hi, lo]
+    }
+    return null
+  })()
+  const valueOpacity = (weight, max, explicit) => {
+    if (Number.isFinite(Number(explicit))) return Math.max(0, Math.min(1, Number(explicit)))
+    if (!opacityRange || !(max > 0)) return undefined
+    const ratio = Math.max(0, Math.min(1, Number(weight) / max))
+    return Math.round((opacityRange[0] + ratio * (opacityRange[1] - opacityRange[0])) * 100) / 100
+  }
   const rawPoints = (widget.points || [])
     .map(p => normalizePoint(p, pointProvince, widget.coord))
     .filter(Boolean)
@@ -2250,11 +2266,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
   const points = rawPoints.map((p, i) => {
     const weight = p.weight
     const color = p.color || (p.category ? categoryColor(p.category) : undefined)
+    const opacity = valueOpacity(weight, pointMax, p.opacity)
+    const style = {}
+    if (color) style.color = color
+    if (opacity !== undefined) style.opacity = opacity
     const point = {
       name: p.name,
       value: [p.lng, p.lat, weight],
       symbolSize: Math.round((6 + (weight / pointMax) * 16) * 10) / 10,
-      itemStyle: color ? { color } : undefined,
+      itemStyle: Object.keys(style).length ? style : undefined,
     }
     if (labeled.has(i) && !calloutNames.has(p.name)) {
       point.label = {
@@ -2277,12 +2297,18 @@ function buildMapOptionBase(widget, theme, options = {}) {
     .map(p => normalizePoint(p, pointProvince, widget.coord))
     .filter(Boolean)
   const pulseMax = Math.max(1, ...rawPulses.map(p => p.weight))
-  const pulses = rawPulses.map(p => ({
-    name: p.name,
-    value: [p.lng, p.lat, p.weight],
-    symbolSize: Math.round((9 + (p.weight / pulseMax) * 15) * 10) / 10,
-    itemStyle: { color: p.color || theme.bad },
-  }))
+  const pulseBaseColor = widget.pulseColor || theme.bad
+  const pulses = rawPulses.map(p => {
+    const opacity = valueOpacity(p.weight, pulseMax, p.opacity)
+    const style = { color: p.color || pulseBaseColor }
+    if (opacity !== undefined) style.opacity = opacity
+    return {
+      name: p.name,
+      value: [p.lng, p.lat, p.weight],
+      symbolSize: Math.round((9 + (p.weight / pulseMax) * 15) * 10) / 10,
+      itemStyle: style,
+    }
+  })
   // 飞线：城市名在构建期解析成经纬度，只在全国视图显示；
   // 下钻到省后端点会落在省界外，飞线看起来像飘在空中。
   const linkSpec = Array.isArray(widget.links) ? widget.links : null
@@ -2463,9 +2489,9 @@ function buildMapOptionBase(widget, theme, options = {}) {
       zlevel: 4,
       rippleEffect: { brushType: 'stroke', scale: 7.2, period: 2.1, number: 3 },
       itemStyle: {
-        color: theme.bad,
+        color: pulseBaseColor,
         shadowBlur: 26,
-        shadowColor: withAlpha(theme.bad, 0.95),
+        shadowColor: withAlpha(pulseBaseColor, 0.95),
       },
       label: { show: false },
       data: pulses,

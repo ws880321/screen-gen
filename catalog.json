@@ -1,6 +1,6 @@
 {
   "dslVersion": "1.0",
-  "schemaSha256": "ee29ae2496eb5decf595fe8f5708bf97f5f9225db265ce75c023425b9b032788",
+  "schemaSha256": "d8f63bff71f0ebfdbeea3b1c0d661a2df6c4f1bb7e86d71ca82e5084e32a3a47",
   "theme": {
     "canonical": [
       "deep-space",
@@ -52,6 +52,7 @@
     "hero",
     "text",
     "custom",
+    "art",
     "image",
     "media",
     "dock",
@@ -82,7 +83,8 @@
     "selector",
     "ticker",
     "profile",
-    "insight"
+    "insight",
+    "art"
   ],
   "widgets": [
     {
@@ -128,6 +130,7 @@
         "rowDrill",
         "slot",
         "spark",
+        "surface",
         "target",
         "title",
         "titleActions",
@@ -139,7 +142,8 @@
         "unit",
         "value",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "value": "number | string",
@@ -222,6 +226,7 @@
         "slot",
         "smooth",
         "stateAxis",
+        "surface",
         "tabs",
         "targets",
         "title",
@@ -240,7 +245,8 @@
         "yCategories",
         "yMax",
         "yMin",
-        "yName"
+        "yName",
+        "z"
       ],
       "dataShape": {
         "categories": "array",
@@ -326,6 +332,7 @@
         "popovers",
         "province",
         "pulse",
+        "pulseColor",
         "rail",
         "rect",
         "regions",
@@ -336,6 +343,7 @@
         "shadow",
         "slot",
         "source",
+        "surface",
         "three",
         "tileZoom",
         "tiles",
@@ -347,7 +355,9 @@
         "topChange",
         "trend",
         "type",
+        "valueOpacity",
         "weight",
+        "z",
         "zoom"
       ],
       "dataShape": {
@@ -410,13 +420,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -473,6 +485,7 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
@@ -480,7 +493,8 @@
         "trend",
         "type",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -548,6 +562,7 @@
         "slot",
         "sort",
         "sortable",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
@@ -555,7 +570,8 @@
         "tone",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "rows": "array",
@@ -612,6 +628,7 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
@@ -619,7 +636,8 @@
         "trend",
         "type",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -674,6 +692,7 @@
         "rowDrill",
         "slot",
         "sources",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
@@ -683,7 +702,8 @@
         "users",
         "variant",
         "water",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -735,13 +755,15 @@
         "rowDrill",
         "showPercent",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -794,13 +816,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -855,13 +879,15 @@
         "rowDrill",
         "slot",
         "speed",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -914,13 +940,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -974,13 +1002,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -1034,13 +1064,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "items": "array"
@@ -1097,13 +1129,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -1155,13 +1189,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -1214,6 +1250,7 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "tabs",
         "title",
         "titleActions",
@@ -1224,7 +1261,8 @@
         "unit",
         "value",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "value": "number | string",
@@ -1283,13 +1321,15 @@
         "rowDrill",
         "size",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "content": "string"
@@ -1325,6 +1365,7 @@
         "chip",
         "chipTone",
         "chrome",
+        "data",
         "decor",
         "density",
         "emptyHint",
@@ -1342,6 +1383,7 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "svg",
         "title",
         "titleActions",
@@ -1349,7 +1391,9 @@
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "vars",
+        "weight",
+        "z"
       ],
       "dataShape": {
         "html": "string",
@@ -1358,6 +1402,68 @@
       "minSize": [
         100,
         60
+      ],
+      "needsTitle": false,
+      "dataWidget": false,
+      "capabilities": {
+        "bind": true,
+        "hidden": true,
+        "chrome": true,
+        "title": true,
+        "stateAxis": false,
+        "drill": false,
+        "mapExtras": false
+      }
+    },
+    {
+      "type": "art",
+      "aliases": [],
+      "requiredFields": [
+        "type"
+      ],
+      "fields": [
+        "badge",
+        "badgeTone",
+        "bare",
+        "bind",
+        "bleed",
+        "chip",
+        "chipTone",
+        "chrome",
+        "data",
+        "decor",
+        "density",
+        "emptyHint",
+        "emptyText",
+        "emptyTone",
+        "frame",
+        "hidden",
+        "html",
+        "icon",
+        "iconVariant",
+        "id",
+        "panel",
+        "panelControl",
+        "panelTabs",
+        "rect",
+        "rowDrill",
+        "slot",
+        "surface",
+        "svg",
+        "title",
+        "titleActions",
+        "titleBar",
+        "titleEn",
+        "trend",
+        "type",
+        "vars",
+        "weight",
+        "z"
+      ],
+      "dataShape": null,
+      "minSize": [
+        60,
+        40
       ],
       "needsTitle": false,
       "dataWidget": false,
@@ -1413,13 +1519,15 @@
         "scrimOpacity",
         "slot",
         "src",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": {
         "src": "string"
@@ -1477,6 +1585,7 @@
         "rowDrill",
         "slot",
         "src",
+        "surface",
         "tabs",
         "text",
         "title",
@@ -1486,7 +1595,8 @@
         "trend",
         "type",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -1538,13 +1648,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -1596,13 +1708,15 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
         "titleEn",
         "trend",
         "type",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
@@ -1653,6 +1767,7 @@
         "rect",
         "rowDrill",
         "slot",
+        "surface",
         "title",
         "titleActions",
         "titleBar",
@@ -1660,7 +1775,8 @@
         "trend",
         "type",
         "variant",
-        "weight"
+        "weight",
+        "z"
       ],
       "dataShape": null,
       "minSize": [
