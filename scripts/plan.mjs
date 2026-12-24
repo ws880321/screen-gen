@@ -502,25 +502,34 @@ function main() {
     }
     else {
       const sourceBase = path.basename(args.file)
-      const draft = intake?.requirements?.length
+      const suggestedOut = (intake?.suggestedOutOfScope || []).filter(item => item.confidence === 'high')
+      const suggestedMap = new Map(suggestedOut.map(item => [String(item.section), item]))
+      const rawDraft = intake?.requirements?.length
         ? intake.requirements
         : (plan.requirements || []).map(req => ({
           ...req,
           source: { file: sourceBase, section: req.id || String(req.section || '').split(/\s+/)[0] || '', quote: req.text || '' },
           checks: suggestChecksForText(req.text || ''),
         }))
+      // 平台/后端/管控章节默认不进展示需求，改为 outOfScope（可在 requirements.json 中人工改回）
+      const draft = rawDraft.filter(req => {
+        const id = String(req?.id || '')
+        const section = String(req?.source?.section || id)
+        return !suggestedMap.has(id) && !suggestedMap.has(section)
+      })
       requirementsSpec = {
         version: '1.0',
         id: plan.id || path.basename(args.file).replace(/\.[^.]+$/, ''),
         title: plan.title || '',
         source: { file: sourceBase },
         requirements: draft,
-        outOfScope: [],
+        outOfScope: suggestedOut.map(item => ({ section: item.section, reason: item.reason })),
         dataRules: [],
       }
       // 源章节里 intake/plan 没拆出来的章节也显式进入清单，避免静默漏章
       const preCoverage = evaluateSourceCoverage(requirementsSpec, text, { sourceFile: args.file })
       for (const miss of preCoverage.missingSections || []) {
+        if (suggestedMap.has(String(miss.id))) continue
         requirementsSpec.requirements.push({
           id: miss.id,
           section: `${miss.id} ${miss.title}`,
@@ -549,7 +558,7 @@ function main() {
     console.log(formatPlan(plan))
     if (intake) {
       console.log('')
-      console.log(`· PRD 抽取：章节 ${intake.targets.length} · 页面 ${intake.pages.length} · 表格 ${intake.tables.length} · 指标 ${intake.metrics.length} · 公式 ${intake.formulas.length} · 交互 ${intake.interactions.length} · 模块 ${intake.modules.length}`)
+      console.log(`· PRD 抽取：章节 ${intake.targets.length} · 页面 ${intake.pages.length} · 表格 ${intake.tables.length} · 指标 ${intake.metrics.length} · 公式 ${intake.formulas.length} · 交互 ${intake.interactions.length} · 模块 ${intake.modules.length}${intake.listItems?.length ? ` · 列表项 ${intake.listItems.length}` : ''}${intake.suggestedOutOfScope?.length ? ` · 建议 outOfScope ${intake.suggestedOutOfScope.length}` : ''}`)
     }
     if (scaffoldSpec) {
       const extraAxes = Object.entries(scaffoldSpec.state?.axes || {}).filter(([name]) => name !== 'page')
@@ -597,6 +606,8 @@ function main() {
         pages: intake.pages,
         stateAxes: intake.stateAxes || [],
         filterHints: intake.filterHints || [],
+        listItems: intake.listItems || [],
+        suggestedOutOfScope: intake.suggestedOutOfScope || [],
         metrics: intake.metrics,
         formulas: intake.formulas,
         interactions: intake.interactions,

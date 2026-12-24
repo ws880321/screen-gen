@@ -10,6 +10,7 @@ import path from 'node:path'
 import { compareImages, decodePng } from './png.mjs'
 import { probeImage } from './probe.mjs'
 import { evaluateScreen, downsampleImage, THUMB_SIZE } from './visual-eval.mjs'
+import { resolveDocLayout } from './layout.mjs'
 
 function sha256File(file) {
   try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') }
@@ -350,7 +351,17 @@ export function writeDeliveryReports(outDir, summary, options = {}) {
 export function evaluateVisualDelivery(screenshotFile, options = {}) {
   if (!screenshotFile || !fs.existsSync(screenshotFile)) return { probe: null, styleEval: null }
   const image = decodePng(screenshotFile)
-  const probe = probeImage(image)
+  let layoutRects = options.layoutRects || null
+  const doc = options.doc || options.spec || null
+  if (!layoutRects && doc?.layout) {
+    try {
+      layoutRects = resolveDocLayout(doc).map(({ node, rect }) => ({
+        id: node.id, type: node.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, bare: node.bare,
+      }))
+    }
+    catch { layoutRects = null }
+  }
+  const probe = probeImage(image, layoutRects ? { layoutRects } : {})
   const thumb = downsampleImage(image, THUMB_SIZE.width, THUMB_SIZE.height)
   const styleEval = evaluateScreen(probe, image, thumb)
   return { probe, styleEval }

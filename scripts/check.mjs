@@ -20,6 +20,7 @@ import {
 import { structuredErrors } from './lib/errors.mjs'
 import { loadPatch } from './lib/spec-patch.mjs'
 import { prepareForCheck } from './lib/state-prepare.mjs'
+import { autoFitSpec } from './lib/auto-fit.mjs'
 import { checkContract } from './lib/data-profile.mjs'
 
 function parseArgs(argv) {
@@ -33,6 +34,7 @@ function parseArgs(argv) {
     requirementsMd: null,
     dataContractFile: null,
     layoutRecipe: null,
+    fit: false,
     json: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -52,9 +54,10 @@ function parseArgs(argv) {
       }
       opts.layoutRecipe = id
     }
+    else if (arg === '--fit') opts.fit = true
     else if (arg === '--json') opts.json = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--data-contract contract.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+      console.log('用法：node scripts/check.mjs <screen.json> [--data data.json] [--data-contract contract.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--fit] [--json]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.input = arg
@@ -65,7 +68,7 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.input) {
-    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--json]')
+    console.error('用法：node scripts/check.mjs <screen.json> [--data data.json] [--patch patch.json] [--requirements requirements.json] [--source-prd <prd.md>] [--requirements-out coverage.json] [--requirements-md report.md] [--layout <id>] [--fit] [--json]')
     process.exit(2)
   }
   if ((opts.requirementsOut || opts.requirementsMd) && !opts.requirementsFile) {
@@ -154,6 +157,23 @@ function main() {
 
   const checked = prepareForCheck(spec, data, { demo: true, layoutRecipe: opts.layoutRecipe, specPatch })
   const { layoutDoc, validation, errors, warnings, infos, rectIssues, autoLayout } = checked
+  let fitSuggestion = null
+  if (opts.fit && rectIssues.length && layoutDoc?.layout) {
+    try {
+      const fitted = autoFitSpec({ ...layoutDoc, layout: layoutDoc.layout })
+      fitSuggestion = {
+        before: fitted.before.length,
+        after: fitted.after.length,
+        iterations: fitted.iterations,
+        changes: fitted.changes,
+        remaining: fitted.after,
+        canImprove: fitted.changed > 0 && fitted.after.length < fitted.before.length,
+      }
+    }
+    catch (e) {
+      fitSuggestion = { error: e.message }
+    }
+  }
   if (dataContract) {
     errors.push(...dataContract.errors.map(line => `dataContract: ${line}`))
     warnings.push(...dataContract.warnings.map(line => `dataContract: ${line}`))
@@ -192,8 +212,16 @@ function main() {
       ...structuredErrors(errors, 'error'),
       ...structuredErrors(warnings, 'warn'),
       ...structuredErrors(infos, 'info'),
+      ...(rectIssues || []).map(item => ({ code: 'RECT', level: 'rect', path: item.id, message: item.message })),
     ],
+    diagnosticCounts: {
+      errors: errors.length,
+      warnings: warnings.length,
+      infos: infos.length,
+      rectIssues: (rectIssues || []).length,
+    },
     rectIssues,
+    ...(fitSuggestion ? { fitSuggestion } : {}),
     theme: validation?.theme,
     layoutRecipe: autoLayout?.recipe || null,
     layoutPlan: autoLayout,
@@ -228,6 +256,11 @@ function main() {
     if (rectIssues.length) {
       console.log(`\n⚠ 尺寸 ${rectIssues.length}：`)
       rectIssues.forEach(i => console.log(`  - ${i.id}: ${i.message}`))
+    }
+    if (fitSuggestion) {
+      if (fitSuggestion.error) console.log(`\nℹ 自动拟合建议失败：${fitSuggestion.error}`)
+      else if (fitSuggestion.canImprove) console.log(`\nℹ 自动拟合建议：可把尺寸问题 ${fitSuggestion.before} → ${fitSuggestion.after}（${fitSuggestion.iterations} 轮，${fitSuggestion.changes.length} 处权重调整）；运行 screen-gen fit <spec> --write 应用`)
+      else console.log('\nℹ 自动拟合建议：当前权重下未找到可自动改善的方案，请手动调整布局')
     }
     if (infos.length) {
       console.log(`\nℹ 提示 ${infos.length}：`)

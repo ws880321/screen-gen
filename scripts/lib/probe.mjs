@@ -816,6 +816,93 @@ export function p0Checks(result, thresholds = PROBE_THRESHOLDS) {
   return p0
 }
 
+function rectOverlapRatio(bbox, rect) {
+  const [x, y, w, h] = bbox || []
+  if (!w || !h || !rect) return 0
+  const rx = Number(rect.x) || 0
+  const ry = Number(rect.y) || 0
+  const rw = Number(rect.w ?? rect.width) || 0
+  const rh = Number(rect.h ?? rect.height) || 0
+  if (rw <= 0 || rh <= 0) return 0
+  const ix = Math.max(0, Math.min(x + w, rx + rw) - Math.max(x, rx))
+  const iy = Math.max(0, Math.min(y + h, ry + rh) - Math.max(y, ry))
+  return (ix * iy) / (w * h)
+}
+
+/**
+ * 按页面布局语境校准探针（传入 layoutRects 时生效）：
+ * - SC-BLANK-PANEL：地图/地球/场景/影像等主视觉内部的暗色留白不算空面板
+ * - SC-NO-CONTAINER：位于任意组件卡片内、或头部/页脚设计带的文字不算无容器文字
+ */
+function calibrateProbeChecks(checks, options = {}, width = 1920, height = 1080, thresholds = PROBE_THRESHOLDS) {
+  const rects = Array.isArray(options.layoutRects) ? options.layoutRects : []
+  if (!rects.length) return { droppedBlank: 0, droppedNoContainer: 0, droppedOverlay: 0, droppedClip: 0 }
+  let droppedBlank = 0
+  let droppedNoContainer = 0
+  let droppedOverlay = 0
+  let droppedClip = 0
+  const overlay = checks['SC-OVERLAY']
+  if (overlay && Array.isArray(overlay.regions)) {
+    const t = thresholds['SC-OVERLAY'] || {}
+    const kept = overlay.regions.filter(region => {
+      const [, , w, h] = region.bbox || []
+      const confident = w >= (t.minWidth ?? 0) && h >= (t.minHeight ?? 0)
+        && (region.brightFrac ?? 0) >= (t.minBrightFrac ?? 0)
+        && (region.diff ?? 0) >= (t.minDiff ?? 0)
+      if (!confident) droppedOverlay += 1
+      return confident
+    })
+    if (droppedOverlay) {
+      overlay.regions = kept
+      overlay.detected = kept.length > 0
+      overlay.candidateCode = kept.length ? 'V03' : null
+      overlay.calibrated = { dropped: droppedOverlay, reason: '低于高置信阈值（边框线/装饰线）' }
+    }
+  }
+  const clip = checks['SC-CLIP']
+  if (clip?.detected && Array.isArray(clip.lastBand)) {
+    const footerBand = options.footerBand ?? 48
+    if (clip.lastBand[0] >= height - footerBand) {
+      droppedClip += 1
+      clip.calibrated = { dropped: droppedClip, reason: '末行位于页脚设计带' }
+      clip.detected = false
+      clip.candidateCode = null
+      clip.suppressed = 'footer-band'
+    }
+  }
+  const visualTypes = new Set(['map', 'globe', 'scene', 'image', 'figure', 'hero'])
+  const blank = checks['SC-BLANK-PANEL']
+  if (blank && Array.isArray(blank.regions)) {
+    const kept = blank.regions.filter(region => {
+      const hit = rects.some(rect => visualTypes.has(rect.type) && rectOverlapRatio(region.bbox, rect) >= 0.5)
+      if (hit) droppedBlank += 1
+      return !hit
+    })
+    blank.regions = kept
+    blank.detected = kept.length > 0
+    blank.candidateCode = kept.length ? 'C03' : null
+    if (droppedBlank) blank.calibrated = { dropped: droppedBlank, reason: '落在主视觉区域内（地图/场景/影像等暗色留白）' }
+  }
+  const noContainer = checks['SC-NO-CONTAINER']
+  if (noContainer && Array.isArray(noContainer.regions)) {
+    const headerBand = options.headerBand ?? 84
+    const footerBand = options.footerBand ?? 40
+    const kept = noContainer.regions.filter(region => {
+      const bbox = region.bbox || []
+      const cy = (bbox[1] || 0) + (bbox[3] || 0) / 2
+      if (cy < headerBand || cy > height - footerBand) { droppedNoContainer += 1; return false }
+      const inWidget = rects.some(rect => rectOverlapRatio(bbox, rect) >= 0.4)
+      if (inWidget) { droppedNoContainer += 1; return false }
+      return true
+    })
+    noContainer.regions = kept
+    noContainer.detected = kept.length > 0
+    noContainer.candidateCode = kept.length ? 'V08' : null
+    if (droppedNoContainer) noContainer.calibrated = { dropped: droppedNoContainer, reason: '位于组件容器内或头部/页脚设计带' }
+  }
+  return { droppedBlank, droppedNoContainer, droppedOverlay, droppedClip }
+}
+
 /** 对已解码的图片（decodePng 结果）跑探针 */
 export function probeImage(image, options = {}) {
   const { width, height } = image
@@ -833,6 +920,7 @@ export function probeImage(image, options = {}) {
     'SC-ALIGN': probeAlign(lum, width, height, bands, light, thresholds['SC-ALIGN']),
     'SC-FOCAL': probeFocal(lum, width, height, thresholds['SC-FOCAL']),
   }
+  const calibration = calibrateProbeChecks(checks, options, width, height, thresholds)
   const candidateCodes = [...new Set(Object.values(checks)
     .flatMap(check => [check.candidateCode, check.secondaryCode])
     .filter(Boolean))].sort()
@@ -841,7 +929,8 @@ export function probeImage(image, options = {}) {
     checks,
     candidateCodes,
     thresholds,
-    summary: { detectedChecks: Object.entries(checks).filter(([, value]) => value?.detected).map(([key]) => key), candidateCodes },
+    calibration,
+    summary: { detectedChecks: Object.entries(checks).filter(([, value]) => value?.detected).map(([key]) => key), candidateCodes, calibration },
   }
   const p0 = p0Checks(result, thresholds)
   result.p0 = p0

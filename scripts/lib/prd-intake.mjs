@@ -959,6 +959,70 @@ export function suggestChecksForText(text, intake = {}) {
   return checks
 }
 
+/** 抽取叶子章节下的编号/项目符号列表项，作为候选功能点需求 */
+export function extractSectionListItems(text, targets, sections) {
+  const byIndex = new Map((sections || []).map(item => [item.index, item]))
+  const items = []
+  for (const target of targets || []) {
+    const own = byIndex.get(target.index) || target
+    const lines = String(own?.content || '').replace(/\r\n?/g, '\n').split('\n')
+    let n = 0
+    for (const line of lines) {
+      if (/^\s*\|/.test(line)) continue
+      const match = line.match(/^\s*(?:(\d{1,2})[.、．)]|[-*•])\s+(.+)$/)
+      if (!match) continue
+      const textValue = clean(match[2])
+      if (textValue.length < 6) continue
+      if (/^(例如|如|注|说明|备注|参见|见)/.test(textValue)) continue
+      n += 1
+      items.push({
+        id: `${target.id}-${n}`,
+        section: target.id,
+        text: textValue.slice(0, 240),
+        source: { section: target.id, quote: textValue.slice(0, 180) },
+      })
+      if (n >= 8) break
+    }
+  }
+  return items
+}
+
+const OUT_OF_SCOPE_TITLE_RULES = [
+  [/平台能力|总体原则|数据集配置|图表配置|看板配置|模板与视图|画布与页面设计|图层与组件编排|工程化辅助|共享管控/, '平台配置/编辑器/管控能力，不属于单屏离线产物'],
+  [/权限管控|数据安全|动态脱敏|页面水印|审计追溯/, '权限、安全、脱敏与审计属于门户/安全平台能力'],
+  [/告警与消息|数据异常告警|指标告警|看板更新通知|看板运营统计/, '告警推送与运营统计属于智能应用/数据运营系统能力'],
+  [/非功能|运行保障|性能要求|环境适配|能力复用约束/, '运行保障、实时接口与国产化环境属于平台侧能力，离线产物只保留静态展示'],
+  [/与其他系统的关系/, '系统集成关系说明，不在单屏产物内实现'],
+  [/建设优先级/, '项目实施排期建议，不影响单屏交付范围'],
+  [/服务对象与使用场景|业务背景|大屏建设定位/, '背景/定位/场景说明属于产品上下文，不是页面组件需求'],
+  [/预测分析模型支撑|模型建设目标|建模范式|建模全流程/, '模型训练与后端建模流程属于平台后端，屏幕只承载预测结果展示'],
+]
+
+/** 识别 PRD 中偏平台/后端/管控的叶子章节，给出 outOfScope 建议（仅建议，不直接删除） */
+export function suggestOutOfScopeSections(targets, sections) {
+  const byIndex = new Map((sections || []).map(item => [item.index, item]))
+  const out = []
+  for (const target of targets || []) {
+    const own = byIndex.get(target.index) || target
+    const title = String(target.title || '').trim()
+    const content = String(own?.content || '')
+    for (const [re, reason] of OUT_OF_SCOPE_TITLE_RULES) {
+      if (re.test(title)) {
+        out.push({ section: target.id, title, reason, confidence: 'high' })
+        break
+      }
+    }
+    // 标题不含平台关键词但正文大段是接口/权限/编辑器描述时给中等置信提示
+    if (!out.some(item => item.section === target.id)) {
+      const techSignals = (content.match(/接口|API|REST|权限|审计|水印|脱敏|图层|编辑器|数据库|表结构|导入导出|分页|状态码/g) || []).length
+      if (techSignals >= 4 && content.length > 120) {
+        out.push({ section: target.id, title, reason: '正文以接口/权限/编辑器等技术契约为主，请确认是否属于单屏展示范围', confidence: 'medium' })
+      }
+    }
+  }
+  return out
+}
+
 export function buildPrdIntake(text, options = {}) {
   const raw = String(text ?? '')
   const sections = extractPrdSections(raw)
@@ -975,6 +1039,8 @@ export function buildPrdIntake(text, options = {}) {
   const frModules = extractFrModules(tables)
   const modules = extractModules(raw, sections, targets, tables, pages)
   const byIndex = new Map(sections.map(s => [s.index, s]))
+  const listItems = extractSectionListItems(raw, targets, sections)
+  const suggestedOutOfScope = suggestOutOfScopeSections(targets, sections)
   const title = options.title || clean(raw.match(/^#\s+(.+)$/m)?.[1] || '') || '数据大屏'
   const sourceName = options.source || ''
   const requirements = targets.map(target => {
@@ -993,6 +1059,23 @@ export function buildPrdIntake(text, options = {}) {
       repair: checks.length ? '核对建议检查项是否完整覆盖原文' : '本节缺少可机检检查项，请补充 component / state / rule 等检查',
     }
   })
+  // 叶子章节下的编号/项目符号列表项也作为候选需求（方便长 PRD 的功能点映射）
+  const outOfScopeIds = new Set(suggestedOutOfScope.filter(item => item.confidence === 'high').map(item => String(item.section)))
+  for (const item of listItems) {
+    if (outOfScopeIds.has(String(item.section))) continue
+    const checks = suggestChecksForText(item.text, { pages, stateAxes })
+    requirements.push({
+      id: item.id,
+      section: `${item.section} · 列表项 ${item.id.split('-').pop()}`,
+      text: item.text,
+      must: true,
+      source: { file: sourceName, section: item.section, quote: item.source.quote },
+      checks,
+      suggested: checks.length > 0,
+      repair: checks.length ? '核对建议检查项是否完整覆盖原文' : '本节缺少可机检检查项，请补充 component / state / rule 等检查',
+      fromListItem: true,
+    })
+  }
   const formulaHints = formulas.map(item => item.text)
   const openQuestions = []
   for (const req of requirements) {
@@ -1003,6 +1086,8 @@ export function buildPrdIntake(text, options = {}) {
   if (pages.length >= 2) openQuestions.push(`识别到 ${pages.length} 个页面：${pages.map(p => p.label).join(' / ')}，请确认是否使用 state.axes.page 分页`)
   if (stateAxes.length) openQuestions.push(`识别到筛选轴：${stateAxes.map(a => `${a.label}（${a.options.map(o => o.label).join('/')}）`).join('、')}，请核对默认值与联动范围`)
   if (filterHints.length) openQuestions.push(`识别到筛选维度：${filterHints.map(h => h.label).join('、')}，PRD 未列出完整枚举选项，请补充 options`)
+  if (listItems.length) openQuestions.push(`识别到 ${listItems.length} 条编号/列表功能点（已生成候选子需求，如：${listItems.slice(0, 3).map(i => i.id).join('、')}），请核对是否都需要独立验收`)
+  if (suggestedOutOfScope.length) openQuestions.push(`建议 outOfScope 章节：${suggestedOutOfScope.map(s => `${s.section}（${s.reason}）`).join('；')}`)
   for (const warning of []) openQuestions.push(warning)
   return {
     version: '1.0',
@@ -1016,6 +1101,8 @@ export function buildPrdIntake(text, options = {}) {
     pages,
     stateAxes,
     filterHints,
+    listItems,
+    suggestedOutOfScope,
     metrics,
     formulas,
     interactions,

@@ -2,6 +2,50 @@
 
 ## 0.21.0（工作流、门禁与质量治理，2026-12-16）
 
+### 语义门禁与状态作用域（2026-12-24）
+
+#### 后续：synth 数据合成与 verify --interaction
+
+- 新增 `scripts/upgrade.mjs` + CLI `screen-gen upgrade <screen.json|目录...> [--motion brush|scan|fade|auto] [--no-motion] [--no-render] [--check] [--json]`：一条命令完成旧 spec 迁移 + 最新渲染 + 画笔动画版；`--check` 检测待迁移/缺产物并返回非零，结果摘要 `{ok,total,migrated,rendered,failed,check,files}`。
+- 探针语境校准增强：传入 `layoutRects` 时，低于 `SC-OVERLAY` 高置信阈值（宽/高/亮字占比/亮度差）的装饰线框不再判浮层残留；末行位于页脚设计带内的 `SC-CLIP` 自动豁免（`suppressed:"footer-band"`），校准计数增加 `droppedOverlay` / `droppedClip`。
+- `verify --probe`：自动截图并复用交付门禁的版式语境校准跑视觉探针，输出 `probe` 字段（`p0 / detectedChecks / candidateCodes / calibration / styleScore`）；存在 P0 项时 verify 返回非零。
+- 增量缓存维护：缓存文件改为两位前缀分片目录（避免上万文件堆积在单目录）；新增 `scripts/cache.mjs` + CLI `screen-gen cache stats|prune|clean [--dir .screen-cache] [--max-age-days N] [--max-entries N] [--dry-run] [--json]`，支持按年龄/条数清理并输出释放体积。
+- `upgrade` 批量并行：新增 `--jobs N`（默认 1），多案例同时渲染且结果顺序稳定；并行模式子进程自动 `--no-cache`，避免共享缓存写竞争。
+- 大状态构建加速：`resolveStateDoc` / `resolveBindings` 改用 `structuredClone`，并在 `buildStateDocs → prepareDoc → resolveBindings` 链路消除重复深拷贝；128 状态样例 `state-expand` 由 1210ms 降至 376ms（总渲染 2332ms → 1411ms），产物逐字节一致。
+- 补充：`probe --spec <screen.json>` 传入布局矩形做探针语境校准；`verify --interaction` 增加 localState 切换/返回默认视图检查（`interaction.localStates`）；测试 **562 通过**（新增 verify --probe、缓存维护、upgrade --jobs、overlay/clip 校准与状态文档隔离用例）。
+- 新增 `scripts/synth.mjs` + CLI `screen-gen synth <screen.json> [--out data.json] [--no-vary] [--json]`（及 `data synth` 别名）：按 `bind` 路径展开 `{轴名}` 占位符，复用组件 demo 模板生成确定性 `datasets`；跳过 `derive` 输出，不覆盖已有 datasets。
+- `verify --interaction`：新增 `lib/cdp-interact-check.mjs`，通过 CDP 逐个点击顶栏 segment 状态选项，验证 hash 同步、选中态、可见组件面与 console 错误，结果写入 JSON `interaction` 字段（`axes/steps/issues`），失败返回非零。
+- 文档与测试：`references/data.md` 补充 synth；测试 **554 通过**（新增 synthDatasets / synth CLI+别名 / verify --interaction 用例）。
+
+
+#### 后续：verify --rendered 与 dataRules 派生/状态支持
+- `verify --rendered`：新增 `lib/cdp-render-check.mjs`，通过 CDP 打开真实产物，提取 DOM `innerText` + aria-label/title/alt 可见文本，对 requirements 中 `visibleText` 逐条复核；同时检查页面滚动溢出、chart/map 是否生成 canvas、console 错误，结果写入 JSON `rendered` 字段；隐藏组件无法再靠 spec 字段通过。
+- `dataRules` 升级：求值前自动执行 `derive` 并合并派生数据集（含 state option `datasets` 覆盖与 `--data` 优先级）；规则支持 `when: { 轴: 值 }` 状态上下文与 `eachState: true` 全状态检查（输出 `states` 明细），失败仍以 `rule:<id>` 阻断。
+- 测试 **551 通过**（新增 dataRules derive/when/eachState 与 verify --rendered 隐藏组件回归用例）。
+
+
+#### 后续：布局 auto-fit 与探针语境校准
+- 新增 `scripts/lib/auto-fit.mjs`：依据 `checkRects` 的尺寸/容量/地图长宽比/主次面板面积比诊断迭代调整显式 row/col 权重（保留历史最优），支持容量严重度评分与局部父容器定位。
+- `fit` 默认在最小尺寸密度拟合后执行 auto-fit（`--min-only` 关闭，`--json` 输出 `initial/before/after/iterations/changes/remaining`）；`check --fit` 返回 `fitSuggestion` 并在 human 输出中提示可自动改善的问题数。
+- 探针语境校准：`probeImage(image, { layoutRects })` 过滤主视觉内暗色留白（SC-BLANK-PANEL）与组件容器/头尾设计带内文字（SC-NO-CONTAINER），`evaluateVisualDelivery(shot, { doc })` 自动从布局解析矩形，`deliver --gate` 已传入 `renderResult.doc`。
+- 测试 **549 通过**（新增 autoFitSpec、fit CLI/check --fit、探针校准用例）。
+
+
+#### 后续：verify --motion / gallery / 统一诊断
+- `verify` 新增 `--motion`：额外产出 `index.motion.html` 并静态校验动画配置（`__SCREEN_MOTION__`、`motion-armed`、`prefers-reduced-motion`、`motion-pen`、显式 `preset:"brush"`），结果写入 JSON 的 `motion` 字段；校验失败返回非零。
+- 新增 `scripts/gallery.mjs` + `screen-gen gallery <案例根目录> [--out overview.html] [--title ...] [--json]`：支持 manifest 或目录扫描，生成离线总览页（搜索/主题/布局/类型/告警筛选、标准版与画笔动画版入口、懒加载 iframe 预览、相对路径重写）。
+- `check --json` 的 `diagnostics` 统一纳入 `level:"rect"` 的尺寸问题，并新增 `diagnosticCounts { errors, warnings, infos, rectIssues }`。
+- 测试 **546 通过**（新增 verify --motion、gallery、check diagnostics 用例）。
+
+
+#### 后续：PRD 列表项 / outOfScope 建议与批量迁移 CLI
+- `lib/prd-intake.mjs` 新增 `extractSectionListItems` 与 `suggestOutOfScopeSections`：叶子章节下的编号/项目符号列表项进入 `intake.listItems` 并按 `suggestChecksForText` 生成候选子需求（`4.1-1` 等）；平台配置/权限/安全/告警/非功能/模型后端/背景章节生成 `suggestedOutOfScope`（high/medium），`plan --strict` 草稿默认把 high 置信章节移入 `outOfScope`，同时写入 `open-questions.md` 与 `intake.json`。
+- 新增 `scripts/migrate.mjs` + CLI `screen-gen migrate <screen.json|目录> [--motion brush|scan|fade|auto] [--no-motion] [--write] [--check] [--json]`：默认 dry-run；批量升级 `version` / 主题旧别名 / 显式 `motion` 画笔动画配置 / `footerRight` 版本号；`--check` 可用于 CI 门禁。
+- 测试 **543 通过**（新增 plan 列表项/outOfScope 与 migrate dry-run/--check/--write 用例）。
+- `state.axes.<name>.appliesTo`：`{ 依赖轴: 取值 | [取值...] }` 声明轴作用域；仅依赖轴命中时展开该轴选项，否则固定为 `default`，构建期裁剪无效笛卡尔积；运行时 payload 携带 `appliesTo`，切页自动回退非适用轴并隐藏其控件。
+- requirements 新增 `visibleText` 检查（只匹配组件可见字段与 `bind` 解析后的展示数据，不扫描 datasets 元信息）；`component / textExact / widgetField / series / columns / visibleText` 支持 `page` / `when` / `state` 作用域；`text` / `field` 若只在 datasets 元信息命中会在门禁 lint 中给出防填充提示。
+- 同步 schema（`$defs.stateAxis.appliesTo`）、`catalog.json`、`docs/dsl.md`、`references/spec.md`、`references/brief.md`、`SKILL.md`；测试 **541 通过**（新增 appliesTo 组合裁剪/校验/运行时 payload 与 visibleText/作用域/可见性审计用例）。
+
 ### 反馈闭环台账与视觉回归深化（2026-12-21）
 - 新增 `scripts/feedback-ledger.mjs` 与 `fixtures/feedback-ledger.json`：反馈原文按 `signals` 匹配到 issue，校验 `id/title/category/status/rootCause/repro/fix.commit/tests/antiPattern` 完整，`fixed` 的 commit 与回归测试用例真实存在，未登记的文字反馈直接报错；现有 53 条反馈归类为 5 个 issue（文字反馈覆盖 43/43 = 100%）。
 - `scripts/eval-dashboard.mjs` 新增「反馈闭环台账」区块与 CLI 摘要，展示命中反馈数、根因、修复 commit、回归测试。

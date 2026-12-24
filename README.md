@@ -83,8 +83,14 @@ open /tmp/screen/index.html
 | `data <file> [--format <f>] [--table <n>] [--out <json>]` | 把任意表格/文本/JSON 转成统一 `records` |
 | `check <spec> [--data <json>] [--patch <json>] [--requirements <json>] [--layout <id>]` | 校验结构、数据、尺寸、主题对比度；0 = 通过 |
 | `audit <spec> --source <file> [--data <json>]` | 核对数字是否来自原始数据；0 = 全部可溯源 |
-| `verify <spec> [--data <json>] [--requirements <json>] [--audit-source <file>] [--out <dir>] [--screenshot] [--timing]` | 校验 + 需求门禁 + 审计 + 渲染（+ 截图），0 = 可交付 |
+| `verify <spec> [--data <json>] [--requirements <json>] [--audit-source <file>] [--out <dir>] [--screenshot] [--motion] [--probe] [--rendered] [--interaction] [--timing]` | 校验 + 需求门禁 + 审计 + 渲染（+ 截图 / 动画版校验 / 视觉探针 / 渲染态 / 交互冒烟），0 = 可交付 |
 | `render <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--vue] [--motion] [--cdn] [--assets shared] [--no-demo] [--require-data] [--audit-source <file>] [--layout <id>] [--split-views [--view-axis <name>]] [--timing] [--watch] [--no-cache] [--json] [--force]` | 渲染 HTML / Vue；需求门禁未通过默认拒绝渲染；`--split-views` 按视图拆成多个 HTML + 入口页；`--motion` 额外产出自动播放一次的动画版 |
+| `probe --screenshot <png> [--spec screen.json] [--json]` | 视觉探针；传 `--spec` 时按布局语境过滤主视觉暗区/组件内文字/低置信浮层/页脚带裁切误报 |
+| `migrate <spec\|目录...> [--motion brush\|scan\|fade\|auto] [--no-motion] [--write] [--check] [--json]` | 批量迁移旧 `screen.json`：版本/主题别名/`motion` 画笔动画/`footerRight` 版本号；默认 dry-run |
+| `gallery <案例根目录> [--out <overview.html>] [--title <标题>] [--json]` | 从 manifest / 目录扫描生成离线案例总览页（搜索/筛选/标准版 + 画笔动画版入口） |
+| `upgrade <spec\|目录...> [--motion brush\|scan\|fade\|auto] [--no-motion] [--no-render] [--check] [--jobs N] [--json]` | 一条命令迁移旧 spec 并重新渲染最新版 + 画笔动画版；`--check` 用于 CI 检测待升级；`--jobs N` 批量并行渲染 |
+| `cache stats\|prune\|clean [--dir .screen-cache] [--max-age-days N] [--max-entries N] [--dry-run] [--json]` | 维护增量渲染缓存：统计条目/体积，按年龄或数量上限清理，`clean` 清空 |
+| `synth <screen.json> [--out data.json] [--no-vary] [--json]` | 按 `bind` 路径（含状态轴占位符）复用组件 demo 模板合成 `data.json`，跳过 derive 输出；也可用 `data synth` |
 | `deliver <spec> [--out <dir>] [--data <json>] [--patch <json>] [--requirements <json>] [--audit-source <file>] [--gzip] [--pages] [--zip] [--check] [--screenshot] [--split-views [--view-axis <name>]] [--json]` | 校验 + 门禁 + 审计 + 渲染，产出 manifest / audit / README / 可选 gzip、分页与 zip |
 | `deliver --check [--out <dir>]` | 复核交付包：manifest 哈希、外链、eval/new Function、CSP |
 | `dev <spec> [--out <dir>] [--port 8080]` | watch 重渲染 + 本地预览 |

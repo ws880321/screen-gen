@@ -51,6 +51,10 @@ import { FRAME, applyLayoutProfile, flattenWidgets, frameForDoc, resolveLayout, 
 import { resolveShell, shellOffsets, shellRects } from './lib/shell.mjs'
 import { resolveHeaderLayout, resolveHeaderStyle } from './lib/header.mjs'
 import { fitDensity } from './lib/density-fit.mjs'
+import { synthDatasets } from './synth.mjs'
+import { migrateSpecObject } from './migrate.mjs'
+import { cacheStats, pruneCache } from './lib/cache.mjs'
+import { autoFitSpec } from './lib/auto-fit.mjs'
 import { autoEnlargeHero, expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
@@ -62,7 +66,7 @@ import { analyzeState, resolveStateDoc } from './lib/state.mjs'
 import { buildViewSpecs } from './lib/split-views.mjs'
 import { distribution, parseUsage, summarizeBench, summarizePatterns, summarizeProbes } from './lib/bench-store.mjs'
 import { applyProfile, collectSpecFacts, heuristicDimensions, summarizeAnov } from './lib/anov-score.mjs'
-import { prepareForCheck } from './lib/state-prepare.mjs'
+import { prepareForCheck, buildStateDocs } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
 import { MAP_SKINS, THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, TITLE_BAR_STYLES, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec as validateSpecRaw } from './lib/validate.mjs'
@@ -11441,6 +11445,709 @@ test('lint DSL080：数据面板权重/尺寸过于均匀时提示卡片墙', ()
   assert.ok(lint.findings.some(f => f.code === 'DSL080'), '均质卡片应触发 DSL080')
   const layered = { ...spec, layout: { type: 'layers', coord: 'stage', children: [1, 2, 3, 4, 5, 6].map(i => ({ type: 'rank', id: `r${i}`, title: `排行 ${i}`, rect: { x: i * 100, y: i * 80, w: 300, h: 200 }, items: [{ name: 'A', value: 1 }] })) } }
   assert.ok(!lintSpec(layered).findings.some(f => f.code === 'DSL080'), 'layers 自由构图不应触发 DSL080')
+})
+
+
+console.log('\n最新能力：state.appliesTo 与 visibleText 需求检查')
+test('state.axes.appliesTo：按页面收窄状态组合，非适用轴固定为 default', () => {
+  const spec = {
+    version: '1.0', title: '作用域测试', theme: 'deep-space',
+    state: {
+      axes: {
+        page: { control: 'segment', label: '页面', default: 'p1', options: [
+          { value: 'p1', label: '首页' },
+          { value: 'p2', label: '详情' },
+          { value: 'p3', label: '其他' },
+        ] },
+        period: { control: 'segment', label: '周期', default: 'month', options: [
+          { value: 'month', label: '月' }, { value: 'day', label: '日' },
+        ] },
+        target: { control: 'segment', label: '对象', default: 'all', appliesTo: { page: ['p2'] }, options: [
+          { value: 'all', label: '全部' }, { value: 'a', label: 'A' }, { value: 'b', label: 'B' },
+        ] },
+      },
+    },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k1', title: '指标', value: 1, unit: '个' },
+      { type: 'kpi', id: 'k2', title: '对象值', value: 2, unit: '个', bind: { value: 'dataMap.{target}.value' } },
+    ] },
+    datasets: { dataMap: { all: { value: 2 }, a: { value: 3 }, b: { value: 4 } } },
+  }
+  const analysis = analyzeState(spec)
+  assert.deepEqual(analysis.errors, [])
+  // p1 / p3 的 target 固定为 default（各 2 个周期）+ p2 展开 3 个 target × 2 周期 = 10
+  assert.equal(analysis.combos.length, 10, `appliesTo 应裁剪组合，实际 ${analysis.combos.length}`)
+  assert.ok(analysis.combos.filter(c => c.page !== 'p2').every(c => c.target === 'all'))
+  assert.equal(analysis.combos.filter(c => c.page === 'p2').length, 6)
+
+  const html = renderHtml(spec).html
+  assert.ok(html.includes('"appliesTo":{"page":["p2"]}'), '运行时 payload 应携带 appliesTo，用于切换页面时回退非适用轴')
+
+  const bad = analyzeState({ ...spec, state: { axes: {
+    page: spec.state.axes.page,
+    bad: { control: 'segment', default: 'x', appliesTo: { ghost: ['x'] }, options: ['x'] },
+  } } })
+  assert.ok(bad.errors.some(e => e.includes('appliesTo 引用了不存在的轴')))
+  const badValue = analyzeState({ ...spec, state: { axes: {
+    page: spec.state.axes.page,
+    bad2: { control: 'segment', default: 'x', appliesTo: { page: ['nope'] }, options: ['x'] },
+  } } })
+  assert.ok(badValue.errors.some(e => e.includes('不在轴 "page" 的选项里')))
+})
+
+test('requirements visibleText：只匹配可见组件字段与绑定展示数据，并审计隐藏元信息命中', () => {
+  const spec = {
+    version: '1.0', title: '可见文本测试', theme: 'deep-space',
+    state: { axes: {
+      page: { control: 'segment', label: '页面', default: 'p1', options: [
+        { value: 'p1', label: '首页' },
+        { value: 'p2', label: '详情', layout: { type: 'row', children: [
+          { type: 'kpi', id: 'k-detail', title: '详情指标', value: 9, unit: '个' },
+          { type: 'table', id: 't-detail', title: '详情表', columns: [{ key: 'a', label: '列A' }], rows: [{ a: '值A' }] },
+        ] } },
+      ] },
+    } },
+    layout: { type: 'row', children: [
+      { type: 'kpi', id: 'k1', title: '今日指标', value: 12, unit: '个' },
+      { type: 'chart', id: 'c1', title: '订单趋势', kind: 'line', categories: ['1月', '2月'], series: [{ name: '订单量', data: [1, 2] }], bind: { categories: 'd.cats', series: 'd.series' } },
+    ] },
+    datasets: { d: { cats: ['1月', '2月'], series: [{ name: '订单量', data: [1, 2] }], hiddenMeta: '只在元信息里的词', nested: { note: '不可见嵌套' } } },
+  }
+  const gate = evaluateRequirements(spec, { requirements: [
+    { id: 'V1', must: true, checks: [
+      { type: 'visibleText', terms: ['今日指标', '订单趋势', '订单量', '1月'], mode: 'all' },
+      { type: 'visibleText', terms: ['只在元信息里的词'], mode: 'all' },
+    ] },
+    { id: 'V2', must: true, checks: [{ type: 'visibleText', terms: ['详情指标', '列A', '值A'], page: 'p2', mode: 'all' }] },
+    { id: 'V3', must: true, checks: [{ type: 'component', types: ['kpi'], page: 'p2', titleAny: ['详情指标'], min: 1 }] },
+    { id: 'T1', must: true, checks: [{ type: 'text', terms: ['只在元信息里的词'], mode: 'all' }] },
+  ] })
+  // V1 的第二个 check 只存在于 datasets，应失败
+  assert.equal(gate.pass, false)
+  const v1 = gate.requirements.find(r => r.id === 'V1')
+  assert.equal(v1.status, 'partial')
+  assert.equal(v1.matched[0].pass, true, v1.matched[0].detail)
+  assert.equal(v1.matched[1].pass, false, 'visibleText 不应命中 datasets 元信息')
+  assert.equal(gate.requirements.find(r => r.id === 'V2').status, 'full')
+  assert.equal(gate.requirements.find(r => r.id === 'V3').status, 'full', 'component 检查应支持 page 作用域')
+  assert.ok(gate.lint.some(line => line.includes('只在元信息里的词') && line.includes('未出现在组件可见字段')), '应提示 text 检查仅在元信息命中')
+})
+
+
+console.log('\n工作流增强：plan 列表项/outOfScope 与 migrate')
+test('plan --strict：平台能力章节自动建议 outOfScope，列表项生成候选子需求', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-plan-list-'))
+  try {
+    const prd = path.join(tmp, 'prd.md')
+    fs.writeFileSync(prd, [
+      '# 碳排放大屏需求',
+      '',
+      '## 一、大屏建设定位',
+      '1. 总体定位：作为一体化数据智管中心可视化研判载体',
+      '2. 建设思路：复用全市共性 BI 能力',
+      '',
+      '## 4.1 能源和碳排放综合态势',
+      '1. 核心指标：顶部 4 个 KPI 展示碳排放总量、能源消费总量',
+      '2. 碳排放趋势：折线图展示月度排放趋势与同比变化',
+      '',
+      '## 6.2 专题分析数据集配置',
+      '1. 专题数据集创建：维护数据集名称、所属领域',
+      '2. 数据来源选择：从已接入的数据资源选择',
+    ].join('\n'))
+    const out = path.join(tmp, 'plan')
+    const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'plan.mjs'), prd, '--out', out, '--strict', '--scaffold', '--json'], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const payload = JSON.parse(res.stdout)
+    assert.ok(payload.intake.listItems.some(i => i.id === '4.1-1'), '未抽取 4.1 列表项')
+    assert.ok(payload.intake.suggestedOutOfScope.some(i => i.section === '6.2'), '未建议 6.2 outOfScope')
+    assert.ok(payload.intake.suggestedOutOfScope.some(i => i.section === '一'), '未建议背景章节 outOfScope')
+    assert.ok(payload.requirements.outOfScope.some(i => i.section === '6.2'))
+    assert.ok(payload.requirements.requirements.some(r => r.id === '4.1-1'), '列表项应生成候选子需求')
+    assert.ok(!payload.requirements.requirements.some(r => r.id === '6.2' && !r.id.includes('-')), '平台章节不应继续作为展示需求')
+    assert.equal(payload.sourceCoverage.pass, true, JSON.stringify(payload.sourceCoverage.missing))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('migrate CLI：dry-run / --check / --write 升级版本、主题别名与画笔动画', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-migrate-'))
+  try {
+    const dir = path.join(tmp, 'cases', 'A001')
+    fs.mkdirSync(dir, { recursive: true })
+    const specPath = path.join(dir, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: 1,
+      title: '旧版案例',
+      theme: 'tech-blue',
+      footerRight: 'SCREEN-GEN 0.20.0 · A001',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+    }, null, 2))
+    const dry = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'migrate.mjs'), tmp, '--json'], { encoding: 'utf8' })
+    assert.equal(dry.status, 0, dry.stdout + dry.stderr)
+    const dryReport = JSON.parse(dry.stdout)
+    assert.equal(dryReport.changed, 1)
+    assert.equal(dryReport.dryRun, true)
+    assert.equal(JSON.parse(fs.readFileSync(specPath, 'utf8')).version, 1, 'dry-run 不应改写文件')
+    const checkPending = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'migrate.mjs'), tmp, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(checkPending.status, 1, '存在待迁移项时 --check 应返回 1')
+    const write = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'migrate.mjs'), tmp, '--write', '--json'], { encoding: 'utf8' })
+    assert.equal(write.status, 0, write.stdout + write.stderr)
+    const migrated = JSON.parse(fs.readFileSync(specPath, 'utf8'))
+    assert.equal(migrated.version, '1.0')
+    assert.equal(migrated.theme, 'deep-space')
+    assert.equal(migrated.motion.preset, 'brush')
+    assert.equal(migrated.motion.penStyle, 'brush')
+    assert.equal(migrated.footerRight, `SCREEN-GEN ${JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version} · A001`)
+    const checkDone = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'migrate.mjs'), tmp, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(checkDone.status, 0, checkDone.stdout + checkDone.stderr)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+console.log('\n工作流增强：verify --motion / gallery / check diagnostics')
+test('verify --motion：产出动画版并返回画笔动画静态校验结果', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-motion-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '动画验证', theme: 'light-business',
+      motion: { preset: 'brush', penType: undefined, pen: true, penStyle: 'brush' },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+    }))
+    const out = path.join(tmp, 'dist')
+    const res = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), specPath, '--out', out, '--motion', '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const payload = JSON.parse(res.stdout)
+    assert.equal(payload.motion.ok, true, JSON.stringify(payload.motion))
+    assert.equal(payload.motion.preset, 'brush', '浅色主题下显式 motion.preset=brush 仍应使用画笔预设')
+    assert.equal(payload.motion.penStyle, 'brush')
+    assert.ok(fs.existsSync(path.join(out, 'index.motion.html')))
+    assert.ok(payload.motion.file.endsWith('index.motion.html'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('gallery：从案例目录生成离线总览页（搜索/筛选/标准版/动画版入口）', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-gallery-'))
+  try {
+    for (const [id, title, motion, warn] of [['A001', '冷链监控', true, 0], ['A002', '园区能耗', false, 2]]) {
+      const dir = path.join(tmp, 'cases', id)
+      fs.mkdirSync(path.join(dir, 'dist'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'screen.json'), JSON.stringify({
+        version: '1.0', title, theme: 'deep-space', motion: motion ? { preset: 'brush' } : undefined,
+        layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1 }] },
+      }))
+      fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<!doctype html><title>x</title>')
+      if (motion) fs.writeFileSync(path.join(dir, 'dist', 'index.motion.html'), '<!doctype html><title>m</title>')
+      fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id, title, warnings: Array.from({ length: warn }, () => '告警') }))
+    }
+    const out = path.join(tmp, 'overview.html')
+    const res = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'gallery.mjs'), tmp, '--out', out, '--json',
+    ], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const payload = JSON.parse(res.stdout)
+    assert.equal(payload.total, 2)
+    assert.equal(payload.withHtml, 2)
+    assert.equal(payload.withMotion, 1)
+    const html = fs.readFileSync(out, 'utf8')
+    assert.ok(html.includes('A001') && html.includes('冷链监控'))
+    assert.ok(html.includes('cases/A001/dist/index.motion.html'))
+    assert.ok(html.includes('data-theme="deep-space"'))
+    assert.ok(html.includes('data-layout="row"'))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('check --json：diagnostics 统一包含 rect 尺寸诊断与计数', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-check-diag-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '尺寸诊断', theme: 'deep-space',
+      layout: { type: 'row', children: [
+        { type: 'map', id: 'm', title: '地图', weight: 0.1, regions: [{ name: '广东', value: 10 }] },
+        { type: 'rank', id: 'r', title: '排行', weight: 2, items: [{ name: 'A', value: 1 }] },
+      ] },
+    }))
+    const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check.mjs'), specPath, '--json'], { encoding: 'utf8' })
+    const out = JSON.parse(res.stdout)
+    assert.equal(typeof out.diagnosticCounts, 'object')
+    assert.equal(out.diagnosticCounts.rectIssues, out.rectIssues.length)
+    if (out.rectIssues.length) {
+      assert.ok(out.diagnostics.some(d => d.level === 'rect' && d.code === 'RECT'), 'diagnostics 应包含 rect 诊断')
+    }
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+console.log('\n工作流增强：布局 auto-fit 与探针语境校准')
+test('autoFitSpec：按 rectIssues 迭代调整权重并可消除尺寸/容量问题', () => {
+  const items = ['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => ({ name: n, value: 100 - i }))
+  const rows = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7'].map((n, i) => ({ time: `09:0${i}`, vehicle: n, temp: '-1', status: 'ok' }))
+  const spec = {
+    version: '1.0', title: '自动拟合', theme: 'deep-space',
+    layout: { type: 'col', gap: 14, children: [
+      { type: 'row', weight: 0.55, children: [1, 2, 3, 4].map(i => ({ type: 'kpi', id: `k${i}`, title: `指标${i}`, value: i * 10, unit: '个' })) },
+      { type: 'row', weight: 1.65, children: [
+        { type: 'map', id: 'map1', title: '地图', weight: 1.6, regions: [{ name: '广东', value: 10 }] },
+        { type: 'col', weight: 0.95, gap: 14, children: [
+          { type: 'rank', id: 'rank1', title: '排行', weight: 0.82, items },
+          { type: 'table', id: 'tbl1', title: '表', weight: 1.18, columns: Object.keys(rows[0]).map(k => ({ key: k, label: k })), rows },
+        ] },
+      ] },
+      { type: 'row', weight: 0.9, children: [
+        { type: 'chart', id: 'c1', title: '趋势', kind: 'line', weight: 1.2, categories: ['1', '2', '3'], series: [{ name: 'a', data: [1, 2, 3] }] },
+        { type: 'chart', id: 'c2', title: '对比', kind: 'bar', weight: 1, categories: ['1', '2', '3'], series: [{ name: 'b', data: [3, 2, 1] }] },
+      ] },
+    ] },
+  }
+  const fitted = autoFitSpec(spec)
+  assert.ok(fitted.before.length >= 2, `应有尺寸问题：${fitted.before.length}`)
+  assert.equal(fitted.after.length, 0, JSON.stringify(fitted.after))
+  assert.ok(fitted.changes.length > 0)
+  assert.notDeepEqual(fitted.spec.layout, spec.layout)
+})
+
+test('fit CLI --json：输出自动拟合统计，check --fit 给出权重建议', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-autofit-'))
+  try {
+    const items = ['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => ({ name: n, value: 100 - i }))
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '自动拟合', theme: 'deep-space',
+      layout: { type: 'col', gap: 14, children: [
+        { type: 'row', weight: 1.65, children: [
+          { type: 'map', id: 'map1', title: '地图', weight: 1.6, regions: [{ name: '广东', value: 10 }] },
+          { type: 'rank', id: 'rank1', title: '排行', weight: 0.95, items },
+        ] },
+        { type: 'row', weight: 0.9, children: [
+          { type: 'chart', id: 'c1', title: '趋势', kind: 'line', weight: 1.2, categories: ['1', '2', '3'], series: [{ name: 'a', data: [1, 2, 3] }] },
+          { type: 'chart', id: 'c2', title: '对比', kind: 'bar', weight: 1, categories: ['1', '2', '3'], series: [{ name: 'b', data: [3, 2, 1] }] },
+        ] },
+      ] },
+    }))
+    const check = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check.mjs'), specPath, '--fit', '--json'], { encoding: 'utf8' })
+    const checkOut = JSON.parse(check.stdout)
+    assert.equal(checkOut.ok, true)
+    if (checkOut.rectIssues.length) assert.ok(checkOut.fitSuggestion, '--fit 应返回 fitSuggestion')
+    const fit = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fit.mjs'), specPath, '--out', path.join(tmp, 'out.json'), '--json'], { encoding: 'utf8' })
+    assert.equal(fit.status, 0, fit.stdout + fit.stderr)
+    const fitOut = JSON.parse(fit.stdout)
+    assert.equal(fitOut.ok, true)
+    assert.equal(fitOut.after, 0, JSON.stringify(fitOut.remaining))
+    assert.ok(fs.existsSync(path.join(tmp, 'out.json')))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('探针语境校准：主视觉内暗色留白与组件容器内文字不误报', () => {
+  const img = probeImageFrom(700, 500, (x, y) => (x >= 30 && x < 630 && y >= 80 && y < 400 ? 40 : 8))
+  assert.equal(probeImage(img).checks['SC-BLANK-PANEL'].detected, true)
+  const masked = probeImage(img, { layoutRects: [{ id: 'map1', type: 'map', x: 20, y: 70, w: 620, h: 340 }] })
+  assert.equal(masked.checks['SC-BLANK-PANEL'].detected, false, '主视觉地图内暗色区域不应判空面板')
+  assert.equal(masked.calibration.droppedBlank >= 1, true)
+  assert.equal(masked.p0.some(item => item.code === 'SC-BLANK-PANEL'), false)
+
+  const noContainer = probeImageFrom(700, 400, (x, y) => {
+    const strips = [[120, 132], [200, 212], [280, 292]]
+    for (const [y0, y1] of strips) {
+      if (y >= y0 && y <= y1 && x >= 100 && x <= 450) return 200
+      if (y >= y0 - 20 && y <= y1 + 12 && x >= 100 && x <= 450) return 5
+    }
+    return 40
+  })
+  const rawNo = probeImage(noContainer)
+  assert.equal(rawNo.checks['SC-NO-CONTAINER'].detected, true)
+  const calNo = probeImage(noContainer, { layoutRects: [{ id: 'card1', type: 'chart', x: 60, y: 90, w: 500, h: 240 }] })
+  assert.equal(calNo.checks['SC-NO-CONTAINER'].detected, false, '组件容器内文字不应判无容器文字')
+})
+
+
+console.log('\n工作流增强：渲染态门禁与 dataRules 派生/状态')
+test('dataRules 支持 derive 结果引用与 when / eachState 状态维度', () => {
+  const spec = {
+    version: '1.0', title: '规则测试', theme: 'deep-space',
+    datasets: { records: [{ 周期: 'month', v: 10 }, { 周期: 'day', v: 5 }, { 周期: 'day', v: 3 }] },
+    derive: {
+      total: { source: 'records', sum: { v: 'v' }, shape: 'object' },
+      byPeriod: { source: 'records', filter: { 周期: '{period}' }, sum: { v: 'v' }, shape: 'object' },
+    },
+    state: { axes: { period: { control: 'segment', default: 'month', options: ['month', 'day'] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '总计', value: 18, unit: '个' }] },
+  }
+  const pass = evaluateDataRules(spec, null, [
+    { id: 'D-derive', expr: '"total.v"', equals: 18 },
+    { id: 'D-when', when: { period: 'month' }, expr: '"byPeriod.v"', equals: 10 },
+    { id: 'D-each', eachState: true, expr: '"byPeriod.v" <= "total.v"', equals: true },
+  ])
+  assert.equal(pass.pass, true, JSON.stringify(pass.results))
+  assert.ok(pass.results.find(r => r.id === 'D-each').detail.includes('2 个状态全部通过'))
+  const fail = evaluateDataRules(spec, null, [
+    { id: 'D-each-fail', eachState: true, expr: '"byPeriod.v" == 10', equals: true },
+  ])
+  assert.equal(fail.pass, false)
+  assert.ok(fail.results[0].detail.includes('2 状态中 1 个不通过'), fail.results[0].detail)
+})
+
+test('verify --rendered：用真实 DOM 校验 visibleText，隐藏组件无法靠 spec 字段通过', () => {
+  const chromes = findChromes()
+  if (!chromes.length) return
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-rendered-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    const reqPath = path.join(tmp, 'requirements.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '渲染态校验', theme: 'deep-space',
+      layout: { type: 'row', children: [
+        { type: 'kpi', id: 'k1', title: '今日订单', value: 12, unit: '个' },
+        { type: 'kpi', id: 'k2', title: '隐藏标题', value: 1, unit: '个', hidden: true },
+        { type: 'chart', id: 'c1', title: '订单趋势', kind: 'line', categories: ['1月', '2月'], series: [{ name: '订单量', data: [1, 2] }] },
+      ] },
+    }))
+    fs.writeFileSync(reqPath, JSON.stringify({ requirements: [
+      { id: 'R1', must: true, checks: [{ type: 'visibleText', terms: ['今日订单', '订单趋势'], mode: 'all' }] },
+    ] }))
+    const ok = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), specPath, '--out', path.join(tmp, 'dist-ok'), '--requirements', reqPath, '--rendered', '--json',
+    ], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+    const okOut = JSON.parse(ok.stdout)
+    assert.equal(okOut.rendered.ok, true, JSON.stringify(okOut.rendered))
+    assert.equal(okOut.rendered.checks.length, 1)
+    assert.ok(okOut.rendered.canvasCount >= 1)
+    assert.equal(okOut.rendered.scroll.horizontalOverflow, false)
+
+    // 只有 spec 字段、实际隐藏的文案：静态 visibleText 可通过，但真实 DOM 应失败
+    const hiddenReq = path.join(tmp, 'hidden.json')
+    fs.writeFileSync(hiddenReq, JSON.stringify({ requirements: [
+      { id: 'R-hide', must: true, checks: [{ type: 'visibleText', terms: ['隐藏标题'], mode: 'all' }] },
+    ] }))
+    const hidden = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), specPath, '--out', path.join(tmp, 'dist-hide'), '--requirements', hiddenReq, '--rendered', '--json',
+    ], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(hidden.status, 1, hidden.stdout + hidden.stderr)
+    const hiddenOut = JSON.parse(hidden.stdout)
+    assert.equal(hiddenOut.rendered.ok, false)
+    assert.ok(hiddenOut.rendered.issues.some(item => item.includes('隐藏标题')))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+console.log('\n工作流增强：synth 数据合成与 verify --interaction')
+test('synthDatasets：按 bind 路径展开状态轴生成数据集并跳过 derive 输出', () => {
+  const spec = {
+    version: '1.0', title: '合成测试', theme: 'deep-space',
+    state: { axes: { crop: { control: 'segment', label: '作物', default: 'all', options: ['all', 'a', 'b'] } } },
+    derive: { derived: { source: 'records' } },
+    layout: { type: 'col', children: [
+      { type: 'kpi', id: 'k1', title: '总量', unit: '个', bind: { value: 'kpiMap.{crop}.total' } },
+      { type: 'metrics', id: 'm1', title: '明细', columns: 2, bind: { items: 'metrics.{crop}' } },
+      { type: 'chart', id: 'c1', title: '趋势', kind: 'line', bind: { categories: 'trend.{crop}.categories', series: 'trend.{crop}.series' } },
+      { type: 'rank', id: 'r1', title: '排行', bind: { items: 'rankRows' } },
+      { type: 'chart', id: 'c2', title: '派生', kind: 'line', bind: { categories: 'derived.categories', series: 'derived.series' } },
+    ] },
+  }
+  const result = synthDatasets(spec)
+  assert.ok(result.datasets.kpiMap.all && result.datasets.kpiMap.a && result.datasets.kpiMap.b, '应按轴选项展开 kpiMap')
+  assert.ok(Array.isArray(result.datasets.metrics.a) && result.datasets.metrics.a.length > 0)
+  assert.ok(Array.isArray(result.datasets.trend.b.categories) && Array.isArray(result.datasets.trend.b.series))
+  assert.ok(Array.isArray(result.datasets.rankRows) && result.datasets.rankRows.length > 0)
+  assert.equal(result.datasets.derived, undefined, 'derive 生成的数据集不应被合成覆盖')
+  assert.ok(result.skipped.some(line => line.includes('derived')))
+})
+
+test('synth CLI / data synth 别名写出 data.json', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-synth-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '合成 CLI', theme: 'deep-space',
+      layout: { type: 'row', children: [
+        { type: 'rank', id: 'r1', title: '排行', bind: { items: 'ranking' } },
+        { type: 'chart', id: 'c1', title: '趋势', kind: 'line', bind: { categories: 'trend.categories', series: 'trend.series' } },
+      ] },
+    }))
+    const outPath = path.join(tmp, 'data.json')
+    const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'synth.mjs'), specPath, '--out', outPath, '--json'], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const summary = JSON.parse(res.stdout)
+    assert.equal(summary.ok, true)
+    assert.ok(summary.datasets >= 2)
+    const data = JSON.parse(fs.readFileSync(outPath, 'utf8'))
+    assert.ok(Array.isArray(data.datasets.ranking) && data.datasets.ranking.length > 0)
+    assert.ok(data.datasets.trend && Array.isArray(data.datasets.trend.categories))
+    const alias = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'screen-gen.mjs'), 'data', 'synth', specPath, '--out', path.join(tmp, 'd2.json'), '--json'], { encoding: 'utf8' })
+    assert.equal(alias.status, 0, alias.stdout + alias.stderr)
+    assert.ok(fs.existsSync(path.join(tmp, 'd2.json')))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('verify --interaction：CDP 点击顶栏状态选项校验 hash/选中态/渲染', () => {
+  const chromes = findChromes()
+  if (!chromes.length) return
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-interaction-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '交互冒烟', theme: 'deep-space',
+      state: { axes: { period: { control: 'segment', label: '周期', default: 'a', options: [
+        { value: 'a', label: 'A' }, { value: 'b', label: 'B' },
+      ] } } },
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标 {period}', value: 1, unit: '个' }] },
+    }))
+    const res = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), specPath, '--out', path.join(tmp, 'dist'), '--interaction', '--json',
+    ], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const out = JSON.parse(res.stdout)
+    assert.equal(out.interaction.ok, true, JSON.stringify(out.interaction))
+    assert.ok(out.interaction.steps.length >= 1)
+    assert.equal(out.interaction.steps[0].hashOk, true)
+    assert.equal(out.interaction.steps[0].activeOk, true)
+    assert.ok(out.interaction.steps[0].visibleWidgets > 0)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+console.log('\n工作流增强：probe --spec 语境与 localState 交互')
+test('probe CLI --spec：传入布局语境并输出 calibration', () => {
+  const shot = path.join(ROOT, 'fixtures', 'visual-baseline', 'alarm-center.png')
+  const spec = path.join(ROOT, 'examples', 'alarm-center.json')
+  if (!fs.existsSync(shot) || !fs.existsSync(spec)) return
+  const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'probe.mjs'), '--screenshot', shot, '--spec', spec, '--json'], { encoding: 'utf8' })
+  assert.equal(res.status, 0, res.stdout + res.stderr)
+  const out = JSON.parse(res.stdout)
+  assert.ok(out.calibration && typeof out.calibration.droppedBlank === 'number')
+  assert.ok('droppedNoContainer' in out.calibration)
+})
+
+test('verify --interaction：支持 localState 页签切换与返回默认视图', () => {
+  const chromes = findChromes()
+  if (!chromes.length) return
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-ls-'))
+  try {
+    const specPath = path.join(tmp, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: '1.0', title: '局部状态测试', theme: 'deep-space',
+      layout: { type: 'row', children: [{
+        type: 'chart', id: 'cap', title: '能力调用', kind: 'bar',
+        categories: ['技能', '插件'], series: [{ name: '调用', data: [10, 6] }],
+        localState: {
+          default: 'a', tabs: true, backLabel: '返回类目',
+          options: [
+            { value: 'a', label: '类目' },
+            { value: 'b', label: '技能', widget: { kind: 'horizontalBar', categories: ['问答', '摘要'], series: [{ name: '技能', data: [8, 4] }] } },
+          ],
+        },
+      }] },
+    }))
+    const res = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), specPath, '--out', path.join(tmp, 'dist'), '--interaction', '--json',
+    ], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const out = JSON.parse(res.stdout)
+    assert.equal(out.interaction.ok, true, JSON.stringify(out.interaction))
+    assert.ok(out.interaction.localStates.length >= 1, '应记录 localState 步骤')
+    assert.equal(out.interaction.localStates[0].pass, true)
+    assert.equal(out.interaction.localStates[0].value, 'b')
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+
+test('大状态构建：状态文档彼此隔离，prepareDoc 默认不改输入，skipClone 结果一致', () => {
+  const spec = {
+    version: '1.0', title: '状态隔离', state: { axes: { view: { control: 'segment', label: '视图', default: 'a', options: [
+      { value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' },
+    ] } } },
+    layout: { type: 'row', children: [{ type: 'kpi', id: 'k1', title: '{view} 指标', value: 1, unit: '个' }] },
+  }
+  const state = analyzeState(spec)
+  const built = buildStateDocs(spec, state, null)
+  assert.equal(built.length, 3)
+  assert.notEqual(built[0].doc, built[1].doc)
+  assert.notEqual(built[0].doc.layout, built[1].doc.layout)
+  built[0].doc.layout.children[0].title = '被修改'
+  assert.equal(built[1].doc.layout.children[0].title.includes('B'), true)
+  assert.equal(spec.layout.children[0].title, '{view} 指标', '原始 spec 不应被状态构建修改')
+
+  const snapshot = JSON.stringify(spec)
+  const prepared = prepareDoc(spec, null)
+  assert.equal(JSON.stringify(spec), snapshot, 'prepareDoc 默认不应修改输入 spec')
+  const clone = structuredClone(spec)
+  const fast = prepareDoc(clone, null, { skipClone: true })
+  assert.equal(JSON.stringify(fast.doc.layout), JSON.stringify(prepared.doc.layout))
+  assert.equal(fast.doc, clone, 'skipClone 复用调用方私有副本，不再重复克隆')
+})
+
+
+test('缓存维护：分片目录、stats/prune/clean 与 --dry-run', () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-cache-cli-'))
+  try {
+    const cache = new RenderCache(dir)
+    for (let i = 0; i < 6; i += 1) {
+      cache.set(`${String(i).repeat(4)}abcd`, { html: `<div>${i}</div>`, charts: [] })
+    }
+    const stats = cacheStats(dir)
+    assert.equal(stats.entries, 6)
+    assert.ok(stats.bytes > 0)
+    assert.equal(fs.readdirSync(dir).some(name => name.length === 2 && fs.statSync(path.join(dir, name)).isDirectory()), true, '缓存文件应按两位前缀分片')
+    const dry = pruneCache(dir, { maxEntries: 2, dryRun: true })
+    assert.equal(dry.removed, 4)
+    assert.equal(dry.kept, 2)
+    assert.equal(cacheStats(dir).entries, 6, '--dry-run 不应删除文件')
+    const pruned = pruneCache(dir, { maxEntries: 2 })
+    assert.equal(pruned.removed, 4)
+    assert.equal(cacheStats(dir).entries, 2)
+    const cli = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'cache.mjs'), 'clean', '--dir', dir, '--json'], { encoding: 'utf8' })
+    assert.equal(cli.status, 0, cli.stderr)
+    assert.equal(JSON.parse(cli.stdout).removed, 2)
+    assert.equal(cacheStats(dir).entries, 0)
+  }
+  finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('upgrade --jobs：批量并行渲染并保持结果顺序', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-upgrade-jobs-'))
+  try {
+    const dirs = ['J1', 'J2'].map(name => {
+      const dir = path.join(tmp, 'cases', name)
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'screen.json'), JSON.stringify({
+        version: 1, title: `并行 ${name}`, theme: 'tech-blue',
+        layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+      }, null, 2))
+      return dir
+    })
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'upgrade.mjs'), tmp, '--jobs', '2', '--no-motion', '--json'], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const out = JSON.parse(run.stdout)
+    assert.equal(out.jobs, 2)
+    assert.equal(out.total, 2)
+    assert.equal(out.rendered, 2)
+    assert.equal(out.files[0].file.includes('J1'), true)
+    assert.equal(out.files[1].file.includes('J2'), true)
+    for (const dir of dirs) assert.equal(fs.existsSync(path.join(dir, 'dist', 'index.html')), true)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+test('verify --probe：自动截图执行视觉探针，输出 P0/检测项/校准与正向得分', () => {
+  const chromes = findChromes()
+  if (!chromes.length) return
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-verify-probe-'))
+  try {
+    const res = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'verify.mjs'), path.join(ROOT, 'examples', 'alarm-center.json'), '--out', path.join(tmp, 'dist'), '--probe', '--json',
+    ], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    const out = JSON.parse(res.stdout)
+    assert.equal(out.probe.ok, true, JSON.stringify(out.probe))
+    assert.equal(out.probe.p0.length, 0)
+    assert.ok(Array.isArray(out.probe.detectedChecks))
+    assert.ok(out.probe.calibration && typeof out.probe.calibration.droppedBlank === 'number')
+    assert.equal(typeof out.probe.styleScore, 'number')
+    assert.ok(fs.existsSync(path.join(tmp, 'dist', 'screen.png')))
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+console.log('\n工作流增强：upgrade 与探针 overlay/clip 校准')
+test('probe 语境校准：页脚设计带内的 SC-CLIP 与低置信 SC-OVERLAY 被过滤', () => {
+  const clipImg = probeImageFrom(400, 300, (x, y) => (y >= 282 && y <= 292 && x >= 40 && x <= 300 ? 255 : 8))
+  const raw = probeImage(clipImg)
+  assert.equal(raw.checks['SC-CLIP'].detected, true)
+  const cal = probeImage(clipImg, { layoutRects: [{ id: 'k1', type: 'kpi', x: 20, y: 20, w: 300, h: 200 }] })
+  assert.equal(cal.checks['SC-CLIP'].detected, false, '页脚带内文字不应判裁切')
+  assert.equal(cal.calibration.droppedClip >= 1, true)
+
+  // 低置信边框（框内亮字占比低于 0.15）在语境校准下被过滤
+  const boxes = [30, 170, 310, 450]
+  const faint = probeImageFrom(600, 300, (x, y) => {
+    const box = boxes.find(bx => x >= bx && x <= bx + 80)
+    if (box !== undefined) {
+      if (y === 100 || y === 124) return 80
+      if (y > 100 && y < 124) {
+        if (y >= 110 && y <= 112 && x >= box + 30 && x <= box + 64) return 160
+        return 110
+      }
+    }
+    return 20
+  })
+  const rawOverlay = probeImage(faint)
+  assert.equal(rawOverlay.checks['SC-OVERLAY'].detected, true)
+  const calOverlay = probeImage(faint, { layoutRects: [{ id: 'k1', type: 'kpi', x: 20, y: 20, w: 300, h: 200 }] })
+  assert.equal(calOverlay.checks['SC-OVERLAY'].detected, false, '低置信边框不应判浮层残留')
+  assert.ok(calOverlay.calibration.droppedOverlay >= 1)
+})
+
+test('upgrade CLI：一次完成 migrate + 最新渲染 + 画笔动画，--check 可检测待升级', () => {
+  const tmp = fs.mkdtempSync(path.join(ROOT, '.tmp-upgrade-'))
+  try {
+    const dir = path.join(tmp, 'cases', 'U001')
+    fs.mkdirSync(dir, { recursive: true })
+    const specPath = path.join(dir, 'screen.json')
+    fs.writeFileSync(specPath, JSON.stringify({
+      version: 1, title: '升级案例', theme: 'tech-blue', footerRight: 'SCREEN-GEN 0.20.0 · U001',
+      layout: { type: 'row', children: [{ type: 'kpi', id: 'k', title: '指标', value: 1, unit: '个' }] },
+    }, null, 2))
+    const check = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'upgrade.mjs'), tmp, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(check.status, 1, '待升级时 --check 应返回 1')
+    const checkOut = JSON.parse(check.stdout)
+    assert.equal(checkOut.files[0].needsUpgrade, true)
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'upgrade.mjs'), tmp, '--json'], { encoding: 'utf8', timeout: 90_000 })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const out = JSON.parse(run.stdout)
+    assert.equal(out.ok, true)
+    assert.equal(out.migrated >= 1, true)
+    const migrated = JSON.parse(fs.readFileSync(specPath, 'utf8'))
+    assert.equal(migrated.version, '1.0')
+    assert.equal(migrated.theme, 'deep-space')
+    assert.equal(migrated.motion.preset, 'brush')
+    assert.ok(fs.existsSync(path.join(dir, 'dist', 'index.html')))
+    assert.ok(fs.existsSync(path.join(dir, 'dist', 'index.motion.html')))
+    const after = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'upgrade.mjs'), tmp, '--check', '--json'], { encoding: 'utf8' })
+    assert.equal(after.status, 0, after.stdout + after.stderr)
+  }
+  finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
 console.log(`\n${failed ? '✗' : '✓'} ${passed} 通过，${failed} 失败\n`)

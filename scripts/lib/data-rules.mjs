@@ -9,6 +9,8 @@
  *   { "id": "D-peak", "expr": "\"kpi-employee-month.k5.value\" < \"kpi-employee-month.k6.value\"", "equals": true }
  */
 
+import { applyDerives } from './derive.mjs'
+
 const COMPARE_OPS = ['==', '!=', '>=', '<=', '>', '<']
 
 /** 合并 spec.datasets 与 --data，构造可寻址的数据视图。 */
@@ -342,10 +344,131 @@ function evaluateRule(rule, store, fallbackId) {
   }
 }
 
+function stateAxisMap(spec) {
+  const axes = spec?.state?.axes || {}
+  const map = new Map()
+  for (const [name, cfg] of Object.entries(axes)) {
+    if (!cfg || typeof cfg !== 'object') continue
+    map.set(name, { ...cfg, name, allKey: cfg.allKey === undefined ? null : cfg.allKey })
+  }
+  return map
+}
+
+function defaultStateValues(spec) {
+  const values = {}
+  for (const [name, cfg] of Object.entries(spec?.state?.axes || {})) {
+    if (!cfg || typeof cfg !== 'object') continue
+    if (cfg.default !== undefined) values[name] = cfg.default
+    else if (Array.isArray(cfg.options) && cfg.options.length) {
+      const first = cfg.options[0]
+      values[name] = first && typeof first === 'object' ? first.value : first
+    }
+  }
+  return values
+}
+
+function stateCombosOf(spec, axisByName) {
+  const axes = Object.entries(spec?.state?.axes || {}).filter(([, cfg]) => cfg && typeof cfg === 'object')
+  if (!axes.length) return []
+  let combos = [{}]
+  for (const [name, cfg] of axes) {
+    const options = Array.isArray(cfg.options) ? cfg.options : []
+    const values = options.map(option => option && typeof option === 'object' ? option.value : option)
+    const allowed = cfg.appliesTo && typeof cfg.appliesTo === 'object' ? cfg.appliesTo : null
+    const next = []
+    for (const combo of combos) {
+      if (allowed && !Object.entries(allowed).every(([dep, want]) => {
+        const list = Array.isArray(want) ? want : [want]
+        return combo[dep] !== undefined && list.map(String).includes(String(combo[dep]))
+      })) {
+        const dv = cfg.default !== undefined ? cfg.default : values[0]
+        next.push({ ...combo, [name]: dv })
+        continue
+      }
+      for (const value of values) next.push({ ...combo, [name]: value })
+    }
+    combos = next
+  }
+  void axisByName
+  return combos
+}
+
+function buildRuleStore(spec, data, stateValues, axisByName, cache) {
+  const key = JSON.stringify(stateValues || {})
+  if (cache.has(key)) return cache.get(key)
+  const store = createDatasetStore(spec, data)
+  // state 选项里的 datasets 覆盖（与渲染期一致）
+  if (stateValues && spec?.state?.axes) {
+    for (const [axisName, cfg] of Object.entries(spec.state.axes)) {
+      const value = stateValues[axisName]
+      if (value === undefined) continue
+      const option = (cfg?.options || []).find(item => (item && typeof item === 'object' ? String(item.value) : String(item)) === String(value))
+      if (option && typeof option === 'object' && option.datasets && typeof option.datasets === 'object') {
+        Object.assign(store, option.datasets)
+      }
+    }
+  }
+  if (spec?.derive && typeof spec.derive === 'object' && Object.keys(spec.derive).length) {
+    const doc = { derive: spec.derive, datasets: { ...store } }
+    const errors = []
+    const warnings = []
+    const overrides = new Set(Object.keys(data?.datasets || {}))
+    try {
+      applyDerives(doc, {
+        errors,
+        warnings,
+        overrides,
+        stateValues: stateValues || null,
+        axisByName: axisByName && axisByName.size ? axisByName : null,
+      })
+    }
+    catch { /* derive 失败时下游规则按 null 判定 */ }
+    Object.assign(store, doc.datasets)
+    store.__deriveStats = { errors, warnings, names: Object.keys(spec.derive) }
+  }
+  cache.set(key, store)
+  return store
+}
+
 export function evaluateDataRules(spec, data, rules) {
   const list = Array.isArray(rules) ? rules : []
-  const store = createDatasetStore(spec, data)
-  const results = list.map((rule, index) => evaluateRule(rule, store, `dataRule-${index + 1}`))
+  const axisByName = stateAxisMap(spec)
+  const defaults = defaultStateValues(spec)
+  const cache = new Map()
+  const resolveState = (when) => {
+    if (!when || typeof when !== 'object') return { ...defaults }
+    const values = { ...defaults }
+    for (const [axis, value] of Object.entries(when)) values[axis] = value
+    return values
+  }
+  const results = list.map((rule, index) => {
+    const id = String(rule?.id || `dataRule-${index + 1}`)
+    const must = rule?.must !== false
+    if (rule?.eachState === true && axisByName.size) {
+      const combos = stateCombosOf(spec, axisByName)
+      if (combos.length > 1) {
+        const stateResults = combos.map(combo => {
+          const store = buildRuleStore(spec, data, combo, axisByName, cache)
+          return { state: combo, result: evaluateRule(rule, store, id) }
+        })
+        const failed = stateResults.filter(item => !item.result.pass)
+        const detail = failed.length
+          ? `eachState ${stateResults.length} 状态中 ${failed.length} 个不通过：` + failed.slice(0, 3).map(item => `${JSON.stringify(item.state)} → ${item.result.detail}`).join('；')
+          : `eachState ${stateResults.length} 个状态全部通过`
+        return { id, must, pass: failed.length === 0, type: 'eachState', detail, states: stateResults }
+      }
+    }
+    const stateValues = rule?.when && typeof rule.when === 'object'
+      ? resolveState(rule.when)
+      : (axisByName.size ? { ...defaults } : null)
+    const store = buildRuleStore(spec, data, stateValues, axisByName, cache)
+    const result = evaluateRule(rule, store, id)
+    if (rule?.when && typeof rule.when === 'object') {
+      result.when = rule.when
+      result.detail = `[when ${JSON.stringify(rule.when)}] ${result.detail}`
+    }
+    return result
+  })
   const blocking = results.filter(row => row.must && !row.pass).map(row => row.id)
   return {
     total: results.length,

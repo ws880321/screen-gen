@@ -81,7 +81,8 @@ export class RenderCache {
   }
 
   file(key) {
-    return path.join(this.dir, `${key}.json`)
+    // 两级前缀分片，避免上万个缓存文件堆在同一个目录里拖慢写入/读取
+    return path.join(this.dir, key.slice(0, 2), `${key}.json`)
   }
 
   get(key) {
@@ -104,7 +105,9 @@ export class RenderCache {
     try {
       const entry = { v: CACHE_VERSION, ...value }
       const text = JSON.stringify(entry)
-      fs.writeFileSync(this.file(key), text, 'utf8')
+      const file = this.file(key)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, text, 'utf8')
       this.misses += 1
     }
     catch {
@@ -157,4 +160,102 @@ export function renderWithCache(cache, node, rect, ctx, renderFn) {
     badgeSeqDelta: (ctx.badgeSeq || 0) - badgeSeq,
   })
   return html
+}
+
+
+/* ---------------- 缓存目录维护（stats / prune / clean） ---------------- */
+
+function collectCacheEntries(dir) {
+  const entries = []
+  const walk = (current) => {
+    let list = []
+    try { list = fs.readdirSync(current, { withFileTypes: true }) } catch { return }
+    for (const entry of list) {
+      const abs = path.join(current, entry.name)
+      if (entry.isDirectory()) walk(abs)
+      else if (entry.isFile() && entry.name.endsWith('.json')) {
+        try {
+          const stat = fs.statSync(abs)
+          entries.push({ file: abs, bytes: stat.size, mtimeMs: stat.mtimeMs })
+        }
+        catch { /* ignore */ }
+      }
+    }
+  }
+  walk(dir)
+  return entries
+}
+
+/** 统计缓存目录条目数、体积与最老/最新时间 */
+export function cacheStats(dir) {
+  const entries = collectCacheEntries(dir)
+  let bytes = 0
+  let oldest = null
+  let newest = null
+  for (const entry of entries) {
+    bytes += entry.bytes
+    if (!oldest || entry.mtimeMs < oldest) oldest = entry.mtimeMs
+    if (!newest || entry.mtimeMs > newest) newest = entry.mtimeMs
+  }
+  return {
+    dir,
+    entries: entries.length,
+    bytes,
+    oldest: oldest ? new Date(oldest).toISOString() : null,
+    newest: newest ? new Date(newest).toISOString() : null,
+  }
+}
+
+/**
+ * 清理缓存：按全部/年龄/数量上限删除条目，保留最近使用的。
+ * @returns {{dir:string, removed:number, bytesFreed:number, kept:number, keptBytes:number, dryRun:boolean}}
+ */
+export function pruneCache(dir, options = {}) {
+  const { maxAgeDays = null, maxEntries = null, all = false, dryRun = false } = options
+  let entries = collectCacheEntries(dir)
+  const totalEntries = entries.length
+  const totalBytes = entries.reduce((sum, entry) => sum + entry.bytes, 0)
+  let removed = 0
+  let bytesFreed = 0
+  const removeSet = new Set()
+  if (all) {
+    for (const entry of entries) { removeSet.add(entry.file); bytesFreed += entry.bytes; removed += 1 }
+  }
+  else {
+    const now = Date.now()
+    if (Number.isFinite(maxAgeDays) && maxAgeDays >= 0) {
+      const cutoff = now - maxAgeDays * 24 * 60 * 60 * 1000
+      for (const entry of entries) {
+        if (entry.mtimeMs < cutoff) { removeSet.add(entry.file); bytesFreed += entry.bytes; removed += 1 }
+      }
+      entries = entries.filter(entry => !removeSet.has(entry.file))
+    }
+    if (Number.isFinite(maxEntries) && maxEntries >= 0 && entries.length > maxEntries) {
+      // mtime 新的保留，旧的删除
+      const sorted = entries.slice().sort((a, b) => b.mtimeMs - a.mtimeMs)
+      for (const entry of sorted.slice(maxEntries)) {
+        removeSet.add(entry.file); bytesFreed += entry.bytes; removed += 1
+      }
+    }
+  }
+  if (!dryRun) {
+    for (const file of removeSet) {
+      try { fs.unlinkSync(file) } catch { /* ignore */ }
+    }
+    // 清理空的分片子目录
+    try {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const sub = path.join(dir, entry.name)
+        try { if (fs.readdirSync(sub).length === 0) fs.rmdirSync(sub) } catch { /* ignore */ }
+      }
+    }
+    catch { /* ignore */ }
+  }
+  const remaining = dryRun ? null : collectCacheEntries(dir)
+  const kept = dryRun ? Math.max(0, totalEntries - removed) : remaining.length
+  const keptBytes = dryRun
+    ? Math.max(0, totalBytes - bytesFreed)
+    : remaining.reduce((sum, entry) => sum + entry.bytes, 0)
+  return { dir, removed, bytesFreed, kept, keptBytes, dryRun }
 }

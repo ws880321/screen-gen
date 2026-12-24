@@ -574,6 +574,16 @@ node scripts/bench.mjs build
 - ❌ 有源文件时不要跳过审计：`verify` 带上 `--audit-source`（粘贴的数据用落盘的 `data/source.md`）。
 - ❌ 有需求清单时不要跳过需求门禁：`check` / `render` / `verify` 带 `--requirements`；任一 must 需求未 `full` 即失败，不得只靠人工目测放行。
 - ❌ 需求文档有编号一级小节时不要合并成一张屏：先 `plan` 拆页（一节一页），确认页清单后再写 spec。
+- ✅ `plan --strict` 会把叶子章节下的编号/列表项抽成候选子需求（`intake.listItems`），并把平台配置/权限/安全/告警/非功能/模型后端等章节建议写入 `outOfScope`（`intake.suggestedOutOfScope`）；批量升级旧 spec 用 `screen-gen migrate <目录> --write`（默认 dry-run，`--check` 用于 CI）。
+- ✅ `screen-gen probe --screenshot shot.png --spec screen.json` 传入布局矩形做语境校准（主视觉暗区、组件内文字、低置信浮层框、页脚设计带裁切）；`verify --interaction` 同时覆盖 localState 页签切换/返回默认视图（结果在 `interaction.localStates`）。
+- ✅ 存量项目一条命令升级并重渲染：`screen-gen upgrade <目录> [--motion brush]`（迁移 `version`/主题/`motion`/`footerRight` → 渲染标准版 + 动画版）；CI 用 `upgrade <目录> --check`。
+- ✅ 增量缓存体积过大或变慢时：`screen-gen cache stats` 查看，`screen-gen cache prune --max-age-days 14 --max-entries 20000` 清理；批量升级用 `upgrade <目录> --jobs 4` 并行。
+- ✅ `screen-gen synth <screen.json> --out data.json`（或 `screen-gen data synth`）按 `bind` 路径（含 `{轴名}` 展开）与组件 demo 模板生成确定性 `data.json`，跳过 `derive` 产物；`verify --interaction` 用 CDP 逐个点击顶栏 segment 选项校验 hash/选中态/渲染面/console。
+- ✅ `verify --rendered` 用 CDP 打开真实产物，将 `visibleText` 与渲染 DOM 可见文本比对，并检查滚动溢出/canvas/console 错误（隐藏组件不能靠 spec 字段通过）；`verify --probe` 自动截图并复用版式语境校准跑视觉探针，输出 `probe`（P0 项阻断）；`dataRules` 支持引用 `derive` 结果，并支持 `when: { 轴: 值 }` 与 `eachState: true` 状态维度。
+- ✅ 显式布局尺寸/容量/主次比告警可用 `screen-gen fit <spec> --write` 自动拟合权重（按 `checkRects` 诊断迭代调整，`--min-only` 只按最小尺寸拟合）；`check --fit` 会输出 `fitSuggestion`；交付视探针 `evaluateVisualDelivery` 会传入布局矩形，忽略主视觉统一暗区与组件容器内文字误报。
+- ✅ `screen-gen gallery <案例根目录>` 从 manifest 或目录扫描生成离线总览页（搜索/主题/布局/告警筛选 + 标准版 / 动画版入口 + 懒加载预览）；`verify --motion` 会额外写出并静态校验 `index.motion.html`；`check --json` 的 `diagnostics` 统一包含 errors/warnings/infos 与 `level:"rect"` 尺寸问题。
+- ✅ 检查作用域：`component / textExact / widgetField / series / columns / visibleText` 可写 `page`、`when: { 轴: 值 }` 限定到具体页面/状态；`visibleText` 只认组件可见字段与绑定展示数据，不认 datasets 元信息，防止关键词凑检查。
+- ✅ 页面专属筛选轴写 `state.axes.<name>.appliesTo: { page: ["p2"] }`：非适用页面固定为默认值，不参与状态笛卡尔积。
 - ❌ 不在产物或 spec 里写 API Key / Token / 密码。
 - ❌ 不手写地图下钻 / 底图切换逻辑：用 `state` 的 `drill` 轴 + `fromGeo`，由渲染器接管。
 - ✅ 地图内置 33 份省级地市边界，支持省 → 市二级下钻；台湾暂无地市边界，直辖市第二级是区。

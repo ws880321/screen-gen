@@ -27,7 +27,7 @@ const FORBIDDEN_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
 const AXIS_CONTROLS = new Set(['segment', 'drill', 'chart'])
 const AXIS_KEYS = new Set([
   'control', 'label', 'default', 'backLabel', 'options',
-  'parent', 'fromGeo', 'provinces', 'cities', 'allKey', 'resetDrill', 'nav', 'tabsStyle',
+  'parent', 'fromGeo', 'provinces', 'cities', 'allKey', 'resetDrill', 'nav', 'tabsStyle', 'appliesTo',
 ])
 const OVERRIDE_KEYS = new Set([
   'value', 'label', 'theme', 'fx', 'title', 'subtitle', 'footer', 'footerRight',
@@ -62,15 +62,55 @@ export function defaultValues(axes) {
  * 普通轴做笛卡尔积；带 parent 的轴按父值查 optionsByParent（树状展开），
  * 不再和父轴做全量积。例如「省 → 市」只生成 全国+全部、省A+全部、省A+市1……
  */
+/** 轴当前是否适用于该组合：appliesTo: { page: ["p2"] } 表示仅在 page=p2 时展开选项 */
+export function axisAppliesToCombo(axis, combo) {
+  if (!axis?.appliesTo || !Object.keys(axis.appliesTo).length) return true
+  for (const [dep, allowed] of Object.entries(axis.appliesTo)) {
+    const current = combo ? combo[dep] : undefined
+    if (current === undefined) return false
+    if (!allowed.map(stateValueKey).includes(stateValueKey(current))) return false
+  }
+  return true
+}
+
+function orderAxesForCombos(axes) {
+  const base = axes.slice().sort((a, b) => (a.depth || 0) - (b.depth || 0))
+  const byName = new Map(base.map(axis => [axis.name, axis]))
+  const out = []
+  const placed = new Set()
+  while (out.length < base.length) {
+    let progressed = false
+    for (const axis of base) {
+      if (placed.has(axis.name)) continue
+      const deps = []
+      if (axis.parent && byName.has(axis.parent)) deps.push(axis.parent)
+      for (const dep of Object.keys(axis.appliesTo || {})) if (byName.has(dep)) deps.push(dep)
+      if (deps.every(dep => placed.has(dep))) {
+        out.push(axis)
+        placed.add(axis.name)
+        progressed = true
+      }
+    }
+    if (!progressed) {
+      // 循环 appliesTo 依赖：保持声明顺序补齐，剩余轴在 buildCombos 中按默认值处理
+      for (const axis of base) if (!placed.has(axis.name)) { out.push(axis); placed.add(axis.name) }
+    }
+  }
+  return out
+}
+
 export function buildCombos(axes) {
   let combos = [{}]
-  const ordered = axes.slice().sort((a, b) => (a.depth || 0) - (b.depth || 0))
+  const ordered = orderAxesForCombos(axes)
   for (const axis of ordered) {
     const next = []
+    const defaultOption = axis.options.find(option => stateValueKey(option.value) === stateValueKey(axis.default)) || axis.options[0]
     for (const combo of combos) {
-      const list = axis.parent
-        ? axis.optionsByParent?.get(stateValueKey(combo[axis.parent])) || []
-        : axis.options
+      const active = axisAppliesToCombo(axis, combo)
+      let list
+      if (!active) list = defaultOption ? [defaultOption] : []
+      else if (axis.parent) list = axis.optionsByParent?.get(stateValueKey(combo[axis.parent])) || []
+      else list = axis.options
       for (const option of list) {
         next.push({ ...combo, [axis.name]: option.value })
       }
@@ -78,6 +118,32 @@ export function buildCombos(axes) {
     combos = next
   }
   return combos
+}
+
+function normalizeAppliesTo(raw, axisName, errors) {
+  if (raw === undefined || raw === null) return null
+  if (!isPlainObject(raw)) {
+    errors.push(`state.axes.${axisName}.appliesTo 必须是对象：{ 依赖轴: 取值 | [取值...] }`)
+    return null
+  }
+  const out = {}
+  for (const [dep, value] of Object.entries(raw)) {
+    if (FORBIDDEN_NAMES.has(dep)) {
+      errors.push(`state.axes.${axisName}.appliesTo 的依赖轴 "${dep}" 不合法`)
+      continue
+    }
+    if (dep === axisName) {
+      errors.push(`state.axes.${axisName}.appliesTo 不能引用自身`)
+      continue
+    }
+    const list = Array.isArray(value) ? value : [value]
+    if (!list.length || list.some(item => item === null || item === undefined || (typeof item !== 'string' && typeof item !== 'number' && typeof item !== 'boolean'))) {
+      errors.push(`state.axes.${axisName}.appliesTo.${dep} 必须是取值或取值数组`)
+      continue
+    }
+    out[dep] = list.map(stateValueKey)
+  }
+  return Object.keys(out).length ? out : null
 }
 
 function normalizeOption(raw, axisName, index, errors, i18n = null) {
@@ -392,6 +458,7 @@ export function analyzeState(spec) {
       default: axisRaw.default,
       backLabel: axisBackLabel || (parent ? '返回省级' : '返回全国'),
       resetDrill: axisRaw.resetDrill !== false,
+      appliesTo: normalizeAppliesTo(axisRaw.appliesTo, name, errors),
       options: [],
       explicitOptions: false,
       depth: 0,
@@ -529,6 +596,23 @@ export function analyzeState(spec) {
       fallback = pool[0]?.value
     }
     axis.default = fallback
+  }
+
+  // appliesTo 引用的轴与取值必须存在（按 stateValueKey 归一）
+  for (const axis of axes) {
+    if (!axis.appliesTo) continue
+    for (const [dep, values] of Object.entries(axis.appliesTo)) {
+      const target = axisByName.get(dep)
+      if (!target) {
+        errors.push(`state.axes.${axis.name}.appliesTo 引用了不存在的轴 "${dep}"`)
+        continue
+      }
+      const available = new Set((target.options || []).map(option => stateValueKey(option.value)))
+      const unknown = values.filter(value => !available.has(String(value)))
+      if (unknown.length) {
+        errors.push(`state.axes.${axis.name}.appliesTo.${dep} 的值 "${unknown.join(', ')}" 不在轴 "${dep}" 的选项里`)
+      }
+    }
   }
 
   const drillAxes = axes.filter(axis => axis.control === 'drill')
@@ -759,7 +843,7 @@ function applyOverride(doc, override, label) {
   // 整块换布局：先换 layout，再在「换完之后的组件集」上应用 widgets 补丁，
   // 否则目标系统独有的组件补丁会落空
   if (isPlainObject(override.layout)) {
-    doc.layout = JSON.parse(JSON.stringify(override.layout))
+    doc.layout = typeof structuredClone === 'function' ? structuredClone(override.layout) : JSON.parse(JSON.stringify(override.layout))
   }
   if (override.widgets) {
     const widgetsById = new Map(flattenWidgets(doc.layout).map(widget => [widget.id, widget]))
@@ -826,7 +910,7 @@ function interpolateStateText(doc, analysis, values) {
 }
 
 export function resolveStateDoc(spec, analysis, values) {
-  const doc = JSON.parse(JSON.stringify(spec))
+  const doc = typeof structuredClone === 'function' ? structuredClone(spec) : JSON.parse(JSON.stringify(spec))
   for (const axis of analysis.axes) {
     const option = axis.options.find(o => stateValueKey(o.value) === stateValueKey(values[axis.name]))
     if (option) applyOverride(doc, option, `轴 ${axis.name}`)

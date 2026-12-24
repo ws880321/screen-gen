@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`d8f63bff71f0ebfdbeea3b1c0d661a2df6c4f1bb7e86d71ca82e5084e32a3a47`
+> DSL 版本：`1.0` · schema sha256：`37986fbd0c2f6c6db34a205b32a7c4d899f33a5483c17a95375a3a8bc21f9b3a`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -965,6 +965,7 @@
 | `cities` | 否 | array<`string`> \| `object` | 子级地市白名单：数组对全部省生效，对象按省名分别指定；用于避免全省地市全部展开 |
 | `options` | 是 | array<`string` \| `number` \| `stateOption`> |  |
 | `resetDrill` | 否 | `boolean` | 切换该 segment 轴时是否把 drill 轴复位到聚合态；默认 true |
+| `appliesTo` | 否 | `object` | 轴作用域：{ 依赖轴: 取值 \| [取值...] }，仅在依赖轴命中时展开该轴选项；未命中时固定为 default，避免跨页筛选轴做无效笛卡尔积 |
 
 ### state.axes.<name>.options[] 对象形式
 

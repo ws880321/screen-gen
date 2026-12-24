@@ -1445,6 +1445,32 @@
         "resetDrill": {
           "type": "boolean",
           "description": "切换该 segment 轴时是否把 drill 轴复位到聚合态；默认 true"
+        },
+        "appliesTo": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "description": "轴作用域：{ 依赖轴: 取值 | [取值...] }，仅在依赖轴命中时展开该轴选项；未命中时固定为 default，避免跨页筛选轴做无效笛卡尔积"
         }
       },
       "additionalProperties": false

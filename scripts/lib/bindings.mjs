@@ -189,7 +189,10 @@ function followDrillPath(path, node, datasets, stateValues, axisByName) {
  * @returns {{doc: object, errors: string[], applied: Array<{id?:string, field:string, path:string}>, bound: object[]}}
  */
 export function resolveBindings(input, options = {}) {
-  const doc = JSON.parse(JSON.stringify(input))
+  // skipClone：调用方（prepareDoc）刚创建并独占的 doc 可直接原地解析，避免每个状态重复深拷贝
+  const doc = options.skipClone
+    ? input
+    : (typeof structuredClone === 'function' ? structuredClone(input) : JSON.parse(JSON.stringify(input)))
   const errors = []
   const applied = []
   const bound = []
@@ -550,7 +553,10 @@ function applyFilterAxes(doc) {
 }
 
 export function prepareDoc(spec, data = null, options = {}) {
-  const doc = applyLayoutProfile(JSON.parse(JSON.stringify(spec)))
+  // skipClone：spec 是由调用方刚深拷贝出来的私有状态文档（buildStateDocs），无需再克隆一份
+  const doc = applyLayoutProfile(options.skipClone
+    ? spec
+    : (typeof structuredClone === 'function' ? structuredClone(spec) : JSON.parse(JSON.stringify(spec))))
   const errors = []
   const warnings = []
   const datasets = extractDatasets(data)
@@ -623,6 +629,7 @@ export function prepareDoc(spec, data = null, options = {}) {
   const bound = resolveBindings(doc, {
     stateValues: options.stateValues,
     axisByName: options.axisByName,
+    skipClone: true,
   })
   return {
     doc: bound.doc,

@@ -91,7 +91,7 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 
 `plan 需求.md --strict --scaffold --out docs/plan` 会确定性抽取并输出：
 
-- `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单、筛选轴（`stateAxes`）、未列选项的筛选维度提示（`filterHints`）与待确认问题；筛选轴只识别原文明确列出的枚举（时间范围仅含今日/本月/本季/本年、按时间（白天/夜间）切换、支持切换年度/季度/月度等），不猜测业务枚举；
+- `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单、筛选轴（`stateAxes`）、未列选项的筛选维度提示（`filterHints`）、叶子章节的编号/列表项（`listItems`）、平台/后端/管控章节的排除建议（`suggestedOutOfScope`）与待确认问题；筛选轴只识别原文明确列出的枚举（时间范围仅含今日/本月/本季/本年、按时间（白天/夜间）切换、支持切换年度/季度/月度等），不猜测业务枚举；
 - `requirements.json`：按叶子章节生成的草稿，带来源引用与**建议检查项**（component / interaction / state 等，可在 `suggested` 标记中识别，需人工核对）；
 - `coverage.md` / `assumptions.md` / `open-questions.md`；
 - `screen.draft.json`（仅 `--scaffold`）：按页面与模块关键词生成的结构合法草稿，支持多页 `state.axes.page`、全屏地图 stage 布局、KPI/地图/趋势/表格/进度/状态等推断；显式筛选轴会自动并入 `state.axes`（默认状态组合预算 ≤64，带省分下钻 128，超出的轴写进 footer 提示）；**不包含真实数据与业务口径，不能直接当最终交付**。
@@ -107,7 +107,8 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 | type | 必填字段 | 判定 |
 |---|---|---|
 | `component` | 可选 `types` / `titleAny` / `kinds` / `min` | 匹配组件数 ≥ `min`（默认 1）；不写选择器时命中所有组件 |
-| `text` / `field` | `terms` 或 `keywords`；可选 `mode` | 子串匹配结果文档；`mode:"all"`（默认）要求全部命中，`"any"` 命中一个即可 |
+| `text` / `field` | `terms` 或 `keywords`；可选 `mode` | 子串匹配结果文档；`mode:"all"`（默认）要求全部命中，`"any"` 命中一个即可。命中仅出现在 datasets/元信息而从未进入可见组件时，门禁 lint 会提示（不阻断） |
+| `visibleText` | `terms` 或 `keywords`；可选 `mode`、`widgetId` / `titleAny` / `types`、`page` / `when` / `state` | 只匹配组件**可见字段**（标题、标签、图例系列名、表格列/行、地图 tooltip 字段等）与 `bind` 解析后的展示数据，不扫描 datasets 元信息；用于防止关键词填充绕过需求门禁 |
 | `textExact` | `widgetId`（或 `id`）+ `text`（或 `value`） | 指定字段（默认 `title`）经 NFKC + 去空白后精确相等 |
 | `slot` | `slot`；可选 `types` / `min` | 按组件 `slot`（或平台形态的 `option.slot`）匹配数量 ≥ `min` |
 | `boundTitle` | `widgetId` + `axis` | 标题含 `{axis}`，或该轴每个 option 的 `widgets.<widgetId>.title` 都非空（`null` 不算） |
@@ -124,8 +125,10 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 | `relation` | `left` + `op`（`>=`/`>`/`<=`/`<`/`==`/`!=`）+ `right`；可选 `tolerance` | 跨数据集/组件字段勾稽；操作数可写路径字符串、字面量，或 `{ path, field?, sum?:true }` / `{ widgetId, path, field?, sum?:true }`（如模型占比合计 `== 100`、月峰值 `>=` 日峰值） |
 
 - `partial` / `none` 都不通过；需求 `mode:"any"` 时任一 check 通过即 `full`，默认 `"all"` 要求全部通过。
+- **作用域**：`component` / `textExact` / `widgetField` / `series` / `columns` / `visibleText` 支持 `page`、`when: { 轴: 值 }`、`state: { 轴: 值 }`，只在对应状态布局与 options.widgets 覆盖后的组件集合中匹配；跨页需求可分别断言每页内容。
 - `source-prd`：`check/verify/deliver --requirements ... --source-prd prd.md` 额外校验源 PRD 的叶子编号章节覆盖率（必须 100% 映射或在 `outOfScope` 说明）；缺章节会进入 `blocking`（`section:<id>`）。
 - `dataRules`：顶层规则用安全表达式校验数据勾稽，例如 `{ "id": "D-share", "expr": "sum(\"models-employee-month\", \"sharePct\")", "equals": 100, "tolerance": 0.5 }`；失败以 `rule:<id>` 阻断。
+- `dataRules` 现在会先计算 `derive` 结果再求值，可引用派生数据集路径；规则可写 `when: { period: "month" }` 在指定状态上下文求值（derive 的 `{轴名}` 过滤同步生效），或写 `eachState: true` 要求所有状态组合都满足（结果 `states` 记录逐状态明细）。
 - 组件 `component` / `series` / `columns` 检查会读取状态轴 option 与 scene 的 `widgets` 标题/列覆盖。
 - `text` / `field` 在给了 `--data` 时会同时搜索数据文件内容；screen-score 只搜索结果文档，这是本实现的扩展。
 - 组件池比 screen-score 宽：会摊平 `stage` / `orbit`，并扫描状态 option/scene 布局与顶层 `widgets`；暂不支持平台的 `--screen` / `components` 输入形态。

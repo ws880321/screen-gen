@@ -853,7 +853,7 @@ function main() {
   let deliveryDiff = null
   if (opts.gate || opts.baseline || opts.diffDir) {
     const shotFile = screenshot?.ok ? screenshot.file : (opts.screenshot ? path.resolve(opts.screenshot) : path.join(outDir, 'screen.png'))
-    const visual = evaluateVisualDelivery(shotFile)
+    const visual = evaluateVisualDelivery(shotFile, { doc: renderResult.doc || spec })
     if (opts.baseline) {
       const baseDir = path.resolve(opts.baseline)
       baseline = compareBaseline(baseDir, shotFile)

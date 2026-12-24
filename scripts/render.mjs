@@ -1859,6 +1859,7 @@ function renderStatefulHtml(spec, options, state) {
       parent: axis.parent || null,
       allKey: axis.allKey === undefined ? null : axis.allKey,
       resetDrill: axis.resetDrill !== false,
+      appliesTo: axis.appliesTo || null,
       values: axis.options.map(option => option.value),
       labels: Object.fromEntries(axis.options.map(option => [String(option.value), option.label])),
       // 图表点击给的是类目名（label），需要反查到轴取值

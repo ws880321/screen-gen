@@ -31,6 +31,11 @@ const SCRIPTS = {
   derive: 'scripts/derive.mjs',
   regen: 'scripts/regen.mjs',
   'case-index': 'scripts/case-index.mjs',
+  migrate: 'scripts/migrate.mjs',
+  synth: 'scripts/synth.mjs',
+  upgrade: 'scripts/upgrade.mjs',
+  cache: 'scripts/cache.mjs',
+  gallery: 'scripts/gallery.mjs',
   interact: 'scripts/interact.mjs',
   scaffold: 'scripts/scaffold.mjs',
   deliver: 'scripts/deliver.mjs',
@@ -60,24 +65,29 @@ function usage() {
   screen-gen lint <screen.json> [--data data.json] [--json]
   screen-gen edit <screen.json> --set <path>=<value> [--unset <path>] [--dry-run]
   screen-gen diff <old.json> <new.json> [--json]
-  screen-gen fit <screen.json> [--out fitted.json] [--write]
+  screen-gen fit <screen.json> [--out fitted.json] [--write] [--min-only] [--json]
   screen-gen derive <screen.json> --data data.json [--out derive.json] [--apply]
   screen-gen interact <screen.json> [--out spec.json] [--write]
   screen-gen scaffold <需求.md> --out screen.json [--page-level N]
   screen-gen regen <源目录> --out <新目录> [--only id1,id2]   # 批量再生成，不覆盖源目录
   screen-gen case-index scan <caseRoot> [--json]
   screen-gen case-index annotate <overview.html> --root <caseRoot> [--write|--check]
+  screen-gen migrate <screen.json|目录...> [--motion brush|scan|fade|auto] [--no-motion] [--write] [--check] [--json]
+  screen-gen gallery <案例根目录> [--out <overview.html>] [--title <标题>] [--json]
   screen-gen deliver <screen.json> --out dist [--data data.json] [--gzip] [--pages] [--zip] [--check] [--json]
   screen-gen dev <screen.json> [--out dist] [--port 8080]
   screen-gen brief brief.json --out screen.json --requirements requirements.json --check
   screen-gen data <file> [--out data.json] [--table N] [--format json|csv|markdown|xlsx]
-  screen-gen check <screen.json> [--data data.json] [--requirements requirements.json]
+  screen-gen synth <screen.json> [--out data.json] [--no-vary] [--json]
+  screen-gen upgrade <screen.json|目录...> [--motion brush|scan|fade|auto] [--no-motion] [--no-render] [--check] [--json]
+  screen-gen cache stats|prune|clean [--dir .screen-cache] [--max-age-days 14] [--max-entries 20000] [--dry-run] [--json]
+  screen-gen check <screen.json> [--data data.json] [--requirements requirements.json] [--fit]
   screen-gen audit <screen.json|data.json> --source <原始数据文件> [--data data.json]
   screen-gen render <screen.json> [--out dist] [--data data.json] [--requirements requirements.json] [--audit-source data.md] [--vue] [--motion] [--cdn|--assets shared] [--json]
   screen-gen render --showcase [--out dist/showcase]
   screen-gen showcase [dir] [--out <dir>] [--json]
-  screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--json]
-  screen-gen probe --screenshot <shot.png> [--out probe.json] [--json] [--p0]
+  screen-gen verify <screen.json> [--data data.json] [--requirements requirements.json] [--screenshot] [--motion] [--probe] [--rendered] [--interaction] [--json]
+  screen-gen probe --screenshot <shot.png> [--spec screen.json] [--out probe.json] [--json] [--p0]
   screen-gen serve <dir> [--port 8080]
   screen-gen serve <screen.json> --out dist --live [--source <url|file|api>] [--interval 60]
   screen-gen live <screen.json> [--out dist] [--source <url|file|api>] [--interval 60] [--port 8080] [--once]
@@ -208,6 +218,11 @@ function main() {
   if (cmd === 'render' && rest.includes('--showcase')) {
     const args = rest.filter(arg => arg !== '--showcase')
     const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/showcase.mjs'), ...args], { stdio: 'inherit' })
+    process.exit(result.status ?? 1)
+  }
+
+  if (cmd === 'data' && rest[0] === 'synth') {
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/synth.mjs'), ...rest.slice(1)], { stdio: 'inherit' })
     process.exit(result.status ?? 1)
   }
 

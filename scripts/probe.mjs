@@ -2,7 +2,7 @@
 /**
  * 截图视觉探针 CLI。
  *
- *   node scripts/probe.mjs --screenshot shot.png [--out probe.json] [--json]
+ *   node scripts/probe.mjs --screenshot shot.png [--spec screen.json] [--out probe.json] [--json]
  *   node scripts/probe.mjs shot.png --out probe.json
  *   node scripts/probe.mjs --out dir/probe.json   # 输出便于 worker/bench 读取
  *   --p0   存在 P0 问题时退出码 1
@@ -12,17 +12,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { probeFile } from './lib/probe.mjs'
+import { resolveDocLayout } from './lib/layout.mjs'
 
 function parseArgs(argv) {
-  const opts = { screenshot: null, out: null, json: false, p0: false }
+  const opts = { screenshot: null, out: null, json: false, p0: false, spec: null }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--screenshot' || arg === '-s') opts.screenshot = argv[++i]
     else if (arg === '--out' || arg === '-o') opts.out = argv[++i]
+    else if (arg === '--spec' || arg === '-c') opts.spec = argv[++i]
     else if (arg === '--json') opts.json = true
     else if (arg === '--p0') opts.p0 = true
     else if (arg === '-h' || arg === '--help') {
-      console.log('用法：node scripts/probe.mjs --screenshot <png> [--out probe.json] [--json] [--p0]')
+      console.log('用法：node scripts/probe.mjs --screenshot <png> [--spec screen.json] [--out probe.json] [--json] [--p0]')
       process.exit(0)
     }
     else if (!arg.startsWith('-')) opts.screenshot = arg
@@ -37,12 +39,26 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.screenshot) {
-    console.error('用法：node scripts/probe.mjs --screenshot <png> [--out probe.json] [--json] [--p0]')
+    console.error('用法：node scripts/probe.mjs --screenshot <png> [--spec screen.json] [--out probe.json] [--json] [--p0]')
     process.exit(2)
   }
   let result
   try {
-    result = probeFile(path.resolve(opts.screenshot))
+    let probeOptions = {}
+    if (opts.spec) {
+      const spec = JSON.parse(fs.readFileSync(path.resolve(opts.spec), 'utf8'))
+      if (spec?.layout && typeof spec.layout === 'object') {
+        try {
+          probeOptions = {
+            layoutRects: resolveDocLayout(spec).map(({ node, rect }) => ({
+              id: node.id, type: node.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, bare: node.bare,
+            })),
+          }
+        }
+        catch { probeOptions = {} }
+      }
+    }
+    result = probeFile(path.resolve(opts.screenshot), probeOptions)
   }
   catch (e) {
     console.error(`视觉探针失败：${e.message}`)

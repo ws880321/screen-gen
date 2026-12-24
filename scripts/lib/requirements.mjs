@@ -17,7 +17,7 @@ import { createDatasetStore, evaluateDataRules, resolveDataPath, sumValue } from
 import { drillLinkage } from './state-linkage.mjs'
 import { evaluateSourceCoverage, formatSourceCoverageMarkdown } from './prd-source.mjs'
 
-export const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'slot', 'boundTitle', 'source', 'state', 'manual', 'page', 'layout', 'interaction', 'series', 'columns', 'rule', 'widgetField', 'relation']
+export const CHECK_TYPES = ['component', 'field', 'text', 'textExact', 'visibleText', 'slot', 'boundTitle', 'source', 'state', 'manual', 'page', 'layout', 'interaction', 'series', 'columns', 'rule', 'widgetField', 'relation']
 
 export function loadRequirements(file) {
   try {
@@ -58,6 +58,177 @@ function collectWidgets(rawSpec) {
   }
   for (const scene of spec?.state?.scenes || []) add(scene.layout)
   return out
+}
+
+/* ---------------- 可见文本 / 状态作用域检查 ---------------- */
+
+const VISIBLE_SKIP_KEYS = new Set([
+  'type', 'id', 'kind', 'weight', 'rect', 'slot', 'panel', 'hidden', 'chrome', 'decor',
+  'surface', 'frame', 'density', 'countUp', 'drill', 'rowDrill', 'stateAxis', 'bind', 'layout',
+  'align', 'tone', 'deltaGood', 'deltaTone', 'color', 'sortable', 'scroll', 'export', 'rowHeight',
+  'pageSize', 'axis', 'field', 'key', 'op', 'source', 'format', 'min', 'max', 'x', 'y', 'w', 'h', 'z',
+  'width', 'height', 'minSize', 'maxSize', 'gap', 'left', 'top', 'right', 'bottom', 'lng', 'lat',
+  'triggers', 'valueField', 'labelField', 'nameField', 'icon', 'iconVariant', 'pulseColor', 'mapSkin',
+  'threshold', 'thresholds', 'rules', 'lines', 'grid', 'axisLabel', 'axisLine', 'splitLine', 'animation',
+  'stagger', 'duration', 'delay', 'fx', 'idField', 'order', 'theme', 'style', 'className',
+])
+
+function scopeValuesForCheck(spec, check = {}) {
+  const axes = spec?.state?.axes || {}
+  const values = {}
+  for (const [name, cfg] of Object.entries(axes)) {
+    if (cfg && cfg.default !== undefined) values[name] = cfg.default
+    else if (Array.isArray(cfg?.options) && cfg.options.length) {
+      const first = cfg.options[0]
+      values[name] = first && typeof first === 'object' ? first.value : first
+    }
+  }
+  if (check.page !== undefined && axes.page) values.page = check.page
+  if (check.state && typeof check.state === 'object') Object.assign(values, check.state)
+  if (check.when && typeof check.when === 'object') Object.assign(values, check.when)
+  return values
+}
+
+function optionValueKey(option) {
+  if (option && typeof option === 'object') return String(option.value)
+  return String(option)
+}
+
+function findAxisOption(cfg, value) {
+  if (!cfg || !Array.isArray(cfg.options)) return null
+  return cfg.options.find(option => optionValueKey(option) === String(value)) || null
+}
+
+/** 按 check.when / check.page / check.state 取对应状态布局与覆盖后的组件（未指定作用域时返回全局组件池） */
+function scopedWidgets(ctx, check = {}) {
+  const hasScope = check.page !== undefined || check.when !== undefined || check.state !== undefined
+  if (!hasScope) return ctx.widgets
+  const spec = ctx.spec || {}
+  const values = scopeValuesForCheck(spec, check)
+  const axes = spec?.state?.axes || {}
+  let layout = spec?.layout || null
+  const patches = []
+  for (const [axisName, cfg] of Object.entries(axes)) {
+    const option = findAxisOption(cfg, values[axisName])
+    if (!option || typeof option !== 'object') continue
+    if (option.layout && typeof option.layout === 'object') layout = option.layout
+    if (option.widgets && typeof option.widgets === 'object') patches.push(option.widgets)
+  }
+  let list = layout ? flattenWidgets(layout).slice() : []
+  for (const patchMap of patches) {
+    list = list.map(widget => {
+      if (!widget || !widget.id) return widget
+      const patch = patchMap[widget.id]
+      return patch && typeof patch === 'object' ? { ...widget, ...patch } : widget
+    })
+  }
+  return list
+}
+
+function interpolateBindPath(pathValue, values) {
+  if (typeof pathValue !== 'string') return null
+  let missing = false
+  const out = pathValue.replace(/\{([^{}]+)\}/g, (match, axis) => {
+    if (values && Object.prototype.hasOwnProperty.call(values, axis)) return String(values[axis])
+    missing = true
+    return match
+  })
+  return missing ? null : out
+}
+
+function resolveBoundValue(bind, field, store, values) {
+  if (!bind) return undefined
+  if (typeof bind === 'string') {
+    if (field !== undefined) return undefined
+    const interpolated = interpolateBindPath(bind, values)
+    if (!interpolated) return undefined
+    return resolveDataPath(store, interpolated)
+  }
+  if (typeof bind === 'object' && typeof bind[field] === 'string') {
+    const interpolated = interpolateBindPath(bind[field], values)
+    if (!interpolated) return undefined
+    return resolveDataPath(store, interpolated)
+  }
+  return undefined
+}
+
+function collectVisibleStrings(value, out, depth = 0) {
+  if (depth > 10 || value === null || value === undefined) return
+  if (typeof value === 'string') { if (value) out.push(value); return }
+  if (typeof value === 'number') { if (Number.isFinite(value)) out.push(String(value)); return }
+  if (typeof value === 'boolean') return
+  if (Array.isArray(value)) {
+    for (const item of value) collectVisibleStrings(item, out, depth + 1)
+    return
+  }
+  if (typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (VISIBLE_SKIP_KEYS.has(key)) continue
+      if (key === 'bind') continue
+      collectVisibleStrings(item, out, depth + 1)
+    }
+  }
+}
+
+function widgetVisibleStrings(widget, store, values, out) {
+  if (!widget || typeof widget !== 'object') return
+  for (const [key, value] of Object.entries(widget)) {
+    if (key === 'bind' || VISIBLE_SKIP_KEYS.has(key)) continue
+    collectVisibleStrings(value, out)
+  }
+  if (widget.bind) {
+    const fields = typeof widget.bind === 'string'
+      ? ['*']
+      : (widget.bind && typeof widget.bind === 'object' ? Object.keys(widget.bind) : [])
+    for (const field of fields) {
+      const resolved = resolveBoundValue(widget.bind, field === '*' ? undefined : field, store, values)
+      if (resolved !== undefined) collectVisibleStrings(resolved, out)
+    }
+  }
+}
+
+function staticChromeVisibleStrings(spec, values, out) {
+  if (!spec) return
+  collectVisibleStrings(spec.title, out)
+  collectVisibleStrings(spec.subtitle, out)
+  collectVisibleStrings(spec.hud, out)
+  collectVisibleStrings(spec.footer, out)
+  collectVisibleStrings(spec.footerRight, out)
+  collectVisibleStrings(spec.dataStatus, out)
+  for (const [axisName, cfg] of Object.entries(spec.state?.axes || {})) {
+    collectVisibleStrings(cfg?.label, out)
+    for (const option of cfg?.options || []) {
+      if (option && typeof option === 'object') collectVisibleStrings(option.label, out)
+      else collectVisibleStrings(option, out)
+    }
+    void axisName
+  }
+  void values
+}
+
+function visibleHaystack(ctx, check = {}, widgetsArg = null) {
+  const spec = ctx.spec || {}
+  const values = scopeValuesForCheck(spec, check)
+  const store = ctx.store || {}
+  const widgets = widgetsArg || scopedWidgets(ctx, check)
+  const selector = check.widgetId || check.id || (check.titleAny?.length) || (check.types?.length)
+  let targetWidgets = widgets
+  if (selector) {
+    const types = check.types || []
+    const titleTerms = check.titleAny || []
+    const id = check.widgetId || check.id
+    targetWidgets = widgets.filter(widget => {
+      if (!widget) return false
+      if (id && widget.id !== id) return false
+      if (types.length && !types.includes(widget.type)) return false
+      if (titleTerms.length && !titleTerms.some(term => String(widget.title || '').includes(String(term)))) return false
+      return true
+    })
+  }
+  const out = []
+  if (!selector) staticChromeVisibleStrings(spec, values, out)
+  for (const widget of targetWidgets) widgetVisibleStrings(widget, store, values, out)
+  return out.join('\n')
 }
 
 function normalizeText(value) {
@@ -110,7 +281,7 @@ export function lintRequirements(requirements) {
         const selectors = (check.types?.length || 0) + (check.titleAny?.length || 0) + (check.kinds?.length || 0)
         if (!selectors) warnings.push(`${label}: checks[${j}] component 未指定 types/titleAny/kinds，会命中所有组件`)
       }
-      else if (type === 'field' || type === 'text') {
+      else if (type === 'field' || type === 'text' || type === 'visibleText') {
         const terms = check.terms || check.keywords || []
         if (!Array.isArray(terms) || !terms.length) {
           warnings.push(`${label}: checks[${j}] ${type} 缺少 terms，无法判定`)
@@ -279,13 +450,14 @@ function matchComponent(check, widgets, spec) {
 
 function runCheck(check, ctx) {
   const type = check.type || 'text'
+  const scopedWidgetsList = () => scopedWidgets(ctx, check)
 
   if (type === 'manual') {
     return { pass: false, detail: '需人工确认（不自动判为完全覆盖）' }
   }
 
   if (type === 'component') {
-    return matchComponent(check, ctx.widgets, ctx.spec)
+    return matchComponent(check, scopedWidgetsList(), ctx.spec)
   }
 
   if (type === 'field' || type === 'text') {
@@ -302,9 +474,24 @@ function runCheck(check, ctx) {
     }
   }
 
+  if (type === 'visibleText') {
+    const terms = (check.terms || check.keywords || []).map(String)
+    const mode = check.mode || 'all'
+    const haystack = visibleHaystack(ctx, check, scopedWidgetsList())
+    const hits = terms.filter(term => haystack.includes(term))
+    const pass = mode === 'any'
+      ? hits.length > 0
+      : terms.length > 0 && hits.length === terms.length
+    const missing = terms.filter(term => !hits.includes(term))
+    return {
+      pass,
+      detail: `可见文本命中 ${hits.length ? hits.join('、') : '无'}；缺失 ${missing.length ? missing.join('、') : '无'}（仅匹配组件可见字段与已绑定的展示数据）`,
+    }
+  }
+
   if (type === 'textExact') {
     const target = check.widgetId || check.id
-    const widget = target ? ctx.widgets.find(w => w.id === target) : null
+    const widget = target ? scopedWidgetsList().find(w => w.id === target) : null
     if (!widget) return { pass: false, detail: `找不到组件 ${target || '（未指定 widgetId）'}` }
     // 与 screen-score 一致：显式写 text:null 不算回退到 value
     const expected = Object.prototype.hasOwnProperty.call(check, 'text') ? check.text : check.value
@@ -314,7 +501,7 @@ function runCheck(check, ctx) {
   }
 
   if (type === 'widgetField') {
-    const widget = findWidget(ctx.widgets, check, check.types || [])
+    const widget = findWidget(scopedWidgetsList(), check, check.types || [])
     if (!widget) return { pass: false, detail: `找不到组件 ${check.widgetId || (check.titleAny || []).join('/') || check.title || ''}` }
     const path = String(check.path || check.field || 'title')
     const actual = resolveDataPath({ root: widget }, path === '' ? 'root' : `root.${path}`)
@@ -572,7 +759,7 @@ function runCheck(check, ctx) {
   }
 
   if (type === 'series') {
-    const widget = findWidget(ctx.widgets, check, ['chart'])
+    const widget = findWidget(scopedWidgetsList(), check, ['chart'])
     if (!widget) return { pass: false, detail: `找不到图表组件 ${check.widgetId || (check.titleAny || []).join('/') || ''}` }
     const expected = check.series || check.names || []
     const min = Number(check.min) || 0
@@ -606,7 +793,7 @@ function runCheck(check, ctx) {
   }
 
   if (type === 'columns') {
-    const widget = findWidget(ctx.widgets, check, ['table'])
+    const widget = findWidget(scopedWidgetsList(), check, ['table'])
     if (!widget) return { pass: false, detail: `找不到表格组件 ${check.widgetId || (check.titleAny || []).join('/') || ''}` }
     const expectedKeys = check.keys || check.columns || []
     const expectedLabels = check.labels || []
@@ -652,6 +839,23 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null, sour
   const sourceCoverage = sourceText != null
     ? evaluateSourceCoverage(requirementsSpec, sourceText, { sourceFile: sourceFile || requirementsSpec?.source?.file || '' })
     : null
+
+  // 可见性审计：text/field 若只在 datasets/元信息命中而从未出现在组件可见字段，给出 lint 提示（不阻断）
+  const visibleAll = visibleHaystack({ spec, store, widgets: collectWidgets(spec) }, {})
+  const hiddenOnlyLint = []
+  requirements.forEach((req, reqIndex) => {
+    for (const [checkIndex, check] of (req?.checks || []).entries()) {
+      const type = check?.type || 'text'
+      if (type !== 'text' && type !== 'field') continue
+      const terms = (check.terms || check.keywords || []).map(String)
+      if (!terms.length) continue
+      const hiddenOnly = terms.filter(term => haystack.includes(term) && !visibleAll.includes(term))
+      if (hiddenOnly.length) {
+        const label = req?.id ? `需求 ${req.id}` : `requirements[${reqIndex}]`
+        hiddenOnlyLint.push(`${label}: checks[${checkIndex}] 文本「${hiddenOnly.slice(0, 4).join('、')}${hiddenOnly.length > 4 ? ' 等' : ''}」只在 datasets/元信息中命中，未出现在组件可见字段（建议改用 visibleText 或补充展示）`)
+      }
+    }
+  })
 
   const rows = requirements.map((req) => {
     const checks = req.checks || []
@@ -739,6 +943,7 @@ export function evaluateRequirements(spec, requirementsSpec, { data = null, sour
     }
   }
   const lint = lintRequirements(requirements)
+  lint.push(...hiddenOnlyLint)
   if (sourceCoverage) lint.push(...(sourceCoverage.warnings || []))
 
   return {

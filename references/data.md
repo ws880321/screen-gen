@@ -74,6 +74,20 @@ node scripts/data.mjs 问答数据.xlsx --expand 原始数据 --out data.json
 - 展开后字段会变多，用 `derive.select` 只保留要展示的列。
 - 不要再为此写 `extract.py` 之类的自定义解析脚本。
 
+## 合成演示数据：screen-gen synth
+
+```bash
+screen-gen synth screen.json --out data.json
+# 等价：screen-gen data synth screen.json --out data.json
+```
+
+- 去掉 `bind` 后复用各组件注册表的 demo 模板，得到字段演示值，再按 `bind` 路径写回嵌套 `datasets`
+- 路径里的 `{轴名}` 会按 `state.axes` 的选项展开（如 `metrics.{crop}` → `metrics.all / metrics.a / metrics.b`）
+- 整块绑定（`"bind": "trend"`）会收集 `categories/series/items/rows/regions/points/...` 等演示字段
+- 已存在于 `spec.datasets` 或由 `derive` 生成的数据集不会被覆盖（derive 路径记录在 `skipped`）
+- 可用 `--no-vary` 关闭不同状态展开值的轻微数值变化；`--json` 输出 `datasets/fields/skipped/warnings` 摘要
+- 合成结果是确定性演示数据，不保证自动满足业务 `dataRules`；真实数据仍以 `data` / `--data` 或接口为准
+
 ## 派生：汇总与比率交给 derive
 
 手工算合计、算比率最容易出错。`records` 落好之后，用顶层 `derive` 在 spec 里声明计算规则：

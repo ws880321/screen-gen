@@ -1215,6 +1215,39 @@ function bootScreen(options) {
     return axis.allKey !== undefined && axis.allKey !== null ? axis.allKey : axis.default;
   }
 
+  function axisApplies(axis, current) {
+    if (!axis || !axis.appliesTo) return true;
+    for (var dep in axis.appliesTo) {
+      if (!Object.prototype.hasOwnProperty.call(axis.appliesTo, dep)) continue;
+      var allowed = axis.appliesTo[dep] || [];
+      var value = current ? current[dep] : undefined;
+      if (value === undefined) return false;
+      var hit = false;
+      for (var i = 0; i < allowed.length; i += 1) {
+        if (String(allowed[i]) === String(value)) { hit = true; break; }
+      }
+      if (!hit) return false;
+    }
+    return true;
+  }
+
+  function clampScopedAxes(next) {
+    for (var pass = 0; pass <= payload.axes.length; pass += 1) {
+      var changed = false;
+      for (var i = 0; i < payload.axes.length; i += 1) {
+        var axis = payload.axes[i];
+        if (axis.appliesTo && !axisApplies(axis, next)) {
+          if (String(next[axis.name]) !== String(axis.default)) {
+            next[axis.name] = axis.default;
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    return next;
+  }
+
   function deepestDrilled(current) {
     for (var i = drillAxes.length - 1; i >= 0; i -= 1) {
       if (String(current[drillAxes[i].name]) !== String(aggregateOf(drillAxes[i]))) return drillAxes[i];
@@ -1246,6 +1279,7 @@ function bootScreen(options) {
   }
 
   function resolveAxisValue(axis, current, candidate) {
+    if (!axisApplies(axis, current)) return axis.default;
     var value = axisValueOf(axis, candidate);
     if (value === null) value = aggregateOf(axis);
     if (!childAllowed(axis, current, value)) value = aggregateOf(axis);
@@ -1291,7 +1325,7 @@ function bootScreen(options) {
         : payload.defaults[axis.name];
       values[axis.name] = resolveAxisValue(axis, values, candidate);
     });
-    return values;
+    return clampScopedAxes(values);
   }
 
   function stateKeyOf(values) {
@@ -1535,15 +1569,18 @@ function bootScreen(options) {
   function syncAxisControls() {
     payload.axes.forEach(function (axis) {
       var value = values[axis.name];
+      var applies = axisApplies(axis, values);
       var btns = doc.querySelectorAll('[data-axis="' + axis.name + '"][data-value]');
       for (var b = 0; b < btns.length; b += 1) {
         var on = String(btns[b].getAttribute('data-value')) === String(value);
         btns[b].classList.toggle('is-active', on);
         btns[b].setAttribute('aria-pressed', on ? 'true' : 'false');
+        btns[b].hidden = !applies;
       }
       var sels = doc.querySelectorAll('select[data-axis="' + axis.name + '"]');
       for (var s = 0; s < sels.length; s += 1) {
         if (String(sels[s].value) !== String(value)) sels[s].value = value;
+        sels[s].hidden = !applies;
       }
     });
   }
@@ -1916,6 +1953,7 @@ function bootScreen(options) {
       // 换到另一个省/市时，子轴回到「全部」，避免沿用上一个父级的城市
       resetDescendants(next, axisName);
     }
+    clampScopedAxes(next);
     var key = stateKeyOf(next);
     if (!hasState(key)) return;
     var previousValue = values[axisName];

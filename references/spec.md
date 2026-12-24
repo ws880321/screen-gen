@@ -1047,6 +1047,7 @@ node scripts/render.mjs screen.json --out dist --motion
 | `axes.<name>.provinces` | 顶层 drill 轴的下钻白名单（省份数组）；也是组合数的收窄手段 |
 | `axes.<name>.cities` | 子级地市白名单（数组或 `{ 省: [城市] }`），用于避免展开全省地市导致状态组合爆炸 |
 | `axes.<name>.resetDrill` | `false` 时切换该 segment 轴保留当前 drill 省份；默认 `true`（复位到聚合态） |
+| `axes.<name>.appliesTo` | 轴作用域 `{ 依赖轴: 取值 \| [取值...] }`：仅当依赖轴命中时展开该轴选项，否则固定为 `default`。用于把「预测对象」等筛选轴限制到指定页面，避免 `page × 筛选` 的无效笛卡尔积（例：`"appliesTo": { "page": ["p3"] }`）；运行时切页会自动把非适用轴回退到默认值并隐藏其控件 |
 | `axes.<name>.options[].hint` | 选项按钮的原生悬停提示（`title`），可用于年份数据可用性 |
 | `axes.<name>.options` | 手写选项数组，可以写字符串、数字，或 `{ value, label, ...覆盖 }`；值不能重复，每轴最多 64 项 |
 | `scenes` | 条件覆盖：`when: { 轴名: 值 \| "*" }`，命中后按数组顺序应用，后面的覆盖前面的 |

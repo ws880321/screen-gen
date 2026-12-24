@@ -52,6 +52,7 @@ export function buildStateDocs(spec, state, data, options = {}) {
     const prepared = prepareDoc(stateDoc, data, {
       stateValues: values,
       axisByName: state.axisByName,
+      skipClone: true,
     })
     let patch = applyWidgetPatches(prepared.doc, data)
     let doc = patch.doc
