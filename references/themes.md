@@ -23,6 +23,11 @@
 | `teal-violet` | 蓝绿淡紫 | 深色 | 园区/能源/综合态势，蓝绿 + 淡紫柔和科技感（905 配色） |
 | `navy-cyan` | 暗蓝青紫 | 深色 | 密集图表的暗蓝科技屏，暗蓝底 + 青 + 紫（906 配色） |
 | `light-bi` | 浅色 BI | 浅色 | 白底卡片 + 蓝紫图表 + 细灰描边的正式汇报 / 园区 BI（2569 启发） |
+| `editorial-ink` | 墨韵编辑 | 浅色 | 暖纸底 + 衬线大标题 + 墨红/墨绿强调 + 极轻阴影的杂志/特刊式汇报 |
+| `swiss-grid` | 瑞士网格 | 浅色 | 白底硬边 + Helvetica 系无衬线 + 红黑强调 + 零圆角零模糊的国际主义数据海报 |
+| `ink-wash` | 东方水墨 | 浅色 | 宣纸底 + 朱砂印章红 + 墨绿 + 衬线标题 + 纸感极简（东方文化/政务/文旅） |
+| `dark-luxury` | 深色奢华 | 深色 | 黑曜石底 + 鎏金强调 + 衬线标题 + 金属材质（高端汇报/品牌/金融） |
+| `blueprint` | 技术蓝图 | 深色 | 蓝图网格 + 等宽数字 + 虚线边框 + 青白标注（工程/研发/技术方案） |
 
 选择原则：
 
@@ -57,7 +62,7 @@
 | `emerald` | `carbon-green-energy` |
 | `light` | `light-business` |
 
-新写的 spec 直接用上表的 17 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
+新写的 spec 直接用上表的 22 个 id；`violet` 已是独立预设，不再解析到 `deep-space`。
 
 ## 主题 token 2.0
 
@@ -146,8 +151,18 @@ v7 起每套预设都带成套视觉 token：
 - 面板是半透明渐变，按**最不利**的一端叠在 `bg2` 上计算；不是简单比较两个 hex。
 - 色觉障碍用 Machado 2009 矩阵模拟红色盲、绿色盲、蓝色盲；ΔE 为 CIE76。
 - 红色盲/绿色盲下红绿会接近，所以涨跌必须同时有 ▲/▼ 或文字，不能只靠颜色。
-- **CVD-safe 自动建议与约束**：`a11y.mjs` 导出 `cvdMinDeltaE(color, others)`、`suggestCvdSafeColor(color, others, { targetDeltaE, surfaces, minContrast })` 与 `suggestCvdSafePalette(themeOrColors, { targetDeltaE, colorCount })`；在色相/饱和度/亮度网格中搜索满足目标 CVD ΔE（默认 8）且对面板对比度 ≥3:1 的最小改动色。`checkTheme` 的提示会附带「建议将 X 调整为 Y（ΔE a→b）」并写入 `metrics.cvdSuggestion`；整屏用 `npm run cvd:palette`（`node scripts/cvd-palette.mjs [--theme id] [--target 8] [--json]`）列出每套主题的过近色对与替换建议，从后往前替换以保留靠前的主色/品牌色。内置 17 套主题已按建议替换 51 个系列色，全部满足任意 CVD 下色对 ΔE ≥ 8 且对比度 ≥ 3:1；测试会拦截新增/修改主题重新出现的过近色对（`auditThemeCvd(...).conflicts.length === 0`）。
+- **CVD-safe 自动建议与约束**：`a11y.mjs` 导出 `cvdMinDeltaE(color, others)`、`suggestCvdSafeColor(color, others, { targetDeltaE, surfaces, minContrast })` 与 `suggestCvdSafePalette(themeOrColors, { targetDeltaE, colorCount })`；在色相/饱和度/亮度网格中搜索满足目标 CVD ΔE（默认 8）且对面板对比度 ≥3:1 的最小改动色。`checkTheme` 的提示会附带「建议将 X 调整为 Y（ΔE a→b）」并写入 `metrics.cvdSuggestion`；整屏用 `npm run cvd:palette`（`node scripts/cvd-palette.mjs [--theme id] [--target 8] [--json]`）列出每套主题的过近色对与替换建议，从后往前替换以保留靠前的主色/品牌色。内置主题（22 套）已按建议替换系列色（新增两套主题初始即满足 CVD 约束），全部满足任意 CVD 下色对 ΔE ≥ 8 且对比度 ≥ 3:1；测试会拦截新增/修改主题重新出现的过近色对（`auditThemeCvd(...).conflicts.length === 0`）。
 - `light-business` 预设的文字与系列色按上述阈值调过；自定义浅色主题最容易在 `muted` 和系列色上翻车。
+
+## Design Token 内核
+
+`scripts/lib/tokens.mjs` 是视觉样式的 token 事实源（第一阶段已接入 `styles.mjs`）：
+
+- **基础色**：`--white` / `--black` / `--page-bg` / `--page-bg-2` / `--page-bg-light` / `--ink-900`。
+- **中性透明度阶梯**：`rgba(255,255,255,a)` / `rgba(15,23,42,a)` / `rgba(0,0,0,a)` 统一收敛为 `--white-<alpha×1000>` / `--ink-*` / `--black-*`（3 位补零，例如 `.03` → `--white-030`，`.035` → `--white-035`，`.1` 与 `.10` 共用 `--white-100`）。样式里不再直接写这三族 rgba。
+- **语义尺度**：`--space-1..7`（8px 基线）、`--radius-xs..pill`、`--text-xs..2xl`、`--duration-fast/normal/slow`、`--ease-standard`、`--z-*`，供新组件与新样式直接引用。
+- **工具**：`npm run tokens:audit`（`node scripts/tokens-audit.mjs [--json]`）统计 `styles.mjs` 剩余颜色字面量（当前 163/预算 200）、中性透明度残留（必须为 0）与变量引用；测试内置同样断言，防止回退。
+- 后续阶段：把主题色/材质/图表 token 并入同一体系，并继续把剩余组件专属字面量（地图皮肤、金属/工业材质等）迁成语义 token。
 
 ## 字体
 

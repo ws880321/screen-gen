@@ -24,7 +24,17 @@ const STATE_SPEC = {
         control: 'segment', label: '页面', default: 'a', nav: 'center',
         options: [
           { value: 'a', label: '页 A' },
-          { value: 'b', label: '页 B', widgets: { kpi1: { title: '页面 B 指标' } } },
+          { value: 'b', label: '页 B', widgets: { kpi1: { title: '页面 B 指标' } }, layout: {
+            type: 'row', gap: 14,
+            children: [
+              { type: 'rank', id: 'rank', title: '省分排行', drill: 'province', weight: 1.2,
+                items: [{ name: '广东', value: 96 }, { name: '江苏', value: 82 }, { name: '浙江', value: 64 }] },
+              { type: 'kpi', id: 'kpi1', title: '页面 B 指标', value: 120, unit: '个', weight: 1 },
+              { type: 'list', id: 'list1', title: '实时事件', weight: 1.2, items: [
+                { level: 'major', time: '09:10', text: '事件 A 超过阈值' }, { level: 'info', time: '09:20', text: '事件 B 已处理' },
+              ] },
+            ],
+          } },
         ],
       },
       period: {
@@ -100,6 +110,7 @@ const STATE_SCRIPT = `
         titleB: /页面 B 指标/.test(document.getElementById('screen-widgets').innerHTML),
         hashHasPageB: decodeURIComponent(location.hash).indexOf('page=b') >= 0,
         enterCleared: !stage.classList.contains('is-page-enter'),
+        flip: window.__SCREEN_FLIP__ || 0,
       };
       var sawNonPageSwap = false;
       var swapObserver = new MutationObserver(function () {
@@ -348,6 +359,7 @@ async function main() {
         const res = await runPage(chrome, dir, 'state', STATE_SPEC, STATE_SCRIPT)
         if (res.error) throw new Error(res.error)
         if (!res.pageSwitch?.sawEnter) throw new Error(`切页未观察到 is-page-enter：${JSON.stringify(res.pageSwitch)}`)
+        if (!(res.pageSwitch?.flip >= 1)) throw new Error(`切页应有共享元素 FLIP 过渡：${JSON.stringify(res.pageSwitch)}`)
         if (!res.pageSwitch?.activeB || !res.pageSwitch?.titleB || !res.pageSwitch?.hashHasPageB || !res.pageSwitch?.enterCleared) {
           throw new Error(`切页状态不正确：${JSON.stringify(res.pageSwitch)}`)
         }

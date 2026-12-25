@@ -7,9 +7,9 @@
       "image": "flagship-command.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1261437,
-      "sha256": "fdc277e8fe8d1fe675fb35a4eb71e9700118b494a2f17bb318954b632f1a6138",
-      "htmlBytes": 1884068
+      "bytes": 1236665,
+      "sha256": "f5ab9e3a78f751c4699952730f7a60d6916d6b2e0e04655997e697c530279def",
+      "htmlBytes": 1891298
     },
     {
       "name": "flagship-command-2",
@@ -27,9 +27,9 @@
       "image": "flagship-hud.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 2129282,
-      "sha256": "e8859dfe94a6ad9091ab7bff64d88438f9460803039ab502fe5567f2b0659f91",
-      "htmlBytes": 1852862
+      "bytes": 1501395,
+      "sha256": "01eb4486b826c85abb914f66494741a7c774fc9f7e0423fbe505c0bc850ebac7",
+      "htmlBytes": 1868709
     },
     {
       "name": "flagship-light",

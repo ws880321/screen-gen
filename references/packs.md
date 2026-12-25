@@ -38,6 +38,11 @@
 | `twin-teal-violet` | 2.5D 能源孪生 | teal-violet + hologram + glass | chevron | grid + scan |
 | `light-bi-clean` | 浅色 BI 简报 | light-bi + dots + print | chevron | grid + fade |
 | `navy-cyan-grid` | 暗蓝青紫网格 | navy-cyan + neon-grid + hud | hud-frame | grid + scan |
+| `editorial-ink` | 墨韵报刊 | editorial-ink + paper + print | light-clean | none + fade |
+| `swiss-grid` | 瑞士网格 | swiss-grid + light + minimal | light-clean | none + fade |
+| `ink-wash` | 东方水墨 | ink-wash + paper + minimal | light-clean | none + fade |
+| `dark-luxury` | 深色奢华 | dark-luxury + industrial + minimal | metal | none + fade |
+| `blueprint` | 技术蓝图 | blueprint + neon + minimal | line-glow | grid + scan |
 
 显式写了 `theme` / `header.style` / `fx` / `decor` / `motion` 时保留显式值；例如 `theme:{preset:"light-paper"}` 只覆盖主题 preset，其余材质仍来自风格包。
 
@@ -86,3 +91,7 @@ ScenePack 只在 `layout:"auto"` / 省略 layout 时给优先配方加权；显�
 - 运行控制：控制条支持上一节/播放暂停/下一节/退出；键盘 `←` / `→` 切换、空格暂停、`Esc` 退出；退出恢复进入巡演前的状态。
 - 静态屏也可写 `beats`（只用 `caption` + `highlight`，不需要 state）。
 - `?still`、`prefers-reduced-motion` 下不创建/不播放巡演；普通页面不内联巡演运行时与样式。
+
+## 设计导演（多候选）
+
+同一份 `screen.json` 可用 `node scripts/director.mjs <screen.json> --out dist/director --packs hologram-command,editorial-ink,swiss-grid`（或 `npm run director -- ...`）本地生成多套风格候选：布局/数据不变，按 StylePack 覆盖主题/动效/装饰/头部；自动布局屏可加 `--layouts ops-command,bento,chart-matrix` 按配方轮换产生多布局候选。`--no-screenshot` 只出 HTML；默认有 Chrome 时截图并用探针 P0 + 正向视觉分排序。外部视觉评审为可插拔适配器：设置 `SCREEN_VISION_REVIEW_URL`（可选 `SCREEN_VISION_REVIEW_TOKEN` / `SCREEN_VISION_REVIEW_MODEL`）或 `--vision-review` 后每张候选截图 POST 一次，响应支持 `{score,issues,notes}` 或 OpenAI chat content JSON；未配置/失败/超时回退本地评分并在 `summary.json` 标注 `vision.source=local|external|local-fallback`。候选生成由本地编译器完成，不重复消耗模型文本 token。

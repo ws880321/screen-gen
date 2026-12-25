@@ -7,6 +7,7 @@
  */
 
 import art from './art.mjs'
+import calendar from './calendar.mjs'
 import chart from './chart.mjs'
 import custom from './custom.mjs'
 import dock from './dock.mjs'
@@ -15,6 +16,7 @@ import globe from './globe.mjs'
 import media from './media.mjs'
 import selector from './selector.mjs'
 import flow from './flow.mjs'
+import gantt from './gantt.mjs'
 import hero from './hero.mjs'
 import image from './image.mjs'
 import insight from './insight.mjs'
@@ -35,7 +37,7 @@ import { esc, panel } from './shared.mjs'
 
 export { esc } from './shared.mjs'
 
-const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, scene, figure, hero, text, custom, art, image, media, dock, selector, insight]
+const DEFS = [kpi, chart, map, globe, rank, table, metrics, profile, progress, timeline, ticker, status, list, flow, gantt, scene, figure, hero, text, custom, art, image, media, dock, selector, insight, calendar]
 
 const BY_TYPE = new Map()
 const TYPES = []

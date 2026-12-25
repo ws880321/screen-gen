@@ -1,7 +1,7 @@
 # screen-gen DSL
 
 > 由 `screen-gen docs` 从 schema 与组件注册表生成，请勿手改。
-> DSL 版本：`1.0` · schema sha256：`37986fbd0c2f6c6db34a205b32a7c4d899f33a5483c17a95375a3a8bc21f9b3a`
+> DSL 版本：`1.0` · schema sha256：`5fe3c2eb275bfdbe781dd1fb9264629c4700695009d44a2e71684c302bf94648`
 
 一份大屏就是一个 `screen.json`。字段名严格校验：未知字段、错误的类型字段、旧写法都会直接报错（规则码见文末）。
 
@@ -34,7 +34,7 @@
 | `interaction` | 否 | `object` | 声明式交互（v8）：筛选条 / 点击联动 / 多级下钻路径 / 深链与展示模式 |
 | `brandKit` | 否 | `object` | 品牌套件（v8）：品牌色/名称/Logo/字体映射到主题与头部，只填显式字段的空缺 |
 | `fonts` | 否 | array<`object`> | 可选自定义字体子集：离线内联 @font-face（本地文件或 data URI），license 记录授权用于产物 meta 溯源 |
-| `decor` | 否 | `auto` / `none` / `grid` / `star` / `radar` / `mechanical` / `hex-grid` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框 |
+| `decor` | 否 | `auto` / `none` / `grid` / `star` / `radar` / `mechanical` / `hex-grid` / `bezel` | 舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框 / bezel 驾驶舱外框 |
 | `theme` | 否 | `theme` |  |
 | `fx` | 否 | `off` / `calm` / `standard` / `intense` | 效果档位：off 全关 / calm 克制 / standard 标准 / intense 强烈。省略时深色主题 intense、浅色 calm |
 | `themePanel` | 否 | `object` | 快捷键呼出的主题/风格面板：面板按钮切换 state 轴上的预生成皮肤状态 |
@@ -58,7 +58,7 @@
 | `filters` | 否 | array<`object`> | state.axes 简写：从 datasets/records 字段自动生成 segment 选项；derive.filter 用 {轴名} 消费 |
 | `shell` | 否 | `object` | 多页 Shell：固定左侧页面导航与底部信息栏；页面内容仍由 state.axes.page 切换 |
 | `breadcrumb` | 否 | `string` \| array<`string`> | 页面面包屑/上下文小字；可在 state.axes.page 选项里按页面覆盖 |
-| `stylePack` | 否 | `hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` | 风格包：一次选择主题/材质/标题栏/装饰/动效档位（映射现有字段，显式字段优先） |
+| `stylePack` | 否 | `hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` / `gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear` / `twin-indigo` / `twin-teal-violet` / `light-bi-clean` / `navy-cyan-grid` / `editorial-ink` / `swiss-grid` / `ink-wash` / `dark-luxury` / `blueprint` | 风格包：一次选择主题/材质/标题栏/装饰/动效档位（映射现有字段，显式字段优先） |
 | `scene` | 否 | `city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing` | 场景包：按业务场景优先选择自动布局配方与头部对齐方式 |
 | `director` | 否 | `object` | 导演/巡演配置：按 state 轴或 beats 编排演示节奏；?tour / --reel 触发，?still 与 reduced-motion 下关闭 |
 | `immersion` | 否 | `2d` / `2.5d` / `3d` | 主视觉/地图沉浸度旋钮：2d 平面 / 2.5d 伪三维挤出 / 3d three 引擎（只补地图默认值，显式字段优先） |
@@ -115,7 +115,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `scene` / `figure` / `hero` / `text` / `custom` / `image` / `globe` / `media` / `dock` / `selector` / `ticker` / `profile` / `insight` / `art` |  |
+| `type` | 否 | `kpi` / `chart` / `map` / `rank` / `table` / `metrics` / `progress` / `timeline` / `status` / `list` / `flow` / `scene` / `figure` / `hero` / `text` / `custom` / `image` / `globe` / `media` / `dock` / `selector` / `ticker` / `profile` / `insight` / `art` / `calendar` / `gantt` |  |
 | `id` | 否 | `string` | 全屏唯一，--data 靠它定位 |
 | `title` | 否 | `string` |  |
 | `titleBar` | 否 | `boolean` | 是否显示面板标题栏。globe 与 bleed 底图默认不显示（标题仍用于 aria-label），写 true 可恢复 |
@@ -148,6 +148,7 @@
 | `badgeTone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` | 徽章语义色，默认 accent |
 | `surface` | 否 | `none` / `flat` / `edge` / `floating` | 非卡片表面：none 透明直出 / flat 纯色细边卡片 / edge 左侧强调线透明浮层 / floating 悬浮毛玻璃浮层（配合 layers 自由构图使用） |
 | `z` | 否 | `number` | 叠放层级（z-index）；在 layers / stage 重叠布局中使用，数值越大越靠上 |
+| `priority` | 否 | `integer` | 布局优先级 1–9（默认 5）：自动拟合遇到内容放不下时，高优先级组件获得更大权重 |
 
 ## 组件类型
 
@@ -183,7 +184,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `type` | 是 | `"chart"` |  |
-| `kind` | 否 | `auto` / `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` / `ringGroup` / `cylinderGroup` |  |
+| `kind` | 否 | `auto` / `line` / `area` / `bar` / `bar3d` / `horizontalBar` / `stackedBar` / `stackedHorizontalBar` / `mirrorBar` / `waterfall` / `pie` / `donut` / `radar` / `gauge` / `ring` / `scatter` / `funnel` / `heatmap` / `sankey` / `combo` / `tree` / `sunburst` / `themeRiver` / `candlestick` / `graph` / `bullet` / `treemap` / `wordcloud` / `ringGroup` / `cylinderGroup` / `boxplot` |  |
 | `labelMode` | 否 | `inside` / `callout` / `outside` | 饼/环图 callout 外置引线标签；漏斗图 outside 外置标签 |
 | `legend` | 否 | `boolean` |  |
 | `bubble` | 否 | `boolean` | 词云气泡模式：每个词后面叠一个半透明圆，适合文旅标签云 |
@@ -417,6 +418,9 @@
 | `ticks` | 否 | `number` |  |
 | `tone` | 否 | `info` / `ok` / `warn` / `bad` |  |
 | `color` | 否 | `string` |  |
+| `shape` | 否 | `ellipse` / `circle` | 环形状：ellipse 贴合容器（默认）/ circle 居中正圆（避免宽地图拉成椭圆） |
+| `spin` | 否 | `boolean` | 刻度环缓慢旋转（默认 false；?still / fx=off / reduced-motion 停） |
+| `scale` | 否 | `number` | 外环缩放百分比（40–100，默认 100）；缩小后为中间 KPI 行让位 |
 
 #### map.heatmap
 
@@ -716,6 +720,30 @@
 | `items` | 否 | array<`item`> |  |
 | `direction` | 否 | `horizontal` / `vertical` | flow 流程方向，默认横向 |
 
+### gantt
+
+> 需要标题 · 需要数据 · 最小尺寸 320×200
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"gantt"` |  |
+| `start` | 否 | `string` | 时间轴起始日期 YYYY-MM-DD；省略时取任务最早开始日期 |
+| `end` | 否 | `string` | 时间轴结束日期 YYYY-MM-DD；省略时取任务最晚结束日期 |
+| `sort` | 否 | `start` / `none` | 任务顺序：start 按开始日期（默认）/ none 保持输入顺序 |
+| `markDate` | 否 | `string` | 可选时间标记线日期（如今天）YYYY-MM-DD |
+| `tasks` | 否 | array<`object`> |  |
+
+#### gantt.tasks
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `name` | 否 | `string` |  |
+| `start` | 否 | `string` | YYYY-MM-DD |
+| `end` | 否 | `string` | YYYY-MM-DD |
+| `progress` | 否 | number \| string \| null | 完成度 0–100 |
+| `tone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` |  |
+| `note` | 否 | `string` | 悬停提示里的补充说明 |
+
 ### scene
 
 > 最小尺寸 420×300
@@ -949,6 +977,29 @@
 | `unit` | 否 | `string` |  |
 | `tone` | 否 | `accent` / `ok` / `warn` / `bad` / `info` |  |
 | `icon` | 否 | `string` | 可选图标名（同组件 icon 图标集） |
+
+### calendar
+
+> 需要标题 · 需要数据 · 最小尺寸 280×200
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"calendar"` |  |
+| `year` | 否 | `integer` | 展示年份；省略时取 items 中最晚日期所在年 |
+| `month` | 否 | `integer` | 展示月份（1–12）；省略时取 items 中最晚日期所在月 |
+| `weekStart` | 否 | `mon` / `sun` | 周起始日，默认 mon |
+| `max` | 否 | `number` | 色阶满格值；省略时按所选月份数据最大值 |
+| `unit` | 否 | `string` | 汇总/提示中的单位 |
+| `palette` | 否 | `accent` / `ok` / `warn` / `bad` | 热力色阶语义色，默认 accent |
+| `items` | 否 | array<`object`> |  |
+
+#### calendar.items
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `date` | 否 | `string` | YYYY-MM-DD |
+| `value` | 否 | number \| string \| null | 当日数值（可带单位写法，按 parseNumber 解析） |
+| `label` | 否 | `string` | 可选说明，悬停提示显示 |
 
 ## 交互状态
 
@@ -1403,7 +1454,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `preset` | 否 | `deep-space` / `deep-sea-cyan` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` / `graphite-green` / `deep-blue-gold` / `light-ocean` / `light-paper` / `light-industrial` / `indigo-orange` / `teal-violet` / `navy-cyan` / `light-bi` |  |
+| `preset` | 否 | `deep-space` / `deep-sea-cyan` / `gov-steady` / `light-business` / `industrial-energy` / `carbon-green-energy` / `red-black` / `violet` / `graphite-green` / `deep-blue-gold` / `light-ocean` / `light-paper` / `light-industrial` / `indigo-orange` / `teal-violet` / `navy-cyan` / `light-bi` / `editorial-ink` / `swiss-grid` / `ink-wash` / `dark-luxury` / `blueprint` |  |
 | `mode` | 否 | `dark` / `light` |  |
 | `chrome` | 否 | `classic` / `hud` | 面板视觉语言：classic 圆角玻璃（默认），hud 切角铭牌 + 括号角 + 刻度轨 |
 | `surface` | 否 | `solid` / `translucent` / `glass` | 透明度阶梯：solid 实色面板 / translucent 半透明（暗色 0.55–0.75，浅色 ≥0.9）/ glass 通透玻璃；统一驱动 panel / panel2 / border / grid / glow 的 alpha |
@@ -1534,6 +1585,8 @@
 | `label` | 否 | `string` |  |
 | `width` | 否 | `number` |  |
 | `align` | 否 | `left` / `center` / `right` |  |
+| `cell` | 否 | `text` / `bar` | 单元格形态：text 纯文本（默认）/ bar 内嵌进度条（数值按列最大值或 max 归一） |
+| `max` | 否 | `number` | bar 单元格的归一化最大值；省略时取该列数值最大值 |
 
 ### sortSpec
 
@@ -1659,9 +1712,29 @@
 | `coord` | 否 | `body` / `stage` | 子项 rect 的坐标基准：body 内容区（默认，0,0 为内容区左上）/ stage 整屏（0,0 为 1920×1080 舞台左上） |
 | `children` | 是 | array<`layoutNode`> | 自由画布子项；每项必须写 rect（px 或 %），按声明顺序叠放，可重叠/出血/跨区 |
 
+### cockpitContainer
+
+| 字段 | 必填 | 类型 | 说明 |
+|------|------|------|------|
+| `type` | 是 | `"cockpit"` |  |
+| `id` | 否 | `string` |  |
+| `gap` | 否 | `number` | 槽位间距，默认 14 |
+| `base` | 是 | `layoutNode` | 中央主视觉（出血铺满内容区，自动安全区避让浮层） |
+| `top` | 否 | array<`layoutNode`> | 顶部居中槽位（只占左右侧栏之间） |
+| `bottom` | 否 | array<`layoutNode`> | 底部居中槽位（只占左右侧栏之间） |
+| `left` | 否 | array<`layoutNode`> | 左侧满高栏；宽屏 side-expand 时自动拆为双列 |
+| `right` | 否 | array<`layoutNode`> | 右侧满高栏；宽屏 side-expand 时自动拆为双列 |
+| `railWidth` | 否 | `number` | 单列侧栏宽度，默认 320 |
+| `topHeight` | 否 | `number` | 顶部槽位高度，默认 100 |
+| `bottomHeight` | 否 | `number` | 底部槽位高度，默认 80 |
+| `wideStrategy` | 否 | `auto` / `side-expand` / `stage-expand` | 宽屏（≥2.15:1）策略：auto 按侧栏项数自动决定，side-expand 侧栏拆双列，stage-expand 保持侧栏并扩展主舞台 |
+| `safeArea` | 否 | `object` | 显式安全区；省略时按上层浮层自动计算 |
+| `topWidth` | 否 | `number` | 顶部槽位内容宽度；省略时占满中央区，设置后居中 |
+| `bottomWidth` | 否 | `number` | 底部槽位内容宽度；省略时占满中央区，设置后居中（如居中导航 dock） |
+
 ## 主题
 
-规范主题：`deep-space`、`deep-sea-cyan`、`gov-steady`、`light-business`、`light-ocean`、`light-paper`、`light-industrial`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`、`graphite-green`、`deep-blue-gold`、`indigo-orange`、`teal-violet`、`navy-cyan`、`light-bi`
+规范主题：`deep-space`、`deep-sea-cyan`、`gov-steady`、`light-business`、`light-ocean`、`light-paper`、`light-industrial`、`industrial-energy`、`carbon-green-energy`、`red-black`、`violet`、`graphite-green`、`deep-blue-gold`、`indigo-orange`、`teal-violet`、`navy-cyan`、`light-bi`、`editorial-ink`、`swiss-grid`、`ink-wash`、`dark-luxury`、`blueprint`
 
 旧 id 仍可解析为别名：
 
@@ -1722,4 +1795,4 @@ screen-gen deliver --check --out dist
 screen-gen dev screen.json --out dist [--port 8080]
 ```
 
-组件共 25 类；字段以本页与 `schemas/screen.schema.json` 为准。
+组件共 27 类；字段以本页与 `schemas/screen.schema.json` 为准。

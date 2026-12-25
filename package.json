@@ -35,7 +35,10 @@
     "visual:baseline": "node scripts/visual-baseline.mjs check",
     "release:check": "node scripts/release-check.mjs",
     "feedback:ledger": "node scripts/feedback-ledger.mjs check",
-    "cvd:palette": "node scripts/cvd-palette.mjs"
+    "cvd:palette": "node scripts/cvd-palette.mjs",
+    "tokens:audit": "node scripts/tokens-audit.mjs",
+    "prompt:budget": "node scripts/prompt-budget.mjs",
+    "director": "node scripts/director.mjs"
   },
   "engines": {
     "node": ">=18"

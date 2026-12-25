@@ -102,6 +102,7 @@ export const CONTAINER_KEYS = new Set([
   ...Object.keys(SCHEMA.$defs.heroRailsContainer.properties),
   ...Object.keys(SCHEMA.$defs.railContainer.properties),
   ...Object.keys(SCHEMA.$defs.layersContainer.properties),
+  ...Object.keys(SCHEMA.$defs.cockpitContainer.properties),
 ])
 export const SPEC_KEYS = new Set(Object.keys(SCHEMA.properties))
 

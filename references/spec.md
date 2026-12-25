@@ -46,7 +46,7 @@
 | `subtitle` | 否 | 标题下的副标题，常用英文或拼音 |
 | `titleStyle` | 否 | 面板标题形态：`tick`（默认，渐变竖条）/ `underline`（下划线）/ `capsule`（胶囊） |
 | `density` | 否 | `comfortable`（默认）/ `compact`；组件级 `density` 可单独覆盖 |
-| `decor` | 否 | `auto`（默认）/ `none` / `grid` / `star` 舞台装饰档位 |
+| `decor` | 否 | `auto`（默认）/ `none` / `grid` / `hex-grid` / `star` / `radar` / `mechanical` / `bezel`（驾驶舱外框：切角双线包边 + 四角角标 + 两侧刻度轨 + 顶中缺口）舞台装饰档位 |
 | `theme` | 否 | 预设 id 或主题对象，默认 `deep-space`；对象可加 `chrome: "classic" \| "hud"` 切换面板视觉语言；见 [themes.md](themes.md) |
 | `brandKit` | 否 | 品牌套件：`{ name, nameEn, logo, mode, colors, font }`，品牌色/名称/Logo/字体只填空缺；见 [fonts.md](fonts.md) |
 | `fonts` | 否 | 可选字体子集 `[{ family, src, weight, style, license, unicodeRange }]`，离线内联 `@font-face` 并写入字体授权 meta；见 [fonts.md](fonts.md) |

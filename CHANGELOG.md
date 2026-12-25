@@ -1,5 +1,83 @@
 # Changelog
 
+## Unreleased（下一版：设计系统地基）
+
+### 自动布局条件优先 cockpit：主视觉配方输出 cockpit 槽位（2026-12-25）
+
+- `recipes.mjs` 的 `map-hero` / `globe-hero` / `image-hero` 构建结果从手写百分比 `stage.overlay` 改为 `cockpit` 槽位树（`base` + `top` + `left` / `right`，`gap:12`、`railWidth:380`、`topHeight:110`）；渲染前统一展开成 stage，16:9 自动安全区与地图内侧图例/控制器照常生效，21:9 / 32:9 宽屏自动获得 `stage-expand`（每侧 <4 项保持单列扩主舞台）。
+- `scoreMapHero` 增加条件加权：当**单地图是首个非指标主内容**、组件总数 ≤14、辅助面板 ≥4 且列表/状态/时间线/流程合计 ≤2 时给 8.6 分，使 `auto-layout`（map-center → map-hero）与 `flagship-hud`（ops-command → map-hero）自动落到 cockpit；列表/告警/状态/时间线 ≥3 的运维屏仍由 `ops-command` 接管，非地图首个主内容不加权。显式 `mapHero:true` / `bleed:true` 仍为 10.4。
+- 视觉探针校准增强：`delivery-gate` / `probe` 把主视觉 `safeRect` 带入 `layoutRects`，`probeContrast` 忽略主视觉安全区像素、并把高饱和亮色（地图/柱条等图形）排除出文字亮度统计，避免更大尺寸的地图/彩色主视觉把 SC-CONTRAST 误报为低对比文字；新增探针回归断言不需要改动既有合成用例。
+- 回归：更新 `fixtures/golden.json`（`auto-layout`、`flagship-command`、`flagship-hud`）与 `fixtures/visual-baseline`（同三例中两张，自动布局不在基线）；`references/layouts.md`、`SKILL.md` 同步；`verify --probe` 三例 P0=0（styleScore 100 / 96 / 84），测试 **588 通过**。
+
+### 驾驶舱外框 `decor:"bezel"` 与地图外环圆形/旋转/缩放（2026-12-25）
+
+- 新增舞台装饰档位 `decor:"bezel"`：网格底 + 切角双线包边（`clip-path` + 内阴影光晕）+ 四角加厚角标 + 左右边缘刻度轨 + 顶中导航缺口；`bezel` 自带 48px 网格背景，避免替换主题背景后中间地图发亮导致探针误报。schema / validate（非法值报 error）/ `references/spec.md` / `references/widgets.md` / `SKILL.md` 同步。
+- `map.ring` 新增 `shape:"ellipse"|"circle"`、`spin:boolean`、`scale:40–100`：`circle` 用容器查询单位 `min(100cqw,100cqh)` 在宽地图里保持正圆居中；`scale` 缩进外环为顶部 KPI 行让位；`spin` 让刻度环 36s/圈缓慢旋转，`?still` / `fx:"off"` / `prefers-reduced-motion` 自动停。外环 DOM 增加 `.ring-orbit` 包裹层（默认椭圆几何不变）；非法 `shape` / `spin` / `scale` 给 warning。
+- 新增按需注入 CSS `BEZEL_RING_CSS`（`render.mjs` 在 `decor:"bezel"` 或存在 `map.ring` 时注入），不增加共享基础 CSS 体积：其他 26 个黄金示例字节保持不变；`examples/center-fullscreen-map.json` 启用 `decor:"bezel"` + `ring:{ shape:"circle", scale:82, spin:true, value:1286 }`，探针 P0=0 / styleScore=100，黄金哈希与 `fixtures/golden.json` 同步；新增外环/装饰回归测试，测试 **587 通过**。
+
+### cockpit 驾驶舱槽位布局与宽屏策略（2026-12-25）
+
+- 新增 `layout.type:"cockpit"` 结构化布局容器（`scripts/lib/layout.mjs` 的 `expandCockpitLayout`，在 `applyLayoutProfile` 内编译为普通 `stage` 树）：`base` 中央主视觉（`map`/`globe`/`image`/`scene`/`figure` 默认 `bleed:true`）、`top` / `bottom` 居中带（只在左右侧栏之间，可写 `topWidth` / `bottomWidth` 收窄居中）、`left` / `right` 满高侧栏；组件用 `weight` 分配高度/宽度；`gap` / `railWidth` / `topHeight` / `bottomHeight` 可调。编译产物复用现有 stage 自动安全区、地图内侧图例/缩放控制器与校验规则。
+- 宽屏策略 `wideStrategy`（设计舞台宽高比 ≥2.15）：`auto` 任一侧栏 ≥4 项时拆双列；`side-expand` 有 ≥4 项的侧栏强制拆 2 列（每列 `railWidth`，32:9 变身 2×3 矩阵）；`stage-expand` 保持单列并把多余宽度让给中央主舞台（2560×1080 主视觉扩展）；每栏 <4 项时不拆，避免 3 项拆成 2+1 拉坏面板；16:9 永不拆分。
+- `examples/center-fullscreen-map.json` 改为 cockpit 写法（顶部 4 KPI、左右各 3 面板、底部 640px 居中 dock；渲染结果与优化后的 stage 版本一致，探针 P0=0 / styleScore=100）；schema 新增 `$defs.cockpitContainer` 并纳入 `layoutNode`，`CONTAINER_KEYS` / `flattenWidgets` / `stageSafeRect` 兼容 raw cockpit spec；`validate` 在展开前校验未知字段、缺少 `base`、非法 `wideStrategy`；catalog、`docs/dsl.md`、`references/layouts.md`、`SKILL.md`、`CLAUDE.md` 同步；支持状态页/场景 `layout` 内的 cockpit 自动展开与校验；新增 16:9 槽位/宽屏策略/校验/状态页回归测试，测试 **586 通过**。
+
+### Design Token 内核第一阶段（2026-12-25）
+
+- 新增 `scripts/lib/tokens.mjs`：Design Token 内核，统一定义基础色（white/black/page-bg/ink-900）、中性透明度阶梯（`--white-035`、`--ink-030`、`--black-550` 等，按 alpha×1000 归一，`.1` 与 `.10` 共用同名 token）、语义尺度（8px 空间、圆角、字号阶梯、动效时长/缓动、层级 z-index）；导出 `designTokenCss()`、`literalToToken()`、`auditColorLiterals()`，并注入 `:root`。
+- `scripts/lib/styles.mjs` 迁移：把全部中性透明度家族（`rgba(255,255,255,*)` / `rgba(15,23,42,*)` / `rgba(0,0,0,*)`）与 `#000` / `#fff` / `#ffffff` / `#02060e` / `#071223` / `#dbe6f3` / `#0f172a` 替换为 token 变量，颜色字面量 **461 → 163**、中性透明度残留 **291 → 0**，CSS 变量引用 1584 处；计算值逐像素不变（视觉回归 13/13 通过，仅更新 `fixtures/golden.json`）。单文件 gzip 增量约 +0.6KB。
+- 新增 `scripts/tokens-audit.mjs` + `npm run tokens:audit`（校验中性透明度零残留、raw 字面量不超 200 预算并输出唯一值/变量引用统计）；测试新增 Design Token 内核断言；后续补充 table `cell:"bar"` 后测试 **567 通过**。
+
+### table 富单元格 `cell:"bar"`（2026-12-25）
+
+- `table.columns[]` 新增 `cell: "text" | "bar"` 与 `max`：`bar` 列把数值渲染为内嵌进度条 + 原值文本（默认按该列最大数值归一，`max` 可显式指定满格值），数值文本仍保留在 DOM 与审计口径中；CSS 全部消费 Design Token（`--space-2` / `--radius-pill` / `--white-040` 等）。
+- client-live `updateTable` 同步支持 bar 单元格重绘（含 `parseLiveNumber` 解析千分位/万/亿/% 等写法），实时刷新后保留进度条形态；schema / catalog / `docs/dsl.md` / `references/widgets.md` 同步；新增 schema、渲染与 client-live 回归断言。
+
+### 布局内容测量与内容感知 auto-fit（2026-12-25）
+
+- 新增 `scripts/lib/measure.mjs`：`measureWidget(node)` 按类型与数据量估算组件 `preferred` 尺寸（table `rows × rowHeight + 标题/内边距`、rank/list/status/metrics/timeline/progress 条目数、pie 图例列数、chart 类别/系列、map 1.4:1 宽高比），返回 `{ min, preferred, units, reason }`。
+- `checkRects` 容量告警附带「按内容估算建议高度 ≥ Npx（当前 …，原因）」；`auto-fit.mjs` 改用测量结果一步计算高度/宽度权重倍率（clamp 1.05–2.4 / 1.05–2.2），`changes[].action` 记录内容建议尺寸，减少多轮固定 ×1.22 逼近；原有布局与黄金产物不变。新增 measure/auto-fit 回归测试。测试 **568 通过**。
+
+### 新增 `calendar` 日历热力组件（2026-12-25）
+
+- 新增第 26 类组件 `calendar`（`scripts/lib/widgets/calendar.mjs`）：按 `YYYY-MM-DD` 每日数据渲染月份热力网格；自动解析 `year/month`（缺省取数据最晚日期）、`max` 色阶（缺省取月内最大值）、4 档热力等级 `cal-l1..l4`（`palette: accent/ok/warn/bad`）、周起始 `mon/sun`、头部月份 + 合计/峰值汇总、悬停日期/数值/标签提示、峰值描边；宽高足够时单元格显示数值，DOM 保留 `data-date/data-value` 便于测试与审计。
+- 样式全部使用 Design Token（`--space-2` / `--radius-xs` / `--white-030/040` / `--ink-*` 等），含浅色模式；`validate` 校验日期/年月/`max`/`weekStart`/`palette`，`demo`/`numbers`/`hasData` 齐备；schema `$defs.widgetCalendar` + enum + oneOf、`catalog.json`、`docs/dsl.md`、`references/widgets.md` 同步；client-live 校验自动拒绝 `calendar`。新增组件渲染/校验/汇总/峰值回归测试；测试 **569 通过**。
+
+### 新增 `chart.kind:"boxplot"` 箱线图与提示词预算守卫（2026-12-25）
+
+- `chart.kind` 新增 `boxplot`（分布/区间对比）：`categories` 类别轴 + `series[].data` 五数概括 `[min, Q1, median, Q3, max]`；ECharts boxplot 主题化样式（盒体半透明填充 + 边框描边 + 圆角/阴影），支持 `legend` / `xName` / `yName` / `yMin` / `yMax`；`kind:"auto"` 检测到五数数组自动推荐 `boxplot`；校验五数长度、数字类型与单调不减，演示数据与文档同步。测试 **572 通过**。
+- 新增 `scripts/prompt-budget.mjs` + `npm run prompt:budget`：统计 SKILL.md（预算 40k）、references 合计（165k）、catalog（40k）、合计（240k）与 `docs/dsl.md`（75k）字符足迹并输出最大参考文件；纳入 CI test 与自测断言，防止组件/文档扩张悄悄推高默认上下文成本（当前合计 230,194 / 240,000）。
+
+### 设计导演多候选与布局优先级（2026-12-25）
+
+- 新增 `scripts/director.mjs` + `npm run director`：同一份 spec 本地套用多套 StylePack 生成候选（布局/数据不变，覆盖 theme/fx/decor/motion/header），默认有 Chrome 时截图并用探针 P0 + 正向视觉分排序，输出 `candidates/<pack>/index.html`、`screen.json`、`screen.png` 与 `summary.json`（`recommended`）；支持 `--packs` / `--no-screenshot` / `--json`；不重复消耗模型文本 token。新增多候选回归测试。
+- 新增共享元素 FLIP 切页过渡：`runtime.mjs` 捕获旧 `data-id` 矩形，换布局后用 WAAPI 平移/小幅缩放至新矩形（`window.__SCREEN_FLIP__` 计数），大幅尺寸变化退化为纯位移；`playPageEnter` 跳过 FLIP 组件；状态浏览器回归改为双布局切页并断言 FLIP 触发；新增艺术指导主题专属 CSS（editorial-ink 衬线标题/细边框，swiss-grid 硬边零圆角/红黑标题）按主题按需注入；测试 **575 通过**。
+- 多画布/异形屏 profile（`stage.profile` + `layouts` + 自动宽高比选择 + `stage.output/design/density` 缩放）补充文档并保持测试覆盖；
+- 布局新增组件字段 `priority`（1–9，默认 5）：`autoFitSpec` 的缺口评分与权重倍率按优先级缩放（高优先级优先拿空间），`validate` 校验范围；schema、catalog、docs/dsl、`references/layouts.md` 同步，新增优先级 auto-fit 测试。测试 **574 通过**。
+
+### 中间全屏地图布局优化与示例（2026-12-25）
+
+- `stageSafeRect` 自动安全区增强：支持多面板纵向堆叠的侧栏列（同 x/同宽、总高度覆盖 ≥38% 内容区）与居中横带（仅中央区域中线 ±35%、高度 ≤32% 内容区的矮条状浮层；并集宽度 ≥30%、连续度 ≥50%、横跨中线）；左右下角分离浮层与高侧栏面板不再误判为横带而压缩地图。
+- 地图色阶图例（visualMap）与 `+ − ⤢` 缩放控制器自动落在安全区内侧边缘（左侧栏右边 / 右侧栏左边），不再位于屏幕外角或被侧栏遮挡。
+- 新增 `examples/center-fullscreen-map.json`（`blueprint` + 全屏出血地图 + `pedestal` 舞台基座 + 居中 4 KPI（夹在侧栏之间）+ 左右满高侧栏列 + 底部居中 `dock` 快捷导航 + 表格 `cell:"bar"`）；check 0 warning、verify --probe P0=0 / styleScore=100；补充自动安全区/图例控制器位置回归测试（测试 **582 通过**）与 `references/layouts.md` / `SKILL.md` 指南。
+
+### 收尾：全量 Token 化、外部视觉评审、三套新流派、运行时 priority 降级（2026-12-25）
+
+- **全量颜色 Token 化**：`styles.mjs` 剩余 163 处颜色字面量全部迁入 `tokens.mjs`（新增 `SURFACE_TOKENS` / `THEME_ART_TOKENS` / `MAP_SKIN_TOKENS` / `HEADER_ART_TOKENS` / `MEDIA_HERO_TOKENS` / `STATUS_TOKENS`，共 123 个 token；动态 scrim 走 `--scrim-rgb` 通道）；`tokens-audit` 颜色字面量 **0/0**、中性透明度 0、Token 定义 241；`tokensCssFor()` 只注入当前页面 CSS 实际引用的 token，并把 7 套主题画布 CSS 拆为 `THEME_CANVAS_CSS` 按主题按需注入（共享产物回落到 234–236KB）。
+- **设计导演升级**：`director.mjs` 支持 `--layouts` 多布局配方候选（自动布局屏）+ 可插拔外部视觉评审适配器 `lib/vision-review.mjs`（`SCREEN_VISION_REVIEW_URL/TOKEN/MODEL`、`--vision-review/--vision-url/--vision-token/--vision-model`；支持 `{score,issues,notes}` 与 OpenAI chat content JSON；失败/超时/未配置自动回退本地探针与正向视觉分，写入 `vision.source`）。
+- **新增三套 Art Direction 流派 + 旗舰示例**：`ink-wash` 东方水墨（宣纸/朱砂/墨绿/衬线）、`dark-luxury` 深色奢华（黑曜石/鎏金/衬线/金属）、`blueprint` 技术蓝图（蓝图网格/等宽数字/虚线框）+ 对应 StylePack 与专属按需 CSS；新增 `examples/art-ink-wash.json` / `art-dark-luxury.json` / `art-blueprint.json` 及黄金哈希；主题总数 22、StylePack 21、浅色主题 8。
+- **运行时 priority 降级**：`runtime.mjs` 对内容溢出的 `.w[data-priority]` 按优先级处理：1–2 自动隐藏、3–4 降级为可滚动、5+ 仅标记 `data-overflow`；`window.__SCREEN_PRIORITY_DEGRADE__` 输出统计；新增 `test-priority-browser.mjs` 浏览器回归（接入 test.mjs 与 CI browser job）。
+- 全量验证：测试 **579 通过**，视觉基线 13/13，`tokens-audit` 0/0，`prompt-budget` 通过，`release-check` 通过；同步 `~/.claude/skills/screen-gen`。按约定未提交 git。
+
+### 新增两套艺术指导流派：`editorial-ink` 墨韵编辑 / `swiss-grid` 瑞士网格（2026-12-25）
+
+- 新增第 18/19 套主题 `editorial-ink`（暖纸底 #f4efe4、衬线展示标题、墨红 #9b2c2c + 墨绿 #1f5c55、纸感材质 radius 2 / blur 1 / 极低 glow、paper 地图皮肤）与 `swiss-grid`（白底硬边、Helvetica 系无衬线、红 #d92d20 + 黑 #111 强调、零圆角零模糊、minimal 图表皮肤）；两套均为浅色主题并带完整 10 色 CVD-safe 序列色板，通过对比度校验。
+- `chartSkinFor` 将 `swiss` 艺术映射到 `minimal` 图表档案；`THEME_ART` 补充两套主题的标题/数字字体、圆角、模糊与面板参数；新增 StylePack `editorial-ink` / `swiss-grid`；schema theme/stylePack 枚举、catalog、docs/dsl、`references/themes.md`、`references/packs.md`、`SKILL.md` 同步；浅色主题全集测试覆盖新主题。
+
+### 新增 `gantt` 甘特/排期组件（2026-12-25）
+
+- 新增第 27 类组件 `gantt`（`scripts/lib/widgets/gantt.mjs`）：`tasks[]` 起止日期（YYYY-MM-DD）、`progress` 0–100、`tone`、`note`；自动计算时间域（或显式 `start`/`end`）、按开始日期排序（`sort:"none"` 保持输入）、自适应刻度（3–6 个，跨年/长跨度带年份）、`markDate` 标记线；每行任务名 + 轨道（外层区间条 + 内层完成度）；头部显示范围与刻度；`capacity` 按 24px 行高提示容量，`measureWidget` 同步支持 gantt preferred 尺寸。
+- 样式使用 Design Token（`--space-*/--radius-*/--white-*/--ink-*`、`--ok/--warn/--bad/--accent-2` 语义色），含浅色模式；schema `$defs.widgetGantt` + enum + oneOf、`catalog.json`、`docs/dsl.md`、`references/widgets.md`、`SKILL.md`(27 类)、`CLAUDE.md` 同步；`checkRects` 组件容量统计纳入 `tasks`；组件密度告警上限调整到 >30；client-live 校验自动拒绝 `gantt`。新增渲染/排序/标记线/校验/容量/measure 回归测试；测试 **570 通过**。
+
 ## 0.22.0（工作流门禁、质量治理与旗舰上限，2026-12-25）
 
 ### client-live state 切换回归与文档对齐（2026-12-25）

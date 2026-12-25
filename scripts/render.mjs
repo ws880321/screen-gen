@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { auditDoc } from './lib/audit.mjs'
 import { loadAuditConfig } from './lib/audit-config.mjs'
+import { tokensCssFor } from './lib/tokens.mjs'
 import { structuredErrors } from './lib/errors.mjs'
 import { applySpecPatch, loadPatch } from './lib/spec-patch.mjs'
 import { applyWidgetPatches, prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
@@ -40,7 +41,7 @@ import { analyzeState, featuresBBox, focusForFeature, focusForRegion, stateFocus
 import { buildStateDocs, orderedCombos } from './lib/state-prepare.mjs'
 import { normalizeI18nConfig, injectLocaleAxis, resolveI18nDoc, i18nHiddenAxes } from './lib/i18n.mjs'
 import { fxConfig, FX_LABELS, resolveDocTheme } from './lib/effects.mjs'
-import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, HEADER_VARIANT_CSS, PANEL_DECOR_CSS, MAP_SKIN_VARIANT_CSS, LINK_DIM_CSS, STAGE_PANEL_CSS, SCENE_SANDBOX_CSS, GLOBE_FX_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS, SURFACE_CSS, ATMOSPHERE_CSS } from './lib/styles.mjs'
+import { SCREEN_CSS, STATE_CSS, EXTRA_WIDGET_CSS, HEADER_STYLE_CSS, HEADER_VARIANT_CSS, PANEL_DECOR_CSS, MAP_SKIN_VARIANT_CSS, LINK_DIM_CSS, STAGE_PANEL_CSS, SCENE_SANDBOX_CSS, GLOBE_FX_CSS, LIGHT_CSS, IMAGE_HERO_CSS, SHELL_CSS, INSIGHT_CSS, SURFACE_CSS, ATMOSPHERE_CSS, ART_DIRECTION_CSS, BEZEL_RING_CSS, THEME_CANVAS_CSS, THEME_CANVAS_COMMON_CSS } from './lib/styles.mjs'
 import { resolveTheme, themeCssVars, themeMaterial, TITLE_BAR_STYLES } from './lib/themes.mjs'
 import { checkRects, validateSpec } from './lib/validate.mjs'
 import { RenderCache, renderWithCache } from './lib/cache.mjs'
@@ -582,16 +583,22 @@ function extraScreenCss(docs = []) {
   let globeFx = false
   let stateCss = false
   let extraWidgetCss = false
+  let bezelRingCss = false
   let tourCss = false
   let surfaceCss = false
   let atmosphereCss = false
+  let artDirectionCss = false
+  const themeIds = new Set()
+  const ART_DIRECTION_THEMES = ['editorial-ink', 'swiss-grid', 'ink-wash', 'dark-luxury', 'blueprint']
   const HEADER_VARIANT_STYLES = ['wing', 'hud-frame', 'chevron']
   const MAP_SKIN_VARIANT_IDS = ['dots', 'sandbox', 'neon-grid']
   for (const doc of docs) {
     if (!doc) continue
     try {
       const docTheme = resolveDocTheme(doc)
+      themeIds.add(docTheme.id)
       if (docTheme.mode === 'light') light = true
+      if (ART_DIRECTION_THEMES.includes(docTheme.id)) artDirectionCss = true
       if (MAP_SKIN_VARIANT_IDS.includes(docTheme.mapSkin)) mapSkinVariant = true
     } catch { /* ignore */ }
     try {
@@ -601,6 +608,7 @@ function extraScreenCss(docs = []) {
     } catch { /* ignore */ }
     if (doc.director) tourCss = true
     if (doc.atmosphere && ['beam', 'vignette', 'grid', 'aurora', 'editorial'].includes(doc.atmosphere.preset)) atmosphereCss = true
+    if (doc.decor === 'bezel') bezelRingCss = true
     if (!stateCss || !extraWidgetCss) {
       const axes = doc.state?.axes
       const hasAxes = Array.isArray(axes) ? axes.length > 0 : !!(axes && typeof axes === 'object' && Object.keys(axes).length)
@@ -633,6 +641,7 @@ function extraScreenCss(docs = []) {
       if (widget.decor === 'wing-frame') panelDecor = true
       if (MAP_SKIN_VARIANT_IDS.includes(widget.mapSkin)) mapSkinVariant = true
       if (widget.type === 'map' || widget.linkGroup) linkDim = true
+      if (widget.type === 'map' && widget.ring) bezelRingCss = true
       if (widget.type === 'scene' && (widget.preset || widget.camera !== undefined)) sceneSandbox = true
       if (widget.type === 'globe' && widget.beams !== false) globeFx = true
       if (widget.type === 'insight') insight = true
@@ -641,7 +650,7 @@ function extraScreenCss(docs = []) {
       }
     }
   }
-  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${headerVariant ? HEADER_VARIANT_CSS : ''}${panelDecor ? PANEL_DECOR_CSS : ''}${mapSkinVariant ? MAP_SKIN_VARIANT_CSS : ''}${linkDim ? LINK_DIM_CSS : ''}${stageLayout ? STAGE_PANEL_CSS : ''}${sceneSandbox ? SCENE_SANDBOX_CSS : ''}${globeFx ? GLOBE_FX_CSS : ''}${tourCss ? TOUR_CSS : ''}${surfaceCss ? SURFACE_CSS : ''}${atmosphereCss ? ATMOSPHERE_CSS : ''}`
+  return `${light ? LIGHT_CSS : ''}${stateCss ? STATE_CSS : ''}${extraWidgetCss ? EXTRA_WIDGET_CSS : ''}${shell ? SHELL_CSS : ''}${insight ? INSIGHT_CSS : ''}${imageOverlay ? IMAGE_HERO_CSS : ''}${headerStyle ? HEADER_STYLE_CSS : ''}${headerVariant ? HEADER_VARIANT_CSS : ''}${panelDecor ? PANEL_DECOR_CSS : ''}${mapSkinVariant ? MAP_SKIN_VARIANT_CSS : ''}${linkDim ? LINK_DIM_CSS : ''}${stageLayout ? STAGE_PANEL_CSS : ''}${sceneSandbox ? SCENE_SANDBOX_CSS : ''}${globeFx ? GLOBE_FX_CSS : ''}${tourCss ? TOUR_CSS : ''}${surfaceCss ? SURFACE_CSS : ''}${atmosphereCss ? ATMOSPHERE_CSS : ''}${artDirectionCss ? ART_DIRECTION_CSS : ''}${bezelRingCss ? BEZEL_RING_CSS : ''}${THEME_CANVAS_COMMON_CSS}${[...themeIds].map(id => THEME_CANVAS_CSS[id] || '').join('')}`
 }
 
 function shellNavModel(doc, state = null) {
@@ -850,6 +859,7 @@ function safeLength(value, total) {
  * 静态渲染和 stateful 多页面渲染共用这一份计算，避免两条路径行为不一致。
  */
 export function stageSafeRect(doc, resolved) {
+  if (doc?.layout?.type === 'cockpit') doc = applyLayoutProfile(doc)
   if (doc?.layout?.type !== 'stage' || !Array.isArray(doc.layout.overlay)) return null
   const stage = resolveStage(doc)
   const body = frameForDoc(doc, null, stage).body
@@ -862,13 +872,70 @@ export function stageSafeRect(doc, resolved) {
   let right = body.x + body.w
   let top = body.y
   let bottom = body.y + body.h
-  for (const r of overlays) {
-    const cx = r.x + r.w / 2
-    if (r.h >= body.h * 0.5 && cx < body.x + body.w / 2) left = Math.max(left, r.x + r.w)
-    if (r.h >= body.h * 0.5 && cx > body.x + body.w / 2) right = Math.min(right, r.x)
-    if (r.w >= body.w * 0.3 && r.y < body.y + body.h * 0.3) top = Math.max(top, r.y + r.h)
-    if (r.w >= body.w * 0.3 && r.y + r.h > body.y + body.h * 0.7) bottom = Math.min(bottom, r.y)
+  const centerX = body.x + body.w / 2
+  const unionHeight = (rects) => {
+    const spans = rects.map(r => [r.y, r.y + r.h]).sort((a, b) => a[0] - b[0])
+    let total = 0
+    let cur = null
+    for (const [a, b] of spans) {
+      if (!cur) { cur = [a, b]; continue }
+      if (a <= cur[1]) cur[1] = Math.max(cur[1], b)
+      else { total += cur[1] - cur[0]; cur = [a, b] }
+    }
+    if (cur) total += cur[1] - cur[0]
+    return total
   }
+  // 1) 侧栏列：多个浮层同 x/同宽纵向堆叠（总高度覆盖 ≥38% 内容区）时保留整列
+  const clusters = []
+  for (const r of overlays) {
+    const onLeft = r.x + r.w <= centerX - body.w * 0.08
+    const onRight = r.x >= centerX + body.w * 0.08
+    if (!onLeft && !onRight) continue
+    const side = onLeft ? 'left' : 'right'
+    let cluster = clusters.find(c => c.side === side && Math.abs(c.x - r.x) <= 36 && Math.abs(c.w - r.w) <= 80)
+    if (!cluster) {
+      cluster = { side, x: r.x, w: r.w, rects: [] }
+      clusters.push(cluster)
+    }
+    cluster.rects.push(r)
+  }
+  for (const cluster of clusters) {
+    if (unionHeight(cluster.rects) < body.h * 0.38) continue
+    if (cluster.side === 'left') left = Math.max(left, Math.max(...cluster.rects.map(r => r.x + r.w)))
+    else right = Math.min(right, Math.min(...cluster.rects.map(r => r.x)))
+  }
+  // 2) 顶部/底部横带：多个浮层形成连续的一行（并集宽度 ≥30% 且连续度 ≥50%、横跨中线）时保留横带；
+  //    左右下角各有一个浮层但中间断开时，不应误判成整条底部横带而把地图压小
+  const unionWidth = (rects) => {
+    const spans = rects.map(r => [r.x, r.x + r.w]).sort((a, b) => a[0] - b[0])
+    let total = 0
+    let cur = null
+    for (const [a, b] of spans) {
+      if (!cur) { cur = [a, b]; continue }
+      if (a <= cur[1]) cur[1] = Math.max(cur[1], b)
+      else { total += cur[1] - cur[0]; cur = [a, b] }
+    }
+    if (cur) total += cur[1] - cur[0]
+    return total
+  }
+  const bandRow = (rects) => {
+    if (!rects.length) return false
+    const minX = Math.min(...rects.map(r => r.x))
+    const maxX = Math.max(...rects.map(r => r.x + r.w))
+    const covered = unionWidth(rects)
+    const span = maxX - minX
+    return span > 0 && covered >= body.w * 0.3 && minX < centerX && maxX > centerX && covered / span >= 0.5
+  }
+  // 只把位于中央区（中线 ±35% 内容区）且矮条状的模块（KPI/快捷导航等，高度 ≤32%）当横带，
+  // 避免左右侧栏的面板误入顶部/底部横带而把地图压小
+  const inCenterBand = (r) => {
+    const cx = r.x + r.w / 2
+    return cx >= centerX - body.w * 0.35 && cx <= centerX + body.w * 0.35 && r.h <= body.h * 0.32
+  }
+  const topRects = overlays.filter(r => inCenterBand(r) && r.y + r.h <= body.y + body.h * 0.32 && r.y < body.y + body.h * 0.2)
+  if (bandRow(topRects)) top = Math.max(top, Math.max(...topRects.map(r => r.y + r.h)))
+  const bottomRects = overlays.filter(r => inCenterBand(r) && r.y >= body.y + body.h * 0.68)
+  if (bandRow(bottomRects)) bottom = Math.min(bottom, Math.min(...bottomRects.map(r => r.y)))
   if (right - left < 120 || bottom - top < 120) return null
   return {
     x: left + 8,
@@ -1382,7 +1449,7 @@ ${fontLicenseMeta(spec.fonts)}<meta http-equiv="Content-Security-Policy" content
 <title>${escapeHtml(mergeResult.doc.title || '数据大屏')}</title>
 <style>
 ${fontFacesCss(spec.fonts, { baseDir: baseDir || process.cwd() })}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(spec.brandKit)}}
-${SCREEN_CSS}${extraCss}
+${tokensCssFor(SCREEN_CSS, extraCss)}${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${theme.id}" data-mode="${theme.mode}">
@@ -2011,7 +2078,7 @@ ${fontLicenseMeta(spec.fonts)}<meta http-equiv="Content-Security-Policy" content
 <title>${escapeHtml(base.doc.title || '数据大屏')}</title>
 <style>
 ${fontFacesCss(spec.fonts, { baseDir: baseDir || process.cwd() })}:root{${themeCssVars(baseTheme)}${stageCssVars(baseStage)}${brandKitCssVars(spec.brandKit)}}
-${SCREEN_CSS}${extraCss}
+${tokensCssFor(SCREEN_CSS, extraCss)}${SCREEN_CSS}${extraCss}
 </style>
 </head>
 <body data-theme="${baseTheme.id}" data-mode="${baseTheme.mode}">
@@ -2192,7 +2259,7 @@ onBeforeUnmount(() => {
 
   const style = `<style>
 ${fontFacesCss(doc.fonts)}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(doc.brandKit)}}
-${SCREEN_CSS}${result.extraCss || ''}
+${tokensCssFor(SCREEN_CSS, result.extraCss)}${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
   return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }
@@ -2246,7 +2313,7 @@ onBeforeUnmount(() => {
 
   const style = `<style>
 ${fontFacesCss(doc.fonts)}:root{${themeCssVars(theme)}${stageCssVars(stage)}${brandKitCssVars(doc.brandKit)}}
-${SCREEN_CSS}${result.extraCss || ''}
+${tokensCssFor(SCREEN_CSS, result.extraCss)}${SCREEN_CSS}${result.extraCss || ''}
 </style>`
 
   return { ...result, vue: `${template}\n\n${script}\n\n${style}\n` }

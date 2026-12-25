@@ -224,7 +224,8 @@ export function panel(node, rect, body, ctx, opts = {}) {
   const iconVariant = opts.iconVariant || (node.iconVariant === 'duotone' ? 'duotone' : 'linear')
   const wing = !bare && chrome && node.decor === 'wing-frame' ? '<i class="w-wing" aria-hidden="true"></i>' : ''
   const zIndex = Number.isFinite(Number(node.z)) ? `;z-index:${Math.round(Number(node.z))}` : ''
-  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px${zIndex};--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${node.atmosphere ? ' data-atmosphere="true"' : ''}${node.decor === 'wing-frame' ? ' data-decor="wing-frame"' : ''}${linkGroup}>`
+  const priorityAttr = Number.isInteger(node.priority) ? ` data-priority="${node.priority}"` : ''
+  return `<section class="${classes}" style="left:${num(rect.x)}px;top:${num(rect.y)}px;width:${num(rect.w)}px;height:${num(rect.h)}px${zIndex};--choreo-delay:${delayMs}ms;animation-delay:${delayMs}ms" data-id="${attr(node.id)}"${priorityAttr}${node.atmosphere ? ' data-atmosphere="true"' : ''}${node.decor === 'wing-frame' ? ' data-decor="wing-frame"' : ''}${linkGroup}>`
     + `${bare || !chrome ? '' : CORNERS + '<i class="w-edge"></i><i class="w-sheen"></i>' + wing}`
     + `${hasTitle ? `<div class="w-title${tools || actions || controls || titleActions || titleEn || atomBadge ? ' has-tools' : ''}">${badge}${iconPlate(iconName, iconVariant)}<span>${esc(node.title)}</span>${atomBadge}${titleEn}${controls}${tools}${titleActions}${actions}</div>` : ''}`
     + `<div class="w-body"${opts.bodyStyle ? ` style="${attr(opts.bodyStyle)}"` : ''}>${body}</div>`

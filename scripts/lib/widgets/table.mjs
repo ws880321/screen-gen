@@ -98,7 +98,39 @@ function buildEntries(rows, groupBy) {
   return entries
 }
 
-function renderEntries(entries, columns, highlight, clickable, rowDrill, decorative = false, sortable = false, selected = null, selectedField = 'year', linkGroup = null) {
+/** bar 单元格的归一化最大值：显式 max 优先，否则取该列数值最大值（至少 1，避免除零） */
+function barMaxByKey(columns, rows) {
+  const out = new Map()
+  for (const column of columns) {
+    if (!column || column.cell !== 'bar') continue
+    const explicit = Number(column.max)
+    if (Number.isFinite(explicit) && explicit > 0) {
+      out.set(column.key, explicit)
+      continue
+    }
+    let max = 0
+    for (const row of rows) {
+      const value = parseNumber(row?.[column.key])
+      if (value != null && value > max) max = value
+    }
+    out.set(column.key, max > 0 ? max : 1)
+  }
+  return out
+}
+
+function renderCellContent(column, row, maxByKey) {
+  const raw = row[column.key]
+  const text = raw == null ? '' : String(raw)
+  if (column.cell === 'bar') {
+    const value = parseNumber(raw)
+    const max = maxByKey?.get(column.key) || 1
+    const pct = value == null ? 0 : Math.max(0, Math.min(100, (value / max) * 100))
+    return `<span class="tbl-bar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span><span class="tbl-bar-val">${esc(text)}</span>`
+  }
+  return esc(text)
+}
+
+function renderEntries(entries, columns, highlight, clickable, rowDrill, decorative = false, sortable = false, selected = null, selectedField = 'year', linkGroup = null, maxByKey = null) {
   return entries.map((entry) => {
     if (entry.kind === 'group') {
       return `<div class="tbl-group"><span>${esc(entry.name || '（空）')}</span><i>${entry.count} 条</i></div>`
@@ -112,13 +144,18 @@ function renderEntries(entries, columns, highlight, clickable, rowDrill, decorat
     // title 让被列宽省略号截断的单元格悬停时仍能看到完整内容
     // 着色规则同时补一段隐藏文字，色觉障碍 / 读屏用户不依赖颜色也能拿到严重度
     const linkAttr = linkGroup && row?.name !== undefined && row?.name !== null ? ` data-link-key="${attr(row.name)}"` : ''
-    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${selectedClass}${clickable || rowDrill ? ' is-clickable' : ''}"${linkAttr}${rowAttr}${drillAttr}>${columns.map((c, ci) => `<span class="tbl-cell${c.align === 'right' ? ' is-num' : ''}" title="${esc(row[c.key] ?? '')}"${sortable ? ` data-sort-value="${attr(row[c.key] ?? '')}"` : ''} style="text-align:${c.align || 'left'}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${esc(row[c.key] ?? '')}</span>`).join('')}</div>`
+    return `<div class="tbl-row${tone ? ` hl-${esc(tone)}` : ''}${selectedClass}${clickable || rowDrill ? ' is-clickable' : ''}"${linkAttr}${rowAttr}${drillAttr}>${columns.map((c, ci) => {
+      const bar = c.cell === 'bar'
+      const align = c.align || (bar ? 'right' : 'left')
+      return `<span class="tbl-cell${c.align === 'right' || bar ? ' is-num' : ''}${bar ? ' tbl-bar-cell' : ''}" title="${esc(row[c.key] ?? '')}"${sortable ? ` data-sort-value="${attr(row[c.key] ?? '')}"` : ''} style="text-align:${align}">${ci === 0 && tone ? `<span class="v-hide">${TONE_TEXT[tone] || tone}：</span>` : ''}${renderCellContent(c, row, maxByKey)}</span>`
+    }).join('')}</div>`
   }).join('')
 }
 
 function Table(node, rect, ctx) {
   const columns = node.columns || []
   const rows = sortRows(node.rows || [], node.sort)
+  const maxByKey = barMaxByKey(columns, rows)
   const cols = columns.map(c => (Number.isFinite(c.width) ? `${c.width}px` : '1fr')).join(' ')
 
   const atOnce = maxAtOnce(node, rect)
@@ -139,7 +176,7 @@ function Table(node, rect, ctx) {
   let body
   if (mode === 'none') {
     const shown = entries.slice(0, pageSize)
-    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill, false, sortable, node.selected, node.selectedField || 'year', node.linkGroup)}</div>`
+    body = `<div class="tbl-track" style="animation:none">${renderEntries(shown, columns, node.highlight, clickable, node.rowDrill, false, sortable, node.selected, node.selectedField || 'year', node.linkGroup, maxByKey)}</div>`
   }
   else if (mode === 'paged' && overflow) {
     const pages = []
@@ -154,16 +191,16 @@ function Table(node, rect, ctx) {
       .tbl-paged-${uid}{position:relative;height:${pageH}px;overflow:hidden}
       .tbl-paged-${uid} .tbl-track{animation:tbl-page-${uid} ${pages.length * 4}s step-end infinite}
       .tbl-paged-${uid} .tbl-page{height:${pageH}px}</style>`
-    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup)}</div>`).join('')
+    const pageHtml = pages.map(page => `<div class="tbl-page">${renderEntries(page, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup, maxByKey)}</div>`).join('')
     body = `${style}<div class="tbl-paged tbl-paged-${uid}"><div class="tbl-track">${pageHtml}</div></div>`
   }
   else {
     // 默认走马灯：复制全量数据做无缝循环。副本单独包一层，动效关闭时只留第一份并可手动滚动，
     // 否则仍会看到重复数据、且超出可视区的行永远不可达
     const dur = Math.max(8, (entries.length * 1.2).toFixed(1))
-    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup)
+    const copy = renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, false, false, node.selected, node.selectedField || 'year', node.linkGroup, maxByKey)
     const copyDecor = overflow
-      ? renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, true, false, node.selected, node.selectedField || 'year', node.linkGroup)
+      ? renderEntries(entries, columns, node.highlight, clickable, node.rowDrill, true, false, node.selected, node.selectedField || 'year', node.linkGroup, maxByKey)
       : ''
     body = `<div class="tbl-track" style="${overflow ? `--dur:${dur}s` : 'animation:none'}">`
       + `<div class="tbl-copy">${copy}</div>`
@@ -238,6 +275,20 @@ export default {
   },
   validate(node, label, { err, warn, info }) {
     if (node.columns && !Array.isArray(node.columns)) err(`${label}: columns 必须是数组`)
+    if (Array.isArray(node.columns)) {
+      node.columns.forEach((col, idx) => {
+        if (!col || typeof col !== 'object') {
+          err(`${label}: columns[${idx}] 必须是对象`)
+          return
+        }
+        if (col.cell !== undefined && !['text', 'bar'].includes(col.cell)) {
+          err(`${label}: columns[${idx}].cell 只能是 text / bar，当前 "${col.cell}"`)
+        }
+        if (col.max !== undefined && (!Number.isFinite(Number(col.max)) || Number(col.max) <= 0)) {
+          err(`${label}: columns[${idx}].max 必须是 > 0 的数字`)
+        }
+      })
+    }
     if (node.rows && !Array.isArray(node.rows)) err(`${label}: rows 必须是数组`)
     if (node.scroll && !SCROLL_MODES.has(node.scroll)) err(`${label}: scroll 只能是 marquee / paged / none / auto`)
     if (Array.isArray(node.rows) && node.rows.length > 8 && !node.scroll) {

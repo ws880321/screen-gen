@@ -69,6 +69,17 @@ export const CLIENT_LIVE_JS = `
   function str(value) { return value == null ? '' : String(value); }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
   function safeToken(value) { return str(value).replace(/[^\\w-]/g, ''); }
+  function parseLiveNumber(value) {
+    if (typeof value === 'number') return isFinite(value) ? value : null;
+    if (typeof value !== 'string') return null;
+    var m = value.trim().replace(/,/g, '').match(/^(-?\d+(?:\.\d+)?)\s*(千|万|亿|[kKwW])?/);
+    if (!m) return null;
+    var n = Number(m[1]);
+    if (!isFinite(n)) return null;
+    var scales = { '千': 1e3, '万': 1e4, '亿': 1e8, k: 1e3, K: 1e3, w: 1e4, W: 1e4 };
+    if (m[2]) n *= scales[m[2]];
+    return n;
+  }
   function formatNum(value) {
     return typeof value === 'number' && isFinite(value)
       ? value.toLocaleString('en-US', { maximumFractionDigits: 1 })
@@ -383,13 +394,26 @@ export const CLIENT_LIVE_JS = `
       clear(head);
       columns.forEach(function (c) {
         var cell = document.createElement('span');
-        cell.className = 'tbl-cell';
-        cell.style.textAlign = c.align || 'left';
+        var barHead = c.cell === 'bar';
+        cell.className = 'tbl-cell' + (barHead ? ' is-num' : '');
+        cell.style.textAlign = c.align || (barHead ? 'right' : 'left');
         cell.textContent = str(c.label != null ? c.label : c.key);
         head.appendChild(cell);
       });
     }
     clear(scroll);
+    var maxByKey = {};
+    columns.forEach(function (c) {
+      if (c.cell !== 'bar') return;
+      var explicit = Number(c.max);
+      if (isFinite(explicit) && explicit > 0) { maxByKey[c.key] = explicit; return; }
+      var max = 0;
+      data.rows.forEach(function (row) {
+        var n = parseLiveNumber(row[c.key]);
+        if (n !== null && n > max) max = n;
+      });
+      maxByKey[c.key] = max > 0 ? max : 1;
+    });
     var track = document.createElement('div');
     track.className = 'tbl-track';
     track.style.animation = 'none';
@@ -397,11 +421,28 @@ export const CLIENT_LIVE_JS = `
       var line = document.createElement('div');
       line.className = 'tbl-row';
       columns.forEach(function (c) {
+        var bar = c.cell === 'bar';
         var cell = document.createElement('span');
-        cell.className = 'tbl-cell' + (c.align === 'right' ? ' is-num' : '');
-        cell.style.textAlign = c.align || 'left';
+        cell.className = 'tbl-cell' + (c.align === 'right' || bar ? ' is-num' : '') + (bar ? ' tbl-bar-cell' : '');
+        cell.style.textAlign = c.align || (bar ? 'right' : 'left');
         cell.title = str(row[c.key]);
-        cell.textContent = str(row[c.key]);
+        if (bar) {
+          var n = parseLiveNumber(row[c.key]);
+          var max = maxByKey[c.key] || 1;
+          var pct = n !== null ? Math.max(0, Math.min(100, (n / max) * 100)) : 0;
+          var trackEl = document.createElement('span');
+          trackEl.className = 'tbl-bar';
+          trackEl.setAttribute('aria-hidden', 'true');
+          var fill = document.createElement('i');
+          fill.style.width = pct.toFixed(1) + '%';
+          trackEl.appendChild(fill);
+          var val = document.createElement('span');
+          val.className = 'tbl-bar-val';
+          val.textContent = str(row[c.key]);
+          cell.appendChild(trackEl);
+          cell.appendChild(val);
+        }
+        else cell.textContent = str(row[c.key]);
         line.appendChild(cell);
       });
       track.appendChild(line);

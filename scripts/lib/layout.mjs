@@ -697,6 +697,13 @@ function stageLength(value, base) {
 /** 遍历 spec 中所有组件节点（与布局求解无关，用于校验/补数据） */
 export function flattenWidgets(node, out = []) {
   if (!node || typeof node !== 'object') return out
+  if (node.type === 'cockpit') {
+    if (node.base) flattenWidgets(node.base, out)
+    for (const key of ['top', 'bottom', 'left', 'right']) {
+      for (const item of node[key] || []) flattenWidgets(item, out)
+    }
+    return out
+  }
   if (node.type === 'stage') {
     if (node.base) flattenWidgets(node.base, out)
     for (const item of node.overlay || []) flattenWidgets(item, out)
@@ -762,7 +769,126 @@ export function assignIds(spec) {
 }
 
 
-/** 按 stage.profile 选择 layouts 中的布局树；未配置时沿用 layout。 */
+/**
+ * cockpit 布局语法糖 → stage 布局：
+ * { type:"cockpit", base, top?, left?, right?, bottom?, gap?, railWidth?, topHeight?, bottomHeight?, wideStrategy? }
+ * - base 为中央主视觉（出血到内容区，靠自动安全区避让浮层）
+ * - top/bottom 只占左右侧栏之间的中央区，水平居中
+ * - left/right 为满高侧栏列；宽屏（宽高比 ≥2.15）时按 wideStrategy 决定是否拆成双列
+ * - 支持嵌套权重（widget.weight）分配侧栏纵向高度；最终编译成普通的 stage 布局树
+ */
+export function expandCockpitLayout(spec) {
+  if (!spec || typeof spec !== 'object') return spec
+  const compile = layout => {
+  if (!layout || typeof layout !== 'object' || layout.type !== 'cockpit') return layout
+  if (!layout.base) return layout
+  const stage = resolveStage(spec)
+  const body = frameForDoc(spec, null, stage).body
+  const gap = Number.isFinite(Number(layout.gap)) ? Math.max(0, Number(layout.gap)) : 14
+  const baseRailW = Number.isFinite(Number(layout.railWidth)) && Number(layout.railWidth) > 0 ? Number(layout.railWidth) : 320
+  const topItems = Array.isArray(layout.top) ? layout.top.filter(Boolean) : []
+  const bottomItems = Array.isArray(layout.bottom) ? layout.bottom.filter(Boolean) : []
+  const leftItems = Array.isArray(layout.left) ? layout.left.filter(Boolean) : []
+  const rightItems = Array.isArray(layout.right) ? layout.right.filter(Boolean) : []
+  const topH = topItems.length ? Math.max(40, Number(layout.topHeight) || 100) : 0
+  const bottomH = bottomItems.length ? Math.max(40, Number(layout.bottomHeight) || 80) : 0
+  const wide = stage.width / Math.max(1, stage.height) >= 2.15
+  const strategy = ['auto', 'side-expand', 'stage-expand'].includes(layout.wideStrategy) ? layout.wideStrategy : 'auto'
+  const allowSplit = wide && (strategy === 'side-expand' || (strategy === 'auto' && leftItems.length + rightItems.length >= 6))
+  // 每个侧栏至少 4 项才拆双列，避免 3 项拆成 2+1 后单列面板被拉满整高
+  const doubleRail = items => allowSplit && items.length >= 4
+  const railWidthFor = items => doubleRail(items) ? baseRailW * 2 + gap : baseRailW
+  const hasLeft = leftItems.length > 0
+  const hasRight = rightItems.length > 0
+  const leftW = hasLeft ? railWidthFor(leftItems) : 0
+  const rightW = hasRight ? railWidthFor(rightItems) : 0
+  const centerX = body.x + leftW + (hasLeft ? gap : 0)
+  const centerW = Math.max(160, body.w - leftW - rightW - (hasLeft ? gap : 0) - (hasRight ? gap : 0))
+  const makeRail = (id, items, x) => {
+    if (!items.length) return null
+    const rect = { x, y: body.y, w: railWidthFor(items), h: body.h }
+    if (doubleRail(items)) {
+      const cols = [items.filter((_, i) => i % 2 === 0), items.filter((_, i) => i % 2 === 1)].filter(list => list.length)
+      return {
+        type: 'row', id, gap, rect,
+        children: cols.map((kids, ci) => ({ type: 'col', id: `${id}-col-${ci + 1}`, gap, children: kids })),
+      }
+    }
+    return { type: 'col', id, gap, rect, children: items }
+  }
+  const overlay = []
+  const leftRail = makeRail('cockpit-left', leftItems, body.x)
+  if (leftRail) overlay.push(leftRail)
+  const rightRail = makeRail('cockpit-right', rightItems, body.x + body.w - rightW)
+  if (rightRail) overlay.push(rightRail)
+  const bandRect = (w, y, h) => {
+    const width = Number.isFinite(Number(w)) && Number(w) > 0 ? Math.min(centerW, Math.max(120, Number(w))) : centerW
+    return { x: centerX + (centerW - width) / 2, y, w: width, h }
+  }
+  if (topItems.length) {
+    overlay.push({ type: 'row', id: 'cockpit-top', gap, rect: bandRect(layout.topWidth, body.y, topH), children: topItems })
+  }
+  if (bottomItems.length) {
+    overlay.push({ type: 'row', id: 'cockpit-bottom', gap, rect: bandRect(layout.bottomWidth, body.y + body.h - bottomH, bottomH), children: bottomItems })
+  }
+  const baseType = layout.base.type
+  const base = ['map', 'globe', 'image', 'scene', 'figure'].includes(baseType) && layout.base.bleed === undefined
+    ? { ...layout.base, bleed: true }
+    : layout.base
+  const stageLayout = {
+    type: 'stage',
+    base,
+    overlay,
+    ...(layout.safeArea !== undefined ? { safeArea: layout.safeArea } : {}),
+  }
+  return stageLayout
+  }
+  const nextLayout = compile(spec.layout)
+  let nextState = spec.state
+  if (spec.state && typeof spec.state === 'object') {
+    let stateChanged = false
+    let nextAxes = spec.state.axes
+    if (spec.state.axes && typeof spec.state.axes === 'object') {
+      for (const [axisName, axis] of Object.entries(spec.state.axes)) {
+        if (!axis || !Array.isArray(axis.options)) continue
+        let optionChanged = false
+        const options = axis.options.map(option => {
+          if (!option || typeof option !== 'object' || !option.layout) return option
+          const layout = compile(option.layout)
+          if (layout === option.layout) return option
+          optionChanged = true
+          return { ...option, layout }
+        })
+        if (optionChanged) {
+          stateChanged = true
+          nextAxes = { ...nextAxes, [axisName]: { ...axis, options } }
+        }
+      }
+    }
+    let nextScenes = spec.state.scenes
+    if (Array.isArray(spec.state.scenes)) {
+      let sceneChanged = false
+      const scenes = spec.state.scenes.map(scene => {
+        if (!scene || typeof scene !== 'object' || !scene.layout) return scene
+        const layout = compile(scene.layout)
+        if (layout === scene.layout) return scene
+        sceneChanged = true
+        return { ...scene, layout }
+      })
+      if (sceneChanged) {
+        stateChanged = true
+        nextScenes = scenes
+      }
+    }
+    if (stateChanged) {
+      nextState = { ...spec.state, ...(nextAxes !== spec.state.axes ? { axes: nextAxes } : {}), ...(nextScenes !== spec.state.scenes ? { scenes: nextScenes } : {}) }
+    }
+  }
+  if (nextLayout === spec.layout && nextState === spec.state) return spec
+  return { ...spec, layout: nextLayout, ...(nextState !== spec.state ? { state: nextState } : {}) }
+}
+
+/** 按 stage.profile 选择 layouts 中的布局树；未配置时沿用 layout。cockpit 布局自动编译为 stage。 */
 export function applyLayoutProfile(spec) {
   let profile = spec?.stage?.profile
   // 未显式指定 profile 时，按 stage 宽高比自动选择 layouts 里的异形布局
@@ -781,9 +907,13 @@ export function applyLayoutProfile(spec) {
             : ratio <= 1.3 ? ['tall', 'portrait'] : []
     profile = candidates.find(key => keys.includes(key)) || profile
   }
-  if (!profile || profile === 'default') return spec
-  const tree = spec?.layouts?.[profile]
-  if (!tree) return spec
-  // 标记为已应用：后续 prepare/validate 不应再用未绑定的 layouts 覆盖已解析 layout
-  return { ...spec, layout: tree, layouts: undefined, stage: spec.stage ? { ...spec.stage, profile: undefined } : spec.stage }
+  let next = spec
+  if (profile && profile !== 'default') {
+    const tree = spec?.layouts?.[profile]
+    if (tree) {
+      // 标记为已应用：后续 prepare/validate 不应再用未绑定的 layouts 覆盖已解析 layout
+      next = { ...spec, layout: tree, layouts: undefined, stage: spec.stage ? { ...spec.stage, profile: undefined } : spec.stage }
+    }
+  }
+  return expandCockpitLayout(next)
 }

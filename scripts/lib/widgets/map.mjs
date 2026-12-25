@@ -53,9 +53,11 @@ function ringMarkup(node, theme) {
   const readout = hasValue || label
     ? `<span class="ring-readout">${value ? `<b>${value}</b>` : ''}${unit}${label}</span>`
     : ''
-  return `<div class="map-ring is-${tone}" style="--ring-color:${attr(color)};--ring-step:${step}deg" aria-hidden="true">`
-    + '<i class="ring-edge"></i><i class="ring-ticks"></i>'
-    + `${readout}</div>`
+  const circle = cfg.shape === 'circle'
+  const spin = cfg.spin === true
+  const scale = Number.isFinite(Number(cfg.scale)) ? Math.max(40, Math.min(100, Number(cfg.scale))) / 100 : 1
+  return `<div class="map-ring is-${tone}${circle ? ' is-circle' : ''}${spin ? ' is-spin' : ''}" style="--ring-color:${attr(color)};--ring-step:${step}deg;--ring-scale:${scale}" aria-hidden="true">`
+    + `<i class="ring-orbit"><i class="ring-edge"></i><i class="ring-ticks"></i>${readout}</i></div>`
 }
 
 const THREE_HEAT_COLORS = ['#0f3b66', '#1d6fa5', '#38bdf8', '#a5f3fc', '#fbbf24', '#f97316']
@@ -487,8 +489,12 @@ function MapWidget(node, rect, ctx) {
     }
     : undefined
   const roam = view.roam === true || view.roam === 'move' || view.roam === 'scale'
+  const safeForCtl = view.safeRect
+  const ctlStyle = safeForCtl
+    ? ` style="right:${Math.max(10, (Number(safeForCtl.boxW) || 1920) - (safeForCtl.x + safeForCtl.w) + 12)}px;bottom:${Math.max(10, (Number(safeForCtl.boxH) || 1080) - (safeForCtl.y + safeForCtl.h) + 12)}px"`
+    : ''
   const controls = roam
-    ? `<div class="map-ctl" data-map-for="chart-${attr(view.id)}" data-map-base-zoom="${Number(view.zoom ?? 1.04)}">`
+    ? `<div class="map-ctl"${ctlStyle} data-map-for="chart-${attr(view.id)}" data-map-base-zoom="${Number(view.zoom ?? 1.04)}">`
       + '<button type="button" data-map-action="in" aria-label="放大">+</button>'
       + '<button type="button" data-map-action="out" aria-label="缩小">−</button>'
       + '<button type="button" data-map-action="reset" aria-label="复位">⤢</button></div>'
@@ -716,7 +722,7 @@ export default {
     }
     if (node.ring !== undefined) {
       if (node.ring !== true && (typeof node.ring !== 'object' || node.ring === null)) {
-        warn(`${label}: ring 只能是 true 或 { value, unit, label, ticks, tone, color }`)
+        warn(`${label}: ring 只能是 true 或 { value, unit, label, ticks, tone, color, shape, spin, scale }`)
       }
       else {
         const ring = node.ring === true ? {} : node.ring
@@ -725,6 +731,15 @@ export default {
         }
         if (ring.ticks !== undefined && (!Number.isFinite(Number(ring.ticks)) || Number(ring.ticks) < 8 || Number(ring.ticks) > 180)) {
           warn(`${label}: ring.ticks 建议在 8–180`)
+        }
+        if (ring.shape !== undefined && !['ellipse', 'circle'].includes(ring.shape)) {
+          warn(`${label}: ring.shape 只能是 ellipse / circle`)
+        }
+        if (ring.spin !== undefined && typeof ring.spin !== 'boolean') {
+          warn(`${label}: ring.spin 只能是布尔值`)
+        }
+        if (ring.scale !== undefined && (!Number.isFinite(Number(ring.scale)) || Number(ring.scale) < 40 || Number(ring.scale) > 100)) {
+          warn(`${label}: ring.scale 建议在 40–100`)
         }
       }
     }

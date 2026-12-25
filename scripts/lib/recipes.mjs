@@ -168,22 +168,12 @@ function buildStageHero(hero, buckets, options = {}) {
   while (side.length < 6 && buckets.kpi.length) side.push(buckets.kpi.shift())
   const left = side.filter((_, i) => i % 2 === 0)
   const right = side.filter((_, i) => i % 2 === 1)
-  const overlay = []
-  if (kpis.length) {
-    const many = kpis.length > 4
-    overlay.push({
-      type: 'row', gap: 10,
-      rect: many ? { x: '15%', y: '10.5%', w: '70%', h: '11.5%' } : { x: '24%', y: '11.5%', w: '52%', h: '11.5%' },
-      children: kpis,
-    })
-  }
-  if (left.length) {
-    overlay.push({ type: 'col', gap: 12, rect: { x: '2%', y: '24%', w: '20.5%', h: kpis.length > 4 ? '65%' : '58%' }, children: left })
-  }
-  if (right.length) {
-    overlay.push({ type: 'col', gap: 12, rect: { x: '77.5%', y: '24%', w: '20.5%', h: kpis.length > 4 ? '65%' : '58%' }, children: right })
-  }
-  return { type: 'stage', base: hero, overlay }
+  // 主视觉配方统一产出 cockpit 槽位：顶/底只占侧栏之间，宽屏自动 side-expand / stage-expand
+  const cockpit = { type: 'cockpit', gap: 12, railWidth: 380, topHeight: 110, base: hero }
+  if (kpis.length) cockpit.top = kpis
+  if (left.length) cockpit.left = left
+  if (right.length) cockpit.right = right
+  return cockpit
 }
 
 function buildMapHero(signals, b) {
@@ -572,6 +562,12 @@ function scoreMapHero(signals) {
   // 显式 mapHero/bleed 一定命中；少量组件的地图屏默认走 hero-first
   if (signals.hasMapHero) return signals.total <= 12 ? 10.4 : 9.2
   if (signals.total <= 8 && signals.mapCount === 1) return 8.2
+  // 条件优先：单地图是首个非指标主内容 + ≥4 个辅助面板（列表/状态/时间线最多 2 个，避免抢走告警运维屏）
+  const opsLead = signals.listCount + signals.statusCount + signals.timelineCount + signals.flowCount
+  const supporting = signals.total - signals.kpiCount - signals.mapCount
+  if (signals.mapCount === 1 && signals.mapFirst && signals.total <= 14 && supporting >= 4 && opsLead <= 2) {
+    return 8.6
+  }
   return 0
 }
 
@@ -767,6 +763,10 @@ export function extractSignals(spec, widgets) {
     figureCount: widgets.filter(w => w?.type === 'figure').length,
     textCount: widgets.filter(w => w?.type === 'text').length,
     hasHero: buckets.hero.length > 0,
+    mapFirst: (() => {
+      const primary = widgets.find(w => w && !KPI_TYPES.has(w.type))
+      return primary?.type === 'map'
+    })(),
     hasMap: buckets.map.length > 0,
     hasMapHero: buckets.map.some(w => w && (w.mapHero === true || w.bleed === true || w.panel === 'none')),
     hasChart: chartCount > 0,

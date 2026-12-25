@@ -64,7 +64,7 @@ Gate 4 交付：deliver --gate，并分开汇报「结构 / 需求覆盖 / 数�
    # 或业务屏骨架
    cp <skill>/examples/alarm-center.json screen.json
    ```
-   新生成优先先选 `stylePack`（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` / `gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear` / `twin-indigo` / `twin-teal-violet` / `light-bi-clean` / `navy-cyan-grid`，完整表见 `references/packs.md`）和 `scene`（`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`），再写组件；需要投屏演示时加 `director` 并用 `render --reel` 产出巡演版。详见 `references/packs.md`。
+   新生成优先先选 `stylePack`（`hologram-command` / `orbit-core` / `industrial-twin` / `city-one-map` / `launch-stage` / `editorial-paper` / `gov-blue` / `mech-tech-blue` / `stage-violet-gold` / `biz-amber-gold` / `eco-scene-teal` / `hud-cyan-linear` / `twin-indigo` / `twin-teal-violet` / `light-bi-clean` / `navy-cyan-grid` / `editorial-ink` / `swiss-grid` / `ink-wash` / `dark-luxury` / `blueprint`，完整表见 `references/packs.md`）和 `scene`（`city-command-hero` / `regional-command` / `executive-bento` / `editorial-report` / `digital-twin-stage` / `globe-stage` / `image-stage` / `launch-reveal` / `chart-briefing`），再写组件；需要投屏演示时加 `director` 并用 `render --reel` 产出巡演版。详见 `references/packs.md`。
 3. 一次 `Write` 改标题、主题、组件与数据。
 4. 一条命令完成校验 + 渲染（`render` 内含校验，失败会报错并打印尺寸警告，**不要单独再跑 `check`**）：
    ```bash
@@ -145,7 +145,7 @@ node bin/screen-gen.mjs render demo/screen.json --out demo/dist
 # 4. 本地预览
 node bin/screen-gen.mjs serve demo/dist --port 8080
 
-# 组件 / 主题目录（选型参考）：23 类组件 + 17 套主题预览，全部离线
+# 组件 / 主题目录（选型参考）：27 类组件 + 22 套主题预览，全部离线
 node bin/screen-gen.mjs render --showcase --out dist/showcase
 node bin/screen-gen.mjs serve dist/showcase
 
@@ -235,6 +235,7 @@ node <skill>/bin/screen-gen.mjs plan 需求.md --requirements docs/plan/requirem
 - 主图要跨行/跨列、想按名字摆放 → 命名网格（`type: "grid"` + `areas`）
 - 中心主图 + 四周环绕小卡 → 环绕容器（`type: "orbit"` + `center` + `ring`，自动画连接线）
 - 地图/主视觉铺满 + 浮层面板 → 舞台（`type: "stage"` + `base` + `overlay`，`rect` 写 px 或 %）
+- 中央主视觉 + 居中 KPI 行 + 左右满高侧栏 + 底部 dock（不用写 rect，宽屏自动扩展） → 驾驶舱槽位（`type: "cockpit"` + `base` / `top` / `left` / `right` / `bottom`，配合 `wideStrategy` / `railWidth` / `topHeight` / `bottomHeight`）
 - 一个面板里并排多个迷你指标 → `metrics`（`items` + `columns`，2×3 / 3×2）
 
 拿不准、或想让组件集合自己决定排布时，把组件平铺到顶层 `widgets`、写 `"layout": "auto"`（或省略 `layout`），选型引擎会挑配方并展开；输出里的 `layoutPlan` 给出原因，`--layout <id>` 可强制指定。示例见 `examples/auto-layout.json`。
@@ -456,6 +457,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 区县/园区级底图用 `map.geo: "<name>"`，GeoJSON 放 `assets/geo/<name>.json`；`regions` 名称与 GeoJSON 一致。下钻聚焦用 `focusDrill`（默认开），压暗非选中区县用 `dimOthers`。
 - 同一屏多视图用 segment 轴 + `nav: "right"` + 每个选项的 `layout`；状态数按轴展开，超过 400 会警告。组合到 1000+（如 4 视图 × 4 时间 × 5 作物 × 14 区县）时改用 `render --split-views [--view-axis view]`：每个视图单独 HTML，状态只乘其余轴，入口页兼容旧深链。
 - 无数据空态用组件级 `emptyText` / `emptyHint` / `emptyTone`，不要手写占位 HTML；写了空态字段就不会被演示数据覆盖。单值缺失（KPI / metrics 的 `value: null`）渲染 `--` + 说明；图表 null 留断点，缺月自动提示。
+- 中间地图/主视觉 + 四周信息栏**首选**写 `layout.type:"cockpit"`（自动布局时 `layout:"auto"` 的单地图 + 侧栏也会条件优先落到 `map-hero` → 同一个 cockpit 槽位；列表/告警/状态/时间线 ≥3 个时仍走 `ops-command`）：`base`（主视觉，地图默认出血）+ `top`（居中 KPI 行，夹在侧栏之间）+ `left`/`right`（满高侧栏，组件用 `weight` 分配高度）+ `bottom`（居中 dock，可写 `bottomWidth` 收窄）；`wideStrategy:"auto"|"side-expand"|"stage-expand"` 控制 21:9/32:9 宽屏是侧栏拆双列还是主舞台扩展（每侧 ≥4 项才拆双列，16:9 不拆）。它编译成 stage，自动安全区与地图内侧图例/控制器同样生效。想要参考图式的驾驶舱包边写 `decor:"bezel"`（网格底 + 切角双线包边 + 四角角标 + 刻度轨 + 顶中缺口）；地图外环写 `ring:{ shape:"circle", scale:82, spin:true, value, unit, label }` 可保持正圆、缩进让位顶部 KPI 并缓慢旋转。参考 `examples/center-fullscreen-map.json`。
 - 3D 数字孪生类屏用 `stage.base` image/video 铺满 + overlay 浮层；overlay 项可直接放 `row`/`col` 容器并写 `rect`。本地图片/视频写相对 `src`（相对 screen.json），渲染会自动复制到 `dist/assets/media/` 并改写引用；参考 `templates/hero-media.json`。
 - 中央 hero + 左右信息栏 + 顶部 KPI/底部明细用 `layout.type:"hero-rails"`，hero 天然不被侧栏覆盖；参考 `templates/hero-rails.json`。
 - 视频监控面板用 `stage.base` 的 `media:"video"` + `poster`，标题/状态/指标走 `text` / `status` / `metrics` 浮层；参考 `templates/video-panel.json`，没有 `src` 时自动降级为封面。
@@ -470,7 +472,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 - 视觉自适应：显式 `scope:"province"`/`province` 的地图即使带 `drill` 也先画省图并在内联模式自动收录省界；词云带确定性碰撞检测和边界收边，放不下的词会缩小字号而不重叠/裁切；`insight` 高度不足自动切单行紧凑排布；`text` 过长按可用行列自动降字号。
 - 字体与材质：主题自动切换成套排版与材质——serif 主题（`gov-steady` / `light-business` / `light-paper`）数字用衬线体，`graphite-green` 数字用等宽体，其余用展示窄体；每套主题带 `material`（`glass` / `metal` / `paper` / `organic` / `minimal`）与低透明度离线颗粒层。不要手写 CSS 调字体或质感。
 - 交互质感：所有可交互元素有统一 `:focus-visible` 焦点环；表格行、列表项、状态卡、排行行、时间轴有 hover 反馈；按钮按下有 1px 反馈；切状态时内容区做淡入上浮，KPI 数值从旧值滚到新值、变更组件逐块过渡（`?still` / `prefers-reduced-motion` 自动关闭）。
-- 版式配方：自动布局新增 `bento`（主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细），`editorial-split` 升级为编辑风分栏（左侧大结论/指标 + 右侧 1.8 倍主图）；自动配方求解后会检测主视觉面积，必要时自动提高其权重到次大面板 1.45 倍以上（显式 `layout` 不改）。
+- 版式配方：自动布局新增 `bento`（主视觉跨 2×2 + 左侧纵列 + 右侧叠卡 + 底部明细），`editorial-split` 升级为编辑风分栏（左侧大结论/指标 + 右侧 1.8 倍主图）；`map-hero` / `globe-hero` / `image-hero` 输出 cockpit 槽位，单地图为首个非指标主内容 + ≥4 辅助面板（运营类 ≤2）时条件优先 `map-hero`；自动配方求解后会检测主视觉面积，必要时自动提高其权重到次大面板 1.45 倍以上（显式 `layout` 不改）。
 - 图表叙事：`chart.kind:"auto"` 按数据形状自动选图（时间类目单序列→`area`、时间多序列→`line`、普通分类→`bar`、`items`→`donut`/`horizontalBar`、结构数据→`sankey`/`sunburst`/`radar`/`gauge`）；大面板单序列趋势图默认自动补峰值/谷值标注（`autoAnnotate:false` 或显式 `annotations:[]` 关闭）。
 - 主题艺术指导 2.0：每套主题除配色/材质/字体外，还带 `chartSkin`（`tech` / `editorial` / `industrial` / `organic` / `minimal`）与舞台 `data-art`，自动改变柱圆角、线宽、发光、网格线型、图例图标、tooltip 圆角与面板标题细节，不需要手写样式。
 - 视觉探针：除 SC-CLIP/OVERLAY/BLANK-PANEL/CONTRAST/NO-CONTAINER 外，新增诊断项 `SC-WHITESPACE`（大片留白占比；hero 居中留白/渐变光晕豁免）、`SC-DENSITY`（内容密度与四象限失衡）、`SC-ALIGN`（文本左缘孤立对齐点）、`SC-FOCAL`（中心内容密度低于四周，主视觉可能偏空；中心渐变/高亮 hero 信号豁免），写入 `probe.json` 与 `summary.detectedChecks`（默认诊断不单独触发 P0）。正向视觉评价用 `node scripts/style-eval.mjs --spec <screen.json> [--packs all --blind]`（320×180 缩略图识别度 + 风格一致性 + 匿名盲评），方法与基线见 `benchmarks/visual-eval.md`。
@@ -518,7 +520,7 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 | [references/packs.md](references/packs.md) | StylePack × ScenePack 高层风格/场景预设 + Director 自动巡演 |
 | [references/fonts.md](references/fonts.md) | Brand Kit 品牌套件 + 可选字体子集（离线 @font-face / 授权清单） |
 | [references/widgets.md](references/widgets.md) | 组件选择与使用 |
-| [references/themes.md](references/themes.md) | 17 个主题预设（含 5 套浅色 / mapSkin / 标题栏风格）与自定义 |
+| [references/themes.md](references/themes.md) | 22 个主题预设（含 8 套浅色 / mapSkin / 标题栏风格）与自定义 |
 | [references/data.md](references/data.md) | 数据读取、derive、审计与各组件数据形状 |
 | [references/quality.md](references/quality.md) | 交付前检查清单 |
 | [references/3d-assets.md](references/3d-assets.md) | 三维 / 实景 Hero / GLB 预留规范与资产授权、离线打包 |
@@ -529,8 +531,9 @@ node <skill>/bin/screen-gen.mjs serve screen.json --out dist --live \
 示例：
 
 - `examples/flagship-command.json` — 旗舰样板（`stylePack` + `scene` + `director` 巡演 + 地图主视觉）
-- `examples/flagship-hud.json` — 暗蓝青紫网格 + 城市指挥自动布局（`navy-cyan-grid + city-command-hero`）
+- `examples/flagship-hud.json` — 暗蓝青紫网格 + 城市指挥自动布局（`navy-cyan-grid + city-command-hero`，自动选到 `map-hero` → cockpit 槽位）
 - `examples/flagship-light.json` — 浅色 BI 简报 + 经营总览（`light-bi-clean + executive-bento`）
+- `examples/center-fullscreen-map.json` — 中间全屏地图（`blueprint` + `cockpit` 槽位 + `decor:"bezel"` 驾驶舱外框 + 圆形旋转 `map.ring`：出血地图 + 居中 KPI 行 + 左右满高侧栏 + 底部居中 dock；自动安全区保证地图主区不被遮挡，图例/缩放控制器贴安全区内侧；宽屏按 `wideStrategy` 自动扩展）
 - `examples/alarm-center.json` — 运维告警（地图 + 列表 + 状态墙）
 - `examples/production-monitor.json` — 生产监控（堆叠柱 + 雷达 + 漏斗 + 表格）
 - `examples/city-operations.json` — 城市运行（浅色主题 + 地图 + 进度）

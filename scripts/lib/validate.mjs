@@ -19,6 +19,7 @@ import { HEADER_TAB_OVERFLOW, HEADER_TAB_POSITIONS, HEADER_TAB_STYLES, resolveHe
 import { analyzeState, resolveStateDoc } from './state.mjs'
 import { CHROME_MODES, THEME_ID_ALIASES, TITLE_BAR_STYLES, SURFACE_LEVELS, isKnownTheme, resolveTheme } from './themes.mjs'
 import { WIDGET_TYPES, getWidgetDef, validateWidgetData } from './widgets/index.mjs'
+import { measureWidget } from './measure.mjs'
 import { ICON_NAMES, isKnownIcon } from './widgets/shared.mjs'
 import { STYLE_PACK_IDS, SCENE_PACK_IDS, applyPacks, isKnownStylePack, isKnownScenePack, sceneRecipes } from './packs.mjs'
 import { IMMERSION_LEVELS, applyImmersion } from './immersion.mjs'
@@ -98,6 +99,11 @@ export function validateSpec(spec, options = {}) {
   applyPacks(spec)
   applyBrandKit(spec)
   applyImmersion(spec)
+  // cockpit 会在 applyLayoutProfile 中编译成 stage；先校验原始槽位字段，避免展开后漏检
+  const rawLayout = spec?.layout
+  const rawProfiles = spec?.layouts
+  const rawProfileKey = spec?.stage?.profile && rawProfiles?.[spec.stage.profile] ? spec.stage.profile : null
+  const rawState = spec?.state && typeof spec.state === 'object' ? spec.state : null
   spec = applyLayoutProfile(spec)
   const resolve = options.resolve !== false
   const errors = []
@@ -105,6 +111,47 @@ export function validateSpec(spec, options = {}) {
   const infos = []
   const err = msg => errors.push(msg)
   const warn = msg => warnings.push(msg)
+  const validateCockpit = (node, path) => {
+    if (!node || node.type !== 'cockpit') return
+    for (const key of Object.keys(node)) {
+      if (!CONTAINER_KEYS.has(key)) err(`DSL002: ${path}: cockpit 不支持字段 "${key}"`)
+    }
+    if (!node.base) err(`${path}: cockpit 缺少 base（中央主视觉组件）`)
+    for (const key of ['top', 'bottom', 'left', 'right']) {
+      if (node[key] !== undefined && !Array.isArray(node[key])) err(`${path}.${key} 必须是数组`)
+    }
+    if (node.gap !== undefined && (!Number.isFinite(node.gap) || node.gap < 0 || node.gap > 48)) {
+      warn(`${path}.gap=${node.gap} 超出建议范围 0–48`)
+    }
+    if (node.railWidth !== undefined && (!Number.isFinite(node.railWidth) || node.railWidth < 120 || node.railWidth > 720)) {
+      warn(`${path}.railWidth=${node.railWidth} 超出建议范围 120–720`)
+    }
+    for (const key of ['topHeight', 'bottomHeight']) {
+      if (node[key] !== undefined && (!Number.isFinite(node[key]) || node[key] < 40 || node[key] > 360)) {
+        warn(`${path}.${key}=${node[key]} 超出建议范围 40–360`)
+      }
+    }
+    for (const key of ['topWidth', 'bottomWidth']) {
+      if (node[key] !== undefined && (!Number.isFinite(node[key]) || node[key] < 120)) {
+        warn(`${path}.${key}=${node[key]} 建议 ≥120`)
+      }
+    }
+    if (node.wideStrategy !== undefined && !['auto', 'side-expand', 'stage-expand'].includes(node.wideStrategy)) {
+      err(`${path}.wideStrategy 只能是 auto / side-expand / stage-expand`)
+    }
+  }
+  validateCockpit(rawLayout, 'layout')
+  if (rawProfileKey) validateCockpit(rawProfiles[rawProfileKey], `layouts.${rawProfileKey}`)
+  if (rawState?.axes && typeof rawState.axes === 'object') {
+    for (const [axisName, axis] of Object.entries(rawState.axes)) {
+      (Array.isArray(axis?.options) ? axis.options : []).forEach((option, i) => {
+        if (option && typeof option === 'object') validateCockpit(option.layout, `state.axes.${axisName}.options[${i}].layout`)
+      })
+    }
+  }
+  if (Array.isArray(rawState?.scenes)) {
+    rawState.scenes.forEach((scene, i) => validateCockpit(scene?.layout, `state.scenes[${i}].layout`))
+  }
   const i18nErrors = validateI18nConfig(spec)
   errors.push(...i18nErrors)
 
@@ -343,8 +390,8 @@ export function validateSpec(spec, options = {}) {
   if (spec.density !== undefined && !['comfortable', 'compact'].includes(spec.density)) {
     err(`density 只能是 comfortable / compact，当前 "${spec.density}"`)
   }
-  if (spec.decor !== undefined && !['auto', 'none', 'grid', 'hex-grid', 'star', 'radar', 'mechanical'].includes(spec.decor)) {
-    err(`decor 只能是 auto / none / grid / hex-grid / star / radar / mechanical，当前 "${spec.decor}"`)
+  if (spec.decor !== undefined && !['auto', 'none', 'grid', 'hex-grid', 'star', 'radar', 'mechanical', 'bezel'].includes(spec.decor)) {
+    err(`decor 只能是 auto / none / grid / hex-grid / star / radar / mechanical / bezel，当前 "${spec.decor}"`)
   }
 
   if (spec.fx !== undefined && !FX_LEVELS.includes(spec.fx)) {
@@ -815,6 +862,9 @@ export function validateSpec(spec, options = {}) {
     if (node.density !== undefined && !['comfortable', 'compact'].includes(node.density)) {
       err(`${label}: density 只能是 comfortable / compact，当前 "${node.density}"`)
     }
+    if (node.priority !== undefined && (!Number.isInteger(node.priority) || node.priority < 1 || node.priority > 9)) {
+      err(`${label}: priority 必须是 1–9 的整数，当前 ${JSON.stringify(node.priority)}`)
+    }
     if (node.panel !== undefined && !['solid', 'translucent', 'none'].includes(node.panel)) {
       err(`${label}: panel 只能是 solid / translucent / none，当前 "${node.panel}"`)
     }
@@ -893,7 +943,7 @@ export function validateSpec(spec, options = {}) {
     else infos.push(`hero-first 布局：${widgetCount} 个组件，主视觉 + 少量大面板`)
   }
   else if (widgetCount < 4) warn(`组件数量只有 ${widgetCount} 个，大屏建议 8–20 个`)
-  else if (widgetCount > 26) warn(`组件数量 ${widgetCount} 个，可能过密（建议 ≤ 20）`)
+  else if (widgetCount > 30) warn(`组件数量 ${widgetCount} 个，可能过密（建议 ≤ 24）`)
   else if (widgetCount < 6 || widgetCount > 24) infos.push(`组件数量 ${widgetCount}，常见区间 8–20`);
 
   // 效果档位是性能旋钮：intense 下每个面板都有描边流光+扫光，面板太多会明显掉帧
@@ -1002,15 +1052,21 @@ export function checkRects(resolved, chrome = null) {
         ? node.rows.length
         : Array.isArray(node.items)
           ? node.items.length
-          : Array.isArray(node.groups)
-            ? Math.max(0, ...node.groups.map(group => (group?.items || []).length))
-            : 0
+          : Array.isArray(node.tasks)
+            ? node.tasks.length
+            : Array.isArray(node.groups)
+              ? Math.max(0, ...node.groups.map(group => (group?.items || []).length))
+              : 0
       if (count > capacity.visible) {
+        const measured = measureWidget(node)
+        const hint = measured.preferred.h > rect.h
+          ? `；按内容估算建议高度 ≥ ${measured.preferred.h}px（当前 ${Math.round(rect.h)}px，${measured.reason}）`
+          : ''
         issues.push({
           id: node.id,
           type: node.type,
           level: 'warn',
-          message: `有 ${count} 条数据，当前尺寸最多显示 ${capacity.visible} 条，其余不会显示（放大组件或拆分）`,
+          message: `有 ${count} 条数据，当前尺寸最多显示 ${capacity.visible} 条，其余不会显示（放大组件或拆分${hint}）`,
         })
       }
     }

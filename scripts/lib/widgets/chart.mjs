@@ -2,7 +2,7 @@ import { CHART_KINDS, buildChartOption, resolveChartKind } from '../chart.mjs'
 import { checkNumericList } from '../checks-shared.mjs'
 import { numberItem, walkNumbers } from '../collect-shared.mjs'
 import { MONTHS, ZONES, int, seriesValues } from '../demo-shared.mjs'
-import { isBlank, isNumericLike } from '../numbers.mjs'
+import { isBlank, isNumericLike, parseNumber } from '../numbers.mjs'
 import { attr, chartEl, esc, formatNum, panel } from './shared.mjs'
 
 function LocalStateChart(node, rect, ctx) {
@@ -169,7 +169,7 @@ const PIE_KINDS = new Set(['pie', 'donut', 'funnel'])
 /** 支持 xName / yName 轴标题的直角坐标图型 */
 const NAMED_AXIS_KINDS = new Set([
   'line', 'area', 'bar', 'stackedBar', 'bar3d',
-  'horizontalBar', 'stackedHorizontalBar', 'scatter',
+  'horizontalBar', 'stackedHorizontalBar', 'scatter', 'boxplot',
 ])
 
 export default {
@@ -184,7 +184,7 @@ export default {
     if (kind === 'gauge' || kind === 'ring') return isNumericLike(node.value)
     if (kind === 'radar') return Array.isArray(node.indicators) && node.indicators.length > 0 && hasSeriesData(node.series)
     if (PIE_KINDS.has(kind)) return Array.isArray(node.items) && node.items.length > 0
-    if (kind === 'scatter') return hasSeriesData(node.series)
+    if (kind === 'scatter' || kind === 'boxplot') return hasSeriesData(node.series)
     if (kind === 'sankey') {
       return (Array.isArray(node.nodes) && node.nodes.length > 0)
         || (Array.isArray(node.links) && node.links.length > 0)
@@ -405,6 +405,22 @@ export default {
         }
         return
       }
+      case 'boxplot':
+        if (!w.categories?.length) w.categories = ['华东', '华南', '华北', '西南', '西北']
+        if (!w.series?.length) {
+          w.series = [{
+            name: '处理时长',
+            data: w.categories.map(() => {
+              const min = int(rand, 5, 20)
+              const q1 = min + int(rand, 5, 15)
+              const med = q1 + int(rand, 5, 15)
+              const q3 = med + int(rand, 5, 15)
+              const max = q3 + int(rand, 5, 20)
+              return [min, q1, med, q3, max]
+            }),
+          }]
+        }
+        return
       default:
         if (!w.categories?.length) w.categories = MONTHS
         if (!w.series?.length) {
@@ -454,6 +470,35 @@ export default {
           else checkNumericList([point], label, `series[${si}].data`, err, warn)
         })
       })
+    }
+    if (kind === 'boxplot') {
+      if (Array.isArray(node.series) && node.series.length && (!Array.isArray(node.categories) || !node.categories.length)) {
+        err(`${label}: boxplot 需要 categories（类别轴）`)
+      }
+      ;(node.series || []).forEach((series, si) => {
+        const data = Array.isArray(series?.data) ? series.data : []
+        if (Array.isArray(node.categories) && node.categories.length && data.length && data.length !== node.categories.length) {
+          warn(`${label}: series[${si}].data 有 ${data.length} 组，但 categories 有 ${node.categories.length} 个`)
+        }
+        data.forEach((point, pi) => {
+          if (!Array.isArray(point) || point.length !== 5) {
+            err(`${label}: series[${si}].data[${pi}] 需要 [min, Q1, median, Q3, max] 五个数字`)
+            return
+          }
+          const nums = point.map(value => parseNumber(value))
+          if (nums.some(value => value == null)) {
+            err(`${label}: series[${si}].data[${pi}] 五个值都必须是数字`)
+            return
+          }
+          for (let j = 1; j < nums.length; j += 1) {
+            if (nums[j] < nums[j - 1]) {
+              err(`${label}: series[${si}].data[${pi}] 需满足 min ≤ Q1 ≤ median ≤ Q3 ≤ max`)
+              break
+            }
+          }
+        })
+      })
+      if ((node.series || []).length > 1) warn(`${label}: boxplot 多系列在同一类别轴会并排/重叠，建议单系列对比类别`)
     }
     if ((kind === 'gauge' || kind === 'ring') && node.value !== undefined && !isNumericLike(node.value)) {
       err(`${label}: ${kind} 的 value 必须是数字或可解析的数值字符串`)

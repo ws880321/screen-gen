@@ -4,6 +4,7 @@
  */
 import { resolveDocLayout } from './layout.mjs'
 import { checkRects } from './validate.mjs'
+import { measureWidget } from './measure.mjs'
 
 const CONTAINER_KEYS = ['children', 'overlay']
 
@@ -81,18 +82,23 @@ function bumpWeight(parent, idx, factor) {
   return true
 }
 
-function issuesScore(issues) {
+function issuesScore(issues, priorityById = null) {
   let score = 0
+  const priorityWeight = (id) => {
+    if (!priorityById || !id) return 1
+    const p = priorityById.get(id)
+    return Number.isFinite(p) ? 0.4 + (p / 5) * 0.6 : 1
+  }
   for (const issue of issues || []) {
     const msg = String(issue?.message || '')
     const cap = msg.match(/有 (\d+) 条数据，当前尺寸最多显示 (\d+) 条/)
-    if (cap) { score += Math.max(1, Number(cap[1]) - Number(cap[2])); continue }
+    if (cap) { score += Math.max(1, Number(cap[1]) - Number(cap[2])) * priorityWeight(issue.id); continue }
     const ratio = msg.match(/主次面板面积比仅 ([\d.]+)/)
     if (ratio) { score += Math.max(1, (1.5 - Number(ratio[1])) * 10); continue }
     const aspect = msg.match(/长宽比 ([\d.]+):1/)
-    if (aspect) { score += Math.max(1, Math.abs(Number(aspect[1]) - 1.4) * 3); continue }
+    if (aspect) { score += Math.max(1, Math.abs(Number(aspect[1]) - 1.4) * 3) * priorityWeight(issue.id); continue }
     const min = msg.match(/实际尺寸 (\d+)×(\d+) 小于建议最小值 (\d+)×(\d+)/)
-    if (min) { score += Math.max(1, (Number(min[3]) - Number(min[1])) / 60 + (Number(min[4]) - Number(min[2])) / 60); continue }
+    if (min) { score += Math.max(1, (Number(min[3]) - Number(min[1])) / 60 + (Number(min[4]) - Number(min[2])) / 60) * priorityWeight(issue.id); continue }
     score += 1
   }
   return Math.round(score * 100) / 100
@@ -115,11 +121,15 @@ export function autoFitSpec(spec, options = {}) {
   const working = clone(spec)
   const layoutIdSet = new Set()
   walkLayout(working.layout, node => { if (node?.id) layoutIdSet.add(node.id) })
+  const priorityById = new Map()
+  walkLayout(working.layout, node => {
+    if (node?.id && Number.isInteger(node.priority)) priorityById.set(node.id, node.priority)
+  })
   const before = checkRects(resolveDocLayout(working), { spec: working })
   const track = new Set(before.map(item => item.id).filter(Boolean))
   let best = clone(working)
   let bestIssues = before
-  let bestScore = issuesScore(before)
+  let bestScore = issuesScore(before, priorityById)
   let iterations = 0
   const changes = []
   let stale = 0
@@ -195,26 +205,45 @@ export function autoFitSpec(spec, options = {}) {
       const direct = directParentAdjustable(chain)
       const ancCol = adjustableAncestor(chain, 'col')
       const ancRow = adjustableAncestor(chain, 'row')
+      // 内容测量：按组件固有尺寸与当前 rect 的差距一步拟合，而不是固定倍率慢慢逼近
+      const rectInfo = rectById.get(issue.id)
+      const measured = rectInfo ? measureWidget(rectInfo.node) : null
+      // priority 1–9（默认 5）：高优先级组件在同等缺口下拿到更大权重倍率，低优先级让位
+      const priority = Number.isInteger(rectInfo?.node?.priority) ? rectInfo.node.priority : 5
+      const priorityScale = 1 + (priority - 5) * 0.04
+      const heightFactor = rectInfo && measured
+        ? Math.max(1.05, Math.min(2.4, (measured.preferred.h / Math.max(1, rectInfo.rect.h)) * priorityScale))
+        : Math.max(1.05, Math.min(2.4, 1.22 * priorityScale))
+      const widthFactor = rectInfo && measured
+        ? Math.max(1.05, Math.min(2.2, (measured.preferred.w / Math.max(1, rectInfo.rect.w)) * priorityScale))
+        : Math.max(1.05, Math.min(2.2, 1.18 * priorityScale))
       let changed = false
       if (direct?.parent.type === 'col') {
-        changed = bumpWeight(direct.parent, direct.idx, 1.22)
+        changed = bumpWeight(direct.parent, direct.idx, heightFactor)
       }
       else if (needHeight && ancCol) {
-        changed = bumpWeight(ancCol.parent, ancCol.idx, 1.22)
+        changed = bumpWeight(ancCol.parent, ancCol.idx, heightFactor)
       }
       else if (direct?.parent.type === 'row') {
-        changed = bumpWeight(direct.parent, direct.idx, 1.18)
+        changed = bumpWeight(direct.parent, direct.idx, widthFactor)
       }
       else if (ancRow) {
-        changed = bumpWeight(ancRow.parent, ancRow.idx, 1.18)
+        changed = bumpWeight(ancRow.parent, ancRow.idx, widthFactor)
       }
       else if (ancCol) {
-        changed = bumpWeight(ancCol.parent, ancCol.idx, 1.22)
+        changed = bumpWeight(ancCol.parent, ancCol.idx, heightFactor)
       }
       if (changed) {
         touched = true
         touchedIds.add(issue.id)
-        changes.push({ iteration: iterations, id: issue.id, issue: '尺寸/容量不足', action: needHeight ? '提高所在行/列高度权重' : '提高所在容器权重' })
+        changes.push({
+          iteration: iterations,
+          id: issue.id,
+          issue: '尺寸/容量不足',
+          action: needHeight
+            ? `提高所在行/列高度权重（内容建议高度 ≥ ${measured?.preferred.h ?? '—'}px，当前 ${Math.round(rectInfo?.rect.h ?? 0)}px）`
+            : `提高所在容器权重（内容建议宽度 ≥ ${measured?.preferred.w ?? '—'}px，当前 ${Math.round(rectInfo?.rect.w ?? 0)}px）`,
+        })
       }
     }
 
@@ -222,7 +251,7 @@ export function autoFitSpec(spec, options = {}) {
     working.layout = current.layout
     const nextResolved = resolveDocLayout(working)
     const nextIssues = checkRects(nextResolved, { spec: working })
-    const nextScore = issuesScore(nextIssues)
+    const nextScore = issuesScore(nextIssues, priorityById)
     const improved = nextScore < bestScore - 0.001 || (Math.abs(nextScore - bestScore) <= 0.001 && nextIssues.length < bestIssues.length)
     if (improved) {
       best = clone(working)

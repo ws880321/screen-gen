@@ -785,6 +785,45 @@ function bootScreen(options) {
 
   /* ---------------- 舞台 ---------------- */
 
+  /**
+   * 运行时 priority 降级：检查带 data-priority 的组件内容是否溢出。
+   * - priority 1–2：自动隐藏（.is-auto-hidden，data-degraded="hidden"）
+   * - priority 3–4：降级为可滚动（.is-degraded，data-degraded="compact"）
+   * - priority 5+：仅标记 data-overflow，不改变展示
+   * 统计写入 window.__SCREEN_PRIORITY_DEGRADE__。
+   */
+  function applyPriorityDegrade(scope) {
+    var root = scope || stage;
+    if (!root || !root.querySelectorAll) return;
+    var nodes = root.querySelectorAll('.w[data-priority]');
+    var stats = { checked: nodes.length, overflow: 0, degraded: 0, hidden: 0 };
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      node.classList.remove('is-degraded', 'is-auto-hidden');
+      node.removeAttribute('data-degraded');
+      if (node.hidden || node.classList.contains('is-hidden')) continue;
+      var body = node.querySelector('.w-body');
+      if (!body || body.clientHeight <= 0 || body.clientWidth <= 0) continue;
+      var overflow = body.scrollHeight > body.clientHeight + 3 || body.scrollWidth > body.clientWidth + 3;
+      if (!overflow) { node.removeAttribute('data-overflow'); continue; }
+      stats.overflow += 1;
+      node.setAttribute('data-overflow', 'true');
+      var priority = parseInt(node.getAttribute('data-priority'), 10);
+      if (!isFinite(priority)) priority = 5;
+      if (priority <= 2) {
+        node.classList.add('is-auto-hidden');
+        node.setAttribute('data-degraded', 'hidden');
+        stats.hidden += 1;
+      }
+      else if (priority <= 4) {
+        node.classList.add('is-degraded');
+        node.setAttribute('data-degraded', 'compact');
+        stats.degraded += 1;
+      }
+    }
+    try { window.__SCREEN_PRIORITY_DEGRADE__ = stats; } catch (err) { /* ignore */ }
+  }
+
   function fitStage() {
     if (!stage) return;
     var stageW = stage.offsetWidth || 1920;
@@ -792,7 +831,7 @@ function bootScreen(options) {
     var scale = Math.min(window.innerWidth / stageW, window.innerHeight / stageH);
     stage.style.transform = 'scale(' + scale + ')';
   }
-  add(window, 'resize', fitStage);
+  add(window, 'resize', function () { fitStage(); applyPriorityDegrade(); });
   fitStage();
 
   var clock = doc.getElementById('clock');
@@ -1179,6 +1218,8 @@ function bootScreen(options) {
     chartList.forEach(function (item) { initChart(item.el); });
     initLocalStates(doc);
     if (stage) animateCounts(stage);
+    applyPriorityDegrade();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { applyPriorityDegrade(); });
     var staticDirector = window.__SCREEN_DIRECTOR__ || null;
     if (staticDirector) {
       tourController = createTour(staticDirector, {}, true);
@@ -1636,7 +1677,7 @@ function bootScreen(options) {
     runPanelTween(tracks, { keep: true, onComplete: done });
   }
 
-  function playPageEnter(dir) {
+  function playPageEnter(dir, skipIds) {
     if (!stage) return;
     var nodes = stage.querySelectorAll('.w');
     var tracks = [];
@@ -1644,6 +1685,8 @@ function bootScreen(options) {
     var otherCount = 0;
     var maxDelay = 0;
     for (var i = 0; i < nodes.length; i += 1) {
+      // 共享部件已由 FLIP 接管位移/缩放，不再参与错峰入场
+      if (skipIds && skipIds[nodes[i].getAttribute('data-id')]) continue;
       var role = panelRoleOf(nodes[i]);
       var delay;
       if (role === 0) { delay = 20 + Math.min(kpiCount * 26, 140); kpiCount += 1; }
@@ -1679,6 +1722,64 @@ function bootScreen(options) {
     }, maxDelay + 520 + 80);
   }
 
+  var pendingFlipRects = null;
+
+  function captureWidgetRects() {
+    var out = {};
+    if (!stage) return out;
+    var nodes = stage.querySelectorAll('[data-id]');
+    for (var i = 0; i < nodes.length; i += 1) {
+      var id = nodes[i].getAttribute('data-id');
+      if (!id) continue;
+      var rect = nodes[i].getBoundingClientRect();
+      if (rect.width > 2 && rect.height > 2) out[id] = { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+    }
+    return out;
+  }
+
+  /**
+   * 共享元素 FLIP：切页/换布局时，同一组件 id 若在新旧布局中位置/尺寸变化，
+   * 用 WAAPI 从旧矩形平移到新矩形（小幅缩放可接受，大幅变化只做位移避免内容变形）。
+   * 返回已接管的 id 集合，供 playPageEnter 跳过重复入场动画。
+   */
+  function playSharedFlip(oldRects) {
+    var flipped = {};
+    if (!stage || !oldRects || prefersStill()) return flipped;
+    var nodes = stage.querySelectorAll('[data-id]');
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      var id = node.getAttribute('data-id');
+      var old = id && oldRects[id];
+      if (!old) continue;
+      var rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) continue;
+      var dx = old.x - rect.left;
+      var dy = old.y - rect.top;
+      var sx = old.w / rect.width;
+      var sy = old.h / rect.height;
+      var moved = Math.abs(dx) > 2 || Math.abs(dy) > 2;
+      var scaled = Math.abs(sx - 1) > 0.03 || Math.abs(sy - 1) > 0.03;
+      if (!moved && !scaled) continue;
+      if (typeof node.animate !== 'function') continue;
+      var scaleOk = sx > 0.72 && sx < 1.38 && sy > 0.72 && sy < 1.38;
+      var fromTransform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'
+        + (scaleOk && scaled ? ' scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')' : '');
+      try {
+        node.animate(
+          [{ transform: fromTransform, opacity: 0.86 }, { transform: 'none', opacity: 1 }],
+          { duration: 520, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' }
+        );
+        flipped[id] = true;
+      }
+      catch (err) { /* 旧浏览器不支持 WAAPI 时直接落终态 */ }
+    }
+    var count = Object.keys(flipped).length;
+    if (count) {
+      try { window.__SCREEN_FLIP__ = (window.__SCREEN_FLIP__ || 0) + count; } catch (err) { /* ignore */ }
+    }
+    return flipped;
+  }
+
   function applyState(key, options) {
     var opts2 = options || {};
     if (payload && payload.lazyState && !lazyStateLoaded && key !== payload.base) {
@@ -1699,6 +1800,10 @@ function bootScreen(options) {
     }
     var pageSwitch = opts2.initial !== true && (opts2.axis === 'page' || opts2.page === true || !preSame);
     var pageDir = pageDirectionOf(opts2);
+    if (opts2.initial !== true && pageSwitch && stage && !prefersStill()) {
+      if (opts2.skipExit !== true) pendingFlipRects = captureWidgetRects();
+      else if (!pendingFlipRects) pendingFlipRects = captureWidgetRects();
+    }
     if (pageSwitch && opts2.skipExit !== true && stage && !prefersStill()) {
       var exitNodes = stage.querySelectorAll('.w');
       if (exitNodes.length) {
@@ -1903,7 +2008,9 @@ function bootScreen(options) {
     if (stage && opts2.initial !== true && !prefersStill()) {
       if (pageSwitch) {
         stage.classList.remove('is-state-swap');
-        playPageEnter(pageDir);
+        var flipIds = playSharedFlip(pendingFlipRects);
+        pendingFlipRects = null;
+        playPageEnter(pageDir, flipIds);
         animateCounts(stage);
       }
       else {
@@ -1916,6 +2023,9 @@ function bootScreen(options) {
         }
       }
     }
+    if (prefersStill() || !pageSwitch) pendingFlipRects = null;
+    applyPriorityDegrade();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { applyPriorityDegrade(); });
     // client-live 等外部运行时可在状态切换后把最新数据重新贴到新 DOM
     if (typeof window.__SCREEN_ON_STATE__ === 'function') {
       try { window.__SCREEN_ON_STATE__(key) } catch (err) { /* 外部钩子失败不影响状态切换 */ }

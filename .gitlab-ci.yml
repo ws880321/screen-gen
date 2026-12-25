@@ -10,6 +10,8 @@ test:
   script:
     - node --version
     - node scripts/test.mjs
+    - node scripts/tokens-audit.mjs
+    - node scripts/prompt-budget.mjs
     - |
       set -e
       for f in examples/*.json; do
@@ -41,5 +43,6 @@ browser:
     - node scripts/test-state-browser.mjs
     - node scripts/test-client-live-browser.mjs
     - node scripts/test-three-browser.mjs
+    - node scripts/test-priority-browser.mjs
     - node bin/screen-gen.mjs verify examples/alarm-center.json --out .tmp-ci-probe --probe --rendered --json > /dev/null
     - node bin/screen-gen.mjs verify examples/state-operations.json --out .tmp-ci-state --interaction --probe --rendered --json > /dev/null

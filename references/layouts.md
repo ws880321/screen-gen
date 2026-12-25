@@ -27,10 +27,10 @@
 | `production-line` | 有 flow + 堆叠柱（不要地图） | 流程 hero + 堆叠柱 + 明细表 |
 | `monitor-wall` | 无地图、状态墙/列表/流程 ≥ 3 | 三列分组状态 + 顶部 KPI |
 | `chart-matrix` | 无地图、图表 ≥ 3、其它组件少 | 均分图表网格，不强行造 hero |
-| `map-center` | 有地图、组件总数不多 | 地图 hero + 两侧列表/排行 + 底部图 |
-| `map-hero` | 地图 `mapHero:true` / `bleed:true`，或 ≤8 个组件的地图屏 | 满屏 stage 地图（默认 2.5D 挤出）+ 顶部 KPI 带 + 2–4 个侧栏 HUD |
-| `globe-hero` | 有 `globe` 组件 | 地球铺满舞台 + KPI 带 + 两侧 HUD |
-| `image-hero` | 有 `image` / `media` 组件 | 本地图片/视频铺满舞台 + 透明悬浮卡片 |
+| `map-center` | 有地图、组件总数不多（地图不是首个非指标主内容） | 地图 hero + 两侧列表/排行 + 底部图 |
+| `map-hero` | 地图 `mapHero:true` / `bleed:true`；或 ≤8 个组件的地图屏；或**单地图是首个非指标主内容 + ≥4 辅助面板且列表/状态/时间线/流程 ≤2** | **cockpit 槽位**：满屏出血地图（默认 2.5D 挤出）+ 居中 KPI 带 + 左右满高侧栏（宽屏自动扩展） |
+| `globe-hero` | 有 `globe` 组件 | **cockpit 槽位**：地球铺满 + KPI 带 + 左右侧栏 |
+| `image-hero` | 有 `image` / `media` 组件 | **cockpit 槽位**：本地图片/视频铺满 + 透明悬浮卡片 |
 | `isometric` | 有 `scene` / `figure` 组件 | 场景/画像中心件 + KPI 带 + 左右轨 |
 | `editorial-split` | 有 `text`/`insight` + 图表/地图，组件不多 | 编辑风分栏：左侧大结论/指标 + 右侧 1.8 倍主图 + 少量数据卡 |
 | `business-overview` | 有图表 + 多个 KPI（不要地图/flow） | KPI 条 + 主趋势 hero + 次图 + 明细 |
@@ -42,9 +42,18 @@
 - Hero-first 密度：`stage` / `hero-rails` / `orbit` 布局建议保留 6–12 个可见面板（主视觉 + 少量大面板），超过 12 个会给出 warning；不再要求堆到 18–28 个等权组件。
 - 想强制某个配方：`--layout <id>`（`check` / `render` / `verify` 都支持），可用 id 即上表 13 个。
 - 主视觉自动放大：自动配方（含被 `--layout` 强制的配方）求解后，如果最大主视觉面积不足次大面板 1.45 倍且不低于其一半，会逐级提高主视觉在父级 row/col 的权重（并保证组件不低于最小尺寸）；显式 `layout` 对象完全不动。
-- 主视觉配方权重：`map-hero`（显式 mapHero/bleed 10.4；单地图 ≤8 组件 8.2）、`globe-hero` 10.2、`image-hero` 10、`isometric` 9.8、`hero-orbit` 10.5–11.3 优先于普通网格配方；有地图/地球/影像/场景/hero 组件且组件数 6–12 时优先主视觉布局。`stage` / `hero-rails` / `orbit` 会审计主视觉面积占比，过低或被次大面板压过时给出警告。
+- 主视觉配方权重：`map-hero`（显式 mapHero/bleed 10.4；单地图 ≤8 组件 8.2；单地图为首个非指标主内容 + ≥4 辅助面板且列表/状态/时间线/流程 ≤2 时 8.6）、`globe-hero` 10.2、`image-hero` 10、`isometric` 9.8、`hero-orbit` 10.5–11.3 优先于普通网格配方；有地图/地球/影像/场景/hero 组件且组件数 6–12 时优先主视觉布局。`map-hero` / `globe-hero` / `image-hero` 的构建结果统一为 `cockpit` 槽位（编译成 stage，宽屏自动 side-expand/stage-expand）；列表/告警/状态/时间线 ≥3 个的运维屏仍走 `ops-command`。`stage` / `hero-rails` / `orbit` 会审计主视觉面积占比，过低或被次大面板压过时给出警告。
+- **组件优先级 `priority`（1–9，默认 5）**：自动拟合（`fit` / `autoFitSpec`）在内容放不下时，高优先级组件的缺口评分权重更高、权重倍率更大（`priorityScale = 1 + (p-5)*0.04`），低优先级组件让步；未写 `priority` 时行为与原有一致。运行时（`runtime.mjs`）在首屏、切状态与 resize 后检查带 `data-priority` 的组件是否内容溢出：**1–2 自动隐藏**（`.is-auto-hidden`，`data-degraded="hidden"`）、**3–4 降级为可滚动**（`.is-degraded`，`data-degraded="compact"`）、**5+ 仅标记 `data-overflow`**；统计写入 `window.__SCREEN_PRIORITY_DEGRADE__`。
+- **内容测量（`lib/measure.mjs`）**：`measureWidget(node)` 按组件类型与数据条数估算 `preferred` 尺寸（如表 `rows × rowHeight + 标题/内边距`、排行/列表条数、饼图图例列数、地图 1.4:1 宽高比）；`checkRects` 的容量告警会附带「按内容估算建议高度 ≥ Npx」，`fit` / `autoFitSpec` 用它一步计算权重倍率（而非固定 ×1.22 多轮逼近），`changes[].action` 记录建议高度与当前 rect。
 - 显式写出 `layout` 对象时完全不介入，自动选型只在 `"auto"` 或省略 `layout` + 顶层 `widgets` 时生效。
 - 完整示例见 `examples/auto-layout.json`。
+
+## 多画布 / 异形屏（stage.output / design / layouts）
+
+- 常规分辨率用 `stage.output` + `stage.design` + `stage.density` 控制设计坐标与缩放（如 `output:[3840,2160]` + `density:"compact"` → design 2560×1440）。
+- 异形屏（21:9 / 32:9 / 竖屏）可在顶层写 `layouts: { short: {...}, wide: {...}, tall: {...} }`；未显式指定 `stage.profile` 时按设计舞台宽高比自动选择：`ratio≥3.2 → 32:9/ultrawide/24:9/wide/short`、`≥2.3 → 24:9/ultrawide/wide/short`、`≥2.2 → ultrawide/24:9/wide/short`、`≥1.9 → short/wide`、`≤1.3 → tall/portrait`。
+- 也可写 `stage: { profile: "short", output: [3440, 1440] }` 强制指定 profile；`stage.output` 与 `stage.design` 宽高比不一致时必须提供对应 `layouts` profile，否则 `check` 报错。`applyLayoutProfile` 会在校验/渲染前把选中的布局树写回 `layout`。
+- 切页/换布局共享元素过渡（FLIP）：`runtime.mjs` 在离场前捕获相同 `data-id` 组件的旧矩形，切换后用 WAAPI 从旧位置平移/小幅缩放到新位置（尺寸变化超过 ±38% 时仅位移避免内容变形），由 `window.__SCREEN_FLIP__` 记录接管的组件数；`?still` / reduced-motion 下跳过，FLIP 组件不再重复播放错峰入场。
 
 ## 目录
 
@@ -358,7 +367,7 @@
 
 - `rect` 是设计舞台坐标（默认 1920×1080；`stage.design` 可改），支持 px 数字或百分比字符串。
 - `overlay` 的每一项可以是单个组件，也可以是 **row / col 容器**；容器同样写 `rect`，内部再按 `weight` 分配。左侧指标列、右侧告警列、底部三卡这种结构直接用容器，不要拆成十几个绝对定位组件。
-- **地图主显示区保护**：`stage.base` 是 `map` 时，渲染器默认按左右侧栏和上下横带自动计算安全区，地图只画在空闲矩形里；`globe` / `hero` 浮层也会被收进安全区，不再被底部横带盖住。显式写 `stage.safeArea`（对象）可自定义地图区域，并让 `check` 对覆盖该区域的浮层直接报错；写 `false` 关闭自动收边。推荐值 `18.75% / 9.63% / 62.5% / 59.26%`；类 3D 大屏的左右栏、底部栏应放在安全区外。
+- **地图主显示区保护**：`stage.base` 是 `map` 时，渲染器默认按左右侧栏和上下横带自动计算安全区，地图只画在空闲矩形里；`globe` / `hero` 浮层也会被收进安全区，不再被底部横带盖住。自动规则（v8）：同 x/同宽、纵向堆叠总高度 ≥38% 内容区的多个浮层识别为侧栏列；顶部/底部仅在中央区域（中线 ±35% 内容区）、高度 ≤32% 内容区的矮条状浮层形成并集宽度 ≥30% 且连续度 ≥50%、横跨中线的行时保留横带（左右下角各一块但中间断开、或侧栏高面板都不会误压地图）。地图色阶图例（visualMap）与缩放入口（`+ − ⤢`）会自动落在安全区内侧边缘（左侧栏右边、右侧栏左边），不再跑到屏幕外角。显式写 `stage.safeArea`（对象）可自定义地图区域，并让 `check` 对覆盖该区域的浮层直接报错；写 `false` 关闭自动收边。推荐值 `18.75% / 9.63% / 62.5% / 59.26%`；类 3D 大屏的左右栏、底部栏应放在安全区外。
 - 满屏底图不显示面板标题栏：`stage.base` 地图、`bleed` 地图和 `globe` 默认只把 `title` 当 aria-label；需要标题时显式写 `titleBar:true`。
 - `panel`：`solid`（默认）/ `translucent`（半透明磨砂）/ `none`（无底板）。
 - `base` 可以是 `map`、`image` 或 `media:"video"` 的 image；静态 3D 场景用图片/视频铺满，HUD 用 overlay 压在上面。图片/视频底图会自动铺满（无需 `bleed`），本地文件会复制到 `dist/assets/media/`，参考 `templates/hero-media.json`。
@@ -368,7 +377,44 @@
 - 左右 `col` 浮层会自动补齐到内容区上下沿，不需要手写满高；同一 x 带上下还有其它浮层时不会强拉。
 - 地图不要放进又宽又扁的格子：`row`/`grid` 里地图格子的长宽比建议 1.2–1.6，超过 2.2 时 `check` 会告警（地图按短边缩放，两边会空）。自动布局会优先给地图中心大位；显式 grid 需要自己让地图跨两行或收窄所在列。
 - 浮层默认不压地图安全区；确实要地图铺在浮层下面时写 `safeArea: false`。关键地图操作区（右下角控制条）仍不要被盖住。
+- 顶部一行 KPI 建议水平居中（与画面中线对齐）并夹在左右侧栏之间（优先与侧栏顶部对齐，KPI 行宽度不超过中间净宽）；侧栏面板尽量同宽同 x 堆叠成列并占满内容区高度；主视觉底部可加居中 dock 快捷导航，地图可用 `pedestal`/`ring` 舞台基座。这样自动安全区会准确留出中间主地图区域；参考 `examples/center-fullscreen-map.json`。
+- 不想手写 `overlay` 绝对坐标时，直接用下一节的 **cockpit 槽位布局**，它会自动算出上述结构。
 
+## 9.1 驾驶舱槽位（cockpit）
+
+`cockpit` 是 stage 的结构化语法糖：只描述“中央主视觉 + 顶/底居中带 + 左/右满高栏”，由布局器计算坐标；编译后就是普通 `stage`，自动安全区、地图内侧图例/控制器、验证规则全部适用。
+
+```json
+{
+  "layout": {
+    "type": "cockpit",
+    "gap": 12,
+    "railWidth": 320,
+    "topHeight": 100,
+    "bottomHeight": 88,
+    "bottomWidth": 640,
+    "wideStrategy": "auto",
+    "base": { "type": "map", "id": "map-center", "title": "全国分布", "scope": "china", "pedestal": { "rings": 3 } },
+    "top": [{ "type": "kpi", "id": "k1", "title": "在线节点", "value": 1286 }],
+    "left": [{ "type": "chart", "id": "trend", "weight": 30, "...": "..." }],
+    "right": [{ "type": "status", "id": "st", "weight": 27, "...": "..." }],
+    "bottom": [{ "type": "dock", "id": "dock", "bare": true, "items": [] }]
+  }
+}
+```
+
+- **slots**：`base`（必填，中央主视觉；`map`/`globe`/`image`/`scene`/`figure` 默认 `bleed:true` 出血铺满内容区）、`top` / `bottom`（只占左右侧栏之间的中央区；`bottomWidth` / `topWidth` 可收窄并水平居中，例如底部 640px dock）、`left` / `right`（满高侧栏列）。槽位内组件按 `weight` 分配高度/宽度，缺省等分。
+- **尺寸**：`gap`（默认 14）、`railWidth`（单列侧栏宽，默认 320）、`topHeight`（默认 100）、`bottomHeight`（默认 80）。
+- **宽屏策略 `wideStrategy`**（设计舞台宽高比 ≥2.15 时生效）：
+  - `auto`（默认）：任一（或合计）侧栏 ≥4 项时自动拆双列；每栏 <4 项保持单列，把多出的宽度让给中央主视觉。
+  - `side-expand`：有 ≥4 项的侧栏拆成 2 列（每列仍为 `railWidth`，如 32:9 下两侧变身 2×3 卡片矩阵），中央舞台居中不拉伸。
+  - `stage-expand`：侧栏保持单列，中央地图/主视觉向两侧扩展；适合 2560×1080 这类“主视觉变大”的宽屏。
+  - 普通 16:9 不拆分。例：左侧 3 项 + 右侧 3 项时 `auto` 等同 `stage-expand`；想强制 2×3 矩阵可在每侧放 ≥4 项或写 `side-expand`。
+- **安全区**：默认交给自动安全区（识别左右侧栏与居中顶/底带）；也可写 `safeArea: { x, y, w, h }` 或 `false` 覆盖。
+- 校验：未知字段、缺少 `base`、`wideStrategy` 非法值报 error；`gap` / `railWidth` / `topHeight` / `bottomHeight` 越界给 warning。
+- 也可写在 `state.axes.<axis>.options[].layout` / `state.scenes[].layout` 中作为分页布局，渲染/校验前会自动展开。
+- 搭配 `decor:"bezel"` 可加驾驶舱外框（网格底 + 切角双线包边 + 四角角标 + 左右刻度轨 + 顶中导航缺口）；`base` 地图可配 `ring:{ shape:"circle", scale:82, spin:true, ... }` 让外环保持正圆并让位顶部 KPI 行。
+- 参考 `examples/center-fullscreen-map.json`（16:9 与宽屏都可直接渲染）。
 
 ## 9.2 自由画布（layers）
 
@@ -471,6 +517,7 @@
 | 制造、能源、设备 | 6 产线监控 |
 | 主图跨行/跨列、按名字摆放 | 7 命名网格 |
 | 中心主图 + 四周环绕小卡 | 8 环绕布局（orbit） |
+| 中央地图/主视觉 + 居中 KPI 行 + 左右侧栏 + 底部 dock（含宽屏自动扩展） | cockpit 驾驶舱槽位 |
 
 ## 尺寸红线
 

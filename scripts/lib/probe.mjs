@@ -55,15 +55,22 @@ function median(values) {
 function luminanceOf(image) {
   const { width, height, data } = image
   const lum = new Float32Array(width * height)
+  const sat = new Float32Array(width * height)
   let sum = 0
   for (let i = 0, p = 0; i < lum.length; i += 1, p += 4) {
-    const v = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]
+    const r = data[p]
+    const g = data[p + 1]
+    const b = data[p + 2]
+    const v = 0.299 * r + 0.587 * g + 0.114 * b
     lum[i] = v
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    sat[i] = max > 0 ? (max - min) / max : 0
     sum += v
   }
   const mean = sum / Math.max(1, lum.length)
   // 暗色主题文字亮于底色；浅色主题反过来
-  return { lum, light: mean > 128 }
+  return { lum, sat, light: mean > 128 }
 }
 
 function findTextBands(lum, width, height, light) {
@@ -86,7 +93,7 @@ function findTextBands(lum, width, height, light) {
   return bands
 }
 
-function probeContrast(lum, width, bands, light) {
+function probeContrast(lum, width, bands, light, ignoreMask = null, sat = null) {
   const out = []
   for (const [y0, y1] of bands) {
     const textVals = []
@@ -94,13 +101,17 @@ function probeContrast(lum, width, bands, light) {
     for (let y = y0; y <= y1; y += 1) {
       const row = y * width
       for (let x = 0; x < width; x += 1) {
+        if (ignoreMask && ignoreMask[row + x]) continue
         const v = lum[row + x]
         if (light) {
           if (v < 120) textVals.push(v)
           else if (v > 200) bgVals.push(v)
         }
         else {
-          if (v > 140) textVals.push(v)
+          // 高饱和亮色属于图表/地图图形而非文字，不计入文字亮度，避免大面积彩色主视觉误报低对比
+          if (v > 140) {
+            if (!sat || sat[row + x] <= 0.35) textVals.push(v)
+          }
           else if (v < 60) bgVals.push(v)
         }
       }
@@ -974,15 +985,43 @@ function calibrateProbeChecks(checks, options = {}, width = 1920, height = 1080,
   return { droppedBlank, droppedNoContainer, droppedOverlay, droppedClip }
 }
 
+/** 主视觉安全区遮罩：地图/地球/场景等实际绘制区域内的亮色块不应被当成低对比文字 */
+function buildVisualMask(options, width, height) {
+  const rects = Array.isArray(options.layoutRects) ? options.layoutRects : []
+  const visualTypes = new Set(['map', 'globe', 'scene', 'image', 'figure', 'hero'])
+  let mask = null
+  for (const rect of rects) {
+    if (!rect || !visualTypes.has(rect.type)) continue
+    const safe = rect.safe
+    if (!safe || !(Number(safe.w) > 0) || !(Number(safe.h) > 0)) continue
+    const sx = Math.round(Number(rect.x || 0) + Number(safe.x || 0))
+    const sy = Math.round(Number(rect.y || 0) + Number(safe.y || 0))
+    const sw = Math.round(Number(safe.w))
+    const sh = Math.round(Number(safe.h))
+    if (sw <= 0 || sh <= 0) continue
+    if (!mask) mask = new Uint8Array(width * height)
+    const x0 = Math.max(0, sx)
+    const y0 = Math.max(0, sy)
+    const x1 = Math.min(width, sx + sw)
+    const y1 = Math.min(height, sy + sh)
+    for (let y = y0; y < y1; y += 1) {
+      const row = y * width
+      for (let x = x0; x < x1; x += 1) mask[row + x] = 1
+    }
+  }
+  return mask
+}
+
 /** 对已解码的图片（decodePng 结果）跑探针 */
 export function probeImage(image, options = {}) {
   const { width, height } = image
-  const { lum, light } = luminanceOf(image)
+  const { lum, sat, light } = luminanceOf(image)
   const thresholds = options.thresholds || PROBE_THRESHOLDS
   const bands = findTextBands(lum, width, height, light)
+  const visualMask = buildVisualMask(options, width, height)
   const checks = {
     'SC-OVERLAY': probeOverlay(lum, width, height, bands, light),
-    'SC-CONTRAST': probeContrast(lum, width, bands, light),
+    'SC-CONTRAST': probeContrast(lum, width, bands, light, visualMask, sat),
     'SC-CLIP': probeClip(lum, width, height, bands, light),
     'SC-BLANK-PANEL': probeBlankPanel(lum, width, height, light, thresholds['SC-BLANK-PANEL']),
     'SC-NO-CONTAINER': probeNoContainer(lum, width, height, bands, light, thresholds['SC-NO-CONTAINER']),

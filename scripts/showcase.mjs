@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { renderHtml } from './render.mjs'
 import { THEME_IDS, THEMES, TITLE_BAR_STYLES, MAP_SKINS, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { SCREEN_CSS, ATOMS_CSS } from './lib/styles.mjs'
+import { tokensCssFor } from './lib/tokens.mjs'
 import { STYLE_PACKS, STYLE_PACK_IDS, SCENE_PACKS, SCENE_PACK_IDS } from './lib/packs.mjs'
 import { ICON_PACKS, iconPlateHtml, iconSvg } from './lib/icons.mjs'
 import { WIDGET_TYPES, getWidgetDef } from './lib/widgets/index.mjs'
@@ -606,7 +607,7 @@ export function atomsHtml() {
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>screen-gen · 视觉原子与图标</title>
-<style>${SCREEN_CSS}${ATOMS_CSS}
+<style>${tokensCssFor(SCREEN_CSS + ATOMS_CSS)}${SCREEN_CSS}${ATOMS_CSS}
 body.atoms{margin:0;padding:28px clamp(18px,4vw,48px) 64px;background:#070b14;color:#eaf3ff;font-family:var(--font)}
 body.atoms a{color:inherit}
 .theme-block{padding:22px;border:1px solid rgba(148,178,205,.2);border-radius:16px;margin-bottom:22px;background:var(--bg);color:var(--text)}

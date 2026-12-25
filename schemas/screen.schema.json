@@ -377,9 +377,10 @@
         "star",
         "radar",
         "mechanical",
-        "hex-grid"
+        "hex-grid",
+        "bezel"
       ],
-      "description": "舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框"
+      "description": "舞台装饰：auto 跟随主题（默认）/ none 关闭 / grid 网格 / hex-grid 六边形网格 / star 星点 / radar 中央雷达环 / mechanical 机械边框 / bezel 驾驶舱外框"
     },
     "theme": {
       "$ref": "#/$defs/theme"
@@ -1184,7 +1185,22 @@
         "industrial-twin",
         "city-one-map",
         "launch-stage",
-        "editorial-paper"
+        "editorial-paper",
+        "gov-blue",
+        "mech-tech-blue",
+        "stage-violet-gold",
+        "biz-amber-gold",
+        "eco-scene-teal",
+        "hud-cyan-linear",
+        "twin-indigo",
+        "twin-teal-violet",
+        "light-bi-clean",
+        "navy-cyan-grid",
+        "editorial-ink",
+        "swiss-grid",
+        "ink-wash",
+        "dark-luxury",
+        "blueprint"
       ],
       "description": "风格包：一次选择主题/材质/标题栏/装饰/动效档位（映射现有字段，显式字段优先）"
     },
@@ -1732,7 +1748,12 @@
             "indigo-orange",
             "teal-violet",
             "navy-cyan",
-            "light-bi"
+            "light-bi",
+            "editorial-ink",
+            "swiss-grid",
+            "ink-wash",
+            "dark-luxury",
+            "blueprint"
           ]
         },
         {
@@ -1757,7 +1778,12 @@
                 "indigo-orange",
                 "teal-violet",
                 "navy-cyan",
-                "light-bi"
+                "light-bi",
+                "editorial-ink",
+                "swiss-grid",
+                "ink-wash",
+                "dark-luxury",
+                "blueprint"
               ]
             },
             "mode": {
@@ -1963,6 +1989,9 @@
         },
         {
           "$ref": "#/$defs/layersContainer"
+        },
+        {
+          "$ref": "#/$defs/cockpitContainer"
         }
       ]
     },
@@ -2279,7 +2308,9 @@
             "ticker",
             "profile",
             "insight",
-            "art"
+            "art",
+            "calendar",
+            "gantt"
           ]
         },
         "id": {
@@ -2592,6 +2623,12 @@
         "z": {
           "type": "number",
           "description": "叠放层级（z-index）；在 layers / stage 重叠布局中使用，数值越大越靠上"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9,
+          "description": "布局优先级 1–9（默认 5）：自动拟合遇到内容放不下时，高优先级组件获得更大权重"
         }
       }
     },
@@ -2839,7 +2876,8 @@
                 "treemap",
                 "wordcloud",
                 "ringGroup",
-                "cylinderGroup"
+                "cylinderGroup",
+                "boxplot"
               ]
             },
             "labelMode": {
@@ -3707,9 +3745,28 @@
                     },
                     "color": {
                       "type": "string"
+                    },
+                    "shape": {
+                      "type": "string",
+                      "enum": [
+                        "ellipse",
+                        "circle"
+                      ],
+                      "description": "环形状：ellipse 贴合容器（默认）/ circle 居中正圆（避免宽地图拉成椭圆）"
+                    },
+                    "spin": {
+                      "type": "boolean",
+                      "description": "刻度环缓慢旋转（默认 false；?still / fx=off / reduced-motion 停）"
+                    },
+                    "scale": {
+                      "type": "number",
+                      "minimum": 40,
+                      "maximum": 100,
+                      "description": "外环缩放百分比（40–100，默认 100）；缩小后为中间 KPI 行让位"
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "description": "地图外环刻度/光带：true 或 { value, unit, label, ticks, tone, color, shape, spin, scale }；纯装饰，不占安全区"
                 }
               ],
               "description": "地图外环刻度/光带：true 或 { value, unit, label, ticks, tone, color }；纯装饰，不占安全区"
@@ -4967,6 +5024,12 @@
           "$ref": "#/$defs/widgetInsight"
         },
         {
+          "$ref": "#/$defs/widgetCalendar"
+        },
+        {
+          "$ref": "#/$defs/widgetGantt"
+        },
+        {
           "$ref": "#/$defs/widgetArt"
         }
       ]
@@ -5149,6 +5212,19 @@
                   "center",
                   "right"
                 ]
+              },
+              "cell": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "bar"
+                ],
+                "description": "单元格形态：text 纯文本（默认）/ bar 内嵌进度条（数值按列最大值或 max 归一）"
+              },
+              "max": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "bar 单元格的归一化最大值；省略时取该列数值最大值"
               }
             },
             "additionalProperties": false
@@ -6458,6 +6534,279 @@
         }
       ],
       "unevaluatedProperties": false
+    },
+    "widgetCalendar": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "calendar"
+            },
+            "year": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "展示年份；省略时取 items 中最晚日期所在年"
+            },
+            "month": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "展示月份（1–12）；省略时取 items 中最晚日期所在月"
+            },
+            "weekStart": {
+              "type": "string",
+              "enum": [
+                "mon",
+                "sun"
+              ],
+              "description": "周起始日，默认 mon"
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "色阶满格值；省略时按所选月份数据最大值"
+            },
+            "unit": {
+              "type": "string",
+              "description": "汇总/提示中的单位"
+            },
+            "palette": {
+              "type": "string",
+              "enum": [
+                "accent",
+                "ok",
+                "warn",
+                "bad"
+              ],
+              "description": "热力色阶语义色，默认 accent"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 400,
+              "items": {
+                "type": "object",
+                "required": [
+                  "date"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ],
+                    "description": "当日数值（可带单位写法，按 parseNumber 解析）"
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "可选说明，悬停提示显示"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "widgetGantt": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/widgetBase"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "gantt"
+            },
+            "start": {
+              "type": "string",
+              "description": "时间轴起始日期 YYYY-MM-DD；省略时取任务最早开始日期"
+            },
+            "end": {
+              "type": "string",
+              "description": "时间轴结束日期 YYYY-MM-DD；省略时取任务最晚结束日期"
+            },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "start",
+                "none"
+              ],
+              "description": "任务顺序：start 按开始日期（默认）/ none 保持输入顺序"
+            },
+            "markDate": {
+              "type": "string",
+              "description": "可选时间标记线日期（如今天）YYYY-MM-DD"
+            },
+            "tasks": {
+              "type": "array",
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD"
+                  },
+                  "end": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD"
+                  },
+                  "progress": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ],
+                    "description": "完成度 0–100"
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "accent",
+                      "ok",
+                      "warn",
+                      "bad",
+                      "info"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "悬停提示里的补充说明"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "cockpitContainer": {
+      "type": "object",
+      "required": [
+        "type",
+        "base"
+      ],
+      "properties": {
+        "type": {
+          "const": "cockpit"
+        },
+        "id": {
+          "type": "string"
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48,
+          "description": "槽位间距，默认 14"
+        },
+        "base": {
+          "$ref": "#/$defs/layoutNode",
+          "description": "中央主视觉（出血铺满内容区，自动安全区避让浮层）"
+        },
+        "top": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "顶部居中槽位（只占左右侧栏之间）"
+        },
+        "bottom": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "底部居中槽位（只占左右侧栏之间）"
+        },
+        "left": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "左侧满高栏；宽屏 side-expand 时自动拆为双列"
+        },
+        "right": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/layoutNode"
+          },
+          "description": "右侧满高栏；宽屏 side-expand 时自动拆为双列"
+        },
+        "railWidth": {
+          "type": "number",
+          "minimum": 120,
+          "maximum": 720,
+          "description": "单列侧栏宽度，默认 320"
+        },
+        "topHeight": {
+          "type": "number",
+          "minimum": 40,
+          "maximum": 360,
+          "description": "顶部槽位高度，默认 100"
+        },
+        "bottomHeight": {
+          "type": "number",
+          "minimum": 40,
+          "maximum": 360,
+          "description": "底部槽位高度，默认 80"
+        },
+        "wideStrategy": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "side-expand",
+            "stage-expand"
+          ],
+          "description": "宽屏（≥2.15:1）策略：auto 按侧栏项数自动决定，side-expand 侧栏拆双列，stage-expand 保持侧栏并扩展主舞台"
+        },
+        "safeArea": {
+          "type": "object",
+          "description": "显式安全区；省略时按上层浮层自动计算"
+        },
+        "topWidth": {
+          "type": "number",
+          "minimum": 120,
+          "maximum": 4000,
+          "description": "顶部槽位内容宽度；省略时占满中央区，设置后居中"
+        },
+        "bottomWidth": {
+          "type": "number",
+          "minimum": 120,
+          "maximum": 4000,
+          "description": "底部槽位内容宽度；省略时占满中央区，设置后居中（如居中导航 dock）"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

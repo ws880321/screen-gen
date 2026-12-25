@@ -356,7 +356,7 @@ export function evaluateVisualDelivery(screenshotFile, options = {}) {
   if (!layoutRects && doc?.layout) {
     try {
       layoutRects = resolveDocLayout(doc).map(({ node, rect }) => ({
-        id: node.id, type: node.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, bare: node.bare,
+        id: node.id, type: node.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, bare: node.bare, safe: node.safeRect || null,
       }))
     }
     catch { layoutRects = null }

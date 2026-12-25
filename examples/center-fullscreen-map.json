@@ -1,0 +1,507 @@
+{
+  "version": "1.0",
+  "title": "全国算力调度一张图",
+  "subtitle": "NATIONAL COMPUTE DISPATCH MAP",
+  "hud": {
+    "left": "实时算力网络 · 全国",
+    "location": "国家枢纽节点",
+    "right": "生产运行"
+  },
+  "footer": "算力节点 1,286 个 · 跨省调度链路 42 条 · 全国一体化算力网实时监控（演示数据）",
+  "footerRight": "SCREEN-GEN · CENTER FULLSCREEN MAP",
+  "layout": {
+    "type": "cockpit",
+    "gap": 12,
+    "left": [
+      {
+        "title": "24 小时算力吞吐趋势",
+        "type": "chart",
+        "id": "map-trend",
+        "unit": "PFLOPS",
+        "weight": 300,
+        "kind": "area",
+        "categories": [
+          "00:00",
+          "04:00",
+          "08:00",
+          "12:00",
+          "16:00",
+          "20:00",
+          "24:00"
+        ],
+        "series": [
+          {
+            "name": "实时吞吐",
+            "data": [
+              42,
+              38,
+              56,
+              78,
+              86,
+              74,
+              62
+            ]
+          },
+          {
+            "name": "预留峰值",
+            "data": [
+              48,
+              45,
+              60,
+              82,
+              90,
+              80,
+              68
+            ]
+          }
+        ]
+      },
+      {
+        "title": "省域算力负载排行",
+        "type": "rank",
+        "id": "map-rank",
+        "weight": 360,
+        "items": [
+          {
+            "value": 96,
+            "name": "广东"
+          },
+          {
+            "value": 91,
+            "name": "江苏"
+          },
+          {
+            "value": 88,
+            "name": "浙江"
+          },
+          {
+            "value": 86,
+            "name": "北京"
+          },
+          {
+            "value": 82,
+            "name": "上海"
+          },
+          {
+            "value": 78,
+            "name": "山东"
+          }
+        ]
+      },
+      {
+        "title": "调度研判",
+        "type": "insight",
+        "id": "map-insight",
+        "variant": "strip",
+        "weight": 246,
+        "items": [
+          {
+            "label": "链路",
+            "value": "86",
+            "unit": "%",
+            "tone": "warn",
+            "icon": "network",
+            "text": "京津冀—长三角主链路利用率 86%，建议错峰调度"
+          },
+          {
+            "label": "算力",
+            "value": "+12",
+            "unit": "%",
+            "tone": "ok",
+            "icon": "bolt",
+            "text": "西部枢纽离线节点 3 个，已自动切换到贵安备份集群"
+          }
+        ]
+      }
+    ],
+    "right": [
+      {
+        "title": "枢纽节点运行状态",
+        "type": "status",
+        "id": "map-status",
+        "weight": 270,
+        "columns": 2,
+        "items": [
+          {
+            "name": "京津冀",
+            "status": "online",
+            "detail": "负载 96%"
+          },
+          {
+            "name": "长三角",
+            "status": "online",
+            "detail": "负载 91%"
+          },
+          {
+            "name": "粤港澳",
+            "status": "warning",
+            "detail": "负载 88%"
+          },
+          {
+            "name": "贵安",
+            "status": "online",
+            "detail": "负载 68%"
+          }
+        ]
+      },
+      {
+        "title": "省域算力负载明细",
+        "type": "table",
+        "id": "map-table",
+        "weight": 380,
+        "columns": [
+          {
+            "label": "省份",
+            "key": "province"
+          },
+          {
+            "label": "负载",
+            "align": "right",
+            "key": "load",
+            "cell": "bar"
+          },
+          {
+            "label": "节点",
+            "align": "right",
+            "key": "nodes"
+          }
+        ],
+        "rows": [
+          {
+            "province": "广东",
+            "load": 96,
+            "nodes": 186
+          },
+          {
+            "province": "江苏",
+            "load": 91,
+            "nodes": 164
+          },
+          {
+            "province": "浙江",
+            "load": 88,
+            "nodes": 142
+          },
+          {
+            "province": "北京",
+            "load": 86,
+            "nodes": 128
+          },
+          {
+            "province": "上海",
+            "load": 82,
+            "nodes": 116
+          },
+          {
+            "province": "山东",
+            "load": 78,
+            "nodes": 98
+          }
+        ],
+        "scroll": "none",
+        "rowHeight": 28
+      },
+      {
+        "title": "跨省链路利用率",
+        "type": "progress",
+        "id": "map-progress",
+        "weight": 256,
+        "items": [
+          {
+            "value": 86,
+            "unit": "%",
+            "name": "京津冀→长三角"
+          },
+          {
+            "value": 72,
+            "unit": "%",
+            "name": "粤港澳→贵安"
+          }
+        ]
+      }
+    ],
+    "base": {
+      "title": "全国算力网络实时分布",
+      "type": "map",
+      "id": "map-center",
+      "ring": {
+        "label": "在线算力节点",
+        "value": 1286,
+        "unit": "个",
+        "shape": "circle",
+        "scale": 82,
+        "spin": true,
+        "ticks": 96
+      },
+      "points": [
+        {
+          "value": 96,
+          "name": "北京"
+        },
+        {
+          "value": 92,
+          "name": "上海"
+        },
+        {
+          "value": 88,
+          "name": "深圳"
+        },
+        {
+          "value": 76,
+          "name": "成都"
+        },
+        {
+          "value": 72,
+          "name": "贵阳"
+        },
+        {
+          "value": 64,
+          "name": "庆阳"
+        },
+        {
+          "value": 62,
+          "name": "乌兰察布",
+          "lat": 41.02,
+          "lng": 113.13
+        },
+        {
+          "value": 56,
+          "name": "哈尔滨"
+        },
+        {
+          "value": 70,
+          "name": "武汉"
+        },
+        {
+          "value": 66,
+          "name": "西安"
+        }
+      ],
+      "pulse": [
+        {
+          "value": 58,
+          "name": "广州"
+        },
+        {
+          "value": 52,
+          "name": "南京"
+        },
+        {
+          "value": 50,
+          "name": "杭州"
+        }
+      ],
+      "links": [
+        {
+          "value": 12,
+          "from": "北京",
+          "to": "上海"
+        },
+        {
+          "value": 9,
+          "from": "北京",
+          "to": "成都"
+        },
+        {
+          "value": 8,
+          "from": "深圳",
+          "to": "贵阳"
+        },
+        {
+          "value": 7,
+          "from": "上海",
+          "to": "杭州"
+        },
+        {
+          "value": 6,
+          "from": "成都",
+          "to": "庆阳"
+        },
+        {
+          "value": 5,
+          "from": "北京",
+          "to": "哈尔滨"
+        }
+      ],
+      "regions": [
+        {
+          "value": 96,
+          "name": "广东"
+        },
+        {
+          "value": 91,
+          "name": "江苏"
+        },
+        {
+          "value": 88,
+          "name": "浙江"
+        },
+        {
+          "value": 86,
+          "name": "北京"
+        },
+        {
+          "value": 78,
+          "name": "山东"
+        },
+        {
+          "value": 74,
+          "name": "四川"
+        },
+        {
+          "value": 82,
+          "name": "上海"
+        },
+        {
+          "value": 68,
+          "name": "贵州"
+        },
+        {
+          "value": 64,
+          "name": "内蒙古"
+        },
+        {
+          "value": 58,
+          "name": "甘肃"
+        },
+        {
+          "value": 54,
+          "name": "黑龙江"
+        },
+        {
+          "value": 69,
+          "name": "湖北"
+        },
+        {
+          "value": 62,
+          "name": "陕西"
+        },
+        {
+          "value": 60,
+          "name": "重庆"
+        }
+      ],
+      "labels": false,
+      "scope": "china",
+      "bleed": true,
+      "callout": [
+        {
+          "text": "京津冀枢纽 · 96",
+          "name": "北京",
+          "dx": 36,
+          "dy": -34
+        },
+        {
+          "text": "长三角枢纽 · 92",
+          "name": "上海",
+          "dx": 42,
+          "dy": 6
+        },
+        {
+          "text": "粤港澳枢纽 · 88",
+          "name": "深圳",
+          "dx": 42,
+          "dy": 22
+        },
+        {
+          "text": "贵安枢纽 · 72",
+          "name": "贵阳",
+          "dx": -84,
+          "dy": 42
+        }
+      ],
+      "pedestal": {
+        "tone": "accent",
+        "rings": 3
+      },
+      "roam": true,
+      "valueOpacity": true
+    },
+    "bottom": [
+      {
+        "type": "dock",
+        "id": "map-dock",
+        "bare": true,
+        "items": [
+          {
+            "label": "全国总览",
+            "icon": "01",
+            "active": true
+          },
+          {
+            "label": "算力调度",
+            "icon": "02"
+          },
+          {
+            "label": "跨省链路",
+            "icon": "03"
+          },
+          {
+            "label": "告警处置",
+            "icon": "04"
+          },
+          {
+            "label": "运行报表",
+            "icon": "05"
+          },
+          {
+            "label": "数据共享",
+            "icon": "06"
+          }
+        ]
+      }
+    ],
+    "bottomHeight": 88,
+    "bottomWidth": 640,
+    "railWidth": 320,
+    "top": [
+      {
+        "title": "在线算力节点",
+        "type": "kpi",
+        "id": "map-kpi-nodes",
+        "value": 1286,
+        "unit": "个",
+        "delta": 3.2,
+        "deltaLabel": "较昨日"
+      },
+      {
+        "title": "今日调度任务",
+        "type": "kpi",
+        "id": "map-kpi-tasks",
+        "value": 8420,
+        "unit": "次",
+        "delta": 6.8,
+        "deltaLabel": "较昨日"
+      },
+      {
+        "title": "平均调度时延",
+        "type": "kpi",
+        "id": "map-kpi-delay",
+        "value": 18.6,
+        "unit": "ms",
+        "delta": -6.2,
+        "deltaLabel": "较昨日",
+        "deltaGood": true
+      },
+      {
+        "title": "待处置告警",
+        "type": "kpi",
+        "id": "map-kpi-alert",
+        "value": 7,
+        "unit": "条",
+        "delta": -2,
+        "deltaLabel": "较昨日",
+        "deltaGood": true,
+        "tone": "warning"
+      }
+    ],
+    "topHeight": 100,
+    "wideStrategy": "auto"
+  },
+  "dataStatus": {
+    "asOf": "2026-12-25 10:00:00",
+    "versionLabel": "演示数据 · 实时调度口径"
+  },
+  "decor": "bezel",
+  "stylePack": "blueprint"
+}

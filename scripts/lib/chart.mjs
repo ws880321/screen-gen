@@ -32,6 +32,7 @@ export const CHART_KINDS = [
   'ringGroup',
   'cylinderGroup',
   'scatter',
+  'boxplot',
   'funnel',
   'heatmap',
   'wordcloud',
@@ -48,7 +49,7 @@ export const CHART_KINDS = [
 
 const AXIS_KINDS = new Set([
   'line', 'area', 'bar', 'bar3d', 'horizontalBar', 'stackedBar',
-  'stackedHorizontalBar', 'mirrorBar', 'waterfall', 'bullet', 'combo',
+  'stackedHorizontalBar', 'mirrorBar', 'waterfall', 'bullet', 'combo', 'boxplot',
 ])
 
 export function isAxisChart(kind) {
@@ -85,6 +86,7 @@ export function recommendChartKind(widget = {}) {
     if (widget.value !== undefined) return 'gauge'
     return 'line'
   }
+  if (series.length && series.every(item => Array.isArray(item.data) && item.data.length && item.data.every(point => Array.isArray(point) && point.length === 5))) return 'boxplot'
   if (series.some(item => Array.isArray(item.data) && item.data.some(point => Array.isArray(point)))) return 'scatter'
   const categories = Array.isArray(widget.categories) ? widget.categories : []
   const time = looksLikeTimeCategories(categories)
@@ -511,6 +513,8 @@ function buildChartOptionByKind(widget, theme, size = {}) {
       return ringOption(widget, theme)
     case 'scatter':
       return scatterOption(widget, theme)
+    case 'boxplot':
+      return boxplotOption(widget, theme)
     case 'funnel':
       return funnelOption(widget, theme)
     case 'heatmap':
@@ -1968,6 +1972,53 @@ function scatterOption(widget, theme) {
   }
 }
 
+
+/** 箱线图：categories 为类别轴，series[].data 为 [min, Q1, median, Q3, max] 五数概括 */
+function boxplotOption(widget, theme) {
+  const categories = widget.categories || []
+  const series = (widget.series || []).map((s, i) => {
+    const color = s.color || palette(theme, i)
+    return {
+      name: s.name || `系列${i + 1}`,
+      type: 'boxplot',
+      boxWidth: [18, 42],
+      itemStyle: {
+        color: withAlpha(color, 0.22),
+        borderColor: color,
+        borderWidth: 1.6,
+        shadowBlur: 8,
+        shadowColor: withAlpha(color, 0.35),
+      },
+      emphasis: { itemStyle: { borderWidth: 2.2 } },
+      data: (s.data || []).map(point => Array.isArray(point) && point.length >= 5
+        ? point.slice(0, 5).map(value => Number(value))
+        : null),
+    }
+  })
+  const showLegend = widget.legend !== false && series.length > 1
+  return {
+    animationDuration: 900,
+    tooltip: { ...tooltip(theme), trigger: 'item' },
+    legend: legendFor(theme, series, showLegend),
+    grid: grid(showLegend),
+    xAxis: {
+      type: 'category',
+      data: categories,
+      ...axisCommon(theme),
+      axisLabel: categoryAxisLabel(theme, categories),
+      splitLine: { show: false },
+      ...axisTitle(widget, theme, 'x'),
+    },
+    yAxis: applyAxisRange(
+      { type: 'value', ...axisCommon(theme), axisLine: { show: false }, ...axisTitle(widget, theme, 'y') },
+      widget,
+      'yMin',
+      'yMax',
+    ),
+    series,
+  }
+}
+
 function funnelOption(widget, theme) {
   const items = widget.items || []
   const outside = widget.labelMode === 'outside'
@@ -2626,12 +2677,15 @@ function buildMapOptionBase(widget, theme, options = {}) {
     })
   }
   const pieces = Array.isArray(widget.pieces) && widget.pieces.length ? widget.pieces : null
+  const safeRect = widget.safeRect
+  const mapLegendPos = safeRect
+    ? { left: Math.max(8, safeRect.x + 14), bottom: Math.max(8, (Number(safeRect.boxH) || 1080) - (safeRect.y + safeRect.h) + 14) }
+    : { left: 12, bottom: 10 }
   const regionVisual = {
     // 省域汇总视图只有一个值，色阶没有意义
     show: widget.legend !== false && !focusValue && !aggregateOnly,
     ...(pieces ? { type: 'piecewise', pieces } : { min, max }),
-    left: 12,
-    bottom: 10,
+    ...mapLegendPos,
     orient: 'vertical',
     ...(pieces ? { itemWidth: 14, itemHeight: 14 } : { itemWidth: 9, itemHeight: 70 }),
     text: useDelta ? ['增', '降'] : ['高', '低'],

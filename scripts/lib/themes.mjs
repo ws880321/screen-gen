@@ -19,6 +19,8 @@ export const FONT_NUM_EDITORIAL = '"Baskerville", "Iowan Old Style", "Songti SC"
 export const FONT_NUM_MONO = '"SF Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace'
 /** 展示字体：拉丁用窄体，中文回落到系统黑体；离线可用，不依赖网络字体 */
 export const FONT_DISPLAY = '"DIN Alternate", "Avenir Next Condensed", "Bahnschrift", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif' 
+/** 瑞士国际主义/极简主题：Helvetica 系无衬线，离线回退到系统黑体 */
+export const FONT_SWISS = '"Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
 
 /** 每套主题的艺术指导：圆角、模糊、标题字体、面板装饰强度，而不是只换色 */
 export const THEME_ART = {
@@ -39,6 +41,11 @@ export const THEME_ART = {
   'teal-violet': { art: 'ocean', material: 'glass', numFont: 'display', radius: 10, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .18, kpiSize: 40 },
   'navy-cyan': { art: 'space', material: 'glass', numFont: 'display', radius: 8, blur: 14, titleFont: 'display', titleSize: 42, titleSpacing: 5, panelSheen: .12, panelGlow: .20, kpiSize: 40 },
   'light-bi': { art: 'print', material: 'paper', numFont: 'display', radius: 8, blur: 3, titleFont: 'display', titleSize: 40, titleSpacing: 5, panelSheen: .05, panelGlow: .08, kpiSize: 38 },
+  'editorial-ink': { art: 'print', material: 'paper', numFont: 'editorial', radius: 2, blur: 1, titleFont: 'serif', titleSize: 44, titleSpacing: 2, panelSheen: .02, panelGlow: .04, kpiSize: 38 },
+  'swiss-grid': { art: 'swiss', material: 'minimal', numFont: 'display', radius: 0, blur: 0, titleFont: 'display', titleSize: 40, titleSpacing: 0, panelSheen: 0, panelGlow: 0, kpiSize: 44 },
+  'ink-wash': { art: 'ink', material: 'paper', numFont: 'editorial', radius: 1, blur: 0, titleFont: 'serif', titleSize: 44, titleSpacing: 3, panelSheen: .02, panelGlow: .04, kpiSize: 38 },
+  'dark-luxury': { art: 'luxury', material: 'metal', numFont: 'editorial', radius: 3, blur: 8, titleFont: 'serif', titleSize: 44, titleSpacing: 6, panelSheen: .08, panelGlow: .12, kpiSize: 42 },
+  'blueprint': { art: 'blueprint', material: 'minimal', numFont: 'mono', radius: 0, blur: 0, titleFont: 'display', titleSize: 38, titleSpacing: 2, panelSheen: .02, panelGlow: .04, kpiSize: 38 },
 }
 
 /** 地图皮肤 / 标题栏风格 / 面板框：主题 2.0 的成套视觉 token */
@@ -407,6 +414,122 @@ export const THEMES = {
       '#2a10c8', '#299551', '#b91c1c', '#1d39bc', '#2189a6',
     ],
   }, { family: 'light-editorial', mapSkin: 'dots', titleBar: 'chevron', panelFrame: 'print', motion: 'calm' }),
+
+  'editorial-ink': pack('editorial-ink', '墨韵编辑', 'light', {
+    bg: '#f4efe4',
+    bg2: '#fbf8f1',
+    glow: 'rgba(130, 48, 36, 0.08)',
+    grid: 'rgba(120, 53, 15, 0.05)',
+    panel: 'rgba(255, 252, 246, 0.95)',
+    panel2: 'rgba(252, 248, 241, 0.90)',
+    border: 'rgba(120, 53, 15, 0.20)',
+    accent: '#9b2c2c',
+    accent2: '#1f5c55',
+    text: '#221b15',
+    text2: '#55493c',
+    muted: '#6d5f4e',
+    ok: '#047857',
+    bad: '#b91c1c',
+    warn: '#9a4708',
+    fontDisplay: FONT_SERIF,
+    fontSerif: FONT_SERIF,
+    fontNum: FONT_NUM_EDITORIAL,
+    colors: [
+      '#9b2c2c', '#1f5c55', '#b45309', '#3b5b92', '#7c3a6b',
+      '#434f23', '#8e4719', '#207a74', '#574fa0', '#977c4a',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'paper', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
+
+  'swiss-grid': pack('swiss-grid', '瑞士网格', 'light', {
+    bg: '#f2f2ef',
+    bg2: '#ffffff',
+    glow: 'rgba(217, 45, 32, 0.06)',
+    grid: 'rgba(17, 17, 17, 0.04)',
+    panel: 'rgba(255, 255, 255, 0.96)',
+    panel2: 'rgba(252, 252, 250, 0.92)',
+    border: 'rgba(17, 17, 17, 0.16)',
+    accent: '#d92d20',
+    accent2: '#111111',
+    text: '#111111',
+    text2: '#3f3f46',
+    muted: '#5f6068',
+    ok: '#047857',
+    bad: '#b91c1c',
+    warn: '#9a4708',
+    font: FONT_SWISS,
+    fontDisplay: FONT_SWISS,
+    colors: [
+      '#d92d20', '#111111', '#2563eb', '#0f766e', '#db650b',
+      '#5810c8', '#475569', '#299551', '#a70649', '#137fba',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'light', titleBar: 'light-clean', panelFrame: 'minimal', motion: 'calm' }),
+
+  'ink-wash': pack('ink-wash', '东方水墨', 'light', {
+    bg: '#ede8dd',
+    bg2: '#f8f5ee',
+    glow: 'rgba(163, 59, 46, 0.08)',
+    grid: 'rgba(27, 26, 23, 0.04)',
+    panel: 'rgba(255, 253, 248, 0.94)',
+    panel2: 'rgba(252, 250, 245, 0.92)',
+    border: 'rgba(27, 26, 23, 0.16)',
+    accent: '#a33b2e',
+    accent2: '#2f5d55',
+    text: '#1b1a17',
+    text2: '#4a463e',
+    muted: '#6a6458',
+    ok: '#047857',
+    bad: '#b91c1c',
+    warn: '#9a4708',
+    fontDisplay: FONT_SERIF,
+    fontSerif: FONT_SERIF,
+    fontNum: FONT_NUM_EDITORIAL,
+    colors: [
+      '#a33b2e', '#2f5d55', '#bd5200', '#3b5b92', '#7c3a6b',
+      '#47581a', '#753409', '#207a74', '#574fa0', '#977c4a',
+    ],
+  }, { family: 'light-editorial', mapSkin: 'paper', titleBar: 'light-clean', panelFrame: 'minimal', motion: 'calm' }),
+
+  'dark-luxury': pack('dark-luxury', '深色奢华', 'dark', {
+    bg: '#08080a',
+    bg2: '#141216',
+    glow: 'rgba(212, 175, 55, 0.14)',
+    grid: 'rgba(212, 175, 55, 0.045)',
+    panel: 'rgba(18, 16, 20, 0.84)',
+    panel2: 'rgba(10, 9, 12, 0.72)',
+    border: 'rgba(212, 175, 55, 0.24)',
+    accent: '#d4af37',
+    accent2: '#bd9559',
+    text: '#f5f0e6',
+    text2: '#b9b0a0',
+    muted: '#8c8374',
+    fontDisplay: FONT_SERIF,
+    fontSerif: FONT_SERIF,
+    fontNum: FONT_NUM_EDITORIAL,
+    colors: [
+      '#d4af37', '#bd9559', '#7dd3fc', '#34d399', '#fb7185',
+      '#a78bfa', '#ec934b', '#e2e8f0', '#f472b6', '#60f195',
+    ],
+  }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'minimal', motion: 'calm' }),
+
+  'blueprint': pack('blueprint', '技术蓝图', 'dark', {
+    bg: '#06182b',
+    bg2: '#0b2740',
+    glow: 'rgba(125, 211, 252, 0.16)',
+    grid: 'rgba(125, 211, 252, 0.05)',
+    panel: 'rgba(9, 33, 55, 0.96)',
+    panel2: 'rgba(7, 24, 42, 0.90)',
+    border: 'rgba(125, 211, 252, 0.26)',
+    accent: '#7dd3fc',
+    accent2: '#bae6fd',
+    text: '#f2fbff',
+    text2: '#ffffff',
+    muted: '#e6f4ff',
+    fontNum: FONT_NUM_MONO,
+    colors: [
+      '#7dd3fc', '#bae6fd', '#fbbf24', '#34d399', '#fb7185',
+      '#a78bfa', '#fb923c', '#e2e8f0', '#f472b6', '#60f195',
+    ],
+  }, { family: 'dark-command', mapSkin: 'neon', titleBar: 'line-glow', panelFrame: 'glass', motion: 'calm' }),
 }
 
 /** 旧 id → 新 id。只解析，不产出。 */
@@ -455,7 +578,9 @@ export function chartSkinFor(t) {
   if (name === 'paper' || name === 'print') return 'editorial'
   if (name === 'industrial' || name === 'emergency' || name === 'banner') return 'industrial'
   if (name === 'organic') return 'organic'
-  if (name === 'minimal') return 'minimal'
+  if (name === 'minimal' || name === 'swiss') return 'minimal'
+  if (name === 'ink' || name === 'luxury') return 'editorial'
+  if (name === 'blueprint') return 'industrial'
   return 'tech'
 }
 
