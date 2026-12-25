@@ -51,10 +51,28 @@
 - 底部 dock active 状态增强；
 - 宽屏 `side-expand` / `stage-expand` 的配套视觉规则与示例。
 
+## 6. 数据饱满度：无真实数据时按区域铺满（Demo 自适应）
+
+现状：列表类组件在较高的面板里填不满区域，典型如 `list` 演示数据固定 6 条、`table` 固定 8 行、`timeline` 5 条、`progress` 4 条、`status` 6 条；`center-fullscreen-map` 右侧表格 6 行数据只占上半区，下方大片留白。CSS 已有 `is-sparse`（rank/status/progress 拉伸行高），但表格/列表仍会空。
+
+可行性：**可行**。演示数据本来就是占位数据，在未绑定真实数据/未传 `--data` 时按面板实际高度补齐条目是安全的；关键是只补“演示生成”的组件，绝不改动真实/绑定数据。
+
+建议做法：
+
+- 在布局求解后（拿到真实 `rect`）增加一次 **demo 铺满 pass**：仅对走 `fillDemo` 生成演示数据的组件补条目，按组件实际容量计算目标条数（复用 `measure.mjs` 的容量估算与组件渲染的 `slice` 规则）。
+- 覆盖组件：`list`、`rank`（含 `groups`）、`status`、`timeline`、`progress`、`table`（`scroll:"none"` 按可见行数；其它滚动模式按最小可读行数）、`metrics`、`calendar`/`gantt` 视需要；`kpi`/`chart` 等不铺条目，只保证占位曲线/类目数量合理。
+- 生成内容：复用各组件 `demo()` 模板 + 确定性种子（按组件 id/条数播种），不足部分循环扩展并去重编号（如“订单中心-09”），保证重复渲染字节一致。
+- 安全边界：
+  - 只补演示数据：`bind`/`datasets`/`--data`/`--require-data`/`--no-demo` 场景完全不补；绑定为空仍走空态，不伪造业务对象；
+  - 设上限（如 list/rank/status ≤ 12 条、table ≤ 16 行、timeline ≤ 10 条、progress ≤ 8 条），超出容量仍交给滚动/分页/容量告警；
+  - 提供显式开关（如顶层 `demoFill:"auto"` 默认开启；`false` 保持旧固定条数），方便需求方要求固定示例数据时关闭；
+  - 补齐后仍要过 `checkRects` 容量检查与 `verify --probe`，避免为“铺满”制造溢出/裁切；审计口径只针对真实数据，demo 填充不进入 `audit`。
+- 影响与验收：会改变含列表/表格/时间线等演示数据的示例字节与视觉基线（golden 与基线按预期更新）；需新增铺满/不铺满（绑定空数据、`--no-demo`、`demoFill:false`）回归测试；`center-fullscreen-map` 表格、insight 与高面板列表填写后应无明显空白区。
+
 ## 建议执行顺序
 
 1. **示例级先改（纯配置即可）**：地图 3D/氛围、`pieces` 分档与飞线、insight 截断修复、KPI 主次、dock/表格强调。
-2. **框架级补充**：cockpit 默认侧栏/外框/地图舞台视觉变量 + 宽屏样例。
+2. **框架级补充**：cockpit 默认侧栏/外框/地图舞台视觉变量 + 宽屏样例；**无真实数据时的 demo 数据自适应铺满**（见第 6 节）。
 3. **交互与动效**：联动高亮、下钻、director 视角（组合现有能力）。
 
 ## 验收要点
