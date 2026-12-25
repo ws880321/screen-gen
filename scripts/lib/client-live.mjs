@@ -4,6 +4,7 @@
  * 静态产物内嵌初始快照；浏览器每 pollMs 拉一次同源接口，用「已解析的组件字段」
  * 增量更新 KPI / metrics / progress / text / rank / status / list / timeline / table
  * （table 仅 scroll:"none"），以及完整 ECharts option。
+ * 支持 state：切换状态后通过 window.__SCREEN_ON_STATE__ 把最新 payload 重新贴到新 DOM。
  * 不在浏览器端跑 derive/bind，复杂屏请用 gateway 模式。
  *
  * 接口返回：

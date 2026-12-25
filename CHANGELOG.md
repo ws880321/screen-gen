@@ -1,6 +1,30 @@
 # Changelog
 
-## 0.21.0（工作流、门禁与质量治理，2026-12-16）
+## 0.22.0（工作流门禁、质量治理与旗舰上限，2026-12-25）
+
+### client-live state 切换回归与文档对齐（2026-12-25）
+
+- `lib/validate.mjs` 的 client 模式支持矩阵改为遍历**所有状态 option / scene 的独立布局**（此前只校验顶层 `layout`），状态页里隐藏的 `map` / `table`（非 `scroll:"none"` 或 rowClick/export 等）现在也会在 `check` 时报错；补充对应回归断言。
+- `scripts/test-client-live-browser.mjs` 新增 state 场景：轮询拿到新数据后点击 segment 切到「月度」，验证 KPI 标题/数值与 chart 标题/数据都重新贴到新状态 DOM（`__SCREEN_LIVE_APPLIED__` 递增、无旧值残留）；修正 `client-live.mjs` 头部注释与 `CLAUDE.md` 中「不支持 state」的过时描述（`references/spec.md` 与 `SKILL.md` 已声明支持）；测试仍 **565 通过**。
+
+### CVD-safe 调色板自动建议（2026-12-25）
+
+- `scripts/lib/a11y.mjs` 新增并导出 `cvdMinDeltaE(color, others)`、`suggestCvdSafeColor(color, others, options)`、`suggestCvdSafePalette(themeOrColors, options)` 与 `CVD_SAFE_TARGET_DELTA_E`(8)：在色相/饱和度/亮度网格中搜索满足目标 CVD ΔE 且对面板对比度 ≥3:1 的最小改动替换色（结果缓存）；整套色板按从后往前顺序替换，优先保留靠前的主色/品牌色。
+- `checkTheme` 的色觉障碍提示附带「建议将 X 调整为 Y（ΔE a→b）」，并写入 `metrics.cvdSuggestion`；函数本身不修改传入的主题对象。
+- 新增 `scripts/cvd-palette.mjs`（`npm run cvd:palette [-- --theme id --target 8 --json]`）：扫描主题的过近 CVD 色对并输出自动建议。
+- **已把建议色板应用到 17 套内置主题**（`scripts/lib/themes.mjs`，共替换 51 个靠后的系列色，保留主色/品牌色）：全部主题在红/绿/蓝色盲下任意色对 ΔE ≥ 8、对面板对比度 ≥ 3:1；同步更新 `fixtures/golden.json` 与 `production-monitor` / `theme:light-bi` 视觉基线（13/13 通过）；测试新增断言防止新主题回归过近色对（`auditThemeCvd(...).conflicts.length === 0`）；同步 `references/themes.md`、`SKILL.md`。测试 **565 通过**。
+
+### PRD 公式/勾稽规则结构化（2026-12-25）
+
+- `lib/prd-intake.mjs` 新增 `normalizeFormulaText` / `parseFormulaRule`：把公式与勾稽规则解析为 `{ kind, op, lhs, rhs, operands, scale, expression }`，覆盖 `ratio`（÷ 或 /）、`sum`（+ / 与…之和 / 守恒式）、`difference`（−）、`share-total`（占比合计 100%）、`threshold`（≤/≥/不低于/不超过）与一般 `equation`；自动去掉 markdown 列表前缀、LaTeX（`\text{}` / `\div` / `\times` / `\sum` / `\%`）、全角运算符与末尾冒号。
+- `extractFormulas` 扩展：除指标口径表与正文行外，扫描所有表格单元格（如 FR 表「业务口径」列），保留 `row` 行号与 `section`；过滤工程 SLA/性能/轮询类阈值噪声；同一公式去重；`intake.formulas` 直接携带结构化字段，`openQuestions` 输出 kind 统计并提示转成 dataRules + rule/relation 检查；`plan --strict` 的 `open-questions.md` 列出 kind / operands / scale。
+- 真实需求回归（本地 benchmarks/projects r001–r010）：r005/r006/r007/r008/r009 的 FR 表公式（办结率、在线率、处置完成率、走访覆盖率、占比合计）与 r002 LaTeX 等式/户均公式/r004 成本拆分全部结构化，操作数正确拆分；新增公式解析与 FR 表抽取测试。测试 **564 通过**。
+
+### 探针组件内容校准、CI 浏览器回归与反馈总账（2026-12-25）
+
+- 探针语境校准补齐「组件内局部平坦区」：`SC-BLANK-PANEL` 在传入 `layoutRects` 时会统计组件内容区（跳过标题带与外圈边框）的非平坦单元格，已有可见内容（≥ `minWidgetContentCells`(8) 且占比 ≥ `minWidgetContentRatio`(0.01)）的组件内部平坦区不再判空面板，只有整块组件为空才保留 P0；结果写入 `calibration.droppedPopulated` / `calibration.droppedVisual`。修复 2 组件极简屏（大面板内折线/排行留白）误报 2 处 `SC-BLANK-PANEL` 的校准缺口；新增有内容/整块空组件对照回归测试。
+- CI 新增 `browser` job（非阻断 `allow_failure`）：安装 chromium 后运行 `test-state-browser` / `test-client-live-browser` / `test-three-browser` 与 `verify --probe --rendered --interaction`（`alarm-center` 与 `state-operations` 两个示例），与 `visual` 同策略先积累 Linux 稳定性数据。
+- 反馈闭环台账补齐全部原始反馈总账：`summarizeLedger` 新增 `totalFeedback / ratingOnlyFeedback / ratingOnlyCases / disposedFeedback / dispositionRate`，无文字评分反馈显式计数；当前 53/53 已处置（文字 43 条全部命中 issue + 无文字评分 10 条）；评测仪表盘与 CLI 同步展示。测试 **563 通过**。
 
 ### 语义门禁与状态作用域（2026-12-24）
 
@@ -63,6 +87,30 @@
   - 地图皮肤适配：`lint` 新增 `DSL071`，检测深色主题误用浅色 `mapSkin`（如 `dots`）导致地图发白、浅色主题误用深色皮肤；`v9-yuanjing` 移除显式 `mapSkin:"dots"` 改为跟随 `deep-blue-gold` 主题默认深色皮肤（`industrial`），地图底色/色阶恢复深色鎏金。测试 **528 项通过**。
 - 测试增至 527 项通过（新增懒加载单测、筛选轴抽取测试、three DOM 标注层与公共能力用例；浏览器回归扩展大状态按需加载与 three 标注层）。
 
+### 模板与旗舰示例升级（2026-12-21）
+
+- **模板与旗舰示例升级（2026-12-21）**：17 个 `templates/*.json` 全部改为 `stylePack` × `scene` 驱动（移除冗余 theme/fx/header.style）；新增 4 套 StylePack：`twin-indigo`、`twin-teal-violet`、`light-bi-clean`、`navy-cyan-grid`（共 16 套）；新增旗舰示例 `examples/flagship-hud.json`（暗蓝青紫网格 + 城市指挥自动布局）与 `examples/flagship-light.json`（浅色 BI 简报 + 经营总览），均已校验 0 warning 并登记黄金哈希；测试 **534 通过**。
+
+- **旗舰上限升级（2026-12-21）**：
+  - 新布局 `layers` 自由画布：`coord: body|stage`、子项 `rect`/`z` 任意叠放/重叠/出血；组件新增 `surface: none|flat|edge|floating` 与 `z-index`，surface/art CSS 按需注入（旧产物字节不变）。
+  - 新组件 `art`：声明式 SVG/HTML 数据艺术模板，支持 `{{path}}` 插值、`{{#each}}` 循环、`{{#if}}` 条件与 `data`/`vars` 绑定；`custom` 同步支持同一套模板插值与 `custom.bind`。
+  - 材质/字体：顶层 `atmosphere`（beam/vignette/grid/aurora/editorial）注入 CSS 舞台氛围层；主题对象支持 `fontDisplay` / `fontNum` / `fontBody` / `fontSerif` 覆盖字体角色变量。
+  - 新旗舰 `examples/flagship-command-2.json`：`layers` 全屏构图 + `art` 光环/轨道场 + `scene` 2.5D 数据中心 + `surface` 浮层 + `atmosphere` beam + `director` 导览（13 组件，0 warning）。
+  - 设计质量门禁：lint 新增 `DSL080` 提示均质卡片墙；视觉基线加入 `flagship-command-2` / `flagship-hud` / `flagship-light`（13 张）。
+  - 测试 **539 通过**。
+
+- **需求语义门禁增强（2026-12-21）**：requirements 新增 `widgetField` 与 `relation` 检查类型，`lintRequirements` 结构诊断；测试 532 通过。
+
+### 升级说明（0.21.0 → 0.22.0）
+
+- 无破坏性 DSL 变更：`screen.json` 仍为 `version:"1.0"`，旧 spec 可直接渲染；新增能力均为可选字段/命令。
+- 版本节奏：`0.22.0` 汇总 0.21.0 之后落地的工作流门禁、探针语境校准、状态懒加载、PRD 抽取、旗舰上限与反馈台账增强；历史条目移至 0.21.0/0.20.0。
+- 行为变化：`verify --probe` / `deliver --gate` 在传入布局矩形时，已有可见内容的组件内局部平坦区不再判 `SC-BLANK-PANEL`（整块空组件仍阻断）；`plan` 的 `intake.formulas` 新增结构化字段（向后兼容 `text/section`）。
+- CI：`visual` 与新增 `browser` job 当前均为 `allow_failure`，稳定后可改为硬门禁。
+- 建议回归命令：`node scripts/test.mjs`（564）、`node scripts/feedback-ledger.mjs check`、`node scripts/visual-baseline.mjs check`、`node scripts/release-check.mjs`。
+
+## 0.21.0（工作流、门禁与质量治理，2026-12-16）
+
 ### Phase 3：视觉回归 / 评测仪表盘 / 贡献与发布治理（2026-12-16）
 - 新增 `scripts/visual-baseline.mjs`：关键案例（flagship-command / alarm-center / city-drill / production-monitor / header-inline）`?still` 截图快照 + `fixtures/visual-baseline/manifest.json`，`check` 用像素阈值回归对比；`npm run visual:baseline`。
 - 新增 `scripts/eval-dashboard.mjs`：读取 `feedback.jsonl` / `manifest.json` / `bench.json` / 需求 fixture，自动归类问题、统计评分分布与高频选项、汇总通过率/告警/布局/体积/耗时/Bench 趋势，输出离线 `dashboard.html` + `dashboard.json`（无外链无脚本、CSP 自约束）；`npm run eval:dashboard`；评审画廊加入口。
@@ -97,19 +145,6 @@
 
 ### 自测
 - `node scripts/test.mjs`：514 通过 / 0 失败。
-
-# Changelog
-
-- **模板与旗舰示例升级（2026-12-21）**：17 个 `templates/*.json` 全部改为 `stylePack` × `scene` 驱动（移除冗余 theme/fx/header.style）；新增 4 套 StylePack：`twin-indigo`、`twin-teal-violet`、`light-bi-clean`、`navy-cyan-grid`（共 16 套）；新增旗舰示例 `examples/flagship-hud.json`（暗蓝青紫网格 + 城市指挥自动布局）与 `examples/flagship-light.json`（浅色 BI 简报 + 经营总览），均已校验 0 warning 并登记黄金哈希；测试 **534 通过**。
-- **需求语义门禁增强（2026-12-21）**：requirements 新增 `widgetField` 与 `relation` 检查类型，`lintRequirements` 结构诊断；测试 532 通过。
-
-- **旗舰上限升级（2026-12-21）**：
-  - 新布局 `layers` 自由画布：`coord: body|stage`、子项 `rect`/`z` 任意叠放/重叠/出血；组件新增 `surface: none|flat|edge|floating` 与 `z-index`，surface/art CSS 按需注入（旧产物字节不变）。
-  - 新组件 `art`：声明式 SVG/HTML 数据艺术模板，支持 `{{path}}` 插值、`{{#each}}` 循环、`{{#if}}` 条件与 `data`/`vars` 绑定；`custom` 同步支持同一套模板插值与 `custom.bind`。
-  - 材质/字体：顶层 `atmosphere`（beam/vignette/grid/aurora/editorial）注入 CSS 舞台氛围层；主题对象支持 `fontDisplay` / `fontNum` / `fontBody` / `fontSerif` 覆盖字体角色变量。
-  - 新旗舰 `examples/flagship-command-2.json`：`layers` 全屏构图 + `art` 光环/轨道场 + `scene` 2.5D 数据中心 + `surface` 浮层 + `atmosphere` beam + `director` 导览（13 组件，0 warning）。
-  - 设计质量门禁：lint 新增 `DSL080` 提示均质卡片墙；视觉基线加入 `flagship-command-2` / `flagship-hud` / `flagship-light`（13 张）。
-  - 测试 **539 通过**。
 
 ## 0.20.0（v8 批次，2026-12-16）
 

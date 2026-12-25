@@ -94,7 +94,7 @@ node scripts/serve.mjs dist
 - 门禁项（可触发 P0）：`SC-CLIP`（裁切）、`SC-OVERLAY`（浮层残留）、`SC-BLANK-PANEL`（空面板）、`SC-CONTRAST`（低对比）、`SC-NO-CONTAINER`（无容器文字）。
 - 诊断项（默认只报告，不单独触发 P0）：`SC-WHITESPACE`（大片低方差留白面积占比；单块居中留白且四周有内容/区域带渐变时按 `hero-whitespace` / `hero-glow` 豁免）、`SC-DENSITY`（有效内容密度 + 四象限失衡）、`SC-ALIGN`（文本左缘大量孤立对齐点，提示内边距/行首参差）、`SC-FOCAL`（中心内容密度显著低于四周，提示主视觉偏空或被边栏抢焦点；检测到中心渐变/高亮 hero 信号时 `suppressedByHero` 豁免）。
 - 正向视觉评价：`node scripts/style-eval.mjs --spec <screen.json> [--packs all --blind]` 生成 1920×1080 + 320×180 截图并评估缩略图主视觉识别度、StylePack 家族一致性、匿名盲评排序；方法与基线见 `benchmarks/visual-eval.md`。
-- 语境校准：`verify --probe` 与 `evaluateVisualDelivery` / `deliver --gate` 会把版式矩形传入探针——主视觉组件（map/globe/scene/image/figure/hero）内的暗色留白不再判 `SC-BLANK-PANEL`，位于组件卡片内或头部/页脚设计带的文字不再判 `SC-NO-CONTAINER`，低于高置信阈值的装饰线框不再判 `SC-OVERLAY`，末行落在页脚设计带内的 `SC-CLIP` 自动豁免（`suppressed:"footer-band"`），结果写入探针 `calibration` 字段（`droppedBlank/droppedNoContainer/droppedOverlay/droppedClip`）。
+- 语境校准：`verify --probe` 与 `evaluateVisualDelivery` / `deliver --gate` 会把版式矩形传入探针——主视觉组件（map/globe/scene/image/figure/hero）内的暗色留白不再判 `SC-BLANK-PANEL`；已有可见内容的组件内部局部平坦区（组件内容区非平坦单元格 ≥ `minWidgetContentCells`(8) 且占比 ≥ `minWidgetContentRatio`(0.01)）也不算空面板，只有整块空组件保留 P0（阈值可在 `PROBE_THRESHOLDS['SC-BLANK-PANEL']` 调整）；位于组件卡片内或头部/页脚设计带的文字不再判 `SC-NO-CONTAINER`，低于高置信阈值的装饰线框不再判 `SC-OVERLAY`，末行落在页脚设计带内的 `SC-CLIP` 自动豁免（`suppressed:"footer-band"`），结果写入探针 `calibration` 字段（`droppedBlank/droppedVisual/droppedPopulated/droppedNoContainer/droppedOverlay/droppedClip`）。
 - 诊断项触发时优先检查对应区域是否内容过少、布局头轻脚重或对齐不统一；如为有意的负空间设计可忽略。
 
 - 主视觉布局（`stage` / `hero-rails` / `orbit`）会检查主视觉面积占比与主次关系：主视觉过小或被次大面板压过时 `check` 给出布局警告，优先调整 hero 权重/侧栏宽度，而不是删业务面板。

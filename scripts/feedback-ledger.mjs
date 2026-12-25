@@ -43,10 +43,17 @@ export function summarizeLedger(ledger, entries = []) {
   const perIssue = new Map(issues.map(issue => [issue.id, { count: 0, cases: new Set() }]))
   let textEntries = 0
   let matchedEntries = 0
+  let ratingOnlyFeedback = 0
+  const ratingOnlyCases = []
   const unmatched = []
   for (const entry of entries) {
     const text = entryText(entry)
-    if (!text) continue
+    if (!text) {
+      // 无文字反馈（只有评分/无评价）：不要求落到 issue，但必须在总账中显式计数
+      ratingOnlyFeedback += 1
+      if (entry.id) ratingOnlyCases.push(String(entry.id))
+      continue
+    }
     textEntries += 1
     const ids = matchEntry(entry, compiled)
     if (!ids.length) {
@@ -81,12 +88,19 @@ export function summarizeLedger(ledger, entries = []) {
       feedbackCases: [...(slot?.cases || [])].sort(),
     }
   })
+  const totalFeedback = entries.length
+  const disposedFeedback = matchedEntries + ratingOnlyFeedback
   return {
     total: rows.length,
     fixed: rows.filter(r => r.status === 'fixed').length,
     open: rows.filter(r => r.status !== 'fixed').length,
+    totalFeedback,
     textFeedback: textEntries,
     matchedFeedback: matchedEntries,
+    ratingOnlyFeedback,
+    ratingOnlyCases: ratingOnlyCases.sort(),
+    disposedFeedback,
+    dispositionRate: totalFeedback ? Math.round((disposedFeedback / totalFeedback) * 1000) / 1000 : 1,
     coverageRate: textEntries ? Math.round((matchedEntries / textEntries) * 1000) / 1000 : 1,
     unmatchedFeedback: unmatched,
     issues: rows,
@@ -214,7 +228,7 @@ function main() {
   else {
     if (res.summary) {
       const s = res.summary
-      console.log(`${res.ok ? '✓' : '✗'} 反馈台账：${s.total} 个 issue（已修复 ${s.fixed} / 未关闭 ${s.open}）· 文字反馈覆盖 ${s.matchedFeedback}/${s.textFeedback}（${Math.round(s.coverageRate * 100)}%）`)
+      console.log(`${res.ok ? '✓' : '✗'} 反馈台账：${s.total} 个 issue（已修复 ${s.fixed} / 未关闭 ${s.open}）· 文字反馈覆盖 ${s.matchedFeedback}/${s.textFeedback}（${Math.round(s.coverageRate * 100)}%）· 全部反馈 ${s.disposedFeedback}/${s.totalFeedback} 已处置（无文字评分 ${s.ratingOnlyFeedback} 条）`)
       for (const issue of s.issues) {
         console.log(`  ${issue.status === 'fixed' ? '✓' : '·'} ${issue.id} ${issue.title} · 命中 ${issue.feedbackCount} 条 · 修复 ${issue.fix.commit || '—'}`)
       }

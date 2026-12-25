@@ -302,7 +302,7 @@ node bin/screen-gen.mjs check screen.json
 - `screen-gen lint <spec> --json` 输出全部规则码（DSL010 重复 id、DSL011 非 kebab-case、DSL020 标题过长、DSL030 手写字面量、DSL040 组件数量、DSL050 state 组合过多）。
 - `尺寸` 警告要当成真问题：内容会被截断。调整 `weight` 或删除组件。
 - `无法匹配的省份/城市` 警告：地图名称用内置边界里的简称（`广东`、`内蒙古`）；市级状态下的城市名写简称或全称均可。
-- `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。
+- `主题 ... 对比度` 错误：文字/语义色在面板上低于 3:1，或图表色低于 3:1。换 `preset` 或调深/调亮对应颜色；浅色主题最容易在 `muted` 和系列色上出问题。色觉障碍（CVD）提示会附带建议替换色（`metrics.cvdSuggestion`），整屏可用 `node scripts/cvd-palette.mjs`（`npm run cvd:palette`）查看各主题的自动建议色板。`
 - `色觉障碍` 提示不阻断渲染，但图表必须有图例/数值，涨跌必须有 ▲/▼。
 
 **需求门禁（给了需求清单时必须开）**：
@@ -580,7 +580,7 @@ node scripts/bench.mjs build
 - ✅ 增量缓存体积过大或变慢时：`screen-gen cache stats` 查看，`screen-gen cache prune --max-age-days 14 --max-entries 20000` 清理；批量升级用 `upgrade <目录> --jobs 4` 并行。
 - ✅ `screen-gen synth <screen.json> --out data.json`（或 `screen-gen data synth`）按 `bind` 路径（含 `{轴名}` 展开）与组件 demo 模板生成确定性 `data.json`，跳过 `derive` 产物；`verify --interaction` 用 CDP 逐个点击顶栏 segment 选项校验 hash/选中态/渲染面/console。
 - ✅ `verify --rendered` 用 CDP 打开真实产物，将 `visibleText` 与渲染 DOM 可见文本比对，并检查滚动溢出/canvas/console 错误（隐藏组件不能靠 spec 字段通过）；`verify --probe` 自动截图并复用版式语境校准跑视觉探针，输出 `probe`（P0 项阻断）；`dataRules` 支持引用 `derive` 结果，并支持 `when: { 轴: 值 }` 与 `eachState: true` 状态维度。
-- ✅ 显式布局尺寸/容量/主次比告警可用 `screen-gen fit <spec> --write` 自动拟合权重（按 `checkRects` 诊断迭代调整，`--min-only` 只按最小尺寸拟合）；`check --fit` 会输出 `fitSuggestion`；交付视探针 `evaluateVisualDelivery` 会传入布局矩形，忽略主视觉统一暗区与组件容器内文字误报。
+- ✅ 显式布局尺寸/容量/主次比告警可用 `screen-gen fit <spec> --write` 自动拟合权重（按 `checkRects` 诊断迭代调整，`--min-only` 只按最小尺寸拟合）；`check --fit` 会输出 `fitSuggestion`；交付视探针 `evaluateVisualDelivery` 会传入布局矩形，忽略主视觉统一暗区、已有内容组件内的局部平坦区（仅整块空组件判空面板）与组件容器内文字误报。
 - ✅ `screen-gen gallery <案例根目录>` 从 manifest 或目录扫描生成离线总览页（搜索/主题/布局/告警筛选 + 标准版 / 动画版入口 + 懒加载预览）；`verify --motion` 会额外写出并静态校验 `index.motion.html`；`check --json` 的 `diagnostics` 统一包含 errors/warnings/infos 与 `level:"rect"` 尺寸问题。
 - ✅ 检查作用域：`component / textExact / widgetField / series / columns / visibleText` 可写 `page`、`when: { 轴: 值 }` 限定到具体页面/状态；`visibleText` 只认组件可见字段与绑定展示数据，不认 datasets 元信息，防止关键词凑检查。
 - ✅ 页面专属筛选轴写 `state.axes.<name>.appliesTo: { page: ["p2"] }`：非适用页面固定为默认值，不参与状态笛卡尔积。

@@ -410,11 +410,30 @@ export function validateSpec(spec, options = {}) {
           err('client 模式不内嵌 token：live.auth 只能是 same-origin / none')
         }
         const allowed = new Set(['kpi', 'metrics', 'progress', 'text', 'chart', 'rank', 'status', 'list', 'timeline', 'table'])
-        const layout = spec.layout && typeof spec.layout === 'object'
+        const baseLayout = spec.layout && typeof spec.layout === 'object'
           ? spec.layout
           : { type: 'row', children: Array.isArray(spec.widgets) ? spec.widgets : [] }
+        // 状态 option / scene 的独立布局同样会在切状态后上屏，必须一起校验支持矩阵
+        const layouts = [baseLayout]
+        for (const cfg of Object.values(spec.state?.axes || {})) {
+          for (const option of cfg?.options || []) {
+            if (option && typeof option === 'object' && option.layout) layouts.push(option.layout)
+          }
+        }
+        for (const scene of spec.state?.scenes || []) {
+          if (scene && typeof scene === 'object' && scene.layout) layouts.push(scene.layout)
+        }
+        const seenWidgets = new Set()
+        const allWidgets = []
+        for (const layout of layouts) {
+          for (const widget of flattenWidgets(layout)) {
+            if (!widget || seenWidgets.has(widget)) continue
+            seenWidgets.add(widget)
+            allWidgets.push(widget)
+          }
+        }
         const unsupported = new Set()
-        for (const widget of flattenWidgets(layout)) {
+        for (const widget of allWidgets) {
           if (!widget || !widget.type) continue
           if (!allowed.has(widget.type)) {
             unsupported.add(widget.type)

@@ -207,6 +207,193 @@ const TEXT_FIELDS = [
 
 const CVD_CLOSE_DELTA_E = 6
 const CVD_INFO_DELTA_E = 15
+/** 建议替换色时追求的最小色觉障碍色差（ΔE）与对面板最低对比度 */
+export const CVD_SAFE_TARGET_DELTA_E = 8
+const CVD_SUGGEST_MIN_CONTRAST = 3
+
+function colorToHex(color) {
+  const c = parseColor(color)
+  if (!c) return null
+  return `#${[c.r, c.g, c.b].map(v => clampByte(v).toString(16).padStart(2, '0')).join('')}`
+}
+
+function rgbToHsl(color) {
+  const c = parseColor(color)
+  if (!c) return null
+  const r = c.r / 255
+  const g = c.g / 255
+  const b = c.b / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  let h = 0
+  let s = 0
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h /= 6
+  }
+  return [h * 360, s * 100, l * 100]
+}
+
+function hslToColor(h, s, l) {
+  const hh = ((h % 360) + 360) % 360 / 60
+  const ss = clamp01(s / 100)
+  const ll = clamp01(l / 100)
+  const c = (1 - Math.abs(2 * ll - 1)) * ss
+  const x = c * (1 - Math.abs((hh % 2) - 1))
+  const m = ll - c / 2
+  let rgb = [0, 0, 0]
+  if (hh < 1) rgb = [c, x, 0]
+  else if (hh < 2) rgb = [x, c, 0]
+  else if (hh < 3) rgb = [0, c, x]
+  else if (hh < 4) rgb = [0, x, c]
+  else if (hh < 5) rgb = [x, 0, c]
+  else rgb = [c, 0, x]
+  return { r: clampByte((rgb[0] + m) * 255), g: clampByte((rgb[1] + m) * 255), b: clampByte((rgb[2] + m) * 255), a: 1 }
+}
+
+/** 某颜色与一组颜色在三种色觉障碍模拟下的最小色差；others 为空返回 null */
+export function cvdMinDeltaE(color, others = []) {
+  let min = Infinity
+  let worst = null
+  for (const type of CVD_TYPES) {
+    const a = simulateCvd(color, type)
+    for (const other of others) {
+      const b = simulateCvd(other, type)
+      const d = deltaE(a, b)
+      if (d == null) continue
+      if (d < min) {
+        min = d
+        worst = { type, other, deltaE: d }
+      }
+    }
+  }
+  return worst ? worst : { type: null, other: null, deltaE: null }
+}
+
+const cvdSuggestionCache = new Map()
+
+function candidateColors(baseColor) {
+  const base = parseColor(baseColor)
+  const hsl = rgbToHsl(baseColor)
+  if (!base || !hsl) return []
+  const [h, s, l] = hsl
+  const seen = new Map()
+  const hueOffsets = []
+  for (let d = 0; d <= 180; d += 15) {
+    hueOffsets.push(d)
+    if (d) hueOffsets.push(-d)
+  }
+  const satOffsets = [0, 15, -15]
+  const lightOffsets = [0, 8, -8, 16, -16, 26, -26]
+  for (const ho of hueOffsets) {
+    for (const so of satOffsets) {
+      for (const lo of lightOffsets) {
+        const col = hslToColor(h + ho, Math.max(0, Math.min(100, s + so)), Math.max(0, Math.min(100, l + lo)))
+        const hex = colorToHex(col)
+        if (hex && !seen.has(hex)) seen.set(hex, col)
+      }
+    }
+  }
+  return [...seen.entries()]
+    .map(([hex, col]) => ({ hex, color: col, shift: deltaE(base, col) }))
+    .filter(item => item.shift != null && item.shift >= 2)
+    .sort((a, b) => a.shift - b.shift)
+}
+
+/**
+ * 为单个颜色寻找 CVD-safe 替换色：在色相/饱和度/亮度网格中取
+ * 满足 minCvdDeltaE >= targetDeltaE 且对面板对比度 >= minContrast 的最小改动色。
+ */
+export function suggestCvdSafeColor(color, others = [], options = {}) {
+  const target = Number.isFinite(Number(options.targetDeltaE)) ? Number(options.targetDeltaE) : CVD_SAFE_TARGET_DELTA_E
+  const minContrast = Number.isFinite(Number(options.minContrast)) ? Number(options.minContrast) : CVD_SUGGEST_MIN_CONTRAST
+  const surfaces = Array.isArray(options.surfaces) ? options.surfaces : []
+  const otherHexes = others.map(item => colorToHex(item)).filter(Boolean)
+  const cacheKey = [colorToHex(color), [...otherHexes].sort().join(','), target, minContrast, surfaces.map(s => colorToHex(s)).join(',')].join('|')
+  if (cvdSuggestionCache.has(cacheKey)) return cvdSuggestionCache.get(cacheKey)
+  const before = cvdMinDeltaE(color, others)
+  const baseCheck = before.deltaE ?? 0
+  let best = null
+  for (const candidate of candidateColors(color)) {
+    if (otherHexes.includes(candidate.hex)) continue
+    if (surfaces.length && surfaces.some(surface => (contrastRatio(candidate.color, surface) ?? 0) < minContrast)) continue
+    const result = cvdMinDeltaE(candidate.color, others)
+    if (result.deltaE == null) continue
+    const entry = {
+      color: candidate.hex,
+      deltaE: result.deltaE,
+      type: result.type,
+      other: colorToHex(result.other),
+      shift: candidate.shift,
+    }
+    if (result.deltaE >= target) {
+      best = entry
+      break
+    }
+    if (!best || result.deltaE > best.deltaE || (result.deltaE === best.deltaE && candidate.shift < best.shift)) best = entry
+  }
+  const output = best ? { ...best, beforeDeltaE: baseCheck, resolved: best.deltaE >= target } : null
+  if (cvdSuggestionCache.size > 5000) cvdSuggestionCache.clear()
+  cvdSuggestionCache.set(cacheKey, output)
+  return output
+}
+
+function surfacesOfTheme(theme) {
+  const surfaces = panelSurfaces(theme)
+  return surfaces.map(item => item.color)
+}
+
+/**
+ * 给整套主题/系列色生成 CVD-safe 建议色板（不修改输入）：
+ * 按顺序保留靠前的颜色，对与已保留颜色在任一色觉障碍下过近的颜色给出最小改动替换。
+ * 返回 { colors, changes, remaining }，remaining 为仍低于目标的颜色下标。
+ */
+export function suggestCvdSafePalette(themeOrColors, options = {}) {
+  const isArray = Array.isArray(themeOrColors)
+  const colors = (isArray ? themeOrColors : themeOrColors?.colors || []).map(item => colorToHex(item) || String(item))
+  const target = Number.isFinite(Number(options.targetDeltaE)) ? Number(options.targetDeltaE) : CVD_SAFE_TARGET_DELTA_E
+  const count = Number.isFinite(Number(options.colorCount)) && Number(options.colorCount) > 0
+    ? Math.min(Number(options.colorCount), colors.length)
+    : colors.length
+  const surfaces = Array.isArray(options.surfaces)
+    ? options.surfaces
+    : (isArray ? [] : surfacesOfTheme(themeOrColors))
+  const next = colors.slice()
+  const changes = []
+  // 从后往前处理：优先保留排在前面的主色/品牌色，改动靠后的扩展系列色
+  for (let i = count - 1; i >= 1; i -= 1) {
+    const used = next.slice(0, count)
+    const others = used.filter((_, j) => j !== i)
+    const check = cvdMinDeltaE(next[i], others)
+    if (check.deltaE == null || check.deltaE >= target) continue
+    const suggestion = suggestCvdSafeColor(next[i], others, { targetDeltaE: target, surfaces, minContrast: options.minContrast })
+    if (!suggestion || !suggestion.resolved) continue
+    const from = next[i]
+    next[i] = suggestion.color
+    changes.push({
+      index: i,
+      from,
+      to: suggestion.color,
+      beforeDeltaE: Number(check.deltaE.toFixed(1)),
+      afterDeltaE: Number(suggestion.deltaE.toFixed(1)),
+      type: check.type,
+      other: colorToHex(check.other),
+      shift: Number(suggestion.shift.toFixed(1)),
+    })
+  }
+  const remaining = []
+  for (let i = 1; i < count; i += 1) {
+    const others = next.slice(0, count).filter((_, j) => j !== i)
+    const check = cvdMinDeltaE(next[i], others)
+    if (check.deltaE != null && check.deltaE < target) remaining.push(i)
+  }
+  return { colors: next, changes, remaining }
+}
 
 /**
  * 检查一个已解析的主题。
@@ -287,8 +474,21 @@ export function checkTheme(theme, options = {}) {
       const detail = global.deltaE < CVD_CLOSE_DELTA_E
         ? '几乎同色，必须用图例/数值/图案区分'
         : '色差偏小，依赖图例区分即可'
+      const others = usedColors.filter((_, idx) => idx !== global.j)
+      const suggestion = suggestCvdSafeColor(usedColors[global.j], others, { surfaces: surfacesOfTheme(theme), targetDeltaE: CVD_SAFE_TARGET_DELTA_E })
+      let hint = ''
+      if (suggestion && suggestion.resolved) {
+        hint = `；建议将 ${b} 调整为 ${suggestion.color}（ΔE ${global.deltaE.toFixed(1)}→${suggestion.deltaE.toFixed(1)}）`
+        metrics.cvdSuggestion = {
+          from: b,
+          to: suggestion.color,
+          type: global.type,
+          beforeDeltaE: Number(global.deltaE.toFixed(1)),
+          afterDeltaE: Number(suggestion.deltaE.toFixed(1)),
+        }
+      }
       infos.push(
-        `主题图表色 ${a} 与 ${b} 在${CVD_LABELS[global.type]}下${detail}（ΔE ${global.deltaE.toFixed(1)}）`,
+        `主题图表色 ${a} 与 ${b} 在${CVD_LABELS[global.type]}下${detail}（ΔE ${global.deltaE.toFixed(1)}）${hint}`,
       )
     }
 

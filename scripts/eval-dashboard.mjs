@@ -442,7 +442,7 @@ footer{padding:18px clamp(16px,4vw,48px);color:var(--muted);font-size:11px;borde
   </div>
 
   <section class="panel">
-    <h2>反馈闭环台账 <small>${ledger ? `${ledger.total} 个 issue · 已修复 ${ledger.fixed} · 文字反馈覆盖 ${ledger.matchedFeedback}/${ledger.textFeedback}（${Math.round(ledger.coverageRate * 100)}%）` : '未登记'}</small></h2>
+    <h2>反馈闭环台账 <small>${ledger ? `${ledger.total} 个 issue · 已修复 ${ledger.fixed} · 文字反馈覆盖 ${ledger.matchedFeedback}/${ledger.textFeedback}（${Math.round(ledger.coverageRate * 100)}%）· 全部反馈已处置 ${ledger.disposedFeedback ?? ledger.matchedFeedback}/${ledger.totalFeedback ?? ledger.textFeedback}${ledger.ratingOnlyFeedback ? `（无文字评分 ${ledger.ratingOnlyFeedback} 条）` : ''}` : '未登记'}</small></h2>
     <table><thead><tr><th>Issue</th><th>问题</th><th>分类</th><th>状态</th><th>命中反馈</th><th>根因</th><th>修复</th><th>回归测试</th></tr></thead><tbody>${ledgerRows}</tbody></table>
   </section>
 
@@ -521,7 +521,7 @@ function main() {
   console.log(`✓ 评测仪表盘：${outFile}`)
   console.log(`  · 反馈 ${data.feedback.total} 条 · 平均 ${data.feedback.avgRating ?? '—'} 分 · 案例 ${data.manifest.total}（通过 ${data.manifest.passRate}%）`)
   if (data.bench) console.log(`  · Bench ${data.bench.done}/${data.bench.total} · 屏幕均分 ${data.bench.avgScreenScore ?? '—'} · Anov ${data.bench.avgAnovScore ?? '—'}`)
-  if (data.ledger) console.log(`  · 反馈台账 ${data.ledger.total} 个 issue · 已修复 ${data.ledger.fixed} · 文字反馈覆盖 ${data.ledger.matchedFeedback}/${data.ledger.textFeedback}`)
+  if (data.ledger) console.log(`  · 反馈台账 ${data.ledger.total} 个 issue · 已修复 ${data.ledger.fixed} · 文字反馈覆盖 ${data.ledger.matchedFeedback}/${data.ledger.textFeedback} · 全部反馈已处置 ${data.ledger.disposedFeedback ?? data.ledger.matchedFeedback}/${data.ledger.totalFeedback ?? data.ledger.textFeedback}`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

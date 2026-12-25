@@ -19,7 +19,11 @@ export const PROBE_THRESHOLDS = {
     maxRegions: 3, minWidth: 60, minHeight: 16, minBrightFrac: 0.15, minDiff: 15, candidateCode: 'V03',
   },
   // 空面板需足够大；浅色主题大面积留白容易误报，P0 只在暗色模式启用
-  'SC-BLANK-PANEL': { maxRegions: 0, minWidth: 520, minHeight: 200, candidateCode: 'C03' },
+  // 传入 layoutRects 时，已有可见内容（≥minContentCells 且占比≥minContentRatio）的组件内局部平坦区不算空面板
+  'SC-BLANK-PANEL': {
+    maxRegions: 0, minWidth: 520, minHeight: 200, minWidgetContentRatio: 0.01, minWidgetContentCells: 8,
+    candidateCode: 'C03',
+  },
   // 低对比：至少 1 条严重低于 3:1，或多于 3 条低于 4.5:1；浅色探针仅作候选不触发 P0
   'SC-CONTRAST': { minRatio: 4.5, maxWeakBands: 1, severeRatio: 3.0, maxMildBands: 3, candidateCode: 'V07' },
   // 无容器文字块：暗色模式 3 处以上才触发；浅色仅作候选
@@ -830,11 +834,51 @@ function rectOverlapRatio(bbox, rect) {
 }
 
 /**
+ * 统计组件内容区（跳过标题带与外圈边框）的非平坦单元格占比。
+ * 用于区分「整块组件渲染为空」与「有内容的组件里局部平坦」：
+ * 前者才是空面板（C03），后者属于留白/稀疏（由 SC-WHITESPACE 诊断）。
+ */
+function widgetContentRatio(lum, width, height, rect, light, cell = 20) {
+  if (!lum || !rect) return { ratio: 0, cells: 0, total: 0 }
+  const headerSkip = Math.min(56, (Number(rect.h) || 0) * 0.2)
+  const margin = 8
+  // 单元格必须完整落在组件内容区内，避免把外部背景/边框混进统计
+  const x0 = Math.max(0, Math.ceil((Number(rect.x) + margin) / cell))
+  const y0 = Math.max(0, Math.ceil((Number(rect.y) + headerSkip) / cell))
+  const x1 = Math.min(Math.floor(width / cell), Math.floor((Number(rect.x) + Number(rect.w) - margin) / cell))
+  const y1 = Math.min(Math.floor(height / cell), Math.floor((Number(rect.y) + Number(rect.h) - margin) / cell))
+  if (x1 <= x0 || y1 <= y0) return { ratio: 0, cells: 0, total: 0 }
+  let content = 0
+  let total = 0
+  for (let cy = y0; cy < y1; cy += 1) {
+    for (let cx = x0; cx < x1; cx += 1) {
+      let sum = 0
+      let sum2 = 0
+      for (let dy = 0; dy < cell; dy += 1) {
+        const row = (cy * cell + dy) * width + cx * cell
+        for (let dx = 0; dx < cell; dx += 1) {
+          const v = lum[row + dx]
+          sum += v
+          sum2 += v * v
+        }
+      }
+      const mean = sum / (cell * cell)
+      const std = Math.sqrt(Math.max(0, sum2 / (cell * cell) - mean * mean))
+      total += 1
+      const visible = std >= 1.8 || (light ? mean < 185 : mean > 60)
+      if (visible) content += 1
+    }
+  }
+  return { ratio: total ? content / total : 0, cells: content, total }
+}
+
+/**
  * 按页面布局语境校准探针（传入 layoutRects 时生效）：
- * - SC-BLANK-PANEL：地图/地球/场景/影像等主视觉内部的暗色留白不算空面板
+ * - SC-BLANK-PANEL：地图/地球/场景/影像等主视觉内部的暗色留白不算空面板；
+ *   已有可见内容的组件内部局部平坦区不算空面板（只有整块组件为空才保留）
  * - SC-NO-CONTAINER：位于任意组件卡片内、或头部/页脚设计带的文字不算无容器文字
  */
-function calibrateProbeChecks(checks, options = {}, width = 1920, height = 1080, thresholds = PROBE_THRESHOLDS) {
+function calibrateProbeChecks(checks, options = {}, width = 1920, height = 1080, thresholds = PROBE_THRESHOLDS, context = {}) {
   const rects = Array.isArray(options.layoutRects) ? options.layoutRects : []
   if (!rects.length) return { droppedBlank: 0, droppedNoContainer: 0, droppedOverlay: 0, droppedClip: 0 }
   let droppedBlank = 0
@@ -873,15 +917,42 @@ function calibrateProbeChecks(checks, options = {}, width = 1920, height = 1080,
   const visualTypes = new Set(['map', 'globe', 'scene', 'image', 'figure', 'hero'])
   const blank = checks['SC-BLANK-PANEL']
   if (blank && Array.isArray(blank.regions)) {
+    const blankT = thresholds['SC-BLANK-PANEL'] || {}
+    const minContentRatio = blankT.minWidgetContentRatio ?? 0.01
+    const minContentCells = blankT.minWidgetContentCells ?? 8
+    let droppedVisual = 0
+    let droppedPopulated = 0
     const kept = blank.regions.filter(region => {
-      const hit = rects.some(rect => visualTypes.has(rect.type) && rectOverlapRatio(region.bbox, rect) >= 0.5)
-      if (hit) droppedBlank += 1
-      return !hit
+      if (rects.some(rect => visualTypes.has(rect.type) && rectOverlapRatio(region.bbox, rect) >= 0.5)) {
+        droppedBlank += 1
+        droppedVisual += 1
+        return false
+      }
+      // 组件内局部平坦区：组件内容区仍有可见内容（不再连通成整块空面板）则不算渲染失败
+      if (context.lum) {
+        const hit = rects
+          .filter(rect => !visualTypes.has(rect.type) && rectOverlapRatio(region.bbox, rect) >= 0.5)
+          .sort((a, b) => rectOverlapRatio(region.bbox, b) - rectOverlapRatio(region.bbox, a))[0]
+        if (hit) {
+          const stats = widgetContentRatio(context.lum, width, height, hit, context.light)
+          if (stats.cells >= minContentCells && stats.ratio >= minContentRatio) {
+            droppedBlank += 1
+            droppedPopulated += 1
+            return false
+          }
+        }
+      }
+      return true
     })
     blank.regions = kept
     blank.detected = kept.length > 0
     blank.candidateCode = kept.length ? 'C03' : null
-    if (droppedBlank) blank.calibrated = { dropped: droppedBlank, reason: '落在主视觉区域内（地图/场景/影像等暗色留白）' }
+    if (droppedBlank) {
+      const reasons = []
+      if (droppedVisual) reasons.push('落在主视觉区域内（地图/场景/影像等暗色留白）')
+      if (droppedPopulated) reasons.push('位于已有内容的组件内部（局部平坦区）')
+      blank.calibrated = { dropped: droppedBlank, droppedVisual, droppedPopulated, reason: reasons.join('；') }
+    }
   }
   const noContainer = checks['SC-NO-CONTAINER']
   if (noContainer && Array.isArray(noContainer.regions)) {
@@ -920,7 +991,7 @@ export function probeImage(image, options = {}) {
     'SC-ALIGN': probeAlign(lum, width, height, bands, light, thresholds['SC-ALIGN']),
     'SC-FOCAL': probeFocal(lum, width, height, thresholds['SC-FOCAL']),
   }
-  const calibration = calibrateProbeChecks(checks, options, width, height, thresholds)
+  const calibration = calibrateProbeChecks(checks, options, width, height, thresholds, { lum, light })
   const candidateCodes = [...new Set(Object.values(checks)
     .flatMap(check => [check.candidateCode, check.secondaryCode])
     .filter(Boolean))].sort()

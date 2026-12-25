@@ -115,22 +115,190 @@ function metricTables(tables) {
   }).slice(0, 40)
 }
 
+/** 规范化公式文本：去 markdown 装饰、LaTeX 命令与全角运算符，保留可读中文表达式 */
+export function normalizeFormulaText(text) {
+  let t = clean(text)
+  t = t.replace(/^[-*•]\s*/, '').replace(/^\d{1,2}[.、．)]\s*/, '')
+  t = t.replace(/\\text\{([^{}]*)\}/g, '$1')
+  t = t.replace(/\\div/g, '÷').replace(/\\times/g, '×')
+  t = t.replace(/\\%/g, '%').replace(/\\sum\s*/g, '')
+  t = t.replace(/\\leq?\b/g, '≤').replace(/\\geq?\b/g, '≥')
+  t = t.replace(/[＋]/g, '+').replace(/[−–—]/g, '-').replace(/[＝]/g, '=')
+  t = t.replace(/[／]/g, '/').replace(/[％]/g, '%').replace(/\$/g, '')
+  t = t.replace(/^(?:满足|遵循|符合)?(?:等式|恒等式|公式)[：:]\s*/, '')
+  t = t.replace(/^[-*•]\s*/, '')
+  t = t.replace(/\s+/g, ' ').trim()
+  t = t.replace(/[。；;：:]+$/g, '').trim()
+  return t
+}
+
+const FORMULA_UNIT_RE = /[（(](?:%|％|万元|亿元|元|吨|万吨|件|人次|人|户|亩|项|条|台|辆|度|千瓦时|kWh|MWh|GWh|Token|tokens|个|天|小时|分|秒|倍)[）)]\s*$/
+function stripFormulaUnit(value) {
+  let out = String(value || '').trim()
+  for (let i = 0; i < 2; i += 1) out = out.replace(FORMULA_UNIT_RE, '').trim()
+  return out
+}
+
+function findFormulaEq(text) {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] !== '=') continue
+    const prev = text[i - 1] || ''
+    const next = text[i + 1] || ''
+    if (prev === '<' || prev === '>' || prev === '!' || next === '=') continue
+    return i
+  }
+  return -1
+}
+
+function looksLikeFormula(text) {
+  const t = normalizeFormulaText(text)
+  if (t.length < 6 || t.length > 220) return false
+  if (!/[一-龥A-Za-z]/.test(t)) return false
+  const eqAt = findFormulaEq(t)
+  if (eqAt > 0) {
+    const lhs = t.slice(0, eqAt).trim()
+    const rhs = t.slice(eqAt + 1).trim()
+    if (lhs.length >= 2 && rhs.length >= 2) return true
+  }
+  if (/(?:之和|守恒|恒等式|满足等式)[^。；;]*?(?:等于|为|=)/.test(t)) return true
+  if (/(?:占比)?合计\s*(?:为|等于|=)?\s*\d+(?:\.\d+)?\s*%/.test(t)) return true
+  if (/(?:不超过|不高于|不低于|不少于|≥|≤|>=|<=)\s*\d+(?:\.\d+)?\s*(?:%|亿元|万元|元|天|次|户|人|台|辆|件|条|项|吨|度)/.test(t)) return true
+  return false
+}
+
+function mapFormulaOp(raw) {
+  const s = String(raw || '')
+  if (/^(<=|≤|不超过|不高于|至多)$/.test(s)) return '<='
+  if (/^(>=|≥|不低于|不少于|至少)$/.test(s)) return '>='
+  return s
+}
+
+function splitOperands(expr) {
+  return String(expr || '')
+    .split(/\s*(?:[+＋]|÷|\/|−|-)\s*/)
+    .map(item => item.replace(/^(?:其中|该|各)\s*/, '').replace(/\s*(?:之和|的总和|合计|等)$/, '').trim())
+    .filter(item => item.length >= 1 && item.length <= 36)
+}
+
+function extractFormulaOperands(kind, lhs, rhs, normalized) {
+  if (kind === 'ratio') {
+    const core = stripFormulaUnit(rhs)
+      .replace(/[×*]\s*\d+(?:\.\d+)?\s*%?/g, ' ')
+      .replace(/[（(][^（）()]*[）)]/g, ' ')
+      .trim()
+    return splitOperands(core).slice(0, 4)
+  }
+  if (kind === 'sum') {
+    let lhsText = lhs.replace(/\s*(?:之和|之和严格|的总和|合计)\s*$/, '').trim()
+    let parts = []
+    if (/[+＋]/.test(lhsText)) parts = splitOperands(lhsText)
+    else if (/[+＋]/.test(stripFormulaUnit(rhs))) parts = splitOperands(stripFormulaUnit(rhs))
+    else if (/(?:之和|守恒|恒等式|满足等式)/.test(normalized)) {
+      // 长句取最后一个分句作为操作数，避免把前文条件（统计周期等）当操作数
+      const clauses = lhsText.split(/[，,；;]/).map(item => item.trim()).filter(Boolean)
+      if (clauses.length > 1) lhsText = clauses[clauses.length - 1]
+      if (/[与和及、]/.test(lhsText)) parts = lhsText.split(/\s*(?:[与和及、])\s*/).map(item => item.trim()).filter(Boolean)
+    }
+    return parts.map(item => item.trim()).filter(item => item.length >= 1 && item.length <= 36).slice(0, 6)
+  }
+  if (kind === 'difference') return splitOperands(stripFormulaUnit(rhs)).slice(0, 4)
+  if (kind === 'threshold') return [lhs.trim(), rhs.trim()].filter(Boolean).slice(0, 2)
+  return []
+}
+
+/** 把一条公式/勾稽文本解析成结构化规则：kind / op / lhs / rhs / operands / scale */
+export function parseFormulaRule(text) {
+  const normalized = normalizeFormulaText(text)
+  if (!normalized) return null
+  let kind = 'equation'
+  let op = ''
+  let lhs = ''
+  let rhs = ''
+  const ineq = normalized.match(/^(.{2,80}?)\s*(<=|>=|≤|≥|不超过|不高于|不低于|不少于|至少|至多)\s*([^，,；;]+?)(?:[，,；;].*)?$/)
+  if (ineq) {
+    lhs = ineq[1].trim()
+    op = mapFormulaOp(ineq[2])
+    rhs = stripFormulaUnit(ineq[3].trim())
+    kind = 'threshold'
+  }
+  else {
+    const at = findFormulaEq(normalized)
+    if (at > 0) {
+      lhs = normalized.slice(0, at).trim()
+      const rawRhs = normalized.slice(at + 1).trim()
+      const firstClause = rawRhs.split(/[，,；;]/)[0].trim()
+      rhs = stripFormulaUnit(firstClause || rawRhs)
+      op = '='
+      if (/[÷/]/.test(rhs)) kind = 'ratio'
+      else if (/[+＋]/.test(rhs)) kind = 'sum'
+      else if (/[+＋]/.test(lhs)) kind = 'sum'
+      else if (/[-−]/.test(rhs.replace(/^\s*-/, ''))) kind = 'difference'
+      else if (/^100\s*%$/.test(rhs) && /(?:之和|合计|占比)/.test(lhs)) kind = 'share-total'
+      else if (/之和/.test(lhs) || (/(?:守恒|恒等式|满足等式)/.test(normalized) && /之和|相加|与/.test(lhs))) kind = 'sum'
+    }
+    else {
+      const share = normalized.match(/(?:占比)?合计\s*(?:为|等于|=)?\s*(\d+(?:\.\d+)?)\s*%/)
+      if (share) {
+        kind = 'share-total'
+        op = '='
+        lhs = '占比合计'
+        rhs = `${share[1]}%`
+      }
+      else {
+        const sumEq = normalized.match(/^(.{2,120}?)(?:之和)?(?:严格)?(?:等于|为|=)\s*([^，,；;]+)/)
+        if (sumEq) {
+          lhs = sumEq[1].trim()
+          rhs = stripFormulaUnit(sumEq[2].trim())
+          op = '='
+          kind = 'sum'
+        }
+      }
+    }
+  }
+  if (!op) return null
+  const operands = extractFormulaOperands(kind, lhs, rhs, normalized)
+  const scale = /[×*]\s*100\s*%?/.test(normalized) ? 100 : undefined
+  return {
+    kind,
+    op,
+    lhs: lhs.trim(),
+    rhs: rhs.trim(),
+    operands,
+    ...(scale ? { scale } : {}),
+    expression: normalized,
+  }
+}
+
 function extractFormulas(text, tables) {
   const out = []
   const seen = new Set()
-  const push = (section, line) => {
-    const t = clean(line)
-    if (!t || t.length < 4 || t.length > 240) return
-    if (seen.has(t)) return
-    seen.add(t)
-    out.push({ section, text: t })
+  const push = (section, line, extra = {}) => {
+    const t = normalizeFormulaText(line)
+    if (!t || !looksLikeFormula(t)) return
+    // 排除接口/性能/轮询等工程 SLA 阈值，避免混进业务公式口径
+    if (/(?:轮询|刷新成功|响应|帧率|首屏|启动|加载|内存|进程|稳定性|实时性)/.test(t) && !/[^<>!]=[^=]/.test(t)) return
+    const key = t.replace(/\s+/g, '')
+    if (seen.has(key)) return
+    seen.add(key)
+    const parsed = parseFormulaRule(t)
+    if (!parsed) return
+    out.push({ section, text: t, ...extra, ...parsed })
   }
   for (const metric of metricTables(tables)) {
     if (metric.formula) push(metric.section, `${metric.name} = ${metric.formula}${metric.unit ? `（${metric.unit}）` : ''}`)
   }
+  // 所有表格单元格（如 FR 表的业务口径列）都可能藏有公式/勾稽/阈值规则
+  for (const table of tables) {
+    if (classifyTable(table) === 'metric') continue
+    for (const row of table.rows) {
+      const rowKey = clean(row[0] || '').slice(0, 32)
+      for (const cell of row) {
+        if (!cell || cell.length > 220) continue
+        push(table.section || rowKey, cell, rowKey ? { row: rowKey } : {})
+      }
+    }
+  }
   for (const line of collectLines(text)) {
-    if (!/(＝|=|≡|等于|之和|守恒|加权|占比之和)/.test(line)) continue
-    if (!/(率|占比|总量|用量|活跃|户均|合计|守恒|%|％|Token|峰值|日均)/i.test(line)) continue
     push('', line)
   }
   return out.slice(0, 30)
@@ -1081,7 +1249,15 @@ export function buildPrdIntake(text, options = {}) {
   for (const req of requirements) {
     if (!req.checks?.length) openQuestions.push(`章节 ${req.id} 尚未生成可机检检查项，请手工补充：${req.text.slice(0, 80)}`)
   }
-  if (formulaHints.length) openQuestions.push(`识别到 ${formulaHints.length} 条公式/勾稽规则，需转成 dataRules 并在 requirements 中增加 rule 检查`)
+  if (formulaHints.length) {
+    const kindCounts = {}
+    for (const formula of formulas) {
+      const kind = formula.kind || 'equation'
+      kindCounts[kind] = (kindCounts[kind] || 0) + 1
+    }
+    const kindText = Object.entries(kindCounts).map(([kind, n]) => `${kind} ${n}`).join(' / ')
+    openQuestions.push(`识别到 ${formulaHints.length} 条公式/勾稽规则（${kindText}），已结构化到 formulas（kind / operands），需绑定字段后转成 dataRules 并在 requirements 中增加 rule / relation 检查`)
+  }
   if (interactions.length) openQuestions.push(`识别到 ${interactions.length} 条交互规则，需确认已映射到 state / interaction / 面板控件`)
   if (pages.length >= 2) openQuestions.push(`识别到 ${pages.length} 个页面：${pages.map(p => p.label).join(' / ')}，请确认是否使用 state.axes.page 分页`)
   if (stateAxes.length) openQuestions.push(`识别到筛选轴：${stateAxes.map(a => `${a.label}（${a.options.map(o => o.label).join('/')}）`).join('、')}，请核对默认值与联动范围`)

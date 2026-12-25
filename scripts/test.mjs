@@ -12,7 +12,8 @@ import http from 'node:http'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { blend, checkTheme, contrastRatio, deltaE, parseColor, simulateCvd } from './lib/a11y.mjs'
+import { blend, checkTheme, contrastRatio, cvdMinDeltaE, deltaE, parseColor, simulateCvd, suggestCvdSafeColor, CVD_SAFE_TARGET_DELTA_E } from './lib/a11y.mjs'
+import { auditThemeCvd } from './cvd-palette.mjs'
 import { auditDoc, extractNumbers } from './lib/audit.mjs'
 import { prepareDoc, widgetPatchMap } from './lib/bindings.mjs'
 import { buildCoverageSpec, buildScoreResult } from './score-result.mjs'
@@ -59,7 +60,7 @@ import { autoEnlargeHero, expandAutoLayout } from './lib/layout-advisor.mjs'
 import { inferMapScope } from './lib/map-scope.mjs'
 import { parseNumber } from './lib/numbers.mjs'
 import { buildDesignDocPlan, buildPageInventory, buildPlan, formatPageInventory, formatPlan } from './plan.mjs'
-import { buildPrdIntake, buildScaffoldSpec, cleanScaffoldSpec } from './lib/prd-intake.mjs'
+import { buildPrdIntake, buildScaffoldSpec, cleanScaffoldSpec, parseFormulaRule } from './lib/prd-intake.mjs'
 import { evaluateRequirements, formatRequirementsMarkdown, lintRequirements } from './lib/requirements.mjs'
 import { evaluateDataRules } from './lib/data-rules.mjs'
 import { analyzeState, resolveStateDoc } from './lib/state.mjs'
@@ -68,7 +69,7 @@ import { distribution, parseUsage, summarizeBench, summarizePatterns, summarizeP
 import { applyProfile, collectSpecFacts, heuristicDimensions, summarizeAnov } from './lib/anov-score.mjs'
 import { prepareForCheck, buildStateDocs } from './lib/state-prepare.mjs'
 import { FX_DEFAULTS, fxConfig, fxGlowScale, resolveDocTheme, resolveFx } from './lib/effects.mjs'
-import { MAP_SKINS, THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, TITLE_BAR_STYLES, resolveTheme, themeCssVars } from './lib/themes.mjs'
+import { MAP_SKINS, THEMES, THEME_ALIASES, THEME_IDS, THEME_ID_ALIASES, TITLE_BAR_STYLES, resolveTheme, themeCssVars } from './lib/themes.mjs'
 import { checkRects, validateSpec as validateSpecRaw } from './lib/validate.mjs'
 import { DSL_VERSION, WIDGET_KEYS_BY_TYPE } from './lib/schema.mjs'
 import { WIDGET_TYPES , isDataWidget } from './lib/widgets/index.mjs'
@@ -5409,6 +5410,30 @@ test('色盲模拟与色差计算可用', () => {
   assert.ok(result.metrics.cvd.length === 3, '三种色觉障碍都应给出最近色对')
 })
 
+test('CVD-safe 调色板自动建议：冲突色对给出最小替换色并保持对比度', () => {
+  const result = checkTheme(resolveTheme('deep-space'))
+  const info = result.infos.find(item => item.includes('图表色'))
+  assert.ok(info && info.includes('建议将'), `CVD 提示应附带替换色建议：${info}`)
+  assert.ok(result.metrics.cvdSuggestion && result.metrics.cvdSuggestion.afterDeltaE >= CVD_SAFE_TARGET_DELTA_E, JSON.stringify(result.metrics.cvdSuggestion))
+
+  const pair = ['#e11d48', '#16a34a']
+  assert.ok(cvdMinDeltaE(pair[1], [pair[0]]).deltaE < CVD_SAFE_TARGET_DELTA_E, '样本红绿在 CVD 下应接近')
+  const suggestion = suggestCvdSafeColor(pair[1], [pair[0]], { targetDeltaE: CVD_SAFE_TARGET_DELTA_E })
+  assert.ok(suggestion && suggestion.resolved, JSON.stringify(suggestion))
+  assert.ok(cvdMinDeltaE(suggestion.color, [pair[0]]).deltaE >= CVD_SAFE_TARGET_DELTA_E)
+  assert.ok(suggestion.shift > 0)
+
+  for (const id of THEME_IDS) {
+    const audit = auditThemeCvd(THEMES[id], { target: CVD_SAFE_TARGET_DELTA_E })
+    assert.equal(audit.conflicts.length, 0, `${id} 仍有 CVD 过近色对（目标 ΔE ≥ ${CVD_SAFE_TARGET_DELTA_E}）：${JSON.stringify(audit.conflicts)}；可用 node scripts/cvd-palette.mjs 获取替换建议`)
+    assert.equal(audit.resolved, true, `${id} 建议色板仍有未解决色：${JSON.stringify(audit.suggestion.remaining)}`)
+    for (const change of audit.suggestion.changes) {
+      assert.ok(change.afterDeltaE >= CVD_SAFE_TARGET_DELTA_E, `${id} 替换后色差不足：${JSON.stringify(change)}`)
+      assert.ok(change.shift > 0)
+    }
+  }
+})
+
 test('主题图表色重复会警告', () => {
   const theme = resolveTheme({ preset: 'tech-blue', colors: ['#38bdf8', '#38bdf8', '#22d3ee', '#f59e0b', '#34d399'] })
   const result = checkTheme(theme)
@@ -7771,6 +7796,58 @@ test('Phase1 plan --scaffold 输出 intake.json 与可校验的 screen.draft.jso
   }
 })
 
+test('PRD 公式/勾稽规则结构化：表格口径、LaTeX、比值/合计/差值/阈值 + 操作数', () => {
+  const ratio = parseFormulaRule('办结率 = 当月办结事件量 ÷ 当月受理事件量 × 100%，跨月办结计入办结当月。')
+  assert.equal(ratio.kind, 'ratio')
+  assert.equal(ratio.op, '=')
+  assert.equal(ratio.lhs, '办结率')
+  assert.deepEqual(ratio.operands, ['当月办结事件量', '当月受理事件量'])
+  assert.equal(ratio.scale, 100)
+
+  const sum = parseFormulaRule('满足等式：$\\text{免费活跃用户数} + \\text{付费活跃用户数} = \\text{总活跃用户数}$')
+  assert.equal(sum.kind, 'sum')
+  assert.deepEqual(sum.operands, ['免费活跃用户数', '付费活跃用户数'])
+  assert.equal(sum.rhs, '总活跃用户数')
+
+  const diff = parseFormulaRule('净利润 8.27 亿元 = 收入−成本−期间费用，剔除投资收益')
+  assert.equal(diff.kind, 'difference')
+  assert.deepEqual(diff.operands, ['收入', '成本', '期间费用'])
+  assert.equal(diff.rhs, '收入-成本-期间费用')
+
+  const share = parseFormulaRule('按一级类型归并当月受理事件，占比合计 100%。')
+  assert.equal(share.kind, 'share-total')
+  assert.equal(share.rhs, '100%')
+
+  const threshold = parseFormulaRule('毛利率不低于 8%')
+  assert.equal(threshold.kind, 'threshold')
+  assert.equal(threshold.op, '>=')
+  assert.deepEqual(threshold.operands, ['毛利率', '8%'])
+
+  assert.equal(parseFormulaRule('1. 活跃分类守恒：'), null, '只有标题没有运算关系的不算公式')
+  assert.equal(parseFormulaRule('逾期超 45 天，预算达成低于 95% 三档阈值分黄红两级'), null)
+
+  const md = [
+    '# 城市运营',
+    '## 1 总览',
+    '| 编号 | 展示项 | 类型 | 指标/维度 | 业务口径 | 数据口径 |',
+    '|---|---|---|---|---|---|',
+    '| FR-04 | 工单办结率趋势 | 折线图 | 办结率 | 办结率 = 当月办结事件量 ÷ 当月受理事件量 × 100%，跨月办结计入办结当月。 | 月 |',
+    '| FR-05 | 事件类型构成 | 饼图 | 事件量占比 | 按一级类型归并当月受理事件，占比合计 100%。 | 月 |',
+    '## 2 说明',
+    '- 各模型 Token 用量占比之和严格满足 $\\sum Ratio_i = 100\\%$。',
+  ].join('\n')
+  const intake = buildPrdIntake(md, { title: '城市运营', source: 'prd.md' })
+  const inTable = intake.formulas.find(f => f.row === 'FR-04')
+  assert.ok(inTable, JSON.stringify(intake.formulas))
+  assert.equal(inTable.kind, 'ratio')
+  assert.deepEqual(inTable.operands, ['当月办结事件量', '当月受理事件量'])
+  const shareRow = intake.formulas.find(f => f.row === 'FR-05')
+  assert.ok(shareRow && shareRow.kind === 'share-total')
+  assert.ok(intake.formulas.some(f => f.kind === 'share-total' && /Ratio_i|占比/.test(f.text)), JSON.stringify(intake.formulas))
+  assert.ok(intake.openQuestions.some(q => q.includes('公式/勾稽规则') && q.includes('ratio')), intake.openQuestions.join('\n'))
+  for (const formula of intake.formulas) assert.equal(formula.text.endsWith('：'), false, `公式文本不应以冒号结尾：${formula.text}`)
+})
+
 test('Phase1 PRD 筛选轴抽取：显式枚举进入 state 与建议检查项，无枚举进 hints', () => {
   const md = [
     '# 农情调度大屏',
@@ -8539,6 +8616,42 @@ test('client live：CSP self、内联运行时与组件支持矩阵', () => {
     },
   }
   assert.deepEqual(validateSpec(withState).errors, [], 'client 模式应支持 state')
+  const stateBadWidget = {
+    ...base,
+    state: {
+      axes: {
+        page: {
+          control: 'segment', default: 'a',
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B', layout: { type: 'row', children: [{ type: 'map', id: 'm-state', title: '地图' }] } },
+          ],
+        },
+      },
+    },
+  }
+  assert.ok(
+    validateSpec(stateBadWidget).errors.some(line => line.includes('暂不支持组件') && line.includes('map')),
+    'client 模式应校验状态 option 布局里的不支持组件',
+  )
+  const stateMarquee = {
+    ...base,
+    state: {
+      axes: {
+        page: {
+          control: 'segment', default: 'a',
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B', layout: { type: 'row', children: [{ type: 'table', id: 'tb-state', title: '表', columns: [{ key: 'a', label: 'A' }], rows: [{ a: 1 }] }] } },
+          ],
+        },
+      },
+    },
+  }
+  assert.ok(
+    validateSpec(stateMarquee).errors.some(line => line.includes('只支持 scroll:"none"')),
+    'client 模式应校验状态 option 布局里的 table 限制',
+  )
   const stateHtml = renderHtml(withState).html
   assert.ok(stateHtml.includes('__SCREEN_LIVE_CLIENT__'), '有状态屏也应注入客户端轮询')
   assert.ok(stateHtml.includes('__SCREEN_ON_STATE__'), '状态切换后应重新贴数据')
@@ -9831,7 +9944,7 @@ test('Phase3 视觉回归基线：关键案例截图对比（有 Chrome 与基�
 test('v8 发布自检：版本号、files 白名单、必需文件与文档同步', () => {
   const result = checkRelease(ROOT)
   assert.equal(result.errors.length, 0, result.errors.join('; '))
-  assert.ok(result.version === '0.21.0', `版本号应已整理为 0.21.0，当前 ${result.version}`)
+  assert.ok(result.version === '0.22.0', `版本号应已整理为 0.22.0，当前 ${result.version}`)
   assert.ok(result.files.includes('SKILL.md') && result.files.includes('scripts/test.mjs'))
   assert.ok(!result.files.some(file => /^(case-library|layout-gallery|showcase|v\d+-\d+|demo|dist)\//.test(file)), '发布包不应混入本地目录')
   assert.ok(!result.files.some(file => file.startsWith('benchmarks/projects/')), '发布包不应混入验证台账本地目录')
@@ -10977,6 +11090,10 @@ test('反馈闭环台账：文字反馈 100% 可追溯 issue / 根因 / 修复 /
   if (hasLocalFeedback) {
     assert.equal(res.summary.textFeedback > 0, true)
     assert.equal(res.summary.coverageRate, 1, `仍有未登记反馈：${JSON.stringify(res.summary.unmatchedFeedback)}`)
+    assert.equal(res.summary.totalFeedback, res.summary.textFeedback + res.summary.ratingOnlyFeedback, '文字反馈 + 无文字评分应覆盖全部原始反馈')
+    assert.equal(res.summary.disposedFeedback, res.summary.totalFeedback, '全部反馈都应有处置去向')
+    assert.equal(res.summary.dispositionRate, 1)
+    assert.equal(res.summary.ratingOnlyCases.length, res.summary.ratingOnlyFeedback)
   }
   const bad = checkLedger({ root: ROOT, entries: [{ id: 'X1', question: '完全未登记的新问题' }] })
   assert.equal(bad.ok, false, '未登记反馈必须报错')
@@ -11777,6 +11894,27 @@ test('探针语境校准：主视觉内暗色留白与组件容器内文字不�
   assert.equal(rawNo.checks['SC-NO-CONTAINER'].detected, true)
   const calNo = probeImage(noContainer, { layoutRects: [{ id: 'card1', type: 'chart', x: 60, y: 90, w: 500, h: 240 }] })
   assert.equal(calNo.checks['SC-NO-CONTAINER'].detected, false, '组件容器内文字不应判无容器文字')
+})
+
+test('探针语境校准：有内容的组件内局部平坦区不算空面板，整块空组件仍触发 P0', () => {
+  const widget = { id: 'trend', type: 'chart', x: 20, y: 70, w: 620, h: 340 }
+  // 有内容的组件：平区占主体，但下方有折线/图形
+  const populated = probeImageFrom(700, 500, (x, y) => {
+    if (y >= 360 && y <= 372 && x >= 100 && x <= 600) return 200
+    return x >= 30 && x < 630 && y >= 80 && y < 400 ? 40 : 8
+  })
+  const rawPop = probeImage(populated)
+  assert.equal(rawPop.checks['SC-BLANK-PANEL'].detected, true, '原始探针应检出大片平坦区')
+  const calPop = probeImage(populated, { layoutRects: [widget] })
+  assert.equal(calPop.checks['SC-BLANK-PANEL'].detected, false, '有内容的组件内局部平坦区不应判空面板')
+  assert.equal(calPop.checks['SC-BLANK-PANEL'].calibrated.droppedPopulated, 1)
+  assert.equal(calPop.p0.some(item => item.code === 'SC-BLANK-PANEL'), false)
+
+  // 真正的空组件：内容区完全平坦
+  const blank = probeImageFrom(700, 500, (x, y) => (x >= 30 && x < 630 && y >= 80 && y < 400 ? 40 : 8))
+  const calBlank = probeImage(blank, { layoutRects: [widget] })
+  assert.equal(calBlank.checks['SC-BLANK-PANEL'].detected, true, '整块空组件仍应判空面板')
+  assert.ok(calBlank.p0.some(item => item.code === 'SC-BLANK-PANEL'))
 })
 
 

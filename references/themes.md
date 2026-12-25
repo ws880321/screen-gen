@@ -139,13 +139,14 @@ v7 起每套预设都带成套视觉 token：
 | `text` / `text2` / `muted` / `ok` / `bad` / `warn` vs 面板 | ≥ 4.5:1 | 低于 3:1 报错，3–4.5 警告 |
 | `accent` / `accent2` vs 面板 | ≥ 3:1 | 低于 3 报错 |
 | 图表系列色 vs 面板 | ≥ 3:1 | 低于 3 警告（细线/小色块看不清） |
-| 色觉障碍下的系列色 | 最近色对 ΔE | 只给提示，不阻断 |
+| 色觉障碍下的系列色 | 最近色对 ΔE | 只给提示，不阻断；附带建议替换色 |
 
 实现要点：
 
 - 面板是半透明渐变，按**最不利**的一端叠在 `bg2` 上计算；不是简单比较两个 hex。
 - 色觉障碍用 Machado 2009 矩阵模拟红色盲、绿色盲、蓝色盲；ΔE 为 CIE76。
 - 红色盲/绿色盲下红绿会接近，所以涨跌必须同时有 ▲/▼ 或文字，不能只靠颜色。
+- **CVD-safe 自动建议与约束**：`a11y.mjs` 导出 `cvdMinDeltaE(color, others)`、`suggestCvdSafeColor(color, others, { targetDeltaE, surfaces, minContrast })` 与 `suggestCvdSafePalette(themeOrColors, { targetDeltaE, colorCount })`；在色相/饱和度/亮度网格中搜索满足目标 CVD ΔE（默认 8）且对面板对比度 ≥3:1 的最小改动色。`checkTheme` 的提示会附带「建议将 X 调整为 Y（ΔE a→b）」并写入 `metrics.cvdSuggestion`；整屏用 `npm run cvd:palette`（`node scripts/cvd-palette.mjs [--theme id] [--target 8] [--json]`）列出每套主题的过近色对与替换建议，从后往前替换以保留靠前的主色/品牌色。内置 17 套主题已按建议替换 51 个系列色，全部满足任意 CVD 下色对 ΔE ≥ 8 且对比度 ≥ 3:1；测试会拦截新增/修改主题重新出现的过近色对（`auditThemeCvd(...).conflicts.length === 0`）。
 - `light-business` 预设的文字与系列色按上述阈值调过；自定义浅色主题最容易在 `muted` 和系列色上翻车。
 
 ## 字体

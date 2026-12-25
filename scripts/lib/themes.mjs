@@ -96,8 +96,8 @@ export const THEMES = {
     text2: '#93aecb',
     muted: '#7b99bb',
     colors: [
-      '#4fd8ff', '#9b8cff', '#3cf2c8', '#ffb45c', '#7aa2ff', '#ff7a9c',
-      '#c084fc', '#f472b6', '#a3e635', '#facc15',
+      '#4fd8ff', '#9b8cff', '#3cf2c8', '#ffb45c', '#84a6f5',
+      '#ff7a9c', '#8a69ef', '#e97db5', '#a3e635', '#d0ab16',
     ],
   }, { family: 'dark-command', mapSkin: 'neon', titleBar: 'line-glow', panelFrame: 'glass', motion: 'intense' }),
 
@@ -118,8 +118,8 @@ export const THEMES = {
     text2: '#8fb8d9',
     muted: '#6e91b3',
     colors: [
-      '#00aeff', '#00f6ff', '#00db8d', '#ffbb00', '#ff7676', '#5c8cff',
-      '#a78bfa', '#ff8fd0', '#a3e635', '#fde68a',
+      '#00aeff', '#00f6ff', '#00db8d', '#ffbb00', '#ff7676',
+      '#5c8cff', '#4c72e7', '#ff8fd0', '#a3e635', '#fde68a',
     ],
   }, { family: 'dark-command', mapSkin: 'hologram', titleBar: 'bevel-ribbon', panelFrame: 'hud', motion: 'intense' }),
 
@@ -137,8 +137,8 @@ export const THEMES = {
     text2: '#b6c4dd',
     muted: '#8498bb',
     colors: [
-      '#e6c15a', '#7fb2ff', '#5fd0c0', '#f0a35e', '#d98aa8', '#9b8cff',
-      '#6ee7ff', '#a3e635', '#ff9fb0', '#c9b8ff',
+      '#e6c15a', '#7fb2ff', '#5fd0c0', '#f0a35e', '#d98aa8',
+      '#9b8cff', '#6ee7ff', '#a3e635', '#f58095', '#c9b8ff',
     ],
   }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'banner-wing', panelFrame: 'hud', motion: 'calm' }),
 
@@ -156,8 +156,8 @@ export const THEMES = {
     text2: '#475569',
     muted: '#64748b',
     colors: [
-      '#2563eb', '#0369a1', '#0f766e', '#b45309', '#dc2626', '#6d28d9',
-      '#15803d', '#be185d', '#475569', '#92400e',
+      '#2563eb', '#0369a1', '#058076', '#b45309', '#f23939',
+      '#5810c8', '#299551', '#be185d', '#576981', '#92400e',
     ],
   }, { family: 'light-editorial', mapSkin: 'light', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
 
@@ -175,8 +175,8 @@ export const THEMES = {
     text2: '#3b556b',
     muted: '#526b80',
     colors: [
-      '#0369a1', '#0e7490', '#0f766e', '#b45309', '#be123c', '#5b21b6',
-      '#1d4ed8', '#15803d', '#9d174d', '#475569',
+      '#0369a1', '#2189a6', '#035952', '#b45309', '#be123c',
+      '#5b21b6', '#1d4ed8', '#299551', '#9d174d', '#475569',
     ],
   }, { family: 'light-editorial', mapSkin: 'glass', titleBar: 'light-clean', panelFrame: 'glass', motion: 'calm' }),
 
@@ -194,8 +194,8 @@ export const THEMES = {
     text2: '#57534e',
     muted: '#6b6257',
     colors: [
-      '#92400e', '#1e40af', '#0f766e', '#b91c1c', '#6d28d9', '#a16207',
-      '#166534', '#9d174d', '#475569', '#7c2d12',
+      '#92400e', '#1e40af', '#0f766e', '#c90c3b', '#6d28d9',
+      '#a16207', '#166534', '#9d174d', '#475569', '#71321d',
     ],
   }, { family: 'light-editorial', mapSkin: 'paper', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
 
@@ -213,8 +213,8 @@ export const THEMES = {
     text2: '#475569',
     muted: '#5b6472',
     colors: [
-      '#334155', '#b45309', '#0369a1', '#15803d', '#b91c1c', '#6d28d9',
-      '#0f766e', '#9a3412', '#7c3aed', '#1d4ed8',
+      '#334155', '#b45309', '#0369a1', '#15803d', '#b91c1c',
+      '#6d28d9', '#218d85', '#7f2304', '#9152fd', '#093ac3',
     ],
   }, { family: 'light-editorial', mapSkin: 'light', titleBar: 'light-clean', panelFrame: 'print', motion: 'calm' }),
 
@@ -232,8 +232,8 @@ export const THEMES = {
     text2: '#d0b483',
     muted: '#a38a5c',
     colors: [
-      '#f5b544', '#ff9f43', '#7bd389', '#4fd8ff', '#f472b6', '#c09bff',
-      '#ef4444', '#8be9fd', '#facc15', '#a3e635',
+      '#f5b544', '#ee8b2b', '#7bd389', '#4fd8ff', '#f472b6',
+      '#c09bff', '#ef4444', '#94e3f4', '#facc15', '#b7f84b',
     ],
   }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'hud', motion: 'intense' }),
 
@@ -251,8 +251,8 @@ export const THEMES = {
     text2: '#95c9b8',
     muted: '#619c89',
     colors: [
-      '#3ddc97', '#2dd4bf', '#4fd8ff', '#a3e635', '#ffc14d', '#ff7a9c',
-      '#22d3ee', '#f472b6', '#facc15', '#93c5fd',
+      '#3ddc97', '#40c1b1', '#78e1ff', '#a3e635', '#f2bd5a',
+      '#ff7a9c', '#00a5be', '#e97dd0', '#d0ab16', '#76b0f1',
     ],
   }, { family: 'dark-command', mapSkin: 'terrain', titleBar: 'line-glow', panelFrame: 'glass', motion: 'standard' }),
 
@@ -270,8 +270,8 @@ export const THEMES = {
     text2: '#e0b3ba',
     muted: '#c98f98',
     colors: [
-      '#ff4d5e', '#ffb347', '#ff8fa3', '#f5d76e', '#ff7a45', '#ffd8dd',
-      '#f472b6', '#facc15', '#a3e635', '#fb923c',
+      '#ff4d5e', '#ffb347', '#ff8fa3', '#f5d76e', '#ff7a45',
+      '#ffd8dd', '#f472b6', '#e8c127', '#b7f84b', '#d06916',
     ],
   }, { family: 'dark-command', mapSkin: 'alert', titleBar: 'bevel-ribbon', panelFrame: 'hud', motion: 'intense' }),
 
@@ -289,8 +289,8 @@ export const THEMES = {
     text2: '#c9b8e8',
     muted: '#a793c9',
     colors: [
-      '#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e', '#8ef0a0',
-      '#60a5fa', '#34d399', '#fb7185', '#e879f9',
+      '#b78cff', '#ff7ad9', '#6ee7ff', '#ffd479', '#ff9f6e',
+      '#8ef0a0', '#84bbff', '#34d399', '#fb7185', '#b560ea',
     ],
   }, { family: 'dark-command', mapSkin: 'neon', titleBar: 'banner-wing', panelFrame: 'glass', motion: 'intense' }),
 
@@ -308,8 +308,8 @@ export const THEMES = {
     text2: '#9fb5a9',
     muted: '#6f887b',
     colors: [
-      '#00ff99', '#00bbff', '#ff8800', '#a4aab4', '#ffffff', '#5ee0b0',
-      '#7dd3fc', '#facc15', '#fb7185', '#c084fc',
+      '#00ff99', '#00bbff', '#ff8800', '#a4aab4', '#ffffff',
+      '#5ee0b0', '#a3e1ff', '#facc15', '#fb7185', '#a284fc',
     ],
   }, { family: 'dark-command', mapSkin: 'hologram', titleBar: 'line-glow', panelFrame: 'minimal', motion: 'standard' }),
 
@@ -327,8 +327,8 @@ export const THEMES = {
     text2: '#a9c2dd',
     muted: '#7492b3',
     colors: [
-      '#e6c15a', '#4fd8ff', '#3cf2c8', '#ff9f43', '#9b8cff', '#ff7a9c',
-      '#5eead4', '#a3e635', '#ffd166', '#e879f9',
+      '#e6c15a', '#4fd8ff', '#3cf2c8', '#ee8b2b', '#9b8cff',
+      '#ff7a9c', '#2fc7b0', '#a3e635', '#ffdd8f', '#d760ea',
     ],
   }, { family: 'dark-command', mapSkin: 'industrial', titleBar: 'metal', panelFrame: 'hud', motion: 'intense' }),
 
@@ -346,8 +346,8 @@ export const THEMES = {
     text2: '#a9b8dd',
     muted: '#9aa9cc',
     colors: [
-      '#8b9cff', '#fb923c', '#4fd8ff', '#c4b5fd', '#3cf2c8', '#f472b6',
-      '#ffd166', '#60a5fa', '#a3e635', '#f97316',
+      '#8b9cff', '#fb923c', '#4fd8ff', '#fcb3ff', '#3cf2c8',
+      '#f472b6', '#ffd166', '#6ca6ee', '#a3e635', '#f97316',
     ],
   }, { family: 'digital-twin', mapSkin: 'sandbox', titleBar: 'wing', panelFrame: 'hud', motion: 'intense' }),
 
@@ -365,8 +365,8 @@ export const THEMES = {
     text2: '#a9c2d8',
     muted: '#95abc6',
     colors: [
-      '#6a959a', '#b39ddb', '#5eead4', '#fbbf24', '#818cf8', '#f472b6',
-      '#38bdf8', '#a3e635', '#fb923c', '#e2e8f0',
+      '#6a959a', '#b39ddb', '#5eead4', '#fbbf24', '#818cf8',
+      '#f472b6', '#38bdf8', '#b7f84b', '#fb923c', '#e2e8f0',
     ],
   }, { family: 'digital-twin', mapSkin: 'neon-grid', titleBar: 'line-glow', panelFrame: 'glass', motion: 'intense' }),
 
@@ -384,8 +384,8 @@ export const THEMES = {
     text2: '#9db6cc',
     muted: '#8aa2ba',
     colors: [
-      '#5ac8e8', '#8b7cf6', '#34d399', '#fbbf24', '#f472b6', '#60a5fa',
-      '#2dd4bf', '#a3e635', '#fb923c', '#e2e8f0',
+      '#5ac8e8', '#8b7cf6', '#34d399', '#fbbf24', '#f472b6',
+      '#60a5fa', '#3febd5', '#b7f84b', '#fb923c', '#e2e8f0',
     ],
   }, { family: 'dark-command', mapSkin: 'neon-grid', titleBar: 'chevron', panelFrame: 'glass', motion: 'intense' }),
 
@@ -403,8 +403,8 @@ export const THEMES = {
     text2: '#475569',
     muted: '#64748b',
     colors: [
-      '#4f46e5', '#0369a1', '#0f766e', '#b45309', '#be185d', '#6d28d9',
-      '#15803d', '#b91c1c', '#4338ca', '#0e7490',
+      '#4f46e5', '#0369a1', '#035952', '#b45309', '#be185d',
+      '#2a10c8', '#299551', '#b91c1c', '#1d39bc', '#2189a6',
     ],
   }, { family: 'light-editorial', mapSkin: 'dots', titleBar: 'chevron', panelFrame: 'print', motion: 'calm' }),
 }

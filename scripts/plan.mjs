@@ -399,7 +399,11 @@ function writeStrictArtifacts(outDir, { requirementsSpec, coverage, gaps, intake
     for (const item of intake.openQuestions) lines.push(`- ${item}`)
     if (intake.formulas?.length) {
       lines.push('', '### 识别到的公式 / 勾稽规则', '')
-      for (const formula of intake.formulas.slice(0, 12)) lines.push(`- ${formula.text}${formula.section ? `（${formula.section}）` : ''}`)
+      for (const formula of intake.formulas.slice(0, 12)) {
+        const meta = [formula.kind ? `kind=${formula.kind}` : '', formula.operands?.length ? `operands=${formula.operands.join(' | ')}` : '', formula.scale ? `scale=×${formula.scale}` : '']
+          .filter(Boolean).join('，')
+        lines.push(`- ${formula.text}${formula.section ? `（${formula.section}）` : ''}${meta ? ` · ${meta}` : ''}`)
+      }
     }
     if (intake.interactions?.length) {
       lines.push('', '### 识别到的交互规则', '')

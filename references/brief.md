@@ -92,6 +92,7 @@ node bin/screen-gen.mjs check screen.json --data data.json --requirements requir
 `plan 需求.md --strict --scaffold --out docs/plan` 会确定性抽取并输出：
 
 - `intake.json`：章节、页面清单、表格分类（FR / 指标口径 / 交互 / 验收）、指标与公式、交互规则、数据来源、模块清单、筛选轴（`stateAxes`）、未列选项的筛选维度提示（`filterHints`）、叶子章节的编号/列表项（`listItems`）、平台/后端/管控章节的排除建议（`suggestedOutOfScope`）与待确认问题；筛选轴只识别原文明确列出的枚举（时间范围仅含今日/本月/本季/本年、按时间（白天/夜间）切换、支持切换年度/季度/月度等），不猜测业务枚举；
+- `intake.formulas` 为结构化公式/勾稽规则：除指标口径表与正文行外也扫描 FR 表等表格单元格（保留 `row` 行号），每条含 `text / section` 及解析结果 `kind`（`ratio` / `sum` / `difference` / `share-total` / `threshold` / `equation`）、`op`、`lhs`、`rhs`、`operands`、可选 `scale`（×100）；支持 LaTeX（`\text{}` / `\div` / `\times` / `\sum` / `\%`）与全角运算符规范化，过滤性能/接口 SLA 噪声；`openQuestions` 与 `open-questions.md` 汇总 kind 统计并提示绑定字段后转成 `dataRules` + `rule` / `relation` 检查；
 - `requirements.json`：按叶子章节生成的草稿，带来源引用与**建议检查项**（component / interaction / state 等，可在 `suggested` 标记中识别，需人工核对）；
 - `coverage.md` / `assumptions.md` / `open-questions.md`；
 - `screen.draft.json`（仅 `--scaffold`）：按页面与模块关键词生成的结构合法草稿，支持多页 `state.axes.page`、全屏地图 stage 布局、KPI/地图/趋势/表格/进度/状态等推断；显式筛选轴会自动并入 `state.axes`（默认状态组合预算 ≤64，带省分下钻 128，超出的轴写进 footer 提示）；**不包含真实数据与业务口径，不能直接当最终交付**。

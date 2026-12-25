@@ -67,9 +67,9 @@
       "image": "production-monitor.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1507685,
-      "sha256": "557493833440e9149ee4d05647fb03d08bb799b02623acc591b809541cea6ee8",
-      "htmlBytes": 1256122
+      "bytes": 1507910,
+      "sha256": "61e6dd96d0ca68bea2f1477cb0117bf4d1315ec8815398f49f104ef192928cc3",
+      "htmlBytes": 1257409
     },
     {
       "name": "header-inline",
@@ -97,9 +97,9 @@
       "image": "theme-light-bi.png",
       "width": 1920,
       "height": 1080,
-      "bytes": 1415721,
-      "sha256": "601675c71f2967e2fb81fe32aba023028d16ae6efb2e3b04f16eee2ed2bd1312",
-      "htmlBytes": 1247962
+      "bytes": 1416086,
+      "sha256": "59e276922c2fc43245e0f6b88cc366999715e0b3efe71efebd277ae395e7fa04",
+      "htmlBytes": 1249247
     },
     {
       "name": "header:wing",

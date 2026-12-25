@@ -27,3 +27,19 @@ visual:
   script:
     - apt-get update -qq && apt-get install -y -qq chromium fonts-noto-cjk > /dev/null
     - node scripts/visual-baseline.mjs check
+
+browser:
+  stage: test
+  image: node:20
+  # 浏览器 CDP 回归（state / client-live / three + verify --probe/--rendered/--interaction）。
+  # 先非阻断积累几轮 Linux 稳定性数据，稳定后再转硬门禁（与 visual 同策略）。
+  allow_failure: true
+  variables:
+    CHROME_PATH: /usr/bin/chromium
+  script:
+    - apt-get update -qq && apt-get install -y -qq chromium fonts-noto-cjk > /dev/null
+    - node scripts/test-state-browser.mjs
+    - node scripts/test-client-live-browser.mjs
+    - node scripts/test-three-browser.mjs
+    - node bin/screen-gen.mjs verify examples/alarm-center.json --out .tmp-ci-probe --probe --rendered --json > /dev/null
+    - node bin/screen-gen.mjs verify examples/state-operations.json --out .tmp-ci-state --interaction --probe --rendered --json > /dev/null

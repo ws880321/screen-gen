@@ -1,6 +1,6 @@
 {
   "name": "screen-gen",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "description": "从 screen.json 生成可离线运行的数据大屏（HTML / Vue）",
@@ -34,7 +34,8 @@
     "eval:dashboard": "node scripts/eval-dashboard.mjs",
     "visual:baseline": "node scripts/visual-baseline.mjs check",
     "release:check": "node scripts/release-check.mjs",
-    "feedback:ledger": "node scripts/feedback-ledger.mjs check"
+    "feedback:ledger": "node scripts/feedback-ledger.mjs check",
+    "cvd:palette": "node scripts/cvd-palette.mjs"
   },
   "engines": {
     "node": ">=18"
